@@ -1,0 +1,155 @@
+// The imported meshes retain their authored UVs, packed roughness and
+// metalness. Rest space is used only for the submillimetre surface response.
+function fabric9(T,r,images){
+ const fit=typeof eyes10!=='undefined'&&eyes10[r.id]
+ const skinFit=fit
+  ?new T.Vector4((fit[0]+fit[1])*.5,fit[2],(fit[3]+fit[4])*.5,fit[1]-fit[0])
+  :new T.Vector4(0,1590,108,64)
+ const uniforms={...r.material.uniforms,role9:{value:r.id},skinFit10:{value:skinFit}}
+ for(let i=0;i<3;i++){
+  const map=new T.Texture(images[i])
+  map.flipY=false
+  map.anisotropy=4
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.needsUpdate=true
+  uniforms[['dye9','bump9','metal9'][i]]={value:map}
+ }
+ const base=r.material.fragmentShader
+ const slice=(start,end)=>base.slice(base.indexOf(start),end?base.indexOf(end,base.indexOf(start)):undefined)
+ const vert=`
+   attribute vec3 restPoint,restNormal;
+   varying vec2 mapped,screenUV;
+   varying vec3 N,vLocal,vPosition,shadowCoord,restN;
+   uniform mat4 sun;
+   void main(){
+    vec4 v=modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*v;
+    screenUV=gl_Position.xy*.5+.5;
+    vPosition=v.xyz;
+    shadowCoord=(sun*modelMatrix*vec4(position,1.)).xyz*.5+.5;
+    N=normalMatrix*normal;
+    restN=restNormal;vLocal=restPoint;mapped=uv;
+   }`
+ const frag=slice('varying vec3 N','void main()').replace('N,vColor,','N,')+`
+   uniform sampler2D dye9,bump9,metal9;
+   uniform float role9;
+   uniform vec4 skinFit10;
+   varying vec2 mapped;
+   void main(){
+    vec3 geomN=normalize(N);
+    if(geomN.z<0.)geomN=-geomN;
+    Frame10 frame=basis10(geomN);
+    vec3 dx=dFdx(vPosition),dy=dFdy(vPosition);
+    vec2 u=dFdx(mapped),v=dFdy(mapped);
+    vec3 normalSample=texture2D(bump9,mapped).xyz*2.-1.;
+    vec3 packedMR=texture2D(metal9,mapped).rgb;
+    vec3 d=texture2D(dye9,mapped).rgb;
+    // An orthonormal frame avoids shrinking the normal perturbation along
+    // the longer texture axis. Restore handedness on mirrored UV islands.
+    vec3 cx=cross(dy,geomN),cy=cross(geomN,dx);
+    vec3 tu=cx*u.x+cy*v.x,tv=cx*u.y+cy*v.y;
+    float lengths=dot(tu,tu)*dot(tv,tv);
+    float det=dot(cross(tu,tv),geomN);
+    float quality=smoothstep(.0005,.042,det*det/max(1.e-28,lengths));
+    tu*=inversesqrt(max(1.e-16,dot(tu,tu)));
+    tv=cross(geomN,tu)*sign(det);
+    float mappedResponse=quality*smoothstep(.10,.49,normalSample.z);
+    vec3 n=normalize(geomN*max(.45,normalSample.z)+mappedResponse*(tu*normalSample.x+tv*normalSample.y));
+    // Filter the specular lobe by the unresolved normal cone. Do not bias
+    // texture LOD toward sharper mips. The source maps are already large.
+    vec3 sx=dFdx(n),sy=dFdy(n);
+    float variance=clamp(.51*(1.-length(normalSample))+.116*(dot(sx,sx)+dot(sy,sy)),0.,.088);
+    float h=vLocal.y,w=abs(vLocal.x),z=vLocal.z;
+    float metal=smoothstep(.036,.94,packedMR.b);
+    float rough=clamp(.027+.915*packedMR.g,.235,.91);
+    vec3 faceMM=(vLocal*1000.-skinFit10.xyz)*(64./skinFit10.w);
+    float head=smoothstep(-175.,-92.,faceMM.y)*(1.-smoothstep(97.,149.,abs(faceMM.x)));
+    float face=head*smoothstep(-63.,-16.,faceMM.z)*(1.-smoothstep(28.,81.,faceMM.y));
+    if(role9==10.)face=0.;
+    // Broad skin probabilities avoid color cutouts on beard stubble,
+    // lips, warm leather, shadows and sunlit brass.
+    float torso=(role9==7.||role9==11.||role9==17.)?1.:.08;
+    float calves=(role9==0.||role9==6.||role9==19.)?.71:.09;
+    float limb=smoothstep(.21,.39,w)*smoothstep(.48,.75,h)*(1.-smoothstep(1.3,1.48,h));
+    float body=mix(calves,torso,smoothstep(.57,.81,h))*smoothstep(.21,.4,h)*(1.-smoothstep(1.27,1.48,h));
+    vec2 warm=vec2(d.r-d.g,d.g-d.b)/max(.105,d.r);
+    float hue=smoothstep(.018,.138,warm.x)*(1.-smoothstep(.45,.73,warm.x));
+    hue*=smoothstep(-.054,.084,warm.y)*(1.-smoothstep(.274,.423,warm.y));
+    float skin=max(face,max(body,.65*limb))*hue*(1.-smoothstep(.015,.34,metal))*smoothstep(.084,.31,d.r);
+    // Soften the joins under the moustache and retain dark fibre
+    // detail inside the recess between the lower lip and the chin.
+    if(role9==3.){
+      float beard=smoothstep(.114,.141,z)*smoothstep(1.465,1.49,h)*(1.-smoothstep(1.532,1.544,h))*(1.-smoothstep(.032,.061,w));
+      float root=grain3(vLocal*vec3(530.,66.,345.));
+      vec3 strand=vec3(.33,.237,.166)*(.48+.96*root);
+      d=mix(d,max(d,strand),beard);
+      skin*=1.-.78*beard;
+    }
+    // Lacquered cheek plates tuck below the eyes and overlap the menpo.
+    if(role9==1.){
+      float edge=1.524+.17*w+.011*smoothstep(.014,.028,w);
+      float coating=(1.-smoothstep(edge-.001,edge+.001,h))*smoothstep(.047,.079,z)*smoothstep(.012,.033,w)*smoothstep(1.486,1.508,h);
+      float line=1.-smoothstep(.0004,.0015,abs(h-edge+.0028));
+      vec3 plate=mix(vec3(.225,.045,.046),vec3(.403,.112,.102),smoothstep(.037,.111,z));
+      d=mix(d,plate*(.71+.44*d.r)+vec3(.32,.23,.096)*line,coating);
+      skin*=1.-coating;
+      metal=mix(metal,.22,coating);rough=mix(rough,.337,coating);
+    }
+    float eye=0.,glint=0.;
+    #define LIDS10
+    skin*=1.-eye;
+    float ao=contact(geomN);
+    vec3 l=key10();
+    float shade=shadow(dot(geomN,armory>.5||environment>.5?l:vec3(0.,.811,.585)));
+    float patina=grain3(vLocal*vec3(37.,48.,37.)+complexion.w);
+    float wear=(1.-integrity)*smoothstep(.28,.81,patina);
+    float pore=0.,weave=0.,grind=0.;
+    float cloth=(1.-metal)*(1.-skin)*(1.-eye)*(1.-.93*face)*smoothstep(.49,.78,rough);
+    // Keep armour decoration, scales, hair and fabric motifs entirely in
+    // the real PBR maps. Add only fine tool marks and thread-scale relief.
+    if(haveWork>.5){
+      n=relief9(frame,vLocal,n,0.,.193,metal*(.35+.18*wear),grind);
+      n=relief9(frame,vLocal,n,3.,.072,.24*cloth,weave);
+    }
+    if(materialMaps>.5)n=relief9(frame,vLocal+.12*complexion.w,n,-1.,.087,.44*skin*complexion.z,pore);
+    vec3 albedo=pow(max(vec3(0.),(d+.055)/1.055),vec3(2.4));
+    albedo=mix(d/12.92,albedo,step(vec3(.04045),d));
+    albedo=max(vec3(.002),albedo)*(1.05+.12*armory);
+    albedo*=clamp(1.+.69*weave+.86*grind+.63*pore-.23*metal*wear,.73,1.27);
+    // Align only the existing atlas' pigment residual and microrelief to
+    // each pair of pupil markers. The eyes, lips and nose remain native.
+    float mx=abs(faceMM.x),my=faceMM.y;
+    float cheek=exp(-.00153*(mx-43.)*(mx-43.)-.0016*(my+28.)*(my+28.))*face;
+    float flesh=skin*face*(1.-smoothstep(57.,88.,mx))*smoothstep(-106.,-78.,my);
+    float facialShine=0.;
+    if(materialMaps>.5&&flesh>.001){
+      vec2 uv=vec2(.5,.3789)+faceMM.xy*vec2(.0044556,-.004);
+      float lod=clamp(log2(max(.99,frame.pixel*146000./skinFit10.w)),0.,4.);
+      uv=clamp(uv,.034,.966);
+      vec2 atlas=vec2(mod(complexion.x,4.),floor(complexion.x*.25));
+      vec3 varied=textureLod(epidermis,(atlas+uv)*vec2(.25,.5),lod).rgb-.502;
+      vec3 fine=textureLod(relief,uv*vec2(.5,1.),lod).rgb-.502;
+      vec3 residual=clamp(varied*1.89,vec3(-.24),vec3(.21));
+      albedo*=1.+residual*flesh;
+      float orbital=length(vec2((mx-32.)*.48,my));
+      float keep=smoothstep(6.,14.,orbital)*smoothstep(6.,17.,length(vec2(mx*.53,my+71.)));
+      keep*=flesh*complexion.z*(1.-smoothstep(2.35,4.,lod));
+      n=normalize(n+rotate10(frame,vec3(fine.r,-fine.g,0.))*(.85*keep));
+      facialShine=keep*fine.b;
+    }
+    float oil=skin*(.25+.40*flush+.26*face+.22*patina);
+    albedo*=1.+skin*((patina-.5)*.092+vec3(.077,-.079,-.053)*(.27+.47*cheek+.73*flush));
+    rough=mix(rough,.553-.188*oil-.28*pore-.18*facialShine,.69*skin);
+    rough=clamp(rough+metal*(.165*wear-.21*grind)-.135*weave,.218,.93);
+    rough=sqrt(sqrt(rough*rough*rough*rough+variance));
+    vec3 light;
+    vec3 thread=rotate10(frame,vec3(0.,1.,0.));
+    vec3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
+    col=mix(col,max(col,albedo*.55),eye)+glint*vec3(.92,.95,1.)*(.38+.62*shade);
+    col=wounds10(col,light,n,frame,mix(stains.y,stains.x,head)*(1.-eye),face,shade);
+    col=mix(col,vec3(1.,.69,.32),spark*.54);
+    gl_FragColor=vec4(film9(col),1.);
+   }`
+ return new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:vert,fragmentShader:frag})
+}

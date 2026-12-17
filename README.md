@@ -1,10 +1,5 @@
 # Gladiators: Bloodlines of War · v0.10
 
-> [!WARNING]
-> **Partial source transfer.** This branch holds 77 verified files from the 336-file v0.10 project. The game cannot be built from this checkpoint. Keep the original project and its model archives until the transfer is complete.
->
-> The [file inventory](v0.10-files.tsv) records the size and Git blob ID of every expected file. The full source tree from commit `796f830` has Git ID `afd9a08fb3351e3ecab12417062f20e76d8ad6e7`. The instructions below apply to that complete tree.
-
 A historical one-on-one fighting game for desktop browsers and Windows x64. Pick from 20 fighters and use each fighter’s weapons, armor, projectiles, specials and two combo routes in CPU matches or practice.
 
 **From a fresh clone**, run `node work/release10.cjs` at the repository root. Open [the generated HTML](#build-the-browser-game) locally in Chrome or Edge. The build needs Node.js and the files in this repository. It runs offline without installing npm packages.

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "111_33",
+    "desc": "Throwing",
+    "fps": 120,
+    "n": 2069,
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/111/111.asf",
+        "sha256": "8fe67a2163f1f70ed985e34abe0e3ff4af7f5da76f2f3c178d59759cb18bba16"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/111/111_33.amc",
+        "sha256": "df4d3517aedf102ab1fd620fceab5eb2fd1e7117f8c5c58599370611ff9f8aab"
+      }
+    ]
+  },
+  {
+    "id": "113_24",
+    "desc": "Throw",
+    "fps": 120,
+    "n": 1105,
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/113/113.asf",
+        "sha256": "7787c299639b95360a6469542d6543002b0b2d2d1cb6866c20bc11651ea74d63"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/113/113_24.amc",
+        "sha256": "e1c603d6d8e65be86613a0b9bbe9c8409e89d4f7a9f48336b0af043ef3b2d022"
+      }
+    ]
+  },
+  {
+    "id": "124_01",
+    "desc": "Baseball Pitch",
+    "fps": 120,
+    "n": 643,
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/124/124.asf",
+        "sha256": "b0e6a62b7e151200497b8bbcf42d0e95800decabec9254f8653e57dcde45dd45"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/124/124_01.amc",
+        "sha256": "7fd098ab1b535c38a3a6ae7c82f7c87299e177ce665dd65fa19db110e22f0857"
+      }
+    ]
+  },
+  {
+    "id": "02_09",
+    "desc": "Swordplay",
+    "fps": 120,
+    "n": 1033,
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02.asf",
+        "sha256": "c9f5ff45b4437b279f58b95dacf017afd3135373096274df69436a9354d796cf"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02_09.amc",
+        "sha256": "a217c49c4d3e834b9a7da1ccaffb12f0b8aeed9b7c90c114b365e5f3d265a6df"
+      }
+    ]
+  },
+  {
+    "id": "13_17",
+    "desc": "Boxing",
+    "fps": 120,
+    "n": 4840,
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/13/13.asf",
+        "sha256": "eb33390bcbccb739d7622bd583fd9be55020868f68689aa6f2060ad688df10dc"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/13/13_17.amc",
+        "sha256": "f024bfe30728fb01debc868c011df16be5d8cca95e8a734dfe00c59722c4cfd1"
+      }
+    ]
+  }
+]

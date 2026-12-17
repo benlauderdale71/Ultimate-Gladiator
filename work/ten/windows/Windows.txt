@@ -1,0 +1,29 @@
+Gladiators: Bloodlines of War   /   v0.10   /   Windows x64
+
+Extract the whole ZIP to one folder. Keep the Game folder beside both
+executables. Open Gladiators - Bloodlines of War.exe for portable play.
+The game needs WebGL 2, a compatible graphics driver, and .NET Framework
+4.8 on Windows 10 or 11. The executables are unsigned.
+
+Install.exe optionally copies the game into your account's Programs
+folder and creates a desktop shortcut. It requests no administrator
+rights. Close the game before removing it from Windows Settings under
+Apps, or run Install.exe again. The original download and local browser
+profile remain. The profile folder is
+%LOCALAPPDATA%\Gladiators - Bloodlines of War.
+
+F11 switches full screen in the native window. Alt+F4 closes the game.
+
+The launcher uses the installed Microsoft WebView2 runtime when matching
+WebView2 SDK assemblies are available. It checks Visual Studio 18 and
+an optional adjacent WebView2 folder with the Microsoft SDK x64 loader
+and .NET Framework Core assembly. Microsoft components are not included.
+
+If that combination is unavailable, the launcher opens a local Edge app
+window or the default browser. A temporary loopback listener provides
+only the game page and texture files on 127.0.0.1. Close the window or
+tab to end the session. The listener exits after a short delay or three
+minutes without a heartbeat. No internet connection is needed.
+
+Launching Game\index.html directly may prevent the browser from loading
+the 3D textures. Use the desktop launcher for the complete experience.

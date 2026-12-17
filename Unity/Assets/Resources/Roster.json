@@ -1,0 +1,2698 @@
+{
+  "fighters": [
+    {
+      "id": 0,
+      "title": "SPARTAN",
+      "prop": "Spear",
+      "style": "Shield pressure",
+      "tip": "Guard blocks chip damage. Your special can absorb one hit.",
+      "color": "#ff9062",
+      "moves": [
+        "Shield",
+        "Boot",
+        "Spear"
+      ],
+      "trait": "wall",
+      "fx": "line",
+      "ranged": false,
+      "approach": 2,
+      "speed": 3.88,
+      "dash": 7,
+      "dashSpeed": 13,
+      "jump": 14.9,
+      "stride": 21,
+      "stature": 1.03,
+      "accel": 0.9,
+      "back": 0.72,
+      "cooldown": 38,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 6,
+          "recovery": 16,
+          "range": 152,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 9,
+          "recovery": 17,
+          "range": 175,
+          "damage": 8,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 13,
+          "recovery": 19,
+          "range": 211,
+          "damage": 11,
+          "stun": 17,
+          "push": 33,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "asd",
+          "name": "SUN BREAK",
+          "pose": 10,
+          "damage": 13,
+          "push": 67,
+          "lift": 6,
+          "bonus": 5
+        },
+        {
+          "keys": "sdd",
+          "name": "IRON WALL",
+          "pose": 6,
+          "damage": 8,
+          "push": 121,
+          "lift": 3,
+          "bonus": 5
+        }
+      ],
+      "specialName": "WRATH OF SPARTA",
+      "special": {
+        "beats": [
+          13,
+          27
+        ],
+        "poses": [
+          4,
+          6
+        ],
+        "damage": [
+          12,
+          15
+        ],
+        "close": 17,
+        "knock": 102,
+        "lift": 6,
+        "recovery": 23,
+        "reach": 222
+      },
+      "cpu": {
+        "delay": 14,
+        "guard": 0.32,
+        "space": 166,
+        "attack": 0.8979199999999999,
+        "rush": 0.44176
+      },
+      "endurance": 1.1,
+      "stats": {
+        "strength": 84,
+        "agility": 64,
+        "armor": 84,
+        "skill": 85,
+        "material": "Bronze cuirass",
+        "head": 87,
+        "torso": 96,
+        "legs": 60
+      },
+      "styleTip": "Block a strike, then tap A for a stronger shield check.",
+      "distance": {
+        "name": "Javelin",
+        "kind": "spear",
+        "hit": 20,
+        "damage": 13,
+        "recovery": 20,
+        "range": 905,
+        "speed": 27,
+        "cooldown": 202,
+        "arc": 95,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 1,
+      "title": "SAMURAI",
+      "prop": "Katana",
+      "style": "Precision counter",
+      "tip": "A guard timed just before impact briefly stuns your rival.",
+      "color": "#cac2ff",
+      "moves": [
+        "Check",
+        "Kick",
+        "Katana"
+      ],
+      "trait": "parry",
+      "fx": "rise",
+      "ranged": false,
+      "approach": 2.4,
+      "speed": 4.76,
+      "dash": 7,
+      "dashSpeed": 15.4,
+      "jump": 15.6,
+      "stride": 17,
+      "stature": 0.995,
+      "accel": 1.2,
+      "back": 0.9,
+      "cooldown": 32,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 153,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 174,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 12,
+          "recovery": 17,
+          "range": 199,
+          "damage": 10,
+          "stun": 17,
+          "push": 29,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "aad",
+          "name": "RISING MOON",
+          "pose": 10,
+          "damage": 16,
+          "push": 53,
+          "lift": 9,
+          "bonus": 5
+        },
+        {
+          "keys": "dsa",
+          "name": "FALLING PETALS",
+          "pose": 5,
+          "damage": 10,
+          "push": 69,
+          "lift": 3,
+          "bonus": 5
+        }
+      ],
+      "specialName": "HONOR OF THE FALLEN",
+      "special": {
+        "beats": [
+          9,
+          18,
+          30
+        ],
+        "poses": [
+          4,
+          6,
+          10
+        ],
+        "damage": [
+          7,
+          7,
+          12
+        ],
+        "close": 16,
+        "knock": 62,
+        "lift": 9,
+        "recovery": 17,
+        "reach": 210
+      },
+      "cpu": {
+        "delay": 11,
+        "guard": 0.3,
+        "space": 160,
+        "attack": 0.88384,
+        "rush": 0.48751999999999995
+      },
+      "endurance": 1,
+      "stats": {
+        "strength": 74,
+        "agility": 82,
+        "armor": 75,
+        "skill": 97,
+        "material": "Lacquered iron",
+        "head": 85,
+        "torso": 89,
+        "legs": 43
+      },
+      "styleTip": "Parry, then answer with D for a decisive draw cut.",
+      "distance": {
+        "name": "Iron dart",
+        "kind": "dart",
+        "hit": 13,
+        "damage": 8,
+        "recovery": 14,
+        "range": 716,
+        "speed": 30,
+        "cooldown": 128,
+        "arc": 74,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 2,
+      "title": "NAVY SEAL",
+      "prop": "Carbine",
+      "style": "Mobile pressure",
+      "tip": "A long dash closes space. Your special chains five rapid hits.",
+      "color": "#70e7db",
+      "moves": [
+        "Check",
+        "Kick",
+        "Carbine"
+      ],
+      "trait": "burst",
+      "fx": "streak",
+      "ranged": true,
+      "approach": 0,
+      "speed": 5.57,
+      "dash": 10,
+      "dashSpeed": 15.6,
+      "jump": 15.1,
+      "stride": 15,
+      "stature": 0.973,
+      "accel": 1.4,
+      "back": 0.83,
+      "cooldown": 29,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 155,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 9,
+          "recovery": 16,
+          "range": 171,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 14,
+          "recovery": 22,
+          "range": 1170,
+          "damage": 10,
+          "stun": 17,
+          "push": 22,
+          "type": "shot"
+        }
+      },
+      "combos": [
+        {
+          "keys": "saa",
+          "name": "RIPTIDE",
+          "pose": 4,
+          "damage": 14,
+          "push": 41,
+          "lift": 2,
+          "bonus": 5
+        },
+        {
+          "keys": "ada",
+          "name": "UNDERTOW",
+          "pose": 9,
+          "damage": 11,
+          "push": 87,
+          "lift": 4,
+          "bonus": 5
+        }
+      ],
+      "specialName": "MIDNIGHT TIDE",
+      "special": {
+        "beats": [
+          10,
+          16,
+          22,
+          29,
+          38
+        ],
+        "poses": [
+          6,
+          6,
+          6,
+          6,
+          10
+        ],
+        "damage": [
+          3,
+          3,
+          4,
+          4,
+          10
+        ],
+        "close": 0,
+        "knock": 73,
+        "lift": 3,
+        "recovery": 21,
+        "reach": 1200
+      },
+      "cpu": {
+        "delay": 10,
+        "guard": 0.15,
+        "space": 245,
+        "attack": 0.87088,
+        "rush": 0.52964
+      },
+      "endurance": 0.95,
+      "stats": {
+        "strength": 70,
+        "agility": 87,
+        "armor": 77,
+        "skill": 90,
+        "material": "Ballistic vest",
+        "head": 65,
+        "torso": 87,
+        "legs": 26
+      },
+      "styleTip": "Stay inside 300 units to keep the carbine at full power.",
+      "distance": {
+        "name": "Aimed shot",
+        "kind": "bullet",
+        "hit": 21,
+        "damage": 11,
+        "recovery": 20,
+        "range": 1200,
+        "speed": 51,
+        "cooldown": 216,
+        "arc": 4,
+        "type": "shot",
+        "pose": 6,
+        "stun": 13,
+        "push": 28
+      }
+    },
+    {
+      "id": 3,
+      "title": "VIKING",
+      "prop": "Axe",
+      "style": "Heavy advance",
+      "tip": "Your special resists a hit and ends with a heavy knockback.",
+      "color": "#ffb65e",
+      "moves": [
+        "Shield",
+        "Boot",
+        "Axe"
+      ],
+      "trait": "brace",
+      "fx": "fall",
+      "ranged": false,
+      "approach": 2.9,
+      "speed": 3.64,
+      "dash": 8,
+      "dashSpeed": 12.8,
+      "jump": 14.7,
+      "stride": 23,
+      "stature": 1.064,
+      "accel": 0.81,
+      "back": 0.7,
+      "cooldown": 44,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 6,
+          "recovery": 16,
+          "range": 151,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 9,
+          "recovery": 17,
+          "range": 174,
+          "damage": 10,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 13,
+          "recovery": 19,
+          "range": 201,
+          "damage": 15,
+          "stun": 17,
+          "push": 43,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "dsd",
+          "name": "FJORD BREAKER",
+          "pose": 6,
+          "damage": 6,
+          "push": 124,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "ass",
+          "name": "IRON TIDE",
+          "pose": 10,
+          "damage": 14,
+          "push": 65,
+          "lift": 6,
+          "bonus": 5
+        }
+      ],
+      "specialName": "NORTH SEA FURY",
+      "special": {
+        "beats": [
+          12,
+          26,
+          44
+        ],
+        "poses": [
+          4,
+          10,
+          6
+        ],
+        "damage": [
+          7,
+          9,
+          14
+        ],
+        "close": 14,
+        "knock": 137,
+        "lift": 5,
+        "recovery": 27,
+        "reach": 212
+      },
+      "cpu": {
+        "delay": 15,
+        "guard": 0.21,
+        "space": 161,
+        "attack": 0.90176,
+        "rush": 0.42928
+      },
+      "endurance": 1.12,
+      "stats": {
+        "strength": 96,
+        "agility": 57,
+        "armor": 76,
+        "skill": 77,
+        "material": "Riveted mail",
+        "head": 75,
+        "torso": 89,
+        "legs": 27
+      },
+      "styleTip": "Hit guard with D to drain extra stamina with the axe.",
+      "distance": {
+        "name": "Throwing axe",
+        "kind": "axe",
+        "hit": 22,
+        "damage": 16,
+        "recovery": 23,
+        "range": 766,
+        "speed": 21,
+        "cooldown": 243,
+        "arc": 146,
+        "type": "cut",
+        "pose": 6,
+        "stun": 13,
+        "push": 52
+      }
+    },
+    {
+      "id": 4,
+      "title": "MONGOL ARCHER",
+      "prop": "Recurve bow",
+      "style": "Moving volley",
+      "tip": "Fast retreats create room for a three-part volley.",
+      "color": "#ffc588",
+      "moves": [
+        "Check",
+        "Kick",
+        "Bow"
+      ],
+      "trait": "retreat",
+      "fx": "arrow",
+      "ranged": true,
+      "approach": 0,
+      "speed": 5.15,
+      "dash": 8,
+      "dashSpeed": 14.3,
+      "jump": 16.1,
+      "stride": 16,
+      "stature": 0.958,
+      "accel": 1.2,
+      "back": 1.12,
+      "cooldown": 34,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 154,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 6,
+          "hit": 9,
+          "recovery": 16,
+          "range": 171,
+          "damage": 8,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 10,
+          "hit": 13,
+          "recovery": 19,
+          "range": 1170,
+          "damage": 11,
+          "stun": 17,
+          "push": 28,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "aas",
+          "name": "STEPPE WIND",
+          "pose": 6,
+          "damage": 17,
+          "push": 98,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "dass",
+          "name": "DUST TRAIL",
+          "pose": 10,
+          "damage": 8,
+          "push": 78,
+          "lift": 4,
+          "bonus": 9
+        }
+      ],
+      "specialName": "HORIZON VOLLEY",
+      "special": {
+        "beats": [
+          13,
+          25,
+          38
+        ],
+        "poses": [
+          10,
+          10,
+          10
+        ],
+        "damage": [
+          8,
+          8,
+          11
+        ],
+        "close": 0,
+        "knock": 90,
+        "lift": 4,
+        "recovery": 18,
+        "reach": 1200
+      },
+      "cpu": {
+        "delay": 10,
+        "guard": 0.17,
+        "space": 317,
+        "attack": 0.8775999999999999,
+        "rush": 0.5078
+      },
+      "endurance": 0.96,
+      "stats": {
+        "strength": 66,
+        "agility": 91,
+        "armor": 56,
+        "skill": 93,
+        "material": "Leather scales",
+        "head": 64,
+        "torso": 84,
+        "legs": 52
+      },
+      "styleTip": "Back away before firing D for a stronger parting shot.",
+      "distance": {
+        "name": "Flight arrow",
+        "kind": "arrow",
+        "hit": 15,
+        "damage": 12,
+        "recovery": 14,
+        "range": 1180,
+        "speed": 39,
+        "cooldown": 136,
+        "arc": 44,
+        "type": "pierce",
+        "pose": 10,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 5,
+      "title": "CRUSADER",
+      "prop": "Longsword",
+      "style": "Armored sweep",
+      "tip": "Take reduced damage from the first hit as your special winds up.",
+      "color": "#ffdcb5",
+      "moves": [
+        "Bump",
+        "Kick",
+        "Sword"
+      ],
+      "trait": "brace",
+      "fx": "fall",
+      "ranged": false,
+      "approach": 2.1,
+      "speed": 3.39,
+      "dash": 7,
+      "dashSpeed": 12.2,
+      "jump": 14.05,
+      "stride": 24,
+      "stature": 1.046,
+      "accel": 0.73,
+      "back": 0.67,
+      "cooldown": 47,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 6,
+          "recovery": 16,
+          "range": 151,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 9,
+          "recovery": 17,
+          "range": 176,
+          "damage": 9,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 13,
+          "recovery": 22,
+          "range": 221,
+          "damage": 14,
+          "stun": 17,
+          "push": 47,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "dda",
+          "name": "STONE GATE",
+          "pose": 4,
+          "damage": 6,
+          "push": 78,
+          "lift": 4,
+          "bonus": 5
+        },
+        {
+          "keys": "asdd",
+          "name": "CITADEL",
+          "pose": 10,
+          "damage": 6,
+          "push": 117,
+          "lift": 6,
+          "bonus": 9
+        }
+      ],
+      "specialName": "FALLING BANNER",
+      "special": {
+        "beats": [
+          18,
+          37
+        ],
+        "poses": [
+          5,
+          10
+        ],
+        "damage": [
+          12,
+          18
+        ],
+        "close": 13,
+        "knock": 114,
+        "lift": 6,
+        "recovery": 27,
+        "reach": 232
+      },
+      "cpu": {
+        "delay": 16,
+        "guard": 0.36,
+        "space": 171,
+        "attack": 0.90576,
+        "rush": 0.41628
+      },
+      "endurance": 1.14,
+      "stats": {
+        "strength": 94,
+        "agility": 49,
+        "armor": 91,
+        "skill": 81,
+        "material": "Padded mail",
+        "head": 96,
+        "torso": 97,
+        "legs": 65
+      },
+      "styleTip": "Your padded mail softens one strike as F winds up.",
+      "distance": {
+        "name": "War javelin",
+        "kind": "spear",
+        "hit": 23,
+        "damage": 14,
+        "recovery": 22,
+        "range": 887,
+        "speed": 26,
+        "cooldown": 215,
+        "arc": 105,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 6,
+      "title": "ROMAN LEGIONARY",
+      "prop": "Gladius",
+      "style": "Compact defense",
+      "tip": "Hold guard to stop chip damage. Short recovery favors close exchanges.",
+      "color": "#ff938a",
+      "moves": [
+        "Bash",
+        "Knee",
+        "Gladius"
+      ],
+      "trait": "wall",
+      "fx": "line",
+      "ranged": false,
+      "approach": 3,
+      "speed": 4.16,
+      "dash": 7,
+      "dashSpeed": 13.9,
+      "jump": 14.4,
+      "stride": 20,
+      "stature": 1.002,
+      "accel": 1.09,
+      "back": 0.74,
+      "cooldown": 31,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 6,
+          "recovery": 16,
+          "range": 152,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 17,
+          "range": 172,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 11,
+          "recovery": 16,
+          "range": 171,
+          "damage": 10,
+          "stun": 17,
+          "push": 21,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "sas",
+          "name": "EAGLE STANDARD",
+          "pose": 5,
+          "damage": 13,
+          "push": 62,
+          "lift": 4,
+          "bonus": 5
+        },
+        {
+          "keys": "dsaa",
+          "name": "RED RANKS",
+          "pose": 6,
+          "damage": 8,
+          "push": 85,
+          "lift": 2,
+          "bonus": 9
+        }
+      ],
+      "specialName": "MARCH OF ROME",
+      "special": {
+        "beats": [
+          10,
+          19,
+          29,
+          41
+        ],
+        "poses": [
+          4,
+          6,
+          4,
+          10
+        ],
+        "damage": [
+          5,
+          6,
+          6,
+          9
+        ],
+        "close": 18,
+        "knock": 86,
+        "lift": 5,
+        "recovery": 19,
+        "reach": 182
+      },
+      "cpu": {
+        "delay": 13,
+        "guard": 0.38,
+        "space": 146,
+        "attack": 0.89344,
+        "rush": 0.45631999999999995
+      },
+      "endurance": 1.12,
+      "stats": {
+        "strength": 81,
+        "agility": 67,
+        "armor": 89,
+        "skill": 86,
+        "material": "Segmented iron",
+        "head": 84,
+        "torso": 97,
+        "legs": 38
+      },
+      "styleTip": "Throw E at a guarded rival. The pilum punishes shields.",
+      "distance": {
+        "name": "Pilum",
+        "kind": "spear",
+        "hit": 21,
+        "damage": 15,
+        "recovery": 23,
+        "range": 832,
+        "speed": 24,
+        "cooldown": 238,
+        "arc": 116,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 49
+      }
+    },
+    {
+      "id": 7,
+      "title": "ZULU WARRIOR",
+      "prop": "Short spear",
+      "style": "Bounding rush",
+      "tip": "An explosive dash and a quick recovery reward forward movement.",
+      "color": "#f1d284",
+      "moves": [
+        "Bash",
+        "Knee",
+        "Spear"
+      ],
+      "trait": "rush",
+      "fx": "line",
+      "ranged": false,
+      "approach": 4.5,
+      "speed": 5.71,
+      "dash": 9,
+      "dashSpeed": 15.7,
+      "jump": 16.4,
+      "stride": 15,
+      "stature": 1.031,
+      "accel": 1.61,
+      "back": 0.77,
+      "cooldown": 26,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 155,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 173,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 12,
+          "recovery": 19,
+          "range": 190,
+          "damage": 9,
+          "stun": 17,
+          "push": 26,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "ads",
+          "name": "BUFFALO RUN",
+          "pose": 5,
+          "damage": 11,
+          "push": 72,
+          "lift": 6,
+          "bonus": 5
+        },
+        {
+          "keys": "sada",
+          "name": "STORM LINE",
+          "pose": 10,
+          "damage": 8,
+          "push": 96,
+          "lift": 3,
+          "bonus": 9
+        }
+      ],
+      "specialName": "THUNDER RUN",
+      "special": {
+        "beats": [
+          10,
+          20,
+          31
+        ],
+        "poses": [
+          9,
+          4,
+          6
+        ],
+        "damage": [
+          7,
+          8,
+          10
+        ],
+        "close": 22,
+        "knock": 103,
+        "lift": 4,
+        "recovery": 15,
+        "reach": 201
+      },
+      "cpu": {
+        "delay": 10,
+        "guard": 0.18,
+        "space": 155,
+        "attack": 0.86864,
+        "rush": 0.53692
+      },
+      "endurance": 0.98,
+      "stats": {
+        "strength": 86,
+        "agility": 96,
+        "armor": 25,
+        "skill": 82,
+        "material": "Rawhide",
+        "head": 7,
+        "torso": 22,
+        "legs": 33
+      },
+      "styleTip": "Dash into S for a stronger close knee strike.",
+      "distance": {
+        "name": "Isijula",
+        "kind": "spear",
+        "hit": 16,
+        "damage": 12,
+        "recovery": 16,
+        "range": 939,
+        "speed": 29,
+        "cooldown": 168,
+        "arc": 89,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 8,
+      "title": "RAJPUT",
+      "prop": "Talwar",
+      "style": "Curved sweeps",
+      "tip": "Turn a timed guard into a counter. Your special rises on its last beat.",
+      "color": "#ffa75a",
+      "moves": [
+        "Feint",
+        "Bash",
+        "Talwar"
+      ],
+      "trait": "parry",
+      "fx": "rise",
+      "ranged": false,
+      "approach": 2.8,
+      "speed": 4.69,
+      "dash": 8,
+      "dashSpeed": 13.5,
+      "jump": 15.65,
+      "stride": 18,
+      "stature": 1.008,
+      "accel": 1.22,
+      "back": 0.88,
+      "cooldown": 34,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 153,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 174,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 12,
+          "recovery": 18,
+          "range": 196,
+          "damage": 10,
+          "stun": 17,
+          "push": 35,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "sda",
+          "name": "SUN COURT",
+          "pose": 4,
+          "damage": 9,
+          "push": 51,
+          "lift": 7,
+          "bonus": 5
+        },
+        {
+          "keys": "adsa",
+          "name": "AMBER GATE",
+          "pose": 10,
+          "damage": 8,
+          "push": 97,
+          "lift": 6,
+          "bonus": 9
+        }
+      ],
+      "specialName": "SAFFRON CROWN",
+      "special": {
+        "beats": [
+          12,
+          22,
+          36
+        ],
+        "poses": [
+          5,
+          6,
+          10
+        ],
+        "damage": [
+          7,
+          8,
+          11
+        ],
+        "close": 17,
+        "knock": 82,
+        "lift": 9,
+        "recovery": 19,
+        "reach": 207
+      },
+      "cpu": {
+        "delay": 12,
+        "guard": 0.25,
+        "space": 158,
+        "attack": 0.88496,
+        "rush": 0.48388
+      },
+      "endurance": 1,
+      "stats": {
+        "strength": 76,
+        "agility": 81,
+        "armor": 70,
+        "skill": 91,
+        "material": "Fine mail",
+        "head": 58,
+        "torso": 86,
+        "legs": 45
+      },
+      "styleTip": "Answer a parry with S to land a harder shield bash.",
+      "distance": {
+        "name": "Light lance",
+        "kind": "spear",
+        "hit": 18,
+        "damage": 12,
+        "recovery": 18,
+        "range": 861,
+        "speed": 28,
+        "cooldown": 181,
+        "arc": 78,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 9,
+      "title": "PERSIAN IMMORTAL",
+      "prop": "Spear",
+      "style": "Long reach",
+      "tip": "Keep your distance. Your long reach and pushback open space.",
+      "color": "#e0a9ff",
+      "moves": [
+        "Check",
+        "Kick",
+        "Spear"
+      ],
+      "trait": "reach",
+      "fx": "line",
+      "ranged": false,
+      "approach": 1.1,
+      "speed": 3.96,
+      "dash": 7,
+      "dashSpeed": 14.9,
+      "jump": 14.86,
+      "stride": 22,
+      "stature": 1.037,
+      "accel": 1,
+      "back": 0.94,
+      "cooldown": 40,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 6,
+          "recovery": 16,
+          "range": 152,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 7,
+          "recovery": 17,
+          "range": 177,
+          "damage": 8,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 10,
+          "recovery": 20,
+          "range": 235,
+          "damage": 12,
+          "stun": 17,
+          "push": 49,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "dad",
+          "name": "ROYAL LINE",
+          "pose": 6,
+          "damage": 11,
+          "push": 126,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "ssad",
+          "name": "GOLDEN RANK",
+          "pose": 10,
+          "damage": 10,
+          "push": 94,
+          "lift": 5,
+          "bonus": 9
+        }
+      ],
+      "specialName": "PERSIAN DAWN",
+      "special": {
+        "beats": [
+          15,
+          32
+        ],
+        "poses": [
+          6,
+          10
+        ],
+        "damage": [
+          13,
+          15
+        ],
+        "close": 15,
+        "knock": 141,
+        "lift": 4,
+        "recovery": 21,
+        "reach": 246
+      },
+      "cpu": {
+        "delay": 14,
+        "guard": 0.28,
+        "space": 178,
+        "attack": 0.89664,
+        "rush": 0.44592
+      },
+      "endurance": 1.04,
+      "stats": {
+        "strength": 81,
+        "agility": 69,
+        "armor": 78,
+        "skill": 88,
+        "material": "Bronze scales",
+        "head": 73,
+        "torso": 93,
+        "legs": 53
+      },
+      "styleTip": "Strike with the spear tip at the far end of D range.",
+      "distance": {
+        "name": "Cast spear",
+        "kind": "spear",
+        "hit": 18,
+        "damage": 13,
+        "recovery": 19,
+        "range": 970,
+        "speed": 29,
+        "cooldown": 189,
+        "arc": 85,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 10,
+      "title": "AZTEC JAGUAR",
+      "prop": "Macuahuitl",
+      "style": "Leaping pressure",
+      "tip": "A high jump and an arcing special carry you forward.",
+      "color": "#88e0bf",
+      "moves": [
+        "Bump",
+        "Reach",
+        "Club"
+      ],
+      "trait": "leap",
+      "fx": "fall",
+      "ranged": false,
+      "approach": 3.6,
+      "speed": 4.94,
+      "dash": 9,
+      "dashSpeed": 13.3,
+      "jump": 16.9,
+      "stride": 17,
+      "stature": 1.021,
+      "accel": 1.46,
+      "back": 0.79,
+      "cooldown": 37,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 154,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 173,
+          "damage": 9,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 11,
+          "recovery": 17,
+          "range": 185,
+          "damage": 13,
+          "stun": 17,
+          "push": 37,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "ssd",
+          "name": "JADE FANG",
+          "pose": 6,
+          "damage": 10,
+          "push": 86,
+          "lift": 6,
+          "bonus": 5
+        },
+        {
+          "keys": "aasd",
+          "name": "CANOPY FALL",
+          "pose": 10,
+          "damage": 13,
+          "push": 104,
+          "lift": 4,
+          "bonus": 9
+        }
+      ],
+      "specialName": "OBSIDIAN LEAP",
+      "special": {
+        "beats": [
+          19,
+          31
+        ],
+        "poses": [
+          10,
+          6
+        ],
+        "damage": [
+          14,
+          15
+        ],
+        "close": 14,
+        "knock": 119,
+        "lift": 6,
+        "recovery": 23,
+        "reach": 196
+      },
+      "cpu": {
+        "delay": 11,
+        "guard": 0.16,
+        "space": 153,
+        "attack": 0.88096,
+        "rush": 0.49688
+      },
+      "endurance": 1.05,
+      "stats": {
+        "strength": 91,
+        "agility": 85,
+        "armor": 52,
+        "skill": 74,
+        "material": "Quilted cotton",
+        "head": 61,
+        "torso": 93,
+        "legs": 79
+      },
+      "styleTip": "Land D while descending to add force to the club.",
+      "distance": {
+        "name": "Atlatl dart",
+        "kind": "dart",
+        "hit": 20,
+        "damage": 14,
+        "recovery": 20,
+        "range": 1050,
+        "speed": 32,
+        "cooldown": 201,
+        "arc": 91,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 11,
+      "title": "MĀORI WARRIOR",
+      "prop": "Taiaha",
+      "style": "Rhythmic footwork",
+      "tip": "A springing step leads into alternating sweep attacks.",
+      "color": "#f5bb84",
+      "moves": [
+        "Tap",
+        "Punch",
+        "Taiaha"
+      ],
+      "trait": "flow",
+      "fx": "sweep",
+      "ranged": false,
+      "approach": 2,
+      "speed": 5.03,
+      "dash": 8,
+      "dashSpeed": 14,
+      "jump": 16.23,
+      "stride": 16,
+      "stature": 1.029,
+      "accel": 1.28,
+      "back": 0.99,
+      "cooldown": 32,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 154,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 176,
+          "damage": 8,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 11,
+          "recovery": 18,
+          "range": 218,
+          "damage": 11,
+          "stun": 17,
+          "push": 40,
+          "type": "blunt"
+        }
+      },
+      "combos": [
+        {
+          "keys": "das",
+          "name": "SURF BREAK",
+          "pose": 5,
+          "damage": 12,
+          "push": 74,
+          "lift": 4,
+          "bonus": 5
+        },
+        {
+          "keys": "sdsa",
+          "name": "COASTAL GALE",
+          "pose": 10,
+          "damage": 6,
+          "push": 86,
+          "lift": 6,
+          "bonus": 9
+        }
+      ],
+      "specialName": "ROLLING SURF",
+      "special": {
+        "beats": [
+          10,
+          22,
+          32,
+          45
+        ],
+        "poses": [
+          4,
+          5,
+          6,
+          10
+        ],
+        "damage": [
+          5,
+          7,
+          7,
+          9
+        ],
+        "close": 17,
+        "knock": 106,
+        "lift": 6,
+        "recovery": 18,
+        "reach": 229
+      },
+      "cpu": {
+        "delay": 10,
+        "guard": 0.21,
+        "space": 169,
+        "attack": 0.87952,
+        "rush": 0.50156
+      },
+      "endurance": 1.03,
+      "stats": {
+        "strength": 89,
+        "agility": 86,
+        "armor": 39,
+        "skill": 84,
+        "material": "Woven flax",
+        "head": 6,
+        "torso": 65,
+        "legs": 40
+      },
+      "styleTip": "Vary your attacks. Each linked strike adds force.",
+      "distance": {
+        "name": "River stone",
+        "kind": "stone",
+        "hit": 14,
+        "damage": 9,
+        "recovery": 15,
+        "range": 743,
+        "speed": 24,
+        "cooldown": 131,
+        "arc": 152,
+        "type": "blunt",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 12,
+      "title": "MAMLUK",
+      "prop": "Saber",
+      "style": "Hit and retreat",
+      "tip": "Your special carries you in, then a retreat creates space.",
+      "color": "#6de4ef",
+      "moves": [
+        "Check",
+        "Punch",
+        "Saber"
+      ],
+      "trait": "exit",
+      "fx": "sweep",
+      "ranged": false,
+      "approach": 3.1,
+      "speed": 5.26,
+      "dash": 8,
+      "dashSpeed": 15.2,
+      "jump": 15.8,
+      "stride": 17,
+      "stature": 0.998,
+      "accel": 1.34,
+      "back": 1.03,
+      "cooldown": 30,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 154,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 174,
+          "damage": 8,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 12,
+          "recovery": 17,
+          "range": 197,
+          "damage": 11,
+          "stun": 17,
+          "push": 28,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "add",
+          "name": "CRESCENT TURN",
+          "pose": 10,
+          "damage": 11,
+          "push": 80,
+          "lift": 6,
+          "bonus": 5
+        },
+        {
+          "keys": "ddas",
+          "name": "SANDSTORM",
+          "pose": 5,
+          "damage": 6,
+          "push": 115,
+          "lift": 3,
+          "bonus": 9
+        }
+      ],
+      "specialName": "DESERT CROSSING",
+      "special": {
+        "beats": [
+          10,
+          21,
+          33
+        ],
+        "poses": [
+          4,
+          6,
+          10
+        ],
+        "damage": [
+          7,
+          8,
+          12
+        ],
+        "close": 20,
+        "knock": 81,
+        "lift": 4,
+        "recovery": 20,
+        "reach": 208
+      },
+      "cpu": {
+        "delay": 11,
+        "guard": 0.23,
+        "space": 159,
+        "attack": 0.87584,
+        "rush": 0.51352
+      },
+      "endurance": 1,
+      "stats": {
+        "strength": 75,
+        "agility": 88,
+        "armor": 58,
+        "skill": 89,
+        "material": "Quilted coat",
+        "head": 67,
+        "torso": 86,
+        "legs": 55
+      },
+      "styleTip": "Finish F, then press E to punish pursuit with a javelin.",
+      "distance": {
+        "name": "Light javelin",
+        "kind": "spear",
+        "hit": 17,
+        "damage": 11,
+        "recovery": 17,
+        "range": 893,
+        "speed": 31,
+        "cooldown": 162,
+        "arc": 90,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 13,
+      "title": "HIGHLANDER",
+      "prop": "Claymore",
+      "style": "Heavy reach",
+      "tip": "A slow windup builds to one powerful hit with long reach.",
+      "color": "#abd8ab",
+      "moves": [
+        "Bump",
+        "Swing",
+        "Blade"
+      ],
+      "trait": "brace",
+      "fx": "fall",
+      "ranged": false,
+      "approach": 1.7,
+      "speed": 3.56,
+      "dash": 6,
+      "dashSpeed": 13.1,
+      "jump": 14.6,
+      "stride": 25,
+      "stature": 1.073,
+      "accel": 0.76,
+      "back": 0.69,
+      "cooldown": 48,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 6,
+          "recovery": 16,
+          "range": 151,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 9,
+          "recovery": 17,
+          "range": 177,
+          "damage": 10,
+          "stun": 15,
+          "push": 19,
+          "type": "cut"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 13,
+          "recovery": 20,
+          "range": 232,
+          "damage": 16,
+          "stun": 17,
+          "push": 55,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "dss",
+          "name": "GLEN ECHO",
+          "pose": 5,
+          "damage": 6,
+          "push": 106,
+          "lift": 4,
+          "bonus": 5
+        },
+        {
+          "keys": "asda",
+          "name": "HIGH PASS",
+          "pose": 10,
+          "damage": 6,
+          "push": 131,
+          "lift": 5,
+          "bonus": 9
+        }
+      ],
+      "specialName": "HIGHLAND FALL",
+      "special": {
+        "beats": [
+          23
+        ],
+        "poses": [
+          10
+        ],
+        "damage": [
+          31
+        ],
+        "close": 10,
+        "knock": 152,
+        "lift": 7,
+        "recovery": 30,
+        "reach": 243
+      },
+      "cpu": {
+        "delay": 16,
+        "guard": 0.24,
+        "space": 176,
+        "attack": 0.90304,
+        "rush": 0.42512
+      },
+      "endurance": 1.15,
+      "stats": {
+        "strength": 99,
+        "agility": 54,
+        "armor": 33,
+        "skill": 80,
+        "material": "Wool and hide",
+        "head": 4,
+        "torso": 68,
+        "legs": 27
+      },
+      "styleTip": "Space D at the outer arc for a heavy claymore cut.",
+      "distance": {
+        "name": "Hand axe",
+        "kind": "axe",
+        "hit": 21,
+        "damage": 15,
+        "recovery": 24,
+        "range": 729,
+        "speed": 22,
+        "cooldown": 225,
+        "arc": 129,
+        "type": "cut",
+        "pose": 6,
+        "stun": 13,
+        "push": 52
+      }
+    },
+    {
+      "id": 14,
+      "title": "MING GUARD",
+      "prop": "Dao",
+      "style": "Steady counter",
+      "tip": "A precisely timed guard sets up a short, fast counter.",
+      "color": "#ffa490",
+      "moves": [
+        "Check",
+        "Reach",
+        "Dao"
+      ],
+      "trait": "parry",
+      "fx": "rise",
+      "ranged": false,
+      "approach": 3.1,
+      "speed": 4.43,
+      "dash": 7,
+      "dashSpeed": 14.25,
+      "jump": 15.35,
+      "stride": 19,
+      "stature": 1.012,
+      "accel": 1.19,
+      "back": 0.92,
+      "cooldown": 35,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 153,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 173,
+          "damage": 8,
+          "stun": 15,
+          "push": 19,
+          "type": "cut"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 11,
+          "recovery": 17,
+          "range": 191,
+          "damage": 12,
+          "stun": 17,
+          "push": 32,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "ssa",
+          "name": "PALACE GATE",
+          "pose": 4,
+          "damage": 12,
+          "push": 58,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "daas",
+          "name": "VERMILION ARC",
+          "pose": 10,
+          "damage": 11,
+          "push": 90,
+          "lift": 7,
+          "bonus": 9
+        }
+      ],
+      "specialName": "RED BANNER",
+      "special": {
+        "beats": [
+          11,
+          21,
+          33
+        ],
+        "poses": [
+          6,
+          5,
+          10
+        ],
+        "damage": [
+          9,
+          7,
+          11
+        ],
+        "close": 15,
+        "knock": 84,
+        "lift": 6,
+        "recovery": 17,
+        "reach": 202
+      },
+      "cpu": {
+        "delay": 12,
+        "guard": 0.35,
+        "space": 156,
+        "attack": 0.8891199999999999,
+        "rush": 0.47036
+      },
+      "endurance": 1.04,
+      "stats": {
+        "strength": 77,
+        "agility": 73,
+        "armor": 83,
+        "skill": 94,
+        "material": "Iron lamellar",
+        "head": 86,
+        "torso": 96,
+        "legs": 72
+      },
+      "styleTip": "Parry and tap A for a stronger close counter.",
+      "distance": {
+        "name": "Flying dart",
+        "kind": "dart",
+        "hit": 15,
+        "damage": 10,
+        "recovery": 16,
+        "range": 799,
+        "speed": 33,
+        "cooldown": 152,
+        "arc": 66,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 15,
+      "title": "JANISSARY",
+      "prop": "Yataghan",
+      "style": "Close pursuit",
+      "tip": "Short recovery lets you keep pressure between attacks.",
+      "color": "#fba7a3",
+      "moves": [
+        "Tap",
+        "Kick",
+        "Blade"
+      ],
+      "trait": "rush",
+      "fx": "sweep",
+      "ranged": false,
+      "approach": 4.2,
+      "speed": 4.98,
+      "dash": 8,
+      "dashSpeed": 14.8,
+      "jump": 15.17,
+      "stride": 18,
+      "stature": 1.01,
+      "accel": 1.3,
+      "back": 0.76,
+      "cooldown": 28,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 154,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 6,
+          "hit": 8,
+          "recovery": 16,
+          "range": 172,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 10,
+          "hit": 12,
+          "recovery": 18,
+          "range": 174,
+          "damage": 9,
+          "stun": 17,
+          "push": 24,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "asa",
+          "name": "GOLDEN HORN",
+          "pose": 4,
+          "damage": 13,
+          "push": 48,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "sdad",
+          "name": "BANNER RUSH",
+          "pose": 10,
+          "damage": 8,
+          "push": 106,
+          "lift": 5,
+          "bonus": 9
+        }
+      ],
+      "specialName": "BOSPHORUS RUSH",
+      "special": {
+        "beats": [
+          9,
+          16,
+          25,
+          37
+        ],
+        "poses": [
+          4,
+          5,
+          6,
+          10
+        ],
+        "damage": [
+          5,
+          5,
+          7,
+          8
+        ],
+        "close": 21,
+        "knock": 82,
+        "lift": 5,
+        "recovery": 16,
+        "reach": 185
+      },
+      "cpu": {
+        "delay": 12,
+        "guard": 0.22,
+        "space": 147,
+        "attack": 0.88032,
+        "rush": 0.49896
+      },
+      "endurance": 0.97,
+      "stats": {
+        "strength": 74,
+        "agility": 86,
+        "armor": 47,
+        "skill": 83,
+        "material": "Padded doublet",
+        "head": 39,
+        "torso": 77,
+        "legs": 39
+      },
+      "styleTip": "A dash into D adds force to the short blade.",
+      "distance": {
+        "name": "Flint pistol",
+        "kind": "bullet",
+        "hit": 23,
+        "damage": 16,
+        "recovery": 24,
+        "range": 1002,
+        "speed": 45,
+        "cooldown": 295,
+        "arc": 20,
+        "type": "shot",
+        "pose": 6,
+        "stun": 13,
+        "push": 28
+      }
+    },
+    {
+      "id": 16,
+      "title": "MUSKETEER",
+      "prop": "Rapier",
+      "style": "Lunge and evade",
+      "tip": "Fast retreats and a timed guard give you room to counter.",
+      "color": "#a5caff",
+      "moves": [
+        "Feint",
+        "Step",
+        "Rapier"
+      ],
+      "trait": "parry",
+      "fx": "line",
+      "ranged": false,
+      "approach": 3.4,
+      "speed": 5.48,
+      "dash": 9,
+      "dashSpeed": 16.2,
+      "jump": 15.68,
+      "stride": 16,
+      "stature": 0.991,
+      "accel": 1.52,
+      "back": 1.07,
+      "cooldown": 30,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 155,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 9,
+          "recovery": 16,
+          "range": 175,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 13,
+          "recovery": 19,
+          "range": 217,
+          "damage": 9,
+          "stun": 17,
+          "push": 29,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "sds",
+          "name": "BLUE SASH",
+          "pose": 5,
+          "damage": 9,
+          "push": 71,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "adad",
+          "name": "SILVER LINE",
+          "pose": 6,
+          "damage": 10,
+          "push": 92,
+          "lift": 4,
+          "bonus": 9
+        }
+      ],
+      "specialName": "ROYAL FLOURISH",
+      "special": {
+        "beats": [
+          8,
+          17,
+          29
+        ],
+        "poses": [
+          6,
+          4,
+          10
+        ],
+        "damage": [
+          6,
+          6,
+          12
+        ],
+        "close": 23,
+        "knock": 93,
+        "lift": 3,
+        "recovery": 16,
+        "reach": 228
+      },
+      "cpu": {
+        "delay": 10,
+        "guard": 0.3,
+        "space": 169,
+        "attack": 0.87232,
+        "rush": 0.52496
+      },
+      "endurance": 0.94,
+      "stats": {
+        "strength": 59,
+        "agility": 95,
+        "armor": 31,
+        "skill": 98,
+        "material": "Leather buff",
+        "head": 9,
+        "torso": 88,
+        "legs": 26
+      },
+      "styleTip": "Time D at the tip of the rapier, especially after a parry.",
+      "distance": {
+        "name": "Pistol shot",
+        "kind": "bullet",
+        "hit": 22,
+        "damage": 15,
+        "recovery": 21,
+        "range": 1066,
+        "speed": 48,
+        "cooldown": 271,
+        "arc": 16,
+        "type": "shot",
+        "pose": 6,
+        "stun": 13,
+        "push": 28
+      }
+    },
+    {
+      "id": 17,
+      "title": "NUBIAN ARCHER",
+      "prop": "Longbow",
+      "style": "Distance control",
+      "tip": "A deliberate windup sends one powerful shot across the arena.",
+      "color": "#f4d987",
+      "moves": [
+        "Check",
+        "Punch",
+        "Bow"
+      ],
+      "trait": "longbow",
+      "fx": "arrow",
+      "ranged": true,
+      "approach": 0,
+      "speed": 4.31,
+      "dash": 8,
+      "dashSpeed": 13.2,
+      "jump": 15.89,
+      "stride": 20,
+      "stature": 1.025,
+      "accel": 1.11,
+      "back": 1.04,
+      "cooldown": 42,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 153,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 172,
+          "damage": 10,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 12,
+          "recovery": 20,
+          "range": 1170,
+          "damage": 12,
+          "stun": 17,
+          "push": 44,
+          "type": "pierce"
+        }
+      },
+      "combos": [
+        {
+          "keys": "dds",
+          "name": "RIVER BEND",
+          "pose": 5,
+          "damage": 6,
+          "push": 93,
+          "lift": 4,
+          "bonus": 5
+        },
+        {
+          "keys": "saad",
+          "name": "NILE CURRENT",
+          "pose": 10,
+          "damage": 14,
+          "push": 116,
+          "lift": 4,
+          "bonus": 9
+        }
+      ],
+      "specialName": "GOLDEN HORIZON",
+      "special": {
+        "beats": [
+          22
+        ],
+        "poses": [
+          6
+        ],
+        "damage": [
+          29
+        ],
+        "close": 0,
+        "knock": 140,
+        "lift": 5,
+        "recovery": 24,
+        "reach": 1200
+      },
+      "cpu": {
+        "delay": 13,
+        "guard": 0.22,
+        "space": 384,
+        "attack": 0.8910399999999999,
+        "rush": 0.46412
+      },
+      "endurance": 1.02,
+      "stats": {
+        "strength": 78,
+        "agility": 76,
+        "armor": 28,
+        "skill": 95,
+        "material": "Linen",
+        "head": 13,
+        "torso": 66,
+        "legs": 38
+      },
+      "styleTip": "Fire E from beyond 400 units for more armor penetration.",
+      "distance": {
+        "name": "Heavy arrow",
+        "kind": "arrow",
+        "hit": 21,
+        "damage": 17,
+        "recovery": 22,
+        "range": 1190,
+        "speed": 37,
+        "cooldown": 195,
+        "arc": 62,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 18,
+      "title": "ONNA-BUGEISHA",
+      "prop": "Naginata",
+      "style": "Sweeping arcs",
+      "tip": "Your longest sweep lifts the rival and opens the distance.",
+      "color": "#ffacc7",
+      "moves": [
+        "Tap",
+        "Kick",
+        "Sweep"
+      ],
+      "trait": "reach",
+      "fx": "rise",
+      "ranged": false,
+      "approach": 1.6,
+      "speed": 4.57,
+      "dash": 7,
+      "dashSpeed": 15,
+      "jump": 15.95,
+      "stride": 19,
+      "stature": 0.984,
+      "accel": 1.23,
+      "back": 0.96,
+      "cooldown": 37,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 153,
+          "damage": 6,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 177,
+          "damage": 9,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 11,
+          "recovery": 16,
+          "range": 238,
+          "damage": 14,
+          "stun": 17,
+          "push": 43,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "sad",
+          "name": "PLUM BLOSSOM",
+          "pose": 6,
+          "damage": 14,
+          "push": 90,
+          "lift": 7,
+          "bonus": 5
+        },
+        {
+          "keys": "dasd",
+          "name": "WINTER MOON",
+          "pose": 10,
+          "damage": 6,
+          "push": 121,
+          "lift": 6,
+          "bonus": 9
+        }
+      ],
+      "specialName": "SILVER CRESCENT",
+      "special": {
+        "beats": [
+          14,
+          27,
+          40
+        ],
+        "poses": [
+          5,
+          6,
+          10
+        ],
+        "damage": [
+          9,
+          9,
+          11
+        ],
+        "close": 14,
+        "knock": 119,
+        "lift": 9,
+        "recovery": 21,
+        "reach": 249
+      },
+      "cpu": {
+        "delay": 12,
+        "guard": 0.26,
+        "space": 179,
+        "attack": 0.88688,
+        "rush": 0.47763999999999995
+      },
+      "endurance": 1,
+      "stats": {
+        "strength": 72,
+        "agility": 83,
+        "armor": 74,
+        "skill": 96,
+        "material": "Laced iron",
+        "head": 9,
+        "torso": 95,
+        "legs": 58
+      },
+      "styleTip": "Catch the rival at the outer edge of D to maximize its sweep.",
+      "distance": {
+        "name": "Thrown blade",
+        "kind": "knife",
+        "hit": 14,
+        "damage": 11,
+        "recovery": 14,
+        "range": 762,
+        "speed": 33,
+        "cooldown": 146,
+        "arc": 99,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    },
+    {
+      "id": 19,
+      "title": "AGOJIE",
+      "prop": "Machete",
+      "style": "Relentless pace",
+      "tip": "The fastest footwork on the roster keeps you close through four hits.",
+      "color": "#e7a8f0",
+      "moves": [
+        "Tap",
+        "Kick",
+        "Blade"
+      ],
+      "trait": "flow",
+      "fx": "sweep",
+      "ranged": false,
+      "approach": 4.1,
+      "speed": 5.87,
+      "dash": 9,
+      "dashSpeed": 15,
+      "jump": 16.35,
+      "stride": 14,
+      "stature": 0.973,
+      "accel": 1.72,
+      "back": 0.86,
+      "cooldown": 25,
+      "normals": {
+        "a": {
+          "pose": 4,
+          "hit": 5,
+          "recovery": 15,
+          "range": 155,
+          "damage": 5,
+          "stun": 13,
+          "push": 10,
+          "type": "blunt"
+        },
+        "s": {
+          "pose": 5,
+          "hit": 8,
+          "recovery": 16,
+          "range": 172,
+          "damage": 7,
+          "stun": 15,
+          "push": 19,
+          "type": "blunt"
+        },
+        "d": {
+          "pose": 6,
+          "hit": 12,
+          "recovery": 17,
+          "range": 177,
+          "damage": 10,
+          "stun": 17,
+          "push": 27,
+          "type": "cut"
+        }
+      },
+      "combos": [
+        {
+          "keys": "daa",
+          "name": "DUSK RUN",
+          "pose": 4,
+          "damage": 12,
+          "push": 51,
+          "lift": 3,
+          "bonus": 5
+        },
+        {
+          "keys": "asas",
+          "name": "SCARLET SASH",
+          "pose": 5,
+          "damage": 13,
+          "push": 82,
+          "lift": 5,
+          "bonus": 9
+        }
+      ],
+      "specialName": "DAHOMEY SURGE",
+      "special": {
+        "beats": [
+          9,
+          17,
+          26,
+          37
+        ],
+        "poses": [
+          4,
+          6,
+          5,
+          10
+        ],
+        "damage": [
+          5,
+          5,
+          6,
+          9
+        ],
+        "close": 20,
+        "knock": 89,
+        "lift": 4,
+        "recovery": 14,
+        "reach": 188
+      },
+      "cpu": {
+        "delay": 9,
+        "guard": 0.17,
+        "space": 149,
+        "attack": 0.86608,
+        "rush": 0.54524
+      },
+      "endurance": 0.95,
+      "stats": {
+        "strength": 77,
+        "agility": 99,
+        "armor": 30,
+        "skill": 88,
+        "material": "Woven cotton",
+        "head": 10,
+        "torso": 80,
+        "legs": 35
+      },
+      "styleTip": "Keep moving forward. Combo finishers hit harder on the run.",
+      "distance": {
+        "name": "Hunting spear",
+        "kind": "spear",
+        "hit": 17,
+        "damage": 12,
+        "recovery": 17,
+        "range": 914,
+        "speed": 27,
+        "cooldown": 173,
+        "arc": 97,
+        "type": "pierce",
+        "pose": 6,
+        "stun": 13,
+        "push": 37
+      }
+    }
+  ]
+}

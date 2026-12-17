@@ -1,0 +1,255 @@
+[
+  {
+    "id": "02_02",
+    "description": "Walk",
+    "fps": 120,
+    "frames": 298,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=2",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02.asf",
+        "sha256": "c9f5ff45b4437b279f58b95dacf017afd3135373096274df69436a9354d796cf"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02_02.amc",
+        "sha256": "2ece9e0c7791c5c0fef5a951eccfe7e985caeb734667b1d1ea089cfedffd8a6e"
+      }
+    ],
+    "jsonHash": "ca33dab64026be5308988984a39dc6ba26d6f1a8624fff246f73e234d9ef952f",
+    "maxLengthDeltaMm": 0.0223,
+    "lowFootY": [
+      -0.02177,
+      0.0692
+    ]
+  },
+  {
+    "id": "02_04",
+    "description": "Jump, balance",
+    "fps": 120,
+    "frames": 483,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=2",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02.asf",
+        "sha256": "c9f5ff45b4437b279f58b95dacf017afd3135373096274df69436a9354d796cf"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02_04.amc",
+        "sha256": "77a6885616eb91a76304149a42575cb8479ef9dd118b329e4d1de6046766491f"
+      }
+    ],
+    "jsonHash": "592c6000f763fe800f7752409a1ea7125db55047f926af6046e734faa12ac0df",
+    "maxLengthDeltaMm": 0.0237,
+    "lowFootY": [
+      0.03879,
+      0.47906
+    ]
+  },
+  {
+    "id": "02_05",
+    "description": "Punch/strike",
+    "fps": 120,
+    "frames": 1854,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=2",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02.asf",
+        "sha256": "c9f5ff45b4437b279f58b95dacf017afd3135373096274df69436a9354d796cf"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02_05.amc",
+        "sha256": "b370aae1972be9bf73d49a6c94ca74dda01a5cb5ab2f4cce7f61d4d08ca9a611"
+      }
+    ],
+    "jsonHash": "0e015837f4c225b20cf143c51116198fcf49405f813e09308046668cbb3ea795",
+    "maxLengthDeltaMm": 0.0256,
+    "lowFootY": [
+      0.0373,
+      0.05463
+    ]
+  },
+  {
+    "id": "02_07",
+    "description": "Swordplay",
+    "fps": 120,
+    "frames": 2251,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=2",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02.asf",
+        "sha256": "c9f5ff45b4437b279f58b95dacf017afd3135373096274df69436a9354d796cf"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02_07.amc",
+        "sha256": "6171216b0bd691843096798431a5f201b9d1340503cf89ce20180b6143597cd8"
+      }
+    ],
+    "jsonHash": "4a593633d87afa82c382c67f35b49503dd24cf80976759902a3c905e7568284c",
+    "maxLengthDeltaMm": 0.0271,
+    "lowFootY": [
+      0.03065,
+      0.05106
+    ]
+  },
+  {
+    "id": "02_08",
+    "description": "Swordplay",
+    "fps": 120,
+    "frames": 1500,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=2",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02.asf",
+        "sha256": "c9f5ff45b4437b279f58b95dacf017afd3135373096274df69436a9354d796cf"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/02/02_08.amc",
+        "sha256": "cbf08bb1aeba0487330b0096adb634170f6ddc617c19349b8954a99904a19634"
+      }
+    ],
+    "jsonHash": "abbb46dccf94761d01ffa329debc77964382a0d4c0ef1d04080dd86073d402a0",
+    "maxLengthDeltaMm": 0.0253,
+    "lowFootY": [
+      0.03595,
+      0.07072
+    ]
+  },
+  {
+    "id": "76_03",
+    "description": "Avoid attacker",
+    "fps": 120,
+    "frames": 1082,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=76",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/76/76.asf",
+        "sha256": "d2b2764a1a1cc2a6ee312255764d52c73a320418265fa5a36b595d9695d7936d"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/76/76_03.amc",
+        "sha256": "6028247dc2f1b40ecc9cecfd083f74d905c9091bd8b57e2c3ed5dbce3c01b721"
+      }
+    ],
+    "jsonHash": "16ca7a3702f847ff78ba7e233f7bb902c9f42c999602194886f98da5044fce0b",
+    "maxLengthDeltaMm": 0.0263,
+    "lowFootY": [
+      0.02449,
+      0.06094
+    ]
+  },
+  {
+    "id": "76_04",
+    "description": "Defensive guard pose",
+    "fps": 120,
+    "frames": 417,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=76",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/76/76.asf",
+        "sha256": "d2b2764a1a1cc2a6ee312255764d52c73a320418265fa5a36b595d9695d7936d"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/76/76_04.amc",
+        "sha256": "027036c1f240a8f47d4b66b5c5b916049046c73f604a42abf6a3de02957c6572"
+      }
+    ],
+    "jsonHash": "85bb23f73ec72ba4b46576e6aed5e38ac98079a00f3d8ba0f4668dfee3e9c9dc",
+    "maxLengthDeltaMm": 0.0238,
+    "lowFootY": [
+      0.02679,
+      0.04732
+    ]
+  },
+  {
+    "id": "135_04",
+    "description": "Front Kick",
+    "fps": 120,
+    "frames": 1316,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=135",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/135/135.asf",
+        "sha256": "bdce70f4beff58066f77260f2ca651ac38e27c1c33f63aec3752379a0b555e00"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/135/135_04.amc",
+        "sha256": "1cdc63fd44db1c550b9147cca42b883b1ad96353b6b8d2fac44cefa2344017be"
+      }
+    ],
+    "jsonHash": "7f8d9db0d4b064fd613957e90f4a43b87f058acc74b13614ee402ef854d1539b",
+    "maxLengthDeltaMm": 0.0262,
+    "lowFootY": [
+      0.01029,
+      0.0536
+    ]
+  },
+  {
+    "id": "135_07",
+    "description": "Mawashigeri",
+    "fps": 120,
+    "frames": 1472,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=135",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/135/135.asf",
+        "sha256": "bdce70f4beff58066f77260f2ca651ac38e27c1c33f63aec3752379a0b555e00"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/135/135_07.amc",
+        "sha256": "f2d29e7994d2d69cdff7d539771df473f86cdcd217ee597161bd287fc8c54d22"
+      }
+    ],
+    "jsonHash": "120e12041cf06749ccda366680b9262f0e7f63490c73ffc2b482c144dc47e974",
+    "maxLengthDeltaMm": 0.025,
+    "lowFootY": [
+      0.00649,
+      0.07233
+    ]
+  },
+  {
+    "id": "79_86",
+    "description": "Shooting bow and arrow",
+    "fps": 60,
+    "frames": 681,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=79",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/79/79.asf",
+        "sha256": "aa7fb254b0e7b9155df59e0f0cf76cbe34c476c6f4b3f015e63d5ae170d2fe2d"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/79/79_86.amc",
+        "sha256": "44c237bf5d6e4dc79487fc03b4d52a106ac95fa56eae745ad6d99c7a794c5288"
+      }
+    ],
+    "jsonHash": "cba8fc1452b74c34ca5408be35b21861a479bde85ac910785f2bebf3891a3bc0",
+    "maxLengthDeltaMm": 0.0251,
+    "lowFootY": [
+      0.01036,
+      0.05858
+    ]
+  },
+  {
+    "id": "79_96",
+    "description": "Shooting a gun",
+    "fps": 60,
+    "frames": 559,
+    "metadata": "https://mocap.cs.cmu.edu/search.php?subjectnumber=79",
+    "sources": [
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/79/79.asf",
+        "sha256": "aa7fb254b0e7b9155df59e0f0cf76cbe34c476c6f4b3f015e63d5ae170d2fe2d"
+      },
+      {
+        "url": "http://mocap.cs.cmu.edu/subjects/79/79_96.amc",
+        "sha256": "93b88cd9015bd91b4c62c6d0abc78d23838fb53f0f183a124e2940935629516c"
+      }
+    ],
+    "jsonHash": "e38192a17b9da293ad07c2da80536ef5777eed1e7c7dc5c30ebd72f658f6db5e",
+    "maxLengthDeltaMm": 0.0235,
+    "lowFootY": [
+      0.04529,
+      0.06155
+    ]
+  }
+]

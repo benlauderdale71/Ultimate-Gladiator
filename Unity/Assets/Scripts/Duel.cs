@@ -1,0 +1,870 @@
+using System;
+using System.Collections.Generic;
+
+namespace Gladiators
+{
+    // These fields mirror the data exported from work/v10spec.js. JsonUtility
+    // serializes fields, so keep the original names and array shapes.
+    [Serializable] public class Roster { public Fighter[] fighters; }
+
+    [Serializable] public class Fighter
+    {
+        public int id, dash, stride, cooldown;
+        public float approach, speed, dashSpeed, jump, stature, accel, back, endurance;
+        public bool ranged;
+        public string title, prop, style, tip, color, trait, fx, styleTip, specialName;
+        public string[] moves;
+        public Normals normals;
+        public DistanceMove distance;
+        public Combo[] combos;
+        public Special special;
+        public Cpu cpu;
+        public Stats stats;
+    }
+
+    [Serializable] public class Normals
+    {
+        public Move a, s, d;
+        public Move Get(char key) { return key == 'a' ? a : key == 's' ? s : d; }
+    }
+
+    [Serializable] public class Move
+    {
+        public int pose, hit, recovery, range, damage, stun, push;
+        public string type;
+    }
+
+    [Serializable] public class DistanceMove : Move
+    {
+        public int speed, cooldown, arc;
+        public string name, kind;
+    }
+
+    [Serializable] public class Combo
+    {
+        public string keys, name;
+        public int pose, damage, push, lift, bonus;
+    }
+
+    [Serializable] public class Special
+    {
+        public int[] beats, poses, damage;
+        public int close, knock, lift, recovery, reach;
+    }
+
+    [Serializable] public class Stats
+    {
+        public int strength, agility, armor, skill, head, torso, legs;
+        public string material;
+    }
+
+    [Serializable] public class Cpu
+    {
+        public int delay, space;
+        public float guard, attack, rush;
+    }
+
+    // Pass movement and guard as held values. Other inputs are rising edges.
+    public struct InputFrame
+    {
+        public bool left, right, dash, jump, guard, a, s, d, e, f;
+    }
+
+    public sealed class Projectile
+    {
+        public float x, y, angle;
+        public string kind;
+        public int direction;
+        internal int age, speed, distance, arc, beat;
+        internal float startY;
+        internal Attack attack;
+    }
+
+    internal sealed class Attack
+    {
+        public char key;
+        public int age, hit, total, range, struck = -1;
+        public Move move;
+        public Special special;
+        public Combo finisher;
+        public string path;
+        public float origin, advance;
+        public bool ranged, connected, riposte, answer, running, dashed, withdrawing;
+
+        public int Chain { get { return Math.Max(1, path.Length); } }
+        public int Count { get { return special == null ? 1 : special.beats.Length; } }
+        public int Beat(int i) { return special == null ? hit : special.beats[i]; }
+        public int LastBeat { get { return Beat(Count - 1); } }
+    }
+
+    internal struct Button
+    {
+        public char key;
+        public int life;
+    }
+
+    public sealed class Combatant
+    {
+        public Fighter fighter;
+        public float x, y, hp = 100, armor = 100, energy = 30, guard = 100;
+        public int direction, clip, hits, hitFlash, messageTicks, rangeCooldown;
+        public float phase;
+        public bool blocking;
+        public string message = "";
+        public Projectile projectile { get { return shots.Count == 0 ? null : shots[0]; } }
+        public IReadOnlyList<Projectile> projectiles { get { return shots; } }
+
+        internal readonly List<Projectile> shots = new List<Projectile>(4);
+        internal readonly List<Button> buttons = new List<Button>(4);
+        internal Attack attack;
+        internal float vx, vy, jumpSpeed, stridePhase, initialX;
+        internal int guardAge, guardLock, guardRest, parryCooldown, counterTime, answerTime;
+        internal int dash, dashCooldown, driveTime, withdrawTime, retreat, mobility, hitTimer;
+        internal int stun, initialStun, streak, window;
+        internal char entry;
+        internal string path = "";
+        internal bool jumpBuffered, armored, guarded;
+
+        internal Combatant(Fighter fighter, int direction)
+        {
+            this.fighter = fighter;
+            this.direction = direction;
+            x = -direction;
+        }
+
+        internal void Show(string text, int duration)
+        {
+            message = text;
+            messageTicks = duration;
+        }
+    }
+
+    /// <summary>One round at 60 Hz. World coordinates are metres, Y points up.
+    /// The roster's distances, speeds and timings use 110 units/m and 60 ticks/s.</summary>
+    public sealed class Duel
+    {
+        const float Units = 110f, Gravity = .87f;
+        const int RoundTicks = 3600;
+        public Combatant left, right;
+        public bool finished;
+        public int ticksRemaining = RoundTicks, winner, freeze;
+
+        struct Contact
+        {
+            public Combatant attacker, target;
+            public Attack attack;
+            public Projectile shot;
+            public int beat;
+        }
+
+        readonly List<Contact> contacts = new List<Contact>(6);
+        readonly Random random;
+        InputFrame aiHeld;
+        int read;
+        bool counter;
+        char learned;
+
+        public Duel(Fighter left, Fighter right) : this(left, right, Environment.TickCount) { }
+
+        public Duel(Fighter left, Fighter right, int seed)
+        {
+            if (left == null || right == null) throw new ArgumentNullException(left == null ? "left" : "right");
+            this.left = new Combatant(left, 1);
+            this.right = new Combatant(right, -1);
+            random = new Random(seed);
+        }
+
+        public void Step(InputFrame input) { Tick(input, default(InputFrame), true); }
+
+        // Local versus, training and tests share the exact same combat rules.
+        public void Step(InputFrame input, InputFrame opponent) { Tick(input, opponent, false); }
+
+        void Tick(InputFrame input, InputFrame opponent, bool cpu)
+        {
+            if (finished) return;
+            Buffer(left, input);
+            if (!cpu) Buffer(right, opponent);
+            if (freeze > 0) { freeze--; return; }
+            if (cpu)
+            {
+                opponent = Computer();
+                Buffer(right, opponent);
+            }
+            left.initialX = left.x;
+            right.initialX = right.x;
+            Advance(left, right, input);
+            Advance(right, left, opponent);
+            Bounds();
+            // Collect both sides before any interruption. Simultaneous attacks
+            // can trade and neither fighter has a movement or turn advantage.
+            contacts.Clear();
+            Collect(left, right);
+            Collect(right, left);
+            foreach (Contact hit in contacts) Impact(hit, cpu);
+            Bounds();
+            ticksRemaining--;
+            if (ticksRemaining == 0 || left.hp <= 0 || right.hp <= 0)
+            {
+                finished = true;
+                winner = Math.Sign(left.hp - right.hp);
+                freeze = 0;
+                EndRound(left);
+                EndRound(right);
+            }
+            Animate(left);
+            Animate(right);
+        }
+
+        static void EndRound(Combatant p)
+        {
+            p.shots.Clear();
+            p.attack = null;
+            p.blocking = false;
+            p.stun = p.dash = 0;
+            p.y = p.vy = p.vx = 0;
+        }
+
+        static float Clamp(float n, float lo, float hi) { return Math.Max(lo, Math.Min(hi, n)); }
+        static int Round(double value) { return (int)Math.Floor(value + .5); }
+        static double Smooth(double lo, double hi, double value)
+        {
+            double t = Math.Max(0, Math.Min(1, (value - lo) / (hi - lo)));
+            return t * t * (3 - 2 * t);
+        }
+
+        void Bounds()
+        {
+            left.x = Clamp(left.x, -551 / Units, 445 / Units);
+            right.x = Clamp(right.x, -445 / Units, 551 / Units);
+            if ((right.x - left.x) * Units < 106)
+            {
+                left.x = Clamp((left.x + right.x) * .5f - 53 / Units, -551 / Units, 445 / Units);
+                right.x = left.x + 106 / Units;
+            }
+        }
+
+        static Combo Route(Fighter fighter, string prefix)
+        {
+            foreach (Combo route in fighter.combos)
+                if (route.keys.StartsWith(prefix, StringComparison.Ordinal)) return route;
+            return null;
+        }
+
+        static void Buffer(Combatant p, InputFrame input)
+        {
+            if (input.jump || input.dash)
+            {
+                p.jumpBuffered = input.jump;
+                p.mobility = 7;
+            }
+            if (input.a) Queue(p, 'a');
+            if (input.s) Queue(p, 's');
+            if (input.d) Queue(p, 'd');
+            if (input.e) Queue(p, 'e');
+            if (input.f) Queue(p, 'f');
+        }
+
+        static void Queue(Combatant p, char key)
+        {
+            if (key == 'e')
+            {
+                bool active = p.shots.Count > 0 || (p.attack != null && p.attack.key == 'e');
+                foreach (Button b in p.buttons) if (b.key == 'e') active = true;
+                if (active || p.rangeCooldown > 0)
+                {
+                    if (p.messageTicks == 0) p.Show(p.rangeCooldown > 0 ? "REARMING" : "SHOT ACTIVE", 20);
+                    return;
+                }
+            }
+            if (key == 'f' && (p.energy < 100 || p.shots.Count > 0 || (p.attack != null && p.attack.key == 'f')))
+            {
+                p.Show(p.energy < 100 ? "BUILD METER WITH HITS" : "SPECIAL ACTIVE", 32);
+                return;
+            }
+            if (p.buttons.Count >= 4) return;
+            string prefix = p.attack != null ? p.attack.path : p.path;
+            foreach (Button b in p.buttons) prefix += b.key;
+            bool combo = (p.attack == null || p.attack.path.Length > 0) && Route(p.fighter, prefix + key) != null;
+            p.buttons.Add(new Button { key = key, life = combo ? 35 + 14 * p.buttons.Count : 12 });
+        }
+
+        static void ResetRoute(Combatant p)
+        {
+            p.window = 0;
+            p.path = "";
+        }
+
+        static void StartAttack(Combatant p, Combo link)
+        {
+            char key = p.buttons[0].key;
+            p.buttons.RemoveAt(0);
+            if (key == 'e' && (p.rangeCooldown > 0 || p.shots.Count != 0)) return;
+            if (key == 'f' && (p.energy < 100 || p.shots.Count != 0)) return;
+            Fighter f = p.fighter;
+            Attack a = new Attack();
+            a.key = key;
+            a.path = link != null ? p.path + key : Route(f, key.ToString()) != null ? key.ToString() : "";
+            a.finisher = link != null && link.keys == a.path ? link : null;
+            a.move = key == 'e' ? f.distance : f.normals.Get(key);
+            a.special = key == 'f' ? f.special : null;
+            a.hit = key == 'f' ? f.special.beats[0] : link == null ? a.move.hit :
+                Math.Min(a.move.hit, a.finisher == null ? 6 : 8);
+            a.total = a.LastBeat + (key == 'f' ? f.special.recovery : a.move.recovery);
+            a.range = key == 'f' ? f.special.reach : a.move.range + (link == null ? 0 : 23);
+            a.ranged = key == 'e' || (f.ranged && (key == 'f' || key == 'd'));
+            a.origin = p.x;
+            a.dashed = p.driveTime > 0;
+            a.running = a.dashed || (link != null ? p.attack != null && p.attack.running : p.vx * p.direction > .58 * f.speed);
+            a.advance = Clamp(p.vx * p.direction / f.speed, 0, 1);
+            a.riposte = p.counterTime > 0;
+            a.answer = p.answerTime > 0;
+            a.withdrawing = p.withdrawTime > 0 || p.vx * p.direction < -.36 * f.speed;
+            p.counterTime = p.answerTime = p.driveTime = p.withdrawTime = 0;
+            p.streak = p.entry == key && link == null ? p.streak + 1 : 1;
+            p.entry = key;
+            if (link == null) p.hits = p.hitTimer = p.messageTicks = 0;
+            ResetRoute(p);
+            p.attack = a;
+            p.vx = 0;
+            p.blocking = false;
+            if (key == 'f')
+            {
+                p.energy = 0;
+                p.buttons.Clear();
+                p.armored = f.trait == "wall" || f.trait == "brace";
+                p.Show(f.specialName, 70);
+            }
+        }
+
+        static void Dec(ref int timer) { if (timer > 0) timer--; }
+
+        static void Advance(Combatant p, Combatant other, InputFrame input)
+        {
+            Fighter f = p.fighter;
+            Dec(ref p.hitFlash);
+            Dec(ref p.messageTicks);
+            Dec(ref p.hitTimer);
+            Dec(ref p.dashCooldown);
+            Dec(ref p.rangeCooldown);
+            Dec(ref p.parryCooldown);
+            Dec(ref p.guardRest);
+            Dec(ref p.counterTime);
+            Dec(ref p.answerTime);
+            Dec(ref p.driveTime);
+            Dec(ref p.withdrawTime);
+            Dec(ref p.mobility);
+            if (p.hitTimer == 0) p.hits = 0;
+            if (p.messageTicks == 0) p.message = "";
+            if (p.guardLock > 0)
+            {
+                if (--p.guardLock == 0) { p.guard = 45; p.guardRest = 18; }
+            }
+            else if (!p.blocking && p.stun == 0 && p.guardRest == 0)
+                p.guard = Math.Min(100, p.guard + .34f + .005f * f.stats.agility);
+            if (p.window > 0 && --p.window == 0) ResetRoute(p);
+            for (int i = p.buttons.Count - 1; i >= 0; i--)
+            {
+                Button b = p.buttons[i];
+                if (--b.life <= 0) p.buttons.RemoveAt(i);
+                else p.buttons[i] = b;
+            }
+            p.y = Math.Max(0, p.y + p.vy / Units);
+            p.vy = p.y == 0 ? 0 : p.vy - Gravity;
+            if (p.retreat > 0)
+            {
+                p.retreat--;
+                p.x -= p.direction * f.speed * .93f / Units;
+            }
+            if (p.stun > 0)
+            {
+                p.stun--;
+                p.blocking = p.guardLock == 0 && p.guarded && input.guard;
+                p.guardAge = p.blocking ? p.guardAge + 1 : 0;
+                return;
+            }
+            p.blocking = p.guarded = false;
+            if (p.attack != null && AdvanceAttack(p, other.initialX)) return;
+            bool grounded = p.y == 0 && p.vy == 0;
+            bool guard = input.guard && grounded && p.guardLock == 0;
+            if (guard && p.dash <= 3) p.dash = 0;
+            if (p.dash > 0)
+            {
+                double t = (f.dash - p.dash + .5) / f.dash;
+                p.x += p.direction * f.dashSpeed * (float)(.46 + .84 * Math.Sin(Math.PI * t)) / Units;
+                p.dash--;
+                p.driveTime = 13;
+                p.vx = 0;
+                return;
+            }
+            if (guard)
+            {
+                p.vx = p.mobility = 0;
+                p.blocking = true;
+                p.guardAge++;
+                p.buttons.Clear();
+                ResetRoute(p);
+                return;
+            }
+            p.guardAge = 0;
+            if (p.mobility > 0 && grounded)
+            {
+                if (p.jumpBuffered) { p.mobility = 0; p.vy = p.jumpSpeed = f.jump; }
+                else if (p.dashCooldown == 0)
+                {
+                    p.mobility = 0;
+                    p.dash = f.dash;
+                    p.dashCooldown = f.cooldown;
+                    p.vx = 0;
+                    return;
+                }
+            }
+            int axis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+            float wanted = axis * f.speed * (axis == -p.direction ? f.back : 1);
+            float gain = (p.y > 0 ? .35f : 1) * f.accel * (axis == 0 ? 1.3f : 1) * (.77f + f.stats.agility * .003f);
+            p.vx += Clamp(wanted - p.vx, -gain, gain);
+            p.x += p.vx / Units;
+            if (p.buttons.Count > 0) StartAttack(p, NextLink(p));
+        }
+
+        static Combo NextLink(Combatant p)
+        {
+            return p.window == 0 || p.buttons.Count == 0 ? null : Route(p.fighter, p.path + p.buttons[0].key);
+        }
+
+        static void CloseGap(Combatant p, float enemyX, int stop, float speed)
+        {
+            float distance = Math.Abs(enemyX - p.x) * Units;
+            p.x += p.direction * Clamp(distance - stop, 0, speed) / Units;
+        }
+
+        static bool AdvanceAttack(Combatant p, float enemyX)
+        {
+            Attack a = p.attack;
+            Fighter f = p.fighter;
+            a.age++;
+            // A whiff cannot replay the remaining combo inputs in neutral.
+            if (!a.connected && !a.ranged && a.age == a.LastBeat + 3) p.buttons.Clear();
+            if (a.ranged && a.path.Length > 0 && a.age == a.hit + 8 && p.window == 0) p.buttons.Clear();
+            if (a.special != null && !f.ranged)
+            {
+                float speed = a.age > a.hit ? 6 : a.special.close * (float)(.48 + .7 * Math.Sin(Math.PI * a.age / a.hit));
+                if (f.trait == "leap" && a.age == 4 && p.y == 0) p.vy = p.jumpSpeed = 7;
+                if (a.age <= a.LastBeat) CloseGap(p, enemyX, f.trait == "reach" ? 164 : 133, speed);
+                if (a.age > a.hit) p.armored = false;
+            }
+            if (a.Chain > 1 && a.age <= a.hit) CloseGap(p, enemyX, 128, f.trait == "flow" ? 17 : 14);
+            if (a.key == 'd' && a.age < a.hit && !f.ranged) CloseGap(p, enemyX, 136, f.approach);
+            Combo link = NextLink(p);
+            if (link != null && a.connected && a.age >= a.hit + 3)
+            {
+                StartAttack(p, link);
+                return true;
+            }
+            bool footwork = p.mobility > 0 && a.connected && a.finisher == null && a.special == null &&
+                a.age >= a.total - 3 && p.y == 0 && p.vy == 0 && (p.jumpBuffered || p.dashCooldown == 0);
+            if (a.age < a.total && !footwork) return true;
+            p.attack = null;
+            p.armored = false;
+            return false;
+        }
+
+        // Shot height is measured from a 550-unit ground line in the authored
+        // hit profiles. World-space height is always positive above the ground.
+        static void Launch(Combatant p, Attack a, int beat)
+        {
+            Fighter f = p.fighter;
+            bool secondary = a.key == 'e';
+            string kind = secondary ? f.distance.kind : f.id == 2 ? "bullet" : "arrow";
+            int height = !secondary ? 393 : kind == "bullet" ? 354 : kind == "arrow" ? 344 : 323;
+            float y = p.y + (550 - height) / Units;
+            p.shots.Add(new Projectile {
+                attack = a, beat = beat, kind = kind, direction = p.direction,
+                x = p.x + p.direction * 72 / Units, distance = 72, y = y, startY = y,
+                angle = p.direction == 1 ? 0 : (float)Math.PI,
+                speed = secondary ? f.distance.speed : f.id == 2 ? 39 : f.id == 4 ? 29 : 33,
+                arc = secondary ? f.distance.arc : 0
+            });
+            if (secondary) p.rangeCooldown = f.distance.cooldown;
+        }
+
+        static float Height(Projectile z, int travel)
+        {
+            if (z.arc == 0) return z.startY;
+            float t = Clamp((travel - 72f) / (z.attack.range - 72), 0, 1);
+            return z.startY - t * ((z.kind == "bullet" ? 11 : 49) + z.arc * (t - .56f)) / Units;
+        }
+
+        static bool Intersects(Projectile z, float shotY, float targetY)
+        {
+            float h = 550 - (shotY - targetY) * Units;
+            if (z.arc == 0) return Math.Abs(h - 393) < 104;
+            return h >= 267 && h <= 488 - 63 * Smooth(10, 93, targetY * Units);
+        }
+
+        void Collect(Combatant p, Combatant o)
+        {
+            Attack a = p.attack;
+            if (a != null)
+            {
+                for (int i = a.struck + 1; i < a.Count; i++)
+                {
+                    int age = a.age - a.Beat(i);
+                    if (age < 0) break;
+                    if (a.ranged)
+                    {
+                        if (age == 0) { Launch(p, a, i); a.struck = i; }
+                    }
+                    else if (age <= (a.key == 'a' ? 1 : 2) && Math.Abs(o.x - p.x) * Units <= a.range + .0001f &&
+                        Math.Abs(o.y - p.y) * Units < 102)
+                    {
+                        a.struck = i;
+                        contacts.Add(new Contact { attacker = p, target = o, attack = a, beat = i });
+                    }
+                }
+            }
+            // Projectiles keep the original attack and velocity after the firing
+            // animation ends, even when the attacker gets interrupted.
+            for (int i = 0; i < p.shots.Count; i++)
+            {
+                Projectile z = p.shots[i];
+                z.age++;
+                float dx = z.direction * Math.Min(z.speed, z.attack.range - z.distance) / Units;
+                z.distance = Math.Min(z.attack.range, z.distance + z.speed);
+                z.x += dx;
+                float y = Height(z, z.distance);
+                if (z.arc != 0) z.angle = (float)Math.Atan2(y - z.y, dx);
+                z.y = y;
+                bool hit = Math.Abs(o.x - z.x) * Units < 42 && Intersects(z, z.y, o.y);
+                if (hit)
+                    contacts.Add(new Contact { attacker = p, target = o, attack = z.attack, beat = z.beat, shot = z });
+                if (hit || z.age >= 46 || z.distance >= z.attack.range || Math.Abs(z.x) * Units > 640)
+                    p.shots.RemoveAt(i--);
+            }
+        }
+
+        struct Strike
+        {
+            public int raw, damage, wear;
+        }
+
+        // Compute region, kinetic bonuses, armor coverage and wear at contact.
+        // The same formulas apply to both players; AI never changes these rolls.
+        static Strike Evaluate(Contact hit, bool far, bool parry)
+        {
+            Combatant p = hit.attacker, o = hit.target;
+            Fighter f = p.fighter;
+            Stats att = f.stats, def = o.fighter.stats;
+            Attack a = hit.attack;
+            int id = f.id, target = o.fighter.id, beat = hit.beat;
+            char key = a.key;
+            bool special = a.special != null, finish = a.finisher != null;
+            int pose = special ? a.special.poses[beat] : finish ? a.finisher.pose : a.move.pose;
+            string type = finish && !a.ranged ? f.normals.d.type : a.move.type;
+            if (special && !a.ranged && (pose == 4 || pose == 5)) type = "blunt";
+            bool cut = type == "cut", blunt = type == "blunt", shot = type == "shot";
+            bool high = (pose == 10 && (special || finish)) || (key == 'd' && (id == 3 || id == 5 || id == 13));
+            bool low = (key == 's' && (id == 0 || id == 1 || id == 3 || id == 4 || id == 7 || id == 15 || id == 18 || id == 19))
+                || (special && pose == 9);
+            float y = hit.shot != null ? 550 - (hit.shot.y - o.y) * Units :
+                (high ? 299 : low ? 447 : key == 'a' ? 359 : 376) - (p.y - o.y) * Units;
+            bool head = y < 328, legs = y > 420;
+            int power = special ? a.special.damage[beat] : finish ? a.finisher.damage : a.move.damage;
+            double gap = Math.Abs(o.x - a.origin) * Units;
+            double falloff = key == 'e' ? .72 + .28 * Smooth(110, 290, gap) - .12 * Smooth(.72 * a.range, a.range, gap) :
+                far && !special ? (shot ? .68 : .76) : 1;
+            double form = shot ? att.skill : blunt ? .64 * att.strength + .36 * att.agility :
+                cut ? .58 * att.strength + .42 * att.skill : .27 * att.strength + .73 * att.skill;
+            double factor = 1.09 + (form - 80) * .007 + (head ? .095 : 0);
+            if (a.riposte && beat == 0)
+            {
+                factor += .165;
+                if ((id == 1 && key == 'd') || (id == 8 && key == 's') || (id == 14 && key == 'a')) factor += .155;
+            }
+            if (a.answer && id == 0 && key == 'a') factor += .29;
+            if (a.dashed && ((id == 7 && key == 's') || (id == 15 && key == 'd'))) factor += .18;
+            if (a.withdrawing && ((id == 4 && key == 'd') || (id == 12 && key == 'e'))) factor += .14;
+            if (id == 10 && key == 'd' && p.y > 0 && p.vy < 0) factor += .17;
+            if (id == 19 && finish && a.running) factor += .19;
+            if (key == 'd' && !a.ranged)
+            {
+                double ratio = Math.Abs(o.x - p.x) * Units / a.range;
+                if (f.trait == "reach" || id == 0 || id == 16) factor += .19 * Smooth(.66, .91, ratio) - .055;
+                if (id == 3 || id == 5 || id == 10 || id == 13) factor += .095 * Smooth(.62, .82, ratio);
+            }
+            bool fast = f.trait == "rush" || f.trait == "flow";
+            if (!a.ranged) factor += a.advance * (fast ? .13 : .045);
+            if (a.Chain > 1 && id != 11 && fast) factor += .05;
+            int rhythm = id == 11 && a.Chain > 1 ? 1 : 0;
+            int raw = Math.Max(1, Round(power * factor * falloff) + rhythm);
+            double coverage = (head ? def.head : legs ? def.legs : def.torso) * .01;
+            double stop = cut ? .465 : blunt ? .255 : shot ? .159 : .358;
+            if (target == 2 && !head && !legs && shot) stop = .54;
+            if (target == 2 && !shot) stop *= .69;
+            if (target == 3 || target == 5 || target == 8) stop += cut ? .064 : blunt ? -.067 : -.036;
+            if ((target == 10 || target == 12 || target == 15) && blunt) stop += .08;
+            if (id == 6 && key == 'e') stop *= .55;
+            if (id == 17 && key == 'e' && gap >= 400) stop *= .43;
+            double aim = (att.skill - 80) * (blunt ? .0007 : .0022);
+            double absorption = Math.Max(.08, Math.Min(.54, stop - aim)) * def.armor * .01 * coverage * o.armor * .01;
+            int prevented = Round(raw * absorption);
+            int chip = o.fighter.trait == "wall" || parry ? 0 : Math.Min(Math.Max(0, (int)o.hp - 1), (int)Math.Ceiling(raw * .1));
+            double stress = blunt ? 1.64 : shot ? 1.51 : cut ? 1.17 : 1.01;
+            return new Strike {
+                raw = raw,
+                damage = o.blocking ? chip : Math.Max(1, Round((raw - prevented) * (o.armored ? .4 : 1))),
+                wear = o.blocking ? 0 : Math.Min((int)o.armor, Round((power * stress + 1) * coverage * (1.19 - def.armor * .0036)))
+            };
+        }
+
+        static void Halt(Combatant p, int stun)
+        {
+            p.stun = p.initialStun = stun;
+            p.retreat = p.dash = p.mobility = 0;
+            p.vx = 0;
+            p.attack = null;
+            p.armored = p.guarded = p.blocking = false;
+            p.buttons.Clear();
+            p.hits = p.hitTimer = p.streak = p.messageTicks = p.counterTime = p.answerTime = p.driveTime = p.withdrawTime = 0;
+            ResetRoute(p);
+        }
+
+        void Impact(Contact hit, bool cpu)
+        {
+            Combatant p = hit.attacker, o = hit.target;
+            Attack a = hit.attack;
+            int beat = hit.beat;
+            bool special = a.special != null;
+            bool end = a.finisher != null || (special && beat == a.Count - 1);
+            bool guard = o.blocking;
+            bool parry = guard && o.fighter.trait == "parry" && o.guardAge <= (o.fighter.id == 1 ? 6 : 4) && o.parryCooldown == 0;
+            bool far = a.ranged && Math.Abs(o.x - a.origin) * Units > 300;
+            Strike result = Evaluate(hit, far, parry);
+            o.armor -= result.wear;
+            a.connected = !guard && !o.armored;
+            if (a.connected)
+            {
+                p.hits++;
+                p.hitTimer = 54;
+                if (a.path.Length > 0 && p.attack == a && !far)
+                {
+                    p.path = a.path;
+                    if (a.finisher != null)
+                    {
+                        p.window = 0;
+                        if (cpu && p == left) learned = a.path[0];
+                        p.Show(a.finisher.name, 64);
+                    }
+                    else p.window = 24;
+                }
+                if (special) p.Show(p.fighter.specialName, 52);
+                Halt(o, end ? 17 : special ? Math.Max(13, a.Beat(beat + 1) - a.Beat(beat)) : far ? 10 : a.move.stun);
+                o.hitFlash = 6;
+                if (result.wear > 0 && o.armor == 0) o.Show("ARMOR BROKEN", 37);
+                int push = end ? (special ? a.special.knock : a.finisher.push) : special ? 7 : a.move.push;
+                o.x += p.direction * (far && !special ? Round(push * .48) : push) / Units;
+                if (end) o.vy = o.jumpSpeed = special ? a.special.lift : a.finisher.lift;
+                if (end && special && p.fighter.trait == "exit")
+                {
+                    p.retreat = 12;
+                    p.withdrawTime = a.special.recovery + 21;
+                }
+            }
+            else
+            {
+                p.hits = p.hitTimer = 0;
+                ResetRoute(p);
+                if (p.attack == a) p.buttons.Clear();
+                if (guard) Block(p, o, a, result.raw, parry, far, cpu);
+                else { o.armored = false; o.Show("ARMORED", 23); }
+            }
+            o.hp = Math.Max(0, o.hp - result.damage);
+            if (!special)
+            {
+                int bonus = a.connected && a.finisher != null ? a.finisher.bonus : 0;
+                p.energy = Math.Min(100, p.energy + (guard ? 2 : far ? 8 : 15 - a.Chain) + bonus);
+            }
+            o.energy = Math.Min(100, o.energy + (int)Math.Ceiling(result.damage * .83) + (parry ? 12 : 0));
+            freeze = Math.Max(freeze, guard ? 1 : end ? 5 : special || a.key == 'a' ? 2 : 3);
+        }
+
+        void Block(Combatant p, Combatant o, Attack a, int raw, bool parry, bool far, bool cpu)
+        {
+            o.guarded = true;
+            o.stun = o.initialStun = parry ? 2 : a.key == 'a' ? 5 : 7;
+            o.x += p.direction * (far ? 2 : 7) / Units;
+            o.answerTime = 23;
+            o.Show(parry ? "PARRY" : "GUARD", 22);
+            if (parry)
+            {
+                o.parryCooldown = 70;
+                o.guard = Math.Min(100, o.guard + 15);
+                o.counterTime = 20;
+                if (!far) Halt(p, 20);
+                if (cpu && o == right) { read = 0; counter = true; }
+                return;
+            }
+            int id = p.fighter.id;
+            double load = a.key == 'f' ? raw * 1.8 : a.key == 'e' ? (id == 6 ? 62 : raw * 2.7) :
+                a.key == 'd' ? (id == 3 ? 42 : 34) : a.key == 's' ? 23 : 15;
+            double pressure = .56 + p.fighter.stats.strength * .0055;
+            o.guard = Math.Max(0, o.guard - Round(load * pressure * (far ? (a.key == 'e' ? .74 : .44) : 1) / o.fighter.endurance));
+            o.guardRest = 26;
+            if (o.guard == 0)
+            {
+                Halt(o, 26);
+                o.guardLock = 26;
+                o.guardAge = 0;
+                o.Show("GUARD BREAK", 35);
+            }
+        }
+
+        static void Plan(Combatant p, string sequence)
+        {
+            p.buttons.Clear();
+            for (int i = 0; i < sequence.Length; i++)
+                p.buttons.Add(new Button { key = sequence[i], life = 27 + 23 * i });
+        }
+
+        static bool ClearsShot(Projectile shot, Combatant target)
+        {
+            Fighter f = target.fighter;
+            float vy = f.jump, y = 0, x = target.x, vx = target.vx;
+            for (int i = 1; i <= 46 - shot.age; i++)
+            {
+                if (i > 1) { y = Math.Max(0, y + vy / Units); vy -= Gravity; }
+                float gain = f.accel * (y > 0 ? .35f : 1) * (.77f + f.stats.agility * .003f);
+                vx += Clamp(-f.speed - vx, -gain, gain);
+                x += vx / Units;
+                int distance = Math.Min(shot.distance + i * shot.speed, shot.attack.range);
+                float dx = (x - shot.x) * Units - shot.direction * (distance - shot.distance);
+                if (Math.Abs(dx) < 42 && Intersects(shot, Height(shot, distance), y)) return false;
+                if (dx < -42 || distance >= shot.attack.range) break;
+            }
+            return true;
+        }
+
+        InputFrame Computer()
+        {
+            Combatant p = right;
+            Fighter f = p.fighter;
+            Cpu cpu = f.cpu;
+            float gap = (right.x - left.x) * Units;
+            int elapsed = RoundTicks - ticksRemaining;
+            bool dash = false, jump = false;
+            bool idle = p.attack == null && p.stun == 0 && p.buttons.Count == 0 && p.dash == 0;
+            if (elapsed % cpu.delay == 0 && read == 0)
+            {
+                aiHeld = new InputFrame();
+                double roll = random.NextDouble();
+                double limit = f.ranged ? 990 : f.special.reach + f.special.close * f.special.beats[0] * .8;
+                if (idle && p.energy == 100 && p.shots.Count == 0 && elapsed >= 110 && gap <= limit && roll < cpu.rush * .81)
+                    Plan(p, "f");
+                else if (idle && p.rangeCooldown == 0 && p.shots.Count == 0 && gap > Math.Max(282, f.normals.s.range + 105) &&
+                    gap < f.distance.range && roll < (f.ranged ? .35 : f.trait == "rush" ? .27 : f.trait == "reach" ? .39 : .45))
+                    Plan(p, "e");
+                else if (idle && f.ranged && gap > 205 && p.entry == 'd' && p.streak >= 2 && roll < .71)
+                {
+                    if (roll < .18 && p.guard > 24) aiHeld.guard = true;
+                    else if (roll < .34 && p.x < 480 / Units) aiHeld.right = true;
+                    else { aiHeld.left = true; dash = gap > 290; }
+                }
+                else if (idle && f.ranged && gap > 220 && p.shots.Count == 0 && roll < .54) Plan(p, "d");
+                else if (gap > cpu.space)
+                {
+                    aiHeld.left = true;
+                    dash = idle && gap > 278 && roll < cpu.rush * .52;
+                }
+                else if (idle)
+                {
+                    if (roll < cpu.guard && p.guard > 24) aiHeld.guard = true;
+                    else if (roll < cpu.attack)
+                    {
+                        string keys = f.combos[random.NextDouble() < .55 ? 0 : 1].keys;
+                        char first = gap > f.normals.Get(keys[0]).range ? 'd' : keys[0];
+                        Plan(p, first == keys[0] && random.NextDouble() < .38 ? keys : first.ToString());
+                    }
+                    else aiHeld.right = true;
+                }
+            }
+            // React to visible telegraphs and travelling shots, never future input.
+            if (idle && read == 0 && p.buttons.Count == 0 && p.guard > 20)
+            {
+                Attack a = left.attack;
+                if (a != null && a.age == 8 && gap < 230 && a.Chain == 1 && a.key != 'f')
+                {
+                    if (a.key == learned || left.streak >= 3)
+                    {
+                        if (random.NextDouble() < .51) read = 13;
+                    }
+                    else learned = '\0';
+                }
+                if (a != null && a.key == 'f' && a.age == 9 && elapsed > 105 && gap < 346 && random.NextDouble() < cpu.guard + .07)
+                    read = 17;
+                foreach (Projectile z in left.shots)
+                {
+                    float distance = Math.Abs(z.x - p.x) * Units;
+                    if (z.age != 4 || distance >= Math.Min(z.speed * 27, 800)) continue;
+                    double roll = random.NextDouble();
+                    float flight = distance / z.speed;
+                    if (roll < .30 && flight > 10 && p.y == 0 && ClearsShot(z, p))
+                    {
+                        jump = true;
+                        aiHeld = new InputFrame { left = true };
+                    }
+                    else if (roll < .72) read = 3 + (int)Math.Ceiling(flight);
+                    break;
+                }
+            }
+            if (read > 0) { read--; return new InputFrame { guard = true }; }
+            if (counter && p.stun == 0)
+            {
+                counter = false;
+                Plan(p, gap <= 145 ? f.combos[0].keys : "d");
+                return new InputFrame();
+            }
+            InputFrame input = aiHeld;
+            input.dash = dash;
+            input.jump = jump;
+            return input;
+        }
+
+        void Animate(Combatant p)
+        {
+            // 0 idle, 1 walk, 2 guard, 3 jump, 4..8 attacks, 9 hit/KO.
+            if (p.hp <= 0) { p.clip = 9; p.phase = 1; return; }
+            if (p.blocking)
+            {
+                p.clip = 2;
+                p.phase = Math.Min(1, p.guardAge / 7f);
+            }
+            else if (p.stun > 0 && !p.guarded)
+            {
+                p.clip = 9;
+                p.phase = 1 - (float)p.stun / p.initialStun;
+            }
+            else if (p.attack != null)
+            {
+                Attack a = p.attack;
+                p.clip = 4 + "asdef".IndexOf(a.key);
+                p.phase = (float)a.age / a.total;
+            }
+            else if (p.y > 0 || p.vy > 0)
+            {
+                p.clip = 3;
+                p.phase = Clamp((p.jumpSpeed - p.vy) / Math.Max(1, 2 * p.jumpSpeed), 0, 1);
+            }
+            else if (!finished && (p.dash > 0 || Math.Abs(p.vx) > .1f || p.retreat > 0) && Math.Abs(p.x - p.initialX) * Units > .05f)
+            {
+                p.clip = 1;
+                p.stridePhase += (p.x - p.initialX) * p.direction * Units / (p.fighter.stride * p.fighter.speed);
+                p.stridePhase -= (float)Math.Floor(p.stridePhase);
+                p.phase = p.stridePhase;
+            }
+            else
+            {
+                p.clip = 0;
+                p.phase = ((RoundTicks - ticksRemaining) % 120) / 120f;
+            }
+        }
+    }
+}

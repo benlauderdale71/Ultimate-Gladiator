@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gladiators: Bloodlines of War • Twenty Warriors • v0.10</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:#05070a;color:#fae6bd;overflow:hidden}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 44%,#282732,#080a0f 71%);font-family:Georgia,serif}
+canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px 65px #000b;touch-action:none;user-select:none;outline:0}
+#loading{position:absolute;font-size:clamp(15px,2.3vw,42px);letter-spacing:.13em;text-align:center}
+</style></head>
+<body>
+<section id="loading" role="status" aria-live="polite">
+<style>
+#loading{display:grid;align-content:center;justify-items:center;inset:0;z-index:2;gap:1.2rem;background:radial-gradient(ellipse at 50% 36%,#253041 0%,#0c141f 45%,#060911 81%);padding:4vw;color:#f8e5bc}
+#loading strong{display:grid;justify-items:center;gap:.08em;font-weight:700;font-size:clamp(23px,7.2vw,96px);letter-spacing:.13em;line-height:1.12;color:#f6dfa9;filter:drop-shadow(0 3px 5px #020507)}
+#loading strong b{padding-inline-start:.13em}
+#loading strong span{font-size:.48em;color:#ffdfb5;letter-spacing:.20em;padding-inline-start:.20em;line-height:1.45;background:radial-gradient(ellipse,#9023167d,transparent 72%)}
+@supports (background-clip:text){
+ #loading strong b{background:linear-gradient(#ffe1aa 8%,#fffaf0 32%,#f8e7c8 51%,#ddb379 72%,#986039 91%);background-clip:text;color:transparent}
+}
+@media (forced-colors:active){#loading strong{filter:none}#loading strong b,#loading strong span{background:none;color:CanvasText}}
+@media (max-height:480px){#loading{gap:.45rem;padding:2vh 4vw}#loading strong{font-size:clamp(22px,11vh,56px)}}
+#loading small{color:#d8b06b;font:600 clamp(11px,1.06vw,16px) system-ui;letter-spacing:.28em}
+#loading p{font:400 clamp(15px,1.4vw,20px)/1.55 system-ui;color:#e6e8eb;max-width:40em;margin:0;letter-spacing:.02em}
+#loading progress{width:min(320px,63vw);height:5px;accent-color:#ebb660}
+#loading button{cursor:pointer;border:1px solid #d6b679;color:#ffe1a6;background:#151f2c;padding:.75em 1.6em;font:600 16px system-ui}
+#help8{font:400 14px/1.45 system-ui;max-width:40em;letter-spacing:0;color:#c2cbd7}
+</style>
+<small>◆ &nbsp; ARCADE &nbsp; / &nbsp; 20 FIGHTERS &nbsp; ◆</small>
+<strong><b>GLADIATORS</b> <span>BLOODLINES OF WAR</span></strong>
+<progress id="progress8" max="9" aria-label="Loading Gladiators: Bloodlines of War"></progress>
+<p id="status8">Download the HTML and open it in Chrome or Edge if this preview stays here.</p>
+<span id="help8"></span><button hidden type="button" id="again8">Try again</button>
+</section>
+<script>
+(function(){
+ const status=document.getElementById('status8'),bar=document.getElementById('progress8'),retry=document.getElementById('again8')
+ let failed=false
+ const hint=document.getElementById('help8')
+ retry.onclick=()=>location.reload()
+ function issue(message){
+  if(!document.getElementById('loading'))return
+  failed=true
+  status.textContent=message
+  bar.hidden=retry.hidden=false
+  bar.style.display='none'
+  hint.textContent='If this is a file preview, download the complete HTML and open it in Chrome or Edge. The game works offline.'
+ }
+ window.gameBoot8={issue,show:n=>{
+  if(!failed){bar.value=n;status.textContent=n===9?'Opening the roster…':'Loading fighters and arenas…'}
+ }}
+ status.textContent='Reading the game file…'
+ window.addEventListener('error',()=>issue('The browser could not start the game.'))
+ setTimeout(()=>{if(!failed)issue('The game is taking longer than expected.')},15000)
+})()
+</script>
+<canvas width="1920" height="1080" id="stage" tabindex="0" aria-label="Gladiators: Bloodlines of War. Select any of 20 fighters using arrows or click a portrait. Q changes opponents. Enter starts a match. T starts practice. V opens the 3D Armory. Z changes the view. C toggles motion capture. N changes portrait lighting. E fires a distance attack. J changes arena. X compares fighters. H cycles gore, blood only, and clean combat.">
+  Gladiators: Bloodlines of War. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+  Adapted CMU human motion recordings, with game-specific timing and weapon constraints.
+  Facial materials adapted from MakeHuman Community CC0 Skins 01 and 02 by MargaretToigo, Mindfront, rehmanpolanski, callharvey3d, OnlyTheGhosts and CutOff3D.
+  https://static.makehumancommunity.org/assets/assetpacks/
+  Courtyard guardian statue generated in Meshy. Environment plates created for this game.
+</canvas>
+<!--ART-->
+<script>
+/*GAME*/
+</script></body></html>
