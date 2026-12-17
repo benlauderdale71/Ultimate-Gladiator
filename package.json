@@ -1,0 +1,16 @@
+{
+  "name": "gladiators-bloodlines-of-war",
+  "version": "0.10.0",
+  "description": "Gladiators: Bloodlines of War for browser, Windows and Unity.",
+  "private": true,
+  "scripts": {
+    "build": "node work/release10.cjs",
+    "test": "node work/qa10.cjs --require-full --no-decode --no3d && node work/qa10.cjs --require-full --no-decode --heroes-only --quick",
+    "textures:windows": "node work/ten/textures.cjs --pc",
+    "bake:unity": "node work/unity/BakeFighters.cjs && node work/unity/BakeMotion.cjs"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6",
+    "three": "0.160.1"
+  }
+}

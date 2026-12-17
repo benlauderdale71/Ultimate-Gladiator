@@ -1,1 +1,94 @@
-# Ultimate-Gladiator
+# Gladiators: Bloodlines of War · v0.10
+
+A historical one-on-one fighting game for desktop browsers and Windows x64. Pick from 20 fighters and use each fighter’s weapons, armor, projectiles, specials and two combo routes in CPU matches or practice.
+
+**From a fresh clone**, run `node work/release10.cjs` at the repository root. Open [the generated HTML](#build-the-browser-game) locally in Chrome or Edge. The build needs Node.js and the files in this repository. It runs offline without installing npm packages.
+
+## Unity
+
+The [Unity project](Unity/README.md) is self-contained. Open the `Unity` subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The first port has its own C# combat engine, four stage backdrops and all 20 fighters. Editor playtesting remains outstanding.
+
+The Unity assets are checked in. To regenerate them from the original models and current gameplay code, install the optional npm dependencies and run `npm run build` followed by `npm run bake:unity`. Use `node work/unity/BakeMotion.cjs --check` to compare baked poses with a fresh simulation. On Windows, `./work/unity/tests/Run.ps1` compares the browser engine with the C# port using Node.js and the .NET Framework C# compiler.
+
+The source archive can be used without the separate two original-model archives for Unity and the browser build. For Windows texture regeneration and model edits, extract both model archives alongside it so their `work/heroes9` and `work/arena8` paths merge with the source tree.
+
+## Play
+
+Open the standalone game in a desktop browser with WebGL and hardware acceleration. A downloaded copy runs offline. The playable HTML includes its models, maps, arenas, effects and sounds. The Windows release contains a separate set of high-fidelity maps. Neither version needs the original GLB archives for play.
+
+Press **V** on the selection screen to inspect the selected fighter. The Viking is selected on first load. Press **Z** for the armor and again for the face. Drag to rotate, press **N** to compare lighting, and press **U** to compare the detailed and classic models. Switching versions changes appearance only. The first time a detailed model is selected, its classic counterpart can appear briefly while the larger maps decode.
+
+| Screen | Keys | Action |
+|---|---|---|
+| Roster | Arrows or click | Choose a fighter |
+| Roster | Q or right-click | Choose an opponent |
+| Roster | X | Compare armor, attributes and distance weapons |
+| Roster | Enter or T | Start a CPU match or practice |
+| Roster or practice | J | Change arena |
+| Armory | V / Z / N / U | Return to roster, change zoom, change lighting, switch the selected model |
+| Armory | A / S / D / E / F | Preview moves |
+| Armory | K / R / C | Change pose, repeat a move, toggle capture blending |
+| Fight | Left / Right / Up / Down | Move left, move right, dash, guard |
+| Fight | Space | Jump |
+| Fight | A / S / D | Close attacks with the main weapon on D |
+| Fight | E / F | Distance attack or charged special |
+| Fight | P / Esc | Pause or return to the roster |
+| Practice | B / L / R | Toggle guard, toggle half speed or reset |
+| General | O | Cycle Auto, Ultra and Performance |
+| General | H / G / M | Cycle blood effects, switch 3D and illustrated fighters, toggle sound |
+
+For a quick combat test, start practice with **T**, tap **E** to throw the secondary axe, close the gap and try **D S D** in rhythm. See [the fighter guide](Fighters.md) for all fighters and routes.
+
+## Visual settings and playtesting
+
+Start with **O** on Auto for normal play. Ultra targets 2560 × 1440 and is useful for inspecting the Armory. Performance uses 1280 × 720. **H** cycles through Gore, Blood and Clean. Gore is the default. In practice, **L** slows attacks to half speed. Use it to check the weapon edge, elbow and planted foot through the complete motion. Turn on guard with **B** to compare a block with a direct hit.
+
+## Build the browser game
+
+Use a current Node.js installation. Run these commands at the repository root.
+
+```sh
+node work/release10.cjs
+node work/qa10.cjs --require-full --no-decode --no3d
+node work/qa10.cjs --require-full --no-decode --heroes-only --quick
+```
+
+The first command creates `outputs/Gladiators-Bloodlines-of-War-v0.10.html`. This is a large single file that includes the game and its assets. Open the saved copy in a desktop browser. GitHub’s preview cannot run it. The last two commands test the assembled game with a simulated browser and exercise movement of all 20 models. They skip image decoding. Play on the target GPU to verify rendering and performance.
+
+## Build the Windows release
+
+Use Windows x64 with .NET Framework 4.8, a compatible Microsoft WebView2 .NET Framework SDK, Node.js with npm and Python 3.8 or later. From the repository root in PowerShell, set `$sdk` to the folder containing `Microsoft.Web.WebView2.Core.dll`. The build script also has a default Visual Studio 18 Community location.
+
+```powershell
+npm install
+node work/ten/textures.cjs --pc
+$env:PC10 = "1"
+try { node work/release10.cjs } finally { Remove-Item Env:PC10 }
+& .\work\ten\windows\build.ps1 -Sdk $sdk
+python work/ten/package.py
+```
+
+The resulting `outputs/Gladiators-Bloodlines-of-War-v0.10-Windows-x64.zip` includes the launcher, optional installer, game page, 60 high-resolution textures and licenses. Extract the whole archive, then run `Gladiators - Bloodlines of War.exe`. See [Windows instructions](work/ten/windows/Windows.txt) for local browser fallback, runtime and removal details. The Windows executables are unsigned. Microsoft components are excluded.
+
+## Editing the game
+
+| Files | Purpose |
+|---|---|
+| `work/v10.html`, `work/v10*.js` and `work/v10material.glsl` | Title, menus, combat, effects, capture curves, rendering and shaders. Assembly order lives in `work/release10.cjs`. |
+| `work/base9.html` and `work/art/` | The build reads 41 prepared image plates and Three.js from the base file. The 33 original PNGs are editable source artwork. Changing them requires updating the corresponding prepared plates. |
+| `work/heroes9/` | Twenty rigged GLBs plus the converted mesh and skeleton JSON files used for play. The Samurai and Viking use named GLBs at IDs 1 and 3. Other filenames use the fighter’s zero-based ID. |
+| `work/ten/maps/` and `work/matter9/` | Sixty optimized browser textures and the shared surface atlas. |
+| `work/arena8/` | Original guardian lion GLB and the two baked geometry buffers. |
+| `work/capture7/` and `work/move8/` | Source URLs and checksums for the motion data adapted in `work/v10capture.js`. |
+
+For optional edits, run `npm install` once. Run `node work/heroes9/process.cjs 3` to regenerate the Viking’s rig and browser maps or `node work/ten/textures.cjs --pc 3` to replace its desktop textures. Omit the numeric IDs to regenerate all fighters. The texture converter accepts `--browser` for browser-only output. Run `node work/matter9/design.cjs` to recreate the surface atlas. These steps overwrite the corresponding generated inputs. Rebuild the relevant game version afterward.
+
+## Scope and credits
+
+The 20 existing Meshy Smart Topology bodies retain their own UVs, color and surface detail. The Windows edition uses the source JPEG color, losslessly encoded 4K normals and original packed material channels. The single file uses smaller WebP encodings. Both run the same WebGL 2 scenes and combat engine. The runtime adds joint corrections, material detail, eyes and face accents, grip shapes, articulated weapons and secondary motion.
+
+Fighter-specific authored movement, foot placement and inverse kinematics work alongside adapted motion capture. This is a game interpretation of historical styles. No new actor recordings were made for this release. Extreme poses may still stretch long garments or produce brief weapon or armor contact. The gore setting adds wound effects, moving droplets, clots, floor marks and weapon staining. It does not simulate anatomical dismemberment.
+
+## Acknowledgments
+
+The motion data was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The classic face materials adapt MakeHuman Community CC0 Skins 01 and 02 by MargaretToigo, Mindfront, rehmanpolanski, callharvey3d, OnlyTheGhosts and CutOff3D. Meshy generated the fighter source models and guardian lion. Environment plates were made for this project. The bundled Three.js runtime retains its original license notice.
