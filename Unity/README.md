@@ -1,35 +1,50 @@
-# Gladiators: Bloodlines of War
+# Gladiators: Bloodlines of War for Unity
 
-## Open the project
+Open the `Unity` folder in Hub with **6000.5.7f1**, open **Assets/Scenes/Gladiators.unity**, then press **Play**. The scene creates the fighters, cameras, lights, venue and interface at runtime. Give the Game tab focus. Double-click the tab for a larger view.
 
-1. In Unity Hub, add the folder containing `Assets`, `Packages` and `ProjectSettings`. Use Unity **6000.5.7f1**. The project uses the built-in render pipeline and legacy input.
-2. Open **Assets → Scenes → Gladiators.unity**. The scene contains a BattleArena controller. The camera, lights, roster, gear and fighters are created when you enter Play Mode.
-3. Press **Play** and focus the Game view. A 16:9 view at 1600 × 900 is the intended starting point. The Viking and Samurai are the default fighters.
+For the full-resolution Windows textures, clone the complete repository and keep `work/heroes9` alongside `Unity`. The scene can still use the optimized textures when those source files are unavailable. No web server, browser, npm dependencies or account sign-in is required to run the built game.
 
-| Screen | Controls |
-|---|---|
-| Roster | Left and Right change your fighter. Up and Down swap rows. Q cycles the CPU. J cycles four arenas. |
-| Start | Enter starts a match. T starts practice with a full special meter. |
-| Movement | Left and Right move, Up dashes, Down guards and Space jumps. |
-| Combat | A and S are quick strikes. D uses the primary weapon. E uses a distance attack. F uses a full special meter. |
-| Match | P pauses, R restarts and Esc returns to the roster. In practice, B toggles CPU guard. |
+## Controls
 
-Try the Viking's **D S D** route at close range. Check the throwing axe with **E**, then use **F** in practice. Test with and without the training guard.
+| Screen | Input | Action |
+| --- | --- | --- |
+| Roster | Arrows, 1–0, Page Up/Down, left click | Select a fighter. Page keys shift ten places. |
+| Roster | Q, right click | Pick the opponent. |
+| Roster | X, V | Compare attributes and range, inspect the selected fighter. |
+| Roster or Armory | Enter, T | Start a first-to-two CPU match or practice. |
+| Armory | Drag, Z or mouse wheel, N | Rotate, change zoom, cycle lighting. |
+| Armory | U, K, R | Change detailed/classic model, pose or move repeat. |
+| Armory or fight | A, S, D, E, F | Preview or perform two close attacks, main weapon, distance attack and special. |
+| Fight | Left, Right, Up, Down, Space | Move, dash, guard, jump. |
+| Practice | B, L, R | Toggle guard, half speed or reset the drill. |
+| Match | P, Esc, R | Pause, return to selection, restart. Enter also rematches after the final result. |
+| Roster, paused match or practice | J | Cycle the four venues. |
+| Display | G, C, O, I | Switch 3D/illustrated, toggle capture blending, choose quality or show frame and texture information. |
+| General | H, M, F11 | Cycle gore/blood/clean, toggle audio, change full screen in the player. |
 
-## Scope of the port
+Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. The readout shows the hit location, health lost, damage absorbed and armor wear. The practice partner recovers between exchanges. [All fighters and combo routes](../Fighters.md).
 
-This is the first Unity implementation of the playable browser project. It contains 20 deformable fighter meshes, per-character weapons, four arena backdrops, roster selection, practice, computer opponents, health, armor, defense, combos, projectiles and meter-based specials. The 60 Hz simulation lives in `Assets/Scripts/Duel.cs`. The historical styles are game interpretations.
+## Build and verify
 
-`Resources/Roster.json` comes from the browser game's combat profiles. Each model file stores the mesh, skin weights, 2K base color, 1K normals and 1K metallic/roughness data. The ten clips per fighter are sampled from the current game animations, including the existing motion-capture blend. Each clip has 20 poses and four attachment sockets for the hands, weapon and shield. The Unity view interpolates affine transforms and applies them on the CPU. The two extra toe helpers on the Ming Guard and Janissary follow the corresponding foot.
+Use **Gladiators > Build Windows x64** with Windows IL2CPP support, the Visual Studio C++ tools and a Windows SDK. The editor exports to `Unity/Builds/Windows/Gladiators.exe`. Keep the accompanying data folder, DLLs and D3D12 folder with the executable. Exclude the Unity backup folder when distributing the build. Build output and editor caches are ignored by Git.
 
-The backgrounds are image plates. The browser armory, complete lighting and cloth systems, original sound effects, gore, elaborate projectile models and the 3D arena props still need porting. The original full-resolution GLBs remain in the source project and are unnecessary for opening this Unity folder. No new performances were recorded.
+From the repository root on Windows, run the following checks.
 
-## Validation and next checks
+```powershell
+.\work\unity\tests\Run.ps1
+.\work\unity\tests\VerifyPlayer.ps1
+```
 
-The five C# runtime scripts compiled against Unity 6000.5.7f1 assemblies. Headless tests matched 2,800 scripted damage, armor and energy outcomes with the browser simulation. A separate suite passed 1,287 checks, including 400 simulated matches. A second bake reproduced all 200 animation clips.
+The first command compares 2,800 outcomes with the original combat engine and runs 1,347 assertions, including all 400 ordered CPU matchups. It needs Node.js and the .NET Framework compiler. The second checks the packaged GLBs by SHA-256, then starts the built player with a graphics device and the optional `-gladiatorsVerify` switch. It exercises the shaders, 20 fighters, both motion sets, 16 illustrated poses per fighter, special contacts and first-to-two scoring. Its log is in `Unity/Logs/GladiatorsVerification.log`.
 
-The editor licensing client did not connect during batch startup. Play Mode, actual shader compilation, Windows player builds, frame rate, hand placement, lighting and collision appearance still need in-editor testing. The included Windows ZIP for the browser-based edition is separate from this Unity project.
+The runtime uses the built-in render pipeline, legacy input, fixed 60 Hz combat and a native C# presentation layer. Auto uses full maps on GPUs reporting at least 3,500 MB. Ultra requests full maps, additional cloth constraints and 8x MSAA. Performance uses optimized maps and reduces shadows, weather and postprocessing. Hardware support and desktop size can limit the requested settings.
+
+## Source and visual checks
+
+The converted content is checked in. To regenerate it from the Windows and browser sources, use `npm ci`, `npm run build` and `npm run bake:unity`. The conversion checks the motion tracks against the assembled game. `node work/unity/BakeMotion.cjs --check` compares them again without changing the files.
+
+The animation system interpolates 20 samples per clip, with separate authored and capture-blended tracks. The desktop material cues are rendered from the original sound generator at 48 kHz. Original fighter texture channels stream from the packaged models. The game implements its own lighting, gear, cloth deformation, collision clearance, effects and HUD in Unity. These can differ visually from the WebGL version. The automated checks measure content loading and gameplay behavior. Inspect silhouettes, weapon contact, skinning, frame rate and effects in motion for final art review.
 
 ## Credits
 
-The motion data was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Fighters and the original guardian lion were generated with Meshy. The original game uses Three.js to produce the captured pose transforms. The Unity project uses its own C# runtime. Project artwork and assets retain their respective rights and terms.
+Motion data came from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. Meshy generated the fighters and original guardian lion. The conversion tools use Three.js. The title font is Marcellus SC by Brian J. Bonislawsky DBA Astigmatic, distributed under the [SIL Open Font License](MarcellusSC-OFL.txt). Project artwork and assets retain their respective rights and terms.

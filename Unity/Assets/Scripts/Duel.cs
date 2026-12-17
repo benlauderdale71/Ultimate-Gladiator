@@ -277,7 +277,7 @@ namespace Gladiators
             return null;
         }
 
-        static void Buffer(Combatant p, InputFrame input)
+        internal static void Buffer(Combatant p, InputFrame input)
         {
             if (input.jump || input.dash)
             {

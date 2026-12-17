@@ -38,7 +38,7 @@ namespace Gladiators
             if(ctx.stats){
                 float y=show?61:176;
                 Paint(18,y,356,56,Black);
-                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+Screen.width+" × "+Screen.height+"     /     "+levels[ctx.grade],24,y,344,28,16,Gold);
+                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+Screen.width+" x "+Screen.height+"     /     "+levels[ctx.grade],24,y,344,28,16,Gold);
                 Type(ctx.Textures+"    /    "+(ctx.capture?"Capture blend":"Authored")+"    /    F11  Fullscreen",24,y+26,344,25,15,Sand);
             }
         }
@@ -106,18 +106,52 @@ namespace Gladiators
                 Type(label,cx-410,height*.31f,820,82,57,Gold,serif,TextAnchor.MiddleCenter,true);
             }
             if(ctx.practice){
-                Paint(cx-549,height-91,1098,40,Haze);
-                Type(ctx.Readout,cx-531,height-89,680,36,18,Parchment);
-                Chip(cx+163,height-88,175,ctx.slow?"L    HALF SPEED":"L    FULL SPEED",KeyCode.L,ctx.slow);
-                Chip(cx+349,height-88,191,ctx.dummyGuard?"B    GUARD ON":"B    GUARD OFF",KeyCode.B,ctx.dummyGuard);
-                Zone(cx-243,height-43,151,40,KeyCode.B);Zone(cx-30,height-43,121,40,KeyCode.R);
-                Zone(cx+160,height-43,210,40,KeyCode.P);Zone(cx+440,height-43,141,40,KeyCode.Escape);
+                Chip(cx-235,141,152,ctx.slow?"L   HALF SPEED":"L   FULL SPEED",KeyCode.L,ctx.slow);
+                Chip(cx-76,141,152,ctx.dummyGuard?"B   GUARD ON":"B   GUARD OFF",KeyCode.B,ctx.dummyGuard);
+                Chip(cx+83,141,152,ctx.capture?"C   MOCAP":"C   AUTHORED",KeyCode.C,ctx.capture);
+                Type("J    "+Stages[ctx.Venue]+"     /     GAP  "+Mathf.RoundToInt((d.right.x-d.left.x)*110),cx-252,179,504,32,16,Parchment,bold,TextAnchor.MiddleCenter,true);
+                Zone(cx-252,179,504,32,KeyCode.J);
             }
-            var p=d.left;
-            string path=p.attack!=null?p.attack.path:p.path;
-            if(!string.IsNullOrEmpty(path)){
-                Type(path.ToUpperInvariant(),cx-118,height-150,236,45,25,Gold,bold,TextAnchor.MiddleCenter,true);
+        }
+        static readonly string[] movement={"L / R","UP","DOWN","SPACE"};
+        static readonly string[] meaning={"Move","Dash","Guard","Jump"};
+        static void Guide(Combatant p){
+            float x=width*.5f-780,y=height-105;
+            Paint(0,y,width,105,RGB(10,10,13,233));
+            Paint(0,y,width,2,Bronze);Paint(x,y+52,1560,1,Bronze);
+            for(int i=0;i<4;i++){
+                bool active=i==0?p.clip==1:i==1?p.dash>0:i==2?p.blocking:p.y>0;
+                Key(movement[i],x+129*i,y+13,65,active?Gold:Bronze);
+                Type(meaning[i],x+129*i+68,y+11,58,31,16,active?Gold:Parchment);
             }
+            for(int i=0;i<5;i++){
+                float k=x+530+i*171;
+                bool active=p.clip==4+i||i==4&&p.energy==100;
+                Key(Keys[i],k,y+13,31,active?Gold:Bronze);
+                Type(i<3?p.fighter.moves[i]:i==3?p.fighter.distance.name:"Special",k+39,y+8,119,35,17,active?Gold:Parchment,bold,TextAnchor.MiddleLeft);
+                if(i==3)Gauge(k+37,y+39,120,8,100*(1-p.rangeCooldown/(float)Mathf.Max(1,p.fighter.distance.cooldown)),false,Steel);
+            }
+            Hint("P","Pause",x+1410,y+13,32,145);
+            Zone(x+1410,y+5,145,43,KeyCode.P);
+            string prefix=p.attack!=null?p.attack.path:p.path;
+            for(int j=0;j<2;j++){
+                var c=p.fighter.combos[j];float k=x+315*j;
+                int n=prefix!=null&&c.keys.StartsWith(prefix)?prefix.Length:0;
+                for(int i=0;i<c.keys.Length;i++){
+                    var color=i<n?Gold:Bronze;
+                    Key(c.keys[i].ToString().ToUpperInvariant(),k+35*i,y+65,29,color);
+                    if(i<n)Paint(k+35*i,y+92,29,3,Gold);
+                }
+                Type(c.name,k+117,y+61,181,34,16,n==c.keys.Length?Gold:Sand,bold,TextAnchor.MiddleLeft);
+            }
+            if(ctx.practice)Type(ctx.Readout,x+635,y+61,576,34,17,Steel);
+            else{
+                Chip(x+654,y+61,164,"H    "+blood[ctx.gore],KeyCode.H);
+                Chip(x+829,y+61,161,ctx.Muted?"M    MUTED":"M    SOUND",KeyCode.M);
+                Chip(x+1001,y+61,161,ctx.illustrated?"G    ARTWORK":"G    3D",KeyCode.G);
+            }
+            Hint("R","Restart",x+1255,y+65,32,142);Zone(x+1255,y+58,142,42,KeyCode.R);
+            Hint("ESC","Roster",x+1410,y+65,54,143);Zone(x+1410,y+58,143,42,KeyCode.Escape);
         }
     }
 }

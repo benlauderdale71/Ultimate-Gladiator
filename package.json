@@ -7,7 +7,7 @@
     "build": "node work/release10.cjs",
     "test": "node work/qa10.cjs --require-full --no-decode --no3d && node work/qa10.cjs --require-full --no-decode --heroes-only --quick",
     "textures:windows": "node work/ten/textures.cjs --pc",
-    "bake:unity": "node work/unity/BakeFighters.cjs && node work/unity/BakeMotion.cjs"
+    "bake:unity": "node work/unity/BakeFighters.cjs && node work/unity/BakeMotion.cjs && node work/unity/BakeDesktop.cjs --art && node work/unity/BakeDesktop.cjs && node work/unity/BakeContact.cjs"
   },
   "devDependencies": {
     "sharp": "0.35.6",

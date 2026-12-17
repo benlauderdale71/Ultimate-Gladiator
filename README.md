@@ -6,7 +6,7 @@ A historical one-on-one fighting game for desktop browsers and Windows x64. Pick
 
 ## Unity
 
-The [Unity project](Unity/README.md) is self-contained. Open the `Unity` subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The first port has its own C# combat engine, four stage backdrops and all 20 fighters. Editor playtesting remains outstanding.
+Open the [Unity project](Unity/README.md) subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The C# game includes CPU matches, practice, the Armory, all 20 fighters in detailed, classic and illustrated views, four venues and Windows texture streaming. Choose **Gladiators > Build Windows x64** to make a native player. Keep the original models in `work/heroes9` alongside the Unity project for full-resolution maps.
 
 The Unity assets are checked in. To regenerate them from the original models and current gameplay code, install the optional npm dependencies and run `npm run build` followed by `npm run bake:unity`. Use `node work/unity/BakeMotion.cjs --check` to compare baked poses with a fresh simulation. On Windows, `./work/unity/tests/Run.ps1` compares the browser engine with the C# port using Node.js and the .NET Framework C# compiler.
 

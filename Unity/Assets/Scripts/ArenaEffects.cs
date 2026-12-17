@@ -4,7 +4,7 @@ using Object=UnityEngine.Object;
 
 namespace Gladiators
 {
-    internal sealed class ArenaEffects
+    internal sealed partial class ArenaEffects
     {
         readonly Transform stage;
         readonly Material scenery,statue,sparks;
@@ -30,7 +30,7 @@ namespace Gladiators
         T Keep<T>(T obj) where T:Object{owned.Add(obj);return obj;}
         Texture2D Texture(string name,bool linear=true)=>Keep(DesktopAssets.ImageMap(DesktopAssets.Bytes(name),linear));
         public ArenaEffects(Transform parent,Camera eye){
-            eye.gameObject.AddComponent<AudioListener>();
+            ReadProfiles(parent);eye.gameObject.AddComponent<AudioListener>();
             sound=eye.gameObject.AddComponent<AudioSource>();sound.playOnAwake=false; sound.spatialBlend=0;
             Shader.SetGlobalTexture("_WeaveMap",Texture("weave"));
             Shader.SetGlobalTexture("_ReliefMap",Texture("reliefAtlas"));
@@ -94,9 +94,10 @@ namespace Gladiators
             }
             sound.PlayOneShot(clip);
         }
-        public void Reset(){shake=0;spray.Clear();swinging[0]=swinging[1]=false;}
+        public void Reset(){depth=lastHeight[0]=lastHeight[1]=shake=0;spray.Clear();swinging[0]=swinging[1]=false;}
         public void ClearBlood(){spray.RemoveAll(d=>d.red);}
         public void Impact(Duel.ContactReport hit,int gore){
+            ContactSound(hit,gore);
             Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
             shake=hit.blocked?.015f:hit.finisher?.087f:hit.special?.062f:.034f;
             var target=hit.target;
@@ -104,7 +105,8 @@ namespace Gladiators
             bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
             for(int j=0;j<(bleed?gore*12+8:12);j++){
                 bool red=bleed&&j>4;
-                float a=Rand()*5.6f-2.4f,s=.65f+Rand()*2.7f;
+                var style=profiles[hit.source.fighter.id];
+                float a=(Rand()-.5f)*(2.75f+style.arc*4)-style.angle,s=.65f+Rand()*2.7f;
                 spray.Add(new Drop{p=point,v=new Vector3((Mathf.Cos(a)+.4f)*hit.source.direction,Mathf.Sin(a)+.66f,0)*s,
                     color=red?new Color(.36f+Rand()*.36f,.008f,.005f):hit.parried?new Color(.5f,1,1):new Color(1.5f,1.05f,.49f),
                     radius=red?.006f+Rand()*(gore==2?.023f:.008f):.008f,red=red,life=red?1.45f:.14f+Rand()*.22f});
@@ -155,10 +157,14 @@ namespace Gladiators
             var tip=model.Tip;
             if(model.illustrated||(tip-model.root.position).sqrMagnitude<.18f)tip=new Vector3(p.x+p.direction*.74f,p.y+1.12f,0);
             tip.z=-.44f;
-            if(!ColorUtility.TryParseHtmlString(p.fighter.color,out var tint))tint=Color.yellow;
+            var style=profiles[p.fighter.id];
+            var tint=style.hot;
             tint.a=.56f;
             if(a!=null){
-                if(swinging[i]&&Vector3.Distance(tip,tips[i])<1.1f)Line(tips[i],tip,.048f,tint,1);
+                if(swinging[i]&&Vector3.Distance(tip,tips[i])<1.1f){
+                    Line(tips[i],tip,.008f*style.length,tint,1);
+                    Line(tips[i],tip,.009f,style.cold,.54f);
+                }
                 if(a.special!=null){
                     float phase=p.phase;
                     string fx=p.fighter.fx;
@@ -175,7 +181,14 @@ namespace Gladiators
                 }
             }
             tips[i]=tip;swinging[i]=a!=null;
-            foreach(var z in p.projectiles)Projectile(z,tint);
+            foreach(var z in p.projectiles){
+                Projectile(z,tint);
+                if(z.age<4&&z.kind=="bullet"){
+                    var origin=new Vector3(p.x+.68f*p.direction,p.y+1.23f,-.65f);
+                    Dot(origin,Vector2.right*.34f,.23f,new Color(1.9f,1.1f,.35f,.88f),1);
+                    Dot(origin,Vector2.right*.09f,.29f,Color.white,1);
+                }
+            }
         }
         void Projectile(Projectile shot,Color tint){
             string k=shot.kind;var p=new Vector3(shot.x,shot.y,-.53f);

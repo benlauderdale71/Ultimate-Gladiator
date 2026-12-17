@@ -112,6 +112,28 @@ namespace Gladiators
             if (node && node.gameObject.activeSelf != show) node.gameObject.SetActive(show);
         }
 
+        internal void Samples(List<Vector4> points)
+        {
+            void Add(Transform space,Vector3 local,float r){
+                var p=space.TransformPoint(local);
+                points.Add(new Vector4(p.x,p.y,p.z,r));
+            }
+            if(main.gameObject.activeSelf||spare&&spare.gameObject.activeSelf){
+                float span=main.gameObject.activeSelf?Reach[id]:.53f;
+                for(int i=Archer?-7:0;i<=10;i++){
+                    Vector3 pt=id==2?V(0,.078f,.0603f*i):Y(span*i*.1f);
+                    Add(grip,pt,id==3&&i>=8?.11f:id==2?.072f:.045f);
+                }
+            }
+            if(arrow&&arrow.gameObject.activeSelf)for(int j=0;j<=12;j++)Add(arrow,Y(j*.062f),.022f);
+            if(!shield)return;
+            float radius=id==0?.41f:id==3?.39f:id==6?.32f:.242f,h=id==6?.5f:id==7?.56f:radius;
+            for(int j=-3;j<=3;j++){
+                float width=radius*(id==6?1:Mathf.Sqrt(1-j*j/9f));
+                int count=Mathf.CeilToInt(width/.143f);
+                for(int k=-count;k<=count;k++)Add(shield,V(k*width/Mathf.Max(1,count),j*h/3,.022f),.102f);
+            }
+        }
         float previousStain=-1;
         public void Stain(float amount)
         {

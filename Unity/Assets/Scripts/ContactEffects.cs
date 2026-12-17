@@ -1,0 +1,153 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gladiators
+{
+    internal sealed partial class FighterView
+    {
+        internal Vector3 Bone(int i,Vector3 location)=>root.TransformPoint(pose[i].MultiplyPoint3x4(location));
+        internal Equipment Gear=>gear;
+    }
+
+    internal sealed partial class ArenaEffects
+    {
+        sealed class Profile
+        {
+            public Color hot,cold;
+            public int length,tone;
+            public float arc,angle;
+            public int[] joint=new int[18];
+            public Vector3[] anchor=new Vector3[18];
+        }
+        enum Cue { Steel,Bronze,Wood,Cloth,Swing,Slice,Bow,Report,Earth,Wet,Split }
+        readonly Profile[] profiles=new Profile[20];
+        readonly AudioClip[] cues=new AudioClip[11];
+        readonly AudioSource[] channels=new AudioSource[20];
+        int channel;
+        static Color Tint(int k)=>new Color32((byte)(k>>16),(byte)(k>>8),(byte)k,255);
+        void ReadProfiles(Transform parent){
+            using(var r=DesktopAssets.Reader("Contact")){
+                for(int i=0;i<cues.Length;i++){
+                    var samples=new float[r.ReadInt32()];
+                    for(int j=0;j<samples.Length;j++)samples[j]=r.ReadInt16()/32768f;
+                    cues[i]=Keep(AudioClip.Create(((Cue)i).ToString(),samples.Length,1,48000,false));
+                    cues[i].SetData(samples,0);
+                }
+                for(int i=0;i<20;i++){
+                    var p=profiles[i]=new Profile{hot=Tint(r.ReadInt32()),cold=Tint(r.ReadInt32()),length=r.ReadInt32(),tone=r.ReadInt32(),arc=r.ReadSingle(),angle=r.ReadSingle()};
+                    for(int j=0;j<18;j++){
+                        p.joint[j]=r.ReadInt32();
+                        p.anchor[j]=new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
+                    }
+                }
+            }
+            for(int i=0;i<channels.Length;i++){
+                var src=channels[i]=parent.gameObject.AddComponent<AudioSource>();
+                src.playOnAwake=false;src.spatialBlend=0;
+            }
+        }
+        void Play(Cue cue,float x,float pitch=1,float gain=1){
+            if(muted)return;
+            var src=channels[channel++%channels.Length];
+            src.clip=cues[(int)cue];src.panStereo=Mathf.Clamp((x-stage.localPosition.x)*.27f,-.68f,.68f);
+            src.pitch=Mathf.Clamp(pitch,.52f,1.8f);
+            src.volume=.24f*gain;src.Play();
+        }
+        readonly Projectile[] lastShot=new Projectile[2];
+        readonly Attack[] lastAction=new Attack[2];
+        readonly float[] lastHeight=new float[2],nextStep=new float[2];
+        public void ActionSound(Combatant p,int i){
+            Attack a=p.attack;
+            if(a!=null&&a!=lastAction[i]){
+                lastAction[i]=a;
+                bool force=a.special!=null||a.finisher!=null||a.key=='d';
+                if(!a.ranged)Play(Cue.Swing,p.x,(force?.88f:1.36f)*(1+profiles[p.fighter.id].tone/6300f),force?1:.46f);
+                Tone(a.special!=null?145+(p.fighter.id*89+80)%266:99+a.hit*5+p.fighter.id*2,a.special!=null?.32f:.062f);
+            }
+            if(p.projectiles.Count>0){
+                var z=p.projectiles[p.projectiles.Count-1];
+                if(z!=lastShot[i]){
+                    lastShot[i]=z;
+                    if(z.kind=="bullet")Play(Cue.Report,p.x,p.fighter.id==2?1.19f:.74f);
+                    else if(z.kind=="arrow")Play(Cue.Bow,p.x,p.fighter.id==4?1.32f:.89f);
+                    else Play(Cue.Swing,p.x,z.kind=="spear"?.736f:1.23f,.78f);
+                }
+            }
+            if(p.y>0&&lastHeight[i]==0&&p.stun==0)Tone(275,.09f);
+            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,p.x,1.22f,.33f);Dust(p,9);}
+            if(p.clip==1&&p.y==0){
+                nextStep[i]-=Mathf.Abs(p.x-p.initialX);
+                if(nextStep[i]<=0){
+                    nextStep[i]=.42f;Play(Cue.Earth,p.x,1.46f+Rand()*.29f,.164f);Dust(p,p.dash>0?7:3);
+                }
+            }
+            lastHeight[i]=p.y;
+        }
+        void Dust(Combatant p,int n){
+            for(int i=0;i<n;i++)spray.Add(new Drop{
+                p=new Vector3(p.x+Rand()*.45f-.225f,.02f,-.23f),v=new Vector3(Rand()*1.65f-.83f,.52f+Rand()*.84f,0),
+                radius=.029f+Rand()*.026f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.62f,.49f,.33f)});
+        }
+        void ContactSound(Duel.ContactReport h,int gore){
+            string material=h.target.fighter.stats.material.ToLowerInvariant();
+            int id=h.target.fighter.id;float x=h.target.x;
+            bool hard=h.parried||h.absorbed>0||h.blocked&&(id==0||id==3||id==6||id==8);
+            if(hard)Play(material.Contains("bronze")?Cue.Bronze:Cue.Steel,x,
+                (h.parried?1.27f:.86f)+profiles[h.source.fighter.id].tone/5700f,h.blocked?.98f:.64f);
+            else if(h.blocked)Play(Cue.Wood,x,1,.86f);
+            else Play(h.move==h.source.fighter.moves[2]?Cue.Slice:Cue.Cloth,x,1.14f);
+            if(h.target.armor==0&&h.wear>0)Play(Cue.Split,x,.87f);
+            if(!h.blocked){
+                Play(Cue.Earth,x,1.34f-.57f*Mathf.Clamp01(h.damage/25f),h.finisher?.86f:.41f);
+                if(gore>0&&h.damage>0)Play(Cue.Wet,x,.86f+Rand()*.22f,.79f);
+            }
+        }
+
+        // Sample both posed rigs, then project the previous depth displacement out
+        // of all weapon/body overlap intervals. X, Y, damage and reach stay fixed.
+        readonly List<Vector2> excluded=new List<Vector2>(160);
+        readonly Vector3[] bones=new Vector3[18];
+        readonly List<Vector4> capsules=new List<Vector4>(42);
+        readonly List<Vector4> probes=new List<Vector4>(86);
+        float depth;
+        static readonly float[] radii={.169f,.152f,.17f,.162f,.102f,.156f,.109f,.081f,.071f,.107f,.084f,.086f};
+        void Probe(FighterView attacker,FighterView defender,int sign){
+            var profile=profiles[defender.fighter.id];
+            capsules.Clear();probes.Clear();
+            float size=defender.fighter.stature;
+            for(int i=0;i<18;i++){
+                Vector3 point=bones[i]=defender.Bone(profile.joint[i],profile.anchor[i]);
+                int k=i<12?i:i-6;
+                if(k==5)point+=Vector3.up*.053f;
+                capsules.Add(new Vector4(point.x,point.y,point.z,size*radii[k]));
+                if(k==7||k==8||k==10||k==11)for(int j=1;j<3;j++){
+                    var middle=Vector3.Lerp(bones[i-1],point,j/3f);
+                    capsules.Add(new Vector4(middle.x,middle.y,middle.z,size*Mathf.Lerp(radii[k-1],radii[k],j/3f)));
+                }
+            }
+            attacker.Gear.Samples(probes);
+            foreach(var p in probes)foreach(var b in capsules){
+                float dx=p.x-b.x,dy=p.y-b.y,r=p.w*attacker.fighter.stature+b.w;
+                float q=r*r-dx*dx-dy*dy;if(q<=0)continue;
+                float mid=(b.z-p.z)*sign,half=Mathf.Sqrt(q)+.003f;
+                excluded.Add(new Vector2(mid-half,mid+half));
+            }
+        }
+        static int ByStart(Vector2 a,Vector2 b)=>a.x.CompareTo(b.x);
+        public void Clearance(FighterView a,FighterView b,float dt){
+            if(a.illustrated||b.root.position.x-a.root.position.x>3.2f){depth=0;return;}
+            excluded.Clear();Probe(a,b,1);Probe(b,a,-1);
+            depth*=Mathf.Pow(.84f,dt*60);
+            excluded.Sort(ByStart);
+            for(int i=0;i<excluded.Count;i++){
+                float lo=excluded[i].x,hi=excluded[i].y;
+                while(i+1<excluded.Count&&excluded[i+1].x<=hi)hi=Mathf.Max(hi,excluded[++i].y);
+                if(depth>lo&&depth<hi){
+                    depth=depth-lo+(depth>.01f?.09f:0)<hi-depth+(depth<-.01f?.09f:0)?lo:hi;break;
+                }
+            }
+            a.root.localPosition+=Vector3.forward*(depth*.5f);
+            b.root.localPosition-=Vector3.forward*(depth*.5f);
+        }
+    }
+}

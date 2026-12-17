@@ -8,6 +8,7 @@ namespace Gladiators
         internal string Readout="";
         internal bool Ended=>wins==2||losses==2;
         internal bool Muted=>fx.muted;
+        internal int Venue=>arena;
         internal bool Original=>classic[player];
         internal bool Previewing=>demoAge>=0;
         internal float fps;
@@ -133,6 +134,10 @@ namespace Gladiators
             float dt=Mathf.Min(.1f,Time.deltaTime);
             fps=Mathf.Lerp(fps,1/Mathf.Max(.001f,Time.unscaledDeltaTime),.08f);
             Controls(dt);click=KeyCode.None;
+            if(intro>0) {
+                Duel.Buffer(duel.left,input);
+                input=default;
+            }
             if(paused)dt=0;
             if(slow)dt*=.5f;
             if(duel!=null){

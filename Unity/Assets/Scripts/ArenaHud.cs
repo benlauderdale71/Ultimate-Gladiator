@@ -314,10 +314,9 @@ namespace Gladiators
             Gauge(armorX + (right ? 0 : 77), 80, span - 77, 13, f.armor, right, Steel);
             Type(ready ? "F  READY" : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
             Gauge(specialX + (right ? 0 : 88), 80, span - 88, 13, f.energy, right, ready ? Parchment : Gold);
-            if (f.blocking)
             {
-                Type("GUARD", armorX + (right ? span - 73 : 0), 99, 73, 24, 15, Sand, bold, align, true);
-                Gauge(armorX + (right ? 0 : 77), 106, span - 77, 10, f.guard, right, Sand);
+                Type(f.guardLock>0?"BROKEN":f.blocking?"BLOCK":"GUARD", armorX + (right ? span - 73 : 0), 99, 73, 24, 15, Sand, bold, align, true);
+                Gauge(armorX + (right ? 0 : 77), 106, span - 77, 10, f.guard, right, f.guardLock>0?Crimson:f.blocking?Gold:Sand);
             }
             if (f.messageTicks > 0 || f.hits > 1)
             {
@@ -342,26 +341,13 @@ namespace Gladiators
             Stud(cx, 58, 129, Ink);
             Stud(cx, 58, 115, RGB(42, 32, 28));
             int t = Mathf.Clamp((duel.ticksRemaining + 59) / 60, 0, 100);
-            Type(practice?"∞":Counts[t], cx - 45, 30, 90, 54, 44, t <= 10 ? RGB(255, 135, 105) : Parchment, serif);
+            Type(practice?"�":Counts[t], cx - 45, 30, 90, 54, 44, t <= 10 ? RGB(255, 135, 105) : Parchment, serif);
             if (practice)
             {
                 Plate(cx - 65, 99, 130, 30, RGB(54, 34, 27), Bronze);
                 Type("PRACTICE", cx - 61, 99, 122, 30, 15, Gold);
             }
-            Paint(0, height - 47, width, 47, RGB(10, 10, 13, 213));
-            if (practice)
-            {
-                var f = roster.fighters[player];
-                string routes = f.combos[0].keys.ToUpperInvariant() + "  /  " + f.combos[1].keys.ToUpperInvariant();
-                Type("COMBOS    " + routes, cx - 590, height - 43, 286, 39, 17, Gold);
-                Hint("B", "CPU guard", cx - 243, height - 36, 30, 151);
-                Hint("R", "Restart", cx - 30, height - 36, 30, 121);
-                Hint("P", "Pause & controls", cx + 160, height - 36, 30, 210);
-                Hint("ESC", "Roster", cx + 440, height - 36, 54, 141);
-            }
-            else
-                Type("P   Pause & controls        /        R   Restart        /        ESC   Roster",
-                    cx - 445, height - 43, 890, 39, 17, Sand);
+            Guide(duel.left);
         }
 
         static void Overlay(Roster roster, int player, int cpu, Duel duel, bool practice)
@@ -378,7 +364,7 @@ namespace Gladiators
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
-                Type(result, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
+                Type(result+"     "+ctx.wins+"  –  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
             {

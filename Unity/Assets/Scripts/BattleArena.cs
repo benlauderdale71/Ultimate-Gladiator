@@ -141,10 +141,8 @@ namespace Gladiators
         }
         void Sound(Combatant p){
             if(duel.freeze>0)return;
-            if(p.vy>0&&p.y>0&&Mathf.Abs(p.y*110-p.jumpSpeed)<.001f)fx.Tone(275,.09f);
+            fx.ActionSound(p,p==duel.left?0:1);
             if(p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
-            var a=p.attack;
-            if(a!=null&&a.age==1)fx.Tone(a.special!=null?145+(p.fighter.id*89+80)%266:99+a.hit*5+p.fighter.id*2,a.special!=null?.32f:.062f);
         }
         void OnApplicationFocus(bool focused)
         {
@@ -178,7 +176,7 @@ namespace Gladiators
             plate.localPosition=new Vector3(x,y,4);
             backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.43f,.43f,.46f):new Color(.78f,.78f,.83f));
             fx.Begin(clock,dt,x,y,w,h,armory,grade==2);
-            if(!menu){fx.Trail(duel.left,left,0);fx.Trail(duel.right,right,1);}
+            if(!menu){fx.Clearance(left,right,dt);fx.Trail(duel.left,left,0);fx.Trail(duel.right,right,1);}
             fx.End();
             lamps[0].shadows=grade==2||illustrated?LightShadows.None:LightShadows.Soft;
             lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.63f;
