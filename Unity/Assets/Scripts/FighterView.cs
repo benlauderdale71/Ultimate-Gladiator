@@ -7,7 +7,7 @@ namespace Gladiators
 {
     // The v10 rig stores affine skin matrices in model space. Preserve the small
     // non-uniform limb stretches instead of decomposing them into bone rotations.
-    internal sealed class FighterView : IDisposable
+    internal sealed partial class FighterView : IDisposable
     {
         public readonly Transform root;
         public readonly Fighter fighter;
@@ -76,9 +76,11 @@ namespace Gladiators
                     triangles[i+2]=r.ReadUInt16();
                     triangles[i+1]=r.ReadUInt16();
                 }
+                PrepareSurface(triangles);
                 mesh.vertices=rest;
                 mesh.normals=normal;
                 mesh.uv=uv;
+                mesh.SetUVs(1,rest);
                 mesh.triangles=triangles;
                 mesh.RecalculateTangents();
                 tangent=mesh.tangents;
@@ -93,7 +95,11 @@ namespace Gladiators
             root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
             skin=new Material(Resources.Load<Shader>("Forge"));
             skin.mainTexture=maps[0]; skin.SetTexture("_Detail",maps[1]); skin.SetTexture("_Metal",maps[2]);
-            root.gameObject.AddComponent<MeshRenderer>().sharedMaterial=skin;
+            visual=root.gameObject.AddComponent<MeshRenderer>();
+            visual.sharedMaterial=skin;
+            skin.SetVector("_Eyes",eyes);
+            skin.SetFloat("_OtherEye",otherEye);
+            skin.SetFloat("_Fighter",data.id);
             int width=bones+4;
             using (var r=Read("Motion/"+data.id)) {
                 if (r.ReadInt32()!=bones) throw new InvalidDataException("Wrong motion set for "+data.title);
@@ -131,7 +137,8 @@ namespace Gladiators
             }
             progress=Mathf.Min(1,progress+dt*(next>=4?21:12));
             float mix=Mathf.SmoothStep(0,1,progress);
-            Matrix4x4[] track=clips[clip];
+            if(!capture && authored==null)ReadAuthored();
+            Matrix4x4[] track=(capture?clips:authored)[clip];
             int width=pose.Length, last=track.Length/width-1;
             float cursor=Mathf.Clamp01(phase)*last;
             int f=Mathf.Min(last-1,(int)cursor);
@@ -147,6 +154,7 @@ namespace Gladiators
                     sockets[k].localRotation=Quaternion.LookRotation(forward,up);
             }
             gear.Pose(clip,phase);
+            if(!BeginPose(phase,dt,flash))return;
             for (int i=0;i<rest.Length;++i) {
                 Vector3 v=Vector3.zero,n=Vector3.zero,t=Vector3.zero;
                 for(int j=i*4;j<i*4+4;++j) {
@@ -160,12 +168,14 @@ namespace Gladiators
                 points[i]=v; normals[i]=n.normalized;
                 t.Normalize(); tangents[i]=new Vector4(t.x,t.y,t.z,tangent[i].w);
             }
+            Deform(dt,flash);
             mesh.SetVertices(points); mesh.SetNormals(normals); mesh.SetTangents(tangents);
             mesh.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             skin.SetFloat("_Impact",Mathf.Clamp01(flash*.22f));
         }
         public void Dispose()
         {
+            ReleaseViews();
             gear.Dispose();
             Object.Destroy(root.gameObject);
             Object.Destroy(skin);

@@ -148,6 +148,16 @@ namespace Gladiators
         public Combatant left, right;
         public bool finished;
         public int ticksRemaining = RoundTicks, winner, freeze;
+        public bool training;
+        int regenerate,trainingTime;
+        public struct ContactReport
+        {
+            public Combatant source, target;
+            public int damage, absorbed, wear, beat;
+            public string zone, move;
+            public bool blocked, parried, finisher, special;
+        }
+        public event Action<ContactReport> OnContact;
 
         struct Contact
         {
@@ -202,6 +212,23 @@ namespace Gladiators
             Collect(right, left);
             foreach (Contact hit in contacts) Impact(hit, cpu);
             Bounds();
+            if (training)
+            {
+                trainingTime++;
+                if (left.clip != 8 && left.shots.Count == 0) left.energy = 100;
+                if (regenerate > 0 && --regenerate == 0)
+                {
+                    right.hp = right.armor = 100;
+                    right.x = Math.Min(5f,left.x + 128 / Units);
+                    right.y = right.vy = 0;
+                    Bounds();
+                }
+                float gap = (right.x-left.x)*Units;
+                if (regenerate==0 && !opponent.guard && gap>146 && (!left.fighter.ranged || gap<175))
+                    right.x -= Math.Min(3.5f,gap-128)/Units;
+                Animate(left); Animate(right);
+                return;
+            }
             ticksRemaining--;
             if (ticksRemaining == 0 || left.hp <= 0 || right.hp <= 0)
             {
@@ -544,7 +571,8 @@ namespace Gladiators
 
         struct Strike
         {
-            public int raw, damage, wear;
+            public int raw, damage, wear, prevented;
+            public string zone;
         }
 
         // Compute region, kinetic bonuses, armor coverage and wear at contact.
@@ -610,7 +638,7 @@ namespace Gladiators
             int chip = o.fighter.trait == "wall" || parry ? 0 : Math.Min(Math.Max(0, (int)o.hp - 1), (int)Math.Ceiling(raw * .1));
             double stress = blunt ? 1.64 : shot ? 1.51 : cut ? 1.17 : 1.01;
             return new Strike {
-                raw = raw,
+                raw = raw, prevented = prevented, zone = head ? "HEAD" : legs ? "LEGS" : "TORSO",
                 damage = o.blocking ? chip : Math.Max(1, Round((raw - prevented) * (o.armored ? .4 : 1))),
                 wear = o.blocking ? 0 : Math.Min((int)o.armor, Round((power * stress + 1) * coverage * (1.19 - def.armor * .0036)))
             };
@@ -678,6 +706,13 @@ namespace Gladiators
                 else { o.armored = false; o.Show("ARMORED", 23); }
             }
             o.hp = Math.Max(0, o.hp - result.damage);
+            if(training && o==right)regenerate=80;
+            if(OnContact!=null)OnContact(new ContactReport {
+                source=p, target=o, damage=result.damage, absorbed=result.prevented, wear=result.wear,
+                zone=result.zone, blocked=guard, parried=parry, beat=beat, special=special, finisher=end,
+                move=special?p.fighter.specialName:a.finisher!=null?a.finisher.name:a.key=='e'?p.fighter.distance.name:
+                    p.fighter.moves[a.key=='a'?0:a.key=='s'?1:2]
+            });
             if (!special)
             {
                 int bonus = a.connected && a.finisher != null ? a.finisher.bonus : 0;
@@ -863,7 +898,7 @@ namespace Gladiators
             else
             {
                 p.clip = 0;
-                p.phase = ((RoundTicks - ticksRemaining) % 120) / 120f;
+                p.phase = ((training ? trainingTime : RoundTicks - ticksRemaining) % 120) / 120f;
             }
         }
     }

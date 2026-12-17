@@ -1,0 +1,208 @@
+using UnityEngine;
+using System.Collections.Generic;
+using Object=UnityEngine.Object;
+
+namespace Gladiators
+{
+    internal sealed class ArenaEffects
+    {
+        readonly Transform stage;
+        readonly Material scenery,statue,sparks;
+        readonly Mesh[] props=new Mesh[4];
+        readonly List<Object> owned=new List<Object>();
+        readonly Transform[] lions=new Transform[2];
+        readonly MeshFilter prop;
+        readonly Mesh batch;
+        readonly List<Vector3> positions=new List<Vector3>(),uv=new List<Vector3>();
+        readonly List<Color> colors=new List<Color>();
+        readonly List<int> indices=new List<int>();
+        readonly AudioSource sound;
+        readonly Dictionary<int,AudioClip> clips=new Dictionary<int,AudioClip>();
+        int venue;
+        public float shake;
+        public bool muted;
+        struct Drop {public Vector3 p,v;public float life,radius;public bool red,stain;public Color color;}
+        readonly List<Drop> spray=new List<Drop>();
+        readonly System.Random random=new System.Random(827);
+        readonly Vector3[] tips=new Vector3[2];
+        readonly bool[] swinging=new bool[2];
+        float Rand()=>(float)random.NextDouble();
+        T Keep<T>(T obj) where T:Object{owned.Add(obj);return obj;}
+        Texture2D Texture(string name,bool linear=true)=>Keep(DesktopAssets.ImageMap(DesktopAssets.Bytes(name),linear));
+        public ArenaEffects(Transform parent,Camera eye){
+            eye.gameObject.AddComponent<AudioListener>();
+            sound=eye.gameObject.AddComponent<AudioSource>();sound.playOnAwake=false; sound.spatialBlend=0;
+            Shader.SetGlobalTexture("_WeaveMap",Texture("weave"));
+            Shader.SetGlobalTexture("_ReliefMap",Texture("reliefAtlas"));
+            Shader.SetGlobalTexture("_SkinMap",Texture("skinAtlas"));
+            scenery=Keep(new Material(Resources.Load<Shader>("Pigment")));scenery.SetFloat("_Stage",1);
+            stage=new GameObject("Venue").transform;stage.SetParent(parent,false);
+            prop=DesktopAssets.Part(stage,"Scenery",null,scenery).GetComponent<MeshFilter>();
+            statue=Keep(new Material(Resources.Load<Shader>("Guardian")));
+            statue.mainTexture=Texture("bronze",false);statue.SetTexture("_Rough",Texture("rough"));statue.SetTexture("_Bump",Texture("bump"));
+            var guardian=Keep(Lion());
+            for(int i=0;i<2;i++){
+                var t=lions[i]=DesktopAssets.Part(stage,"Guardian",guardian,statue);
+                int side=2*i-1;
+                t.localPosition=new Vector3(side*3.17f,-1.135f,5.74f);
+                t.localRotation=Quaternion.Euler(0,side*.83f*Mathf.Rad2Deg,0);
+                t.localScale=Vector3.one*1.48f;
+            }
+            sparks=Keep(new Material(Resources.Load<Shader>("Sparks")));
+            batch=Keep(new Mesh{name="Weather, sparks and blood"});batch.MarkDynamic();
+            DesktopAssets.Part(parent,"Atmosphere",batch,sparks);
+        }
+        static Mesh Lion(){
+            const int n=12848;
+            using(var r=DesktopAssets.Reader("lion")){
+                var p=new Vector3[n];var v=new Vector3[n];var u=new Vector2[n];var c=new Color32[n];
+                byte[] casts=DesktopAssets.Bytes("casts");
+                for(int i=0;i<n;i++)p[i]=new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
+                for(int i=0;i<n;i++)v[i]=new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
+                for(int i=0;i<n;i++){u[i]=new Vector2(r.ReadSingle(),1-r.ReadSingle());c[i]=new Color32(casts[i],0,0,255);}
+                int[] tris=new int[(r.BaseStream.Length-r.BaseStream.Position)/2];
+                for(int i=0;i<tris.Length;i+=3){tris[i]=r.ReadUInt16();tris[i+2]=r.ReadUInt16();tris[i+1]=r.ReadUInt16();}
+                var mesh=new Mesh{vertices=p,normals=v,uv=u,colors32=c,triangles=tris};
+                mesh.RecalculateTangents();mesh.UploadMeshData(true);return mesh;
+            }
+        }
+        public void Venue(int n,Texture2D background){
+            Shader.SetGlobalTexture("_ArenaMap",background);Shader.SetGlobalFloat("_Venue",n);
+            venue=n;
+            if(!props[n])using(var r=DesktopAssets.Reader("Prop"+n))props[n]=Keep(DesktopAssets.Geometry(r,true));
+            prop.sharedMesh=props[n];
+            foreach(var t in lions)t.gameObject.SetActive(n==1);
+        }
+        public void Tone(int hz,float duration=.095f){
+            if(muted)return;
+            const int rate=24000;
+            int key=hz*1000+Mathf.RoundToInt(duration*1000);
+            if(!clips.TryGetValue(key,out var clip)){
+                bool hit=hz<215||duration>.22f;
+                var data=new float[(int)(duration*rate)];
+                float phase=0,noise=0,baseHz=hit?1.5f*hz:hz,end=Mathf.Max(36,hz*(hit?.32f:.82f));
+                for(int i=0;i<data.Length;i++){
+                    float t=i/(float)rate,part=t/duration;
+                    phase=Mathf.Repeat(phase+baseHz*Mathf.Pow(end/baseHz,part)/rate,1);
+                    float wave=hit?1-4*Mathf.Abs(.5f-phase):Mathf.Sin(phase*Mathf.PI*2);
+                    float gain=hit?.19f:.042f;
+                    float envelope=t<.006f?t/.006f:Mathf.Pow(.0001f/gain,(t-.006f)/(duration-.006f));
+                    noise=Mathf.Lerp(noise,Rand()*2-1,.33f);
+                    data[i]=gain*envelope*(wave+(hit?noise*2.3f*Mathf.Max(0,1-part/.62f):0));
+                }
+                clip=Keep(AudioClip.Create("Cue "+hz,data.Length,1,rate,false));clip.SetData(data,0);clips.Add(key,clip);
+            }
+            sound.PlayOneShot(clip);
+        }
+        public void Reset(){shake=0;spray.Clear();swinging[0]=swinging[1]=false;}
+        public void ClearBlood(){spray.RemoveAll(d=>d.red);}
+        public void Impact(Duel.ContactReport hit,int gore){
+            Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
+            shake=hit.blocked?.015f:hit.finisher?.087f:hit.special?.062f:.034f;
+            var target=hit.target;
+            var point=new Vector3(target.x-target.direction*-.15f,target.y+(hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f),-.54f);
+            bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
+            for(int j=0;j<(bleed?gore*12+8:12);j++){
+                bool red=bleed&&j>4;
+                float a=Rand()*5.6f-2.4f,s=.65f+Rand()*2.7f;
+                spray.Add(new Drop{p=point,v=new Vector3((Mathf.Cos(a)+.4f)*hit.source.direction,Mathf.Sin(a)+.66f,0)*s,
+                    color=red?new Color(.36f+Rand()*.36f,.008f,.005f):hit.parried?new Color(.5f,1,1):new Color(1.5f,1.05f,.49f),
+                    radius=red?.006f+Rand()*(gore==2?.023f:.008f):.008f,red=red,life=red?1.45f:.14f+Rand()*.22f});
+            }
+        }
+        void Dot(Vector3 p,Vector2 axis,float radius,Color c,float softness=0){
+            Vector3 a=axis,b=new Vector3(-axis.y,axis.x,0).normalized*radius;
+            int k=positions.Count;
+            positions.Add(p-a-b);positions.Add(p-a+b);positions.Add(p+a+b);positions.Add(p+a-b);
+            uv.Add(new Vector3(-1,-1,softness));uv.Add(new Vector3(-1,1,softness));
+            uv.Add(new Vector3(1,1,softness));uv.Add(new Vector3(1,-1,softness));
+            for(int i=0;i<4;i++)colors.Add(c);
+            indices.Add(k);indices.Add(k+1);indices.Add(k+2);indices.Add(k);indices.Add(k+2);indices.Add(k+3);
+        }
+        void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Dot((a+b)*.5f,(b-a)*.5f,r,c,softness);
+        static float Frac(float n)=>n-Mathf.Floor(n);
+        public void Begin(float clock,float dt,float x,float y,float w,float h,bool preview,bool low){
+            Shader.SetGlobalFloat("_ArenaTime",clock);
+            stage.gameObject.SetActive(!preview);
+            float scale=w*.113f;
+            stage.localScale=Vector3.one*scale;
+            stage.localPosition=new Vector3(x*.935f,1.135f*scale+.15f,2.26f-5.7f*scale);
+            shake*=Mathf.Pow(.78f,dt*60);
+            positions.Clear();colors.Clear();indices.Clear();uv.Clear();
+            if(preview)return;
+            for(int j=1;j<=(low?42:venue==1?198:102);j++){
+                float speed=.55f+Frac(j*.733f),r=.004f*speed;
+                float px=Frac(j*.618034f+clock*.021f+Mathf.Sin(j+clock*.923f)*.011f)-.5f;
+                float py=Frac(j*.347f+clock*speed*(venue==1?-1.59f:venue==2?-.089f:.074f))-.5f;
+                var p=new Vector3(x+w*px,y+h*py,j%5==0?-.82f:1.32f);
+                if(venue==1)Dot(p,new Vector2(-.013f,.066f)*speed,r*.48f,new Color(.71f,.84f,.94f,.29f),.61f);
+                else Dot(p,Vector2.right*r*2,r*2,venue==2?new Color(.86f,.95f,1,.82f):venue==0?new Color(1.6f,.54f,.08f,.88f):new Color(1,.83f,.55f,.56f),.7f);
+            }
+            for(int i=spray.Count-1;i>=0;i--){
+                var d=spray[i];d.life-=dt;
+                if(d.life<=0){spray.RemoveAt(i);continue;}
+                if(!d.stain){
+                    d.p+=d.v*dt;d.v.y-=9.8f*dt;
+                    if(d.p.y<=0&&d.red){if(Rand()>.31f){spray.RemoveAt(i);continue;}
+                        d.p.y=.018f-.14f*Rand();d.stain=true;d.life=7;d.v=Vector3.zero;d.p.z=.86f;}
+                }
+                spray[i]=d;var color=d.color;color.a=d.stain?.68f*Mathf.Min(1,d.life*.6f):Mathf.Min(1,d.life*6);
+                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:.03f),d.radius*(d.stain?.44f:1),color,d.stain?.36f:0);
+            }
+        }
+        public void Trail(Combatant p,FighterView model,int i){
+            var a=p.attack;
+            var tip=model.Tip;
+            if(model.illustrated||(tip-model.root.position).sqrMagnitude<.18f)tip=new Vector3(p.x+p.direction*.74f,p.y+1.12f,0);
+            tip.z=-.44f;
+            if(!ColorUtility.TryParseHtmlString(p.fighter.color,out var tint))tint=Color.yellow;
+            tint.a=.56f;
+            if(a!=null){
+                if(swinging[i]&&Vector3.Distance(tip,tips[i])<1.1f)Line(tips[i],tip,.048f,tint,1);
+                if(a.special!=null){
+                    float phase=p.phase;
+                    string fx=p.fighter.fx;
+                    for(int k=0;k<24;k++){
+                        float t=phase-k*.009f;
+                        if(t<0)break;
+                        float angle=t*6.283f;
+                        float dx=fx=="line"||fx=="streak"||fx=="arrow"?t*1.85f:Mathf.Sin(angle)*.84f+.33f;
+                        float dy=fx=="rise"?t*2:fx=="fall"?2-t*2:fx=="sweep"?.43f+.24f*Mathf.Cos(angle):1.17f+Mathf.Sin(angle)*.18f;
+                        var pos=new Vector3(p.x+p.direction*dx,p.y+dy,-.47f);
+                        tint.a=.72f*(1-k/24f);
+                        Dot(pos,Vector2.right*.152f,.135f,tint,1);
+                    }
+                }
+            }
+            tips[i]=tip;swinging[i]=a!=null;
+            foreach(var z in p.projectiles)Projectile(z,tint);
+        }
+        void Projectile(Projectile shot,Color tint){
+            string k=shot.kind;var p=new Vector3(shot.x,shot.y,-.53f);
+            float angle=shot.angle+(k=="axe"?shot.age*.51f*shot.direction:0);
+            var u=new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0);
+            var v=new Vector3(-u.y,u.x,0);
+            var steel=new Color(.87f,.89f,.94f);var wood=new Color(.53f,.32f,.16f);
+            tint.a=.6f;
+            Dot(p-Vector3.right*.17f*shot.direction,Vector2.right*.34f,.045f,tint,1);
+            if(k=="stone"){Dot(p,Vector2.right*.054f,.046f,Color.gray);return;}
+            if(k=="bullet"){Dot(p,u*.087f,.013f,new Color(1.8f,1.2f,.6f));return;}
+            float len=k=="spear"?.67f:k=="arrow"?.36f:k=="axe"?.25f:.146f;
+            Dot(p,u*len,k=="axe"?.023f:.014f,wood);
+            if(k=="axe"){
+                Dot(p+u*.18f,v*.136f,.057f,steel);
+                Dot(p+u*.18f+v*.113f,u*.094f,.054f,steel);
+            }else{
+                float blade=k=="knife"?.142f:.061f;
+                for(int i=0;i<5;i++)Dot(p+u*(len+blade*(i*.36f-1)),u*blade*.39f,.039f-i*.007f,steel);
+                if(k=="arrow"||k=="dart")for(int i=-1;i<=1;i+=2)Line(p-u*(len-.08f),p-u*len+v*i*.034f,.014f,tint);
+            }
+        }
+        public void End(){
+            batch.Clear();
+            if(positions.Count==0)return;
+            batch.SetVertices(positions);batch.SetColors(colors);batch.SetUVs(0,uv);batch.SetTriangles(indices,0);
+        }
+        public void Dispose(){foreach(var o in owned)if(o)Object.Destroy(o);}
+    }
+}

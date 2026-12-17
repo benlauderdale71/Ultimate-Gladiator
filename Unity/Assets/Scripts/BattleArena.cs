@@ -1,10 +1,9 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace Gladiators
 {
     [DisallowMultipleComponent]
-    public sealed class BattleArena : MonoBehaviour
+    public sealed partial class BattleArena : MonoBehaviour
     {
         Roster roster;
         Duel duel;
@@ -12,10 +11,12 @@ namespace Gladiators
         Camera eye;
         Transform plate, shadowL, shadowR;
         Texture2D photo;
-        Material backdrop, shade, trail;
-        readonly List<Transform> shots = new List<Transform>();
+        Material backdrop, shade;
+        ArenaEffects fx;
+        WetFloor floorPass;
+        readonly Light[] lamps=new Light[3];int lampCount;
         int player=3, cpu=1, arena=1;
-        bool paused, practice, dummyGuard;
+        internal bool paused, practice, dummyGuard;
         InputFrame input;
         float accumulator, clock;
         const float Tick=1f/60;
@@ -39,6 +40,7 @@ namespace Gladiators
         void Sun(string label,Vector3 angles,Color color,float power)
         {
             var lamp=Make(label).gameObject.AddComponent<Light>();
+            lamps[lampCount++]=lamp;
             lamp.type=LightType.Directional;
             lamp.transform.rotation=Quaternion.Euler(angles);
             lamp.color=color;
@@ -54,7 +56,9 @@ namespace Gladiators
             eye.clearFlags=CameraClearFlags.SolidColor;
             eye.backgroundColor=new Color(.033f,.026f,.019f);
             eye.farClipPlane=24;
-            QualitySettings.vSyncCount=1;
+            floorPass=eye.gameObject.AddComponent<WetFloor>();
+            fx=new ArenaEffects(transform,eye);
+            ApplyQuality();
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor=new Color(.52f,.54f,.59f);
             RenderSettings.ambientEquatorColor=new Color(.31f,.30f,.32f);
@@ -67,8 +71,6 @@ namespace Gladiators
             shade=new Material(shader){renderQueue=2910};
             shade.SetColor("_Tint",new Color(.018f,.012f,.01f,.88f));
             shade.SetFloat("_Contact",1);
-            trail=new Material(shader){renderQueue=2995};
-            trail.SetColor("_Tint",new Color(1.8f,1.21f,.47f));
             plate=Primitive(PrimitiveType.Quad,transform,backdrop,"Arena artwork");
             shadowL=Primitive(PrimitiveType.Quad,transform,shade,"Left contact");
             shadowR=Primitive(PrimitiveType.Quad,transform,shade,"Right contact");
@@ -83,10 +85,12 @@ namespace Gladiators
             photo.LoadImage(Resources.Load<TextAsset>("Arenas/"+arena).bytes,true);
             photo.wrapMode=TextureWrapMode.Clamp;
             backdrop.mainTexture=photo;
+            fx.Venue(arena,photo);
         }
         void Choose()
         {
-            duel=null; paused=practice=dummyGuard=false;
+            duel=null; paused=practice=dummyGuard=slow=false;
+            fx.Reset();demoAge=-1;intro=result=0;Readout="";
             input=default(InputFrame); accumulator=0;
             if(left==null || left.fighter.id!=player) {
                 left?.Dispose(); left=new FighterView(roster.fighters[player],transform);
@@ -94,107 +98,142 @@ namespace Gladiators
             if(right==null || right.fighter.id!=cpu) {
                 right?.Dispose(); right=new FighterView(roster.fighters[cpu],transform);
             }
-            backdrop.SetColor("_Tint",new Color(.43f,.43f,.46f));
+            left.weaponBlood=right.weaponBlood=0;
         }
-        void StartMatch(bool drill)
+        void StartMatch(bool drill,bool first=true)
         {
-            practice=drill;
-            duel=new Duel(roster.fighters[player],roster.fighters[cpu]);
-            if(practice)duel.left.energy=100;
-            input=default(InputFrame); accumulator=0; paused=false; dummyGuard=false;
-            backdrop.SetColor("_Tint",new Color(.75f,.77f,.81f));
+            if(first){round=1;wins=losses=0;dummyGuard=slow=false;Readout="";}
+            armory=false;practice=drill;fx.Reset();
+            duel=new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill};
+            duel.left.x=(drill?-140:-255)/110f;
+            duel.right.x=(drill?-12:255)/110f;
+            if(drill)duel.left.energy=100;
+            duel.OnContact+=Impact;
+            left.weaponBlood=right.weaponBlood=0;
+            intro=drill?28:66;result=0;
+            input=default;accumulator=0;paused=false;
         }
-        static bool Press(KeyCode key){ return Input.GetKeyDown(key); }
-        void Update()
-        {
-            float dt=Mathf.Min(.1f,Time.deltaTime);
-            if(duel==null) {
-                int change=(Press(KeyCode.RightArrow)?1:0)-(Press(KeyCode.LeftArrow)?1:0);
-                if(Press(KeyCode.UpArrow)||Press(KeyCode.DownArrow)) change+=10;
-                if(change!=0){player=(player+change+20)%20;Choose();}
-                if(Press(KeyCode.Q)){cpu=(cpu+1)%20;Choose();}
-                if(Press(KeyCode.J)){arena=(arena+1)%4;LoadArena();}
-                if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))StartMatch(false);
-                else if(Press(KeyCode.T))StartMatch(true);
-            } else if(Press(KeyCode.Escape))Choose();
-            else if(Press(KeyCode.R))StartMatch(practice);
-            else if(!duel.finished) {
-                if(Press(KeyCode.P)){paused=!paused;input=default(InputFrame);}
-                if(!paused){
-                    if(practice&&Press(KeyCode.B))dummyGuard=!dummyGuard;
-                    input.a|=Press(KeyCode.A); input.s|=Press(KeyCode.S);
-                    input.d|=Press(KeyCode.D); input.e|=Press(KeyCode.E); input.f|=Press(KeyCode.F);
-                    input.dash|=Press(KeyCode.UpArrow); input.jump|=Press(KeyCode.Space);
-                    accumulator+=dt;
-                    while(accumulator>=Tick && !duel.finished) {
-                        accumulator-=Tick;
-                        input.left=Input.GetKey(KeyCode.LeftArrow);
-                        input.right=Input.GetKey(KeyCode.RightArrow);
-                        input.guard=Input.GetKey(KeyCode.DownArrow);
-                        if(practice) {
-                            duel.ticksRemaining=3600;
-                            duel.left.energy=100;
-                            duel.Step(input,new InputFrame{guard=dummyGuard});
-                        } else duel.Step(input);
-                        input=default(InputFrame);
-                    }
-                }
+        void Impact(Duel.ContactReport h){
+            fx.Impact(h,gore);
+            if(!h.blocked&&gore>0){
+                var attacker=h.source==duel.left?left:right;
+                attacker.weaponBlood=Mathf.Clamp01(attacker.weaponBlood+h.damage*.032f);
             }
-            if(!paused) {clock+=dt; Present(dt);}
+            Readout=h.move+"    /    "+(h.parried?"PARRY":h.blocked?"GUARD":h.zone)+"    /    "+h.damage+" HP    /    "+h.absorbed+" absorbed    /    "+h.wear+" wear";
+        }
+        void TickDuel(){
+            if(duel.finished){
+                if(result>0&&--result==0&&!Ended){round++;StartMatch(false,false);}
+                return;
+            }
+            if(intro>0){if(--intro==0)fx.Tone(470);return;}
+            input.left=Input.GetKey(KeyCode.LeftArrow);
+            input.right=Input.GetKey(KeyCode.RightArrow);
+            input.guard=Input.GetKey(KeyCode.DownArrow);
+            if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
+            else duel.Step(input);
+            input=default;
+            Sound(duel.left);Sound(duel.right);
+            if(duel.finished){
+                if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
+                result=105;fx.Tone(225,.6f);
+            }
+        }
+        void Sound(Combatant p){
+            if(duel.freeze>0)return;
+            if(p.vy>0&&p.y>0&&Mathf.Abs(p.y*110-p.jumpSpeed)<.001f)fx.Tone(275,.09f);
+            if(p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
+            var a=p.attack;
+            if(a!=null&&a.age==1)fx.Tone(a.special!=null?145+(p.fighter.id*89+80)%266:99+a.hit*5+p.fighter.id*2,a.special!=null?.32f:.062f);
         }
         void OnApplicationFocus(bool focused)
         {
-            if(!focused && duel!=null && !duel.finished){paused=true;input=default(InputFrame);}
+            if(!focused && duel!=null && !duel.finished){paused=true;input=default;}
         }
         void Present(float dt)
         {
-            bool rosterMode=duel==null;
+            bool menu=duel==null;
             float aspect=eye.aspect;
-            float spread=rosterMode?0:duel.right.x-duel.left.x;
-            float x=rosterMode?0:(duel.left.x+duel.right.x)*.5f;
-            float jump=rosterMode?0:Mathf.Max(duel.left.y,duel.right.y);
-            float halfH=rosterMode?Mathf.Max(1.78f,2.65f/aspect):Mathf.Max(1.56f+jump*.56f,(spread*.5f+1.15f)/aspect);
-            float y=rosterMode?.90f:.96f+jump*.4f;
+            float spread=menu?0:duel.right.x-duel.left.x;
+            float x=menu?0:(duel.left.x+duel.right.x)*.5f;
+            float jump=menu?0:Mathf.Max(duel.left.y,duel.right.y);
+            float halfH=menu?Mathf.Max(1.78f,2.65f/aspect):Mathf.Max(1.56f+jump*.56f,(spread*.5f+1.15f)/aspect);
+            float y=menu?.90f:.96f+jump*.4f;
+            float offset=halfH*aspect*.421f;
+            right.root.gameObject.SetActive(!armory);
+            shadowR.gameObject.SetActive(!armory);
+            Show(left,shadowL,1,menu?null:duel.left,armory?0:-offset,dt);
+            if(!armory)Show(right,shadowR,-1,menu?null:duel.right,offset,dt);
+            if(armory){
+                Vector3 face=left.root.TransformPoint(left.FaceCenter);
+                halfH=zoom==0?1.43f:zoom==1?.81f:.385f;
+                halfH*=Mathf.Max(1,1.45f/aspect);
+                x=zoom==0?0:face.x*(zoom==1?.6f:1);
+                y=zoom==0?1f:face.y-(zoom==1?.39f:.058f);
+            }
             eye.orthographicSize=halfH;
-            eye.transform.position=new Vector3(x,y,-7);
-            float h=2.01f*halfH, w=h*aspect;
+            eye.transform.position=new Vector3(x+Mathf.Sin(clock*131)*fx.shake,y+Mathf.Cos(clock*146)*fx.shake,-7);
+            float h=2.075f*halfH,w=h*aspect;
             plate.localScale=new Vector3(w,h,1);
             plate.localPosition=new Vector3(x,y,4);
-            float offset=w*.203f;
-            Show(left,shadowL,1,rosterMode?null:duel.left,-offset,dt);
-            Show(right,shadowR,-1,rosterMode?null:duel.right,offset,dt);
-            int active=0;
-            if(!rosterMode){ShowShots(duel.left,ref active);ShowShots(duel.right,ref active);}
-            for(int i=active;i<shots.Count;++i)shots[i].gameObject.SetActive(false);
+            backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.43f,.43f,.46f):new Color(.78f,.78f,.83f));
+            fx.Begin(clock,dt,x,y,w,h,armory,grade==2);
+            if(!menu){fx.Trail(duel.left,left,0);fx.Trail(duel.right,right,1);}
+            fx.End();
+            lamps[0].shadows=grade==2||illustrated?LightShadows.None:LightShadows.Soft;
+            lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.63f;
+            floorPass.enabled=!armory&&grade!=2;
+            if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
+        }
+        static int Cel(Combatant a){
+            if(a==null)return 0;
+            if(a.hp<=0)return 11;
+            if(a.stun>0&&!a.guarded)return 7;
+            if(a.blocking)return 2;
+            if(a.attack!=null){
+                var m=a.attack;
+                if(m.special!=null){
+                    int beat=0;
+                    while(beat+1<m.Count&&m.age>(m.Beat(beat)+m.Beat(beat+1))/2)beat++;
+                    return m.special.poses[Mathf.Min(beat,m.special.poses.Length-1)];
+                }
+                if(m.key=='e')return m.age<m.hit-2?14:m.age>m.hit+3?15:m.move.pose;
+                return m.finisher!=null?m.finisher.pose:m.move.pose;
+            }
+            if(a.y>0)return 3;
+            if(a.dash>0)return 13;
+            if(a.clip==1)return a.phase<.25f?1:a.phase<.5f?12:a.phase<.75f?13:0;
+            return 0;
         }
         void Show(FighterView view,Transform shadow,int side,Combatant actor,float x,float dt)
         {
             float height=actor==null?0:actor.y;
             if(actor!=null)x=actor.x;
-            view.root.localPosition=new Vector3(x,height,0);
             float scale=view.fighter.stature;
+            view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory;
+            view.high=high;view.ultra=grade==1;view.cel=Cel(actor);
+            view.integrity=actor==null?1:actor.armor*.01f;
+            view.blood=actor==null||gore==0?0:(1-actor.hp*.01f)*(gore==1?.62f:1);
+            view.velocity=actor==null?0:actor.vx*side/view.fighter.speed;
+            float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
+            view.root.localPosition=new Vector3(x,height+fall*.26f,0);
             view.root.localScale=new Vector3(side*scale,scale,scale);
-            view.root.localRotation=Quaternion.Euler(0,actor==null?side*19:side*2,0);
-            view.Animate(actor==null?0:actor.clip,actor==null?Mathf.Repeat(clock*.47f+(side<0?.31f:0),1):actor.phase,dt,actor==null?0:actor.hitFlash);
-            shadow.localPosition=new Vector3(x,.013f,1.5f);
-            shadow.localScale=new Vector3(1.76f,.195f,1)/(1+.33f*height);
-        }
-        void ShowShots(Combatant actor,ref int i)
-        {
-            foreach(Projectile shot in actor.projectiles) {
-                if(i==shots.Count)shots.Add(Primitive(PrimitiveType.Sphere,transform,trail,"Projectile"));
-                var t=shots[i++];
-                t.gameObject.SetActive(true);
-                t.localPosition=new Vector3(shot.x,shot.y,-.24f);
-                t.localRotation=Quaternion.Euler(0,0,shot.angle*Mathf.Rad2Deg);
-                t.localScale=shot.kind=="stone"?Vector3.one*.09f:new Vector3(shot.kind=="bullet"?.155f:.42f,.033f,.033f);
+            view.root.localRotation=Quaternion.Euler(0,armory?angle:view.illustrated?0:actor==null?side*19:side*2,side*fall*85);
+            int clip=actor==null?0:actor.clip;
+            float phase=actor==null||clip==0?Mathf.Repeat(clock*.47f+(side<0?.31f:0),1):actor.phase;
+            if(armory){
+                clip=demoAge>=0?demoClip:pose;
+                phase=demoAge>=0?demoAge/demoTotal:pose==2?1:Mathf.Repeat(clock*(pose==1?.86f:.47f),1);
             }
+            view.Animate(clip,phase,dt,actor==null?0:actor.hitFlash);
+            shadow.localPosition=new Vector3(x-side*fall*.65f,.013f,1.5f);
+            shadow.localScale=new Vector3(1.76f+fall,.195f,1)/(1+.33f*height);
         }
-        void OnGUI() { if(roster!=null)ArenaHud.Draw(roster,player,cpu,duel,arena,paused,practice); }
+        void OnGUI(){if(roster!=null)ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);}
         void OnDestroy()
         {
-            left?.Dispose();right?.Dispose();
-            Destroy(photo);Destroy(backdrop);Destroy(shade);Destroy(trail);
+            left?.Dispose();right?.Dispose();fx?.Dispose();ArenaHud.Release();
+            Destroy(photo);Destroy(backdrop);Destroy(shade);
         }
     }
 }

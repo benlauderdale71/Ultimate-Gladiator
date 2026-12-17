@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Gladiators
 {
     /// <summary>Read-only presentation. The scene controller owns input and the fixed simulation clock.</summary>
-    public static class ArenaHud
+    public static partial class ArenaHud
     {
         static readonly Color Ink = RGB(17, 15, 16), Black = RGB(6, 7, 9, 239);
         static readonly Color Parchment = RGB(255, 244, 214), Sand = RGB(217, 200, 168);
@@ -53,8 +53,7 @@ namespace Gladiators
         {
             if (metal && shade && diamond && serif != null) return;
             var fallback = GUI.skin.label.font ? GUI.skin.label.font : GUI.skin.font;
-            var roman = Font.CreateDynamicFontFromOSFont(
-                new[] { "Georgia", "Palatino Linotype", "Times New Roman", "Liberation Serif" }, 48);
+            var roman = Resources.Load<Font>("MarcellusSC-Regular");
             serif = Face(roman ? roman : fallback, FontStyle.Bold);
             body = Face(fallback, FontStyle.Normal);
             bold = Face(fallback, FontStyle.Bold);
@@ -98,7 +97,7 @@ namespace Gladiators
             var bounds = Box(x, y, w, h);
             int px = Mathf.Max(8, Mathf.RoundToInt(size * scale));
             style.fontSize = px;
-            var measured = style.CalcSize(Content);
+            var measured = style.wordWrap ? new Vector2(bounds.width,style.CalcHeight(Content,bounds.width)) : style.CalcSize(Content);
             float fit = Mathf.Min(bounds.width / Mathf.Max(1, measured.x), bounds.height / Mathf.Max(1, measured.y));
             if (fit < 1) style.fontSize = Mathf.Max(6, Mathf.FloorToInt(px * fit));
             if (shadow)
@@ -138,9 +137,20 @@ namespace Gladiators
             Type(action, x + keyWidth + 10, y, w - keyWidth - 10, 26, 18, Parchment, bold, TextAnchor.MiddleLeft);
         }
 
-        public static void Draw(Roster roster, int player, int cpu, Duel match, int arena, bool paused, bool practice)
+        public static void Draw(BattleArena game, Roster roster, int player, int cpu, Duel match, int arena, bool paused, bool practice)
         {
+            if (Event.current.type==EventType.MouseDown){
+                var e=Event.current;
+                for(int i=zones.Count-1;i>=0;i--){
+                    var item=zones[i];
+                    if(!item.bounds.Contains(e.mousePosition))continue;
+                    if(item.fighter>=0)game.Select(item.fighter,e.button==1);
+                    else game.Action(item.key);
+                    e.Use();break;
+                }
+            }
             if (Event.current.type != EventType.Repaint || roster == null || roster.fighters == null) return;
+            zones.Clear();ctx=game;
             scale = Mathf.Min(Screen.width / 1600f, Screen.height / 900f);
             if (scale <= 0) return;
             width = Screen.width / scale;
@@ -151,12 +161,15 @@ namespace Gladiators
             {
                 Prepare();
                 GUI.contentColor = Color.white;
-                if (match == null) Selection(roster, player, cpu, arena);
+                if (game.armory) Armory(roster.fighters[player]);
+                else if (match == null) Selection(roster, player, cpu, arena);
                 else
                 {
                     Fight(roster, player, cpu, match, practice);
-                    if (paused || match.finished) Overlay(roster, player, cpu, match, practice);
+                    RoundStatus(match);
+                    if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
                 }
+                Tools(match==null||paused);
             }
             finally
             {
@@ -177,10 +190,10 @@ namespace Gladiators
             foreach (int side in Sides)
             {
                 float edge = cx + side * 265;
-                Paint(side > 0 ? edge : edge - 223, 52, 223, 1, Bronze);
+                Paint(side > 0 ? edge : edge - 33, 52, 33, 1, Bronze);
                 Stud(edge, 52, 16, Gold);
                 Stud(edge, 52, 9, Crimson);
-                Stud(edge + side * 222, 52, 7, Bronze);
+                Stud(edge + side * 32, 52, 7, Bronze);
                 Stud(cx + side * 224, 92, 10, Gold);
             }
 
@@ -215,7 +228,10 @@ namespace Gladiators
                 Paint(x + 1, y + 1, w - 2, 49, p ? Gold : c ? RGB(36, 67, 88) : RGB(42, 40, 38), metal);
                 string label = roster.fighters[i].title;
                 if (label.Length > 10) label = label.Replace(' ', '\n');
-                Type(label, x + 4, y + 3, w - 8, 45, 17, p ? Ink : c ? Parchment : Sand);
+                if(!faces[i]) faces[i]=DesktopAssets.ImageMap(DesktopAssets.Bytes("Portrait"+i));
+                Paint(x+2,y+2,45,47,Color.white,faces[i]);
+                Type(label, x + 49, y + 3, w - 53, 45, 17, p ? Ink : c ? Parchment : Sand);
+                Zone(x,y,w,51,KeyCode.None,i);
                 if (p || c)
                 {
                     if (p && c) Paint(x, y + 47, w, 4, Steel);
@@ -232,6 +248,11 @@ namespace Gladiators
             Plate(cx + 248, keyY - 12, 337, 50, Gold, Bronze);
             Key("ENTER", cx + 271, keyY, 76, Ink);
             Type("FIGHT", cx + 358, keyY - 8, 205, 42, 26, Ink, serif);
+            Zone(cx-295,keyY-8,150,42,KeyCode.Q);Zone(cx-103,keyY-8,120,42,KeyCode.J);
+            Zone(cx-136,stageY-25,272,64,KeyCode.J);Zone(cx+60,keyY-8,134,42,KeyCode.T);
+            Zone(cx+248,keyY-12,337,50,KeyCode.Return);
+            Chip(cx-106,161,212,"V    ARMORY",KeyCode.V);
+            Chip(cx-106,204,212,ctx.compare?"X    MOVE LIST":"X    COMPARE",KeyCode.X);
         }
 
         static readonly int[] Sides = { -1, 1 };
@@ -248,6 +269,7 @@ namespace Gladiators
             Type(f.style + "   /   " + f.prop, x + 11, y + 86, w - 22, 27, 18, Sand, body);
             Paint(x + 17, y + 125, w - 34, 1, Bronze);
             Stud(x + w * .5f, y + 125, 9, accent);
+            if(ctx.compare){Attributes(f,x,y+138,w,accent);return;}
             for (int i = 0; i < 5; i++)
             {
                 float row = y + 139 + 34 * i;
@@ -320,7 +342,7 @@ namespace Gladiators
             Stud(cx, 58, 129, Ink);
             Stud(cx, 58, 115, RGB(42, 32, 28));
             int t = Mathf.Clamp((duel.ticksRemaining + 59) / 60, 0, 100);
-            Type(Counts[t], cx - 45, 30, 90, 54, 44, t <= 10 ? RGB(255, 135, 105) : Parchment, serif);
+            Type(practice?"∞":Counts[t], cx - 45, 30, 90, 54, 44, t <= 10 ? RGB(255, 135, 105) : Parchment, serif);
             if (practice)
             {
                 Plate(cx - 65, 99, 130, 30, RGB(54, 34, 27), Bronze);
@@ -369,13 +391,16 @@ namespace Gladiators
                     cx - 313, y + 178, 626, 31, 20, Gold);
                 Type("Chain hits with " + f.combos[0].keys.ToUpperInvariant() + " or " + f.combos[1].keys.ToUpperInvariant(),
                     cx - 313, y + 223, 626, 32, 18, Parchment, body);
-                Type(practice ? "B   Toggle opponent guard" : "Fill the special meter before pressing F",
+                Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing F",
                     cx - 313, y + 257, 626, 30, 18, Sand, body);
             }
             Paint(cx - 298, y + h - 83, 596, 1, Bronze);
             if (!done) Hint("P", "Resume", cx - 260, y + h - 55, 34, 145);
             Hint("R", done ? "Rematch" : "Restart", cx - (done ? 163 : 81), y + h - 55, 34, 143);
             Hint("ESC", "Roster", cx + (done ? 38 : 100), y + h - 55, 56, 142);
+            if(!done)Zone(cx-260,y+h-59,145,42,KeyCode.P);
+            Zone(cx-(done?163:81),y+h-59,143,42,KeyCode.R);
+            Zone(cx+(done?38:100),y+h-59,142,42,KeyCode.Escape);
         }
     }
 }

@@ -25,6 +25,7 @@ namespace Gladiators
                                          .72f,1.09f,.87f,1.12f,.86f,.72f,.97f,.71f,1.30f,.60f };
         static readonly int[] Fire = {20,13,21,22,15,23,21,16,18,18,20,14,17,21,15,23,22,21,14,17};
         static readonly int[] Rest = {20,14,20,23,14,22,23,16,18,19,20,15,17,24,16,24,21,22,14,17};
+        public Vector3 Tip => grip.TransformPoint(id==2?V(0,.078f,.603f):Y(Reach[id]));
         bool Archer => id == 4 || id == 17;
         bool Pistol => id == 15 || id == 16;
 
@@ -109,6 +110,19 @@ namespace Gladiators
         static void Show(Transform node, bool show)
         {
             if (node && node.gameObject.activeSelf != show) node.gameObject.SetActive(show);
+        }
+
+        float previousStain=-1;
+        public void Stain(float amount)
+        {
+            if(Mathf.Abs(previousStain-amount)<.001f)return;
+            previousStain=amount;
+            foreach(var entry in finishes){
+                int k=entry.Key;
+                if(k!=Steel && k!=Edge && k!=Iron && k!=Obsidian)continue;
+                Color clean=new Color32((byte)(k>>16),(byte)(k>>8),(byte)k,255);
+                entry.Value.color=Color.Lerp(clean,new Color(.38f,.032f,.018f),amount*.76f);
+            }
         }
 
         public void Pose(int clip, float phase)

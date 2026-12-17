@@ -21,6 +21,18 @@ class DuelTest {
     foreach(Fighter f in roster) {
       int id=f.id;
       Duel duel;
+      duel=Make(id,1,64f/110f);
+      duel.training=true;duel.left.energy=100;
+      int contacts=0;
+      duel.OnContact+=delegate(Duel.ContactReport h) {
+        if(h.source.fighter==f && h.special && h.damage>0 && h.zone.Length>0 && h.move==f.specialName)contacts++;
+      };
+      duel.Step(Key('f'),neutral);
+      Advance(duel,105);
+      Test(contacts>0,"practice special contact "+f.title);
+      Advance(duel,120);
+      Test(duel.right.hp==100&&duel.right.armor==100&&duel.left.energy==100,"practice restore "+f.title);
+      Test(duel.left.phase!=0&&duel.ticksRemaining==3600&&!duel.finished,"practice clock "+f.title);
       foreach(Combo c in f.combos) {
         duel=Make(id,0);
         foreach(char k in c.keys) duel.Step(Key(k),neutral);

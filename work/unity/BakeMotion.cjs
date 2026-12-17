@@ -9,7 +9,7 @@ const assert=require('node:assert/strict')
 const work=path.resolve(__dirname,'..')
 const game=path.resolve(work,'../outputs/Gladiators-Bloodlines-of-War-v0.10.html')
 const out=path.resolve(work,'../Unity/Assets/Resources/Motion')
-const args=process.argv.slice(2),check=args.includes('--check')
+const args=require.main===module?process.argv.slice(2):[],check=args.includes('--check')
 const chosen=args.filter(k=>k!=='--check')
 if(chosen.some(k=>!/^(?:[0-9]|1[0-9])$/.test(k)))throw Error('Use zero-based fighter IDs from 0 to 19.')
 const all=Array.from({length:20},(_,i)=>i)
@@ -47,7 +47,8 @@ function runtime(){
 function simulate(){
  mute=true;show3=true;captureEnabled=true
  return {
-  makeForge,forgeWarrior,makeHero9,
+  makeForge,forgeWarrior,makeHero9,stageDressing9,eyes10,
+  enable:value=>captureEnabled=value,
   source:id=>heritage9[id],
   run(H,r,name,take){
    const id=r.id,s=styles[id],walk=name==='walk',guard=name==='guard'
@@ -98,7 +99,7 @@ function simulate(){
   }
  }
 }
-function capture(T,api,H,id){
+function capture(T,api,H,id,extra=null){
  const source=api.source(id),canonical=JSON.parse(fs.readFileSync(path.join(work,'heroes9',id+'.json'),'utf8'))
  assert.equal(JSON.stringify(source.joints),JSON.stringify(canonical.joints),'Mismatch with staged joint order')
  assert.equal(source.data===canonical.data,true,'Stale browser build. Re-run release10.cjs.')
@@ -115,6 +116,7 @@ function capture(T,api,H,id){
  }
  const r=api.forgeWarrior(H,id)
  r.hero9=api.makeHero9(T,r,source,[])
+ if(extra)extra.init(r,source)
  const hand=sign=>r.limbs.find(L=>L.sign===sign).hand
  const sockets=[hand(1),hand(-1),r.weapon,r.hasShield?r.shield:null]
  const stride=(joints+4)*16,tmp=new T.Matrix4(),unit=new T.Vector3(1,1,1)
@@ -138,11 +140,13 @@ function capture(T,api,H,id){
     tmp.toArray(frame,16*(joints+i))
    }
    poses.push(frame)
+   if(extra) extra.frame(r)
   })
   const ticks=Array.from({length:count},(_,k)=>Math.round(k*duration/(count-1)))
   // Snap the closest sample to each authored hit/release, including every F beat.
   for(const beat of beats)ticks[Math.round(beat*(count-1)/duration)]=beat
   assert(beats.every(b=>ticks.includes(b))&&ticks.every((t,i)=>!i||t>=ticks[i-1]),'Beat sampling failed')
+  if(extra)extra.clip(ticks,looping)
   int(count)
   for(let i=0;i<count;i++){
    const data=poses[looping&&i===count-1?0:ticks[i]]
@@ -193,4 +197,5 @@ function main(){
   console.log('Fighter',id,joints+' joints',output.length+' bytes',times.join(' | '))
  }
 }
-main()
+module.exports={runtime,capture,validate}
+if(require.main===module)main()
