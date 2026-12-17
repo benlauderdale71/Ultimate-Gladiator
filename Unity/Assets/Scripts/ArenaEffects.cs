@@ -46,7 +46,7 @@ namespace Gladiators
                 int side=2*i-1;
                 t.localPosition=new Vector3(side*3.17f,-1.135f,5.74f);
                 t.localRotation=Quaternion.Euler(0,side*.83f*Mathf.Rad2Deg,0);
-                t.localScale=Vector3.one*1.48f;
+                t.localScale=new Vector3(side,1,1)*1.48f;
             }
             sparks=Keep(new Material(Resources.Load<Shader>("Sparks")));
             batch=Keep(new Mesh{name="Weather, sparks and blood"});batch.MarkDynamic();
@@ -132,6 +132,19 @@ namespace Gladiators
             shake*=Mathf.Pow(.78f,dt*60);
             positions.Clear();colors.Clear();indices.Clear();uv.Clear();
             if(preview)return;
+            if(venue==0){
+                for(int side=-1;side<=1;side+=2){
+                    Vector3 fire=stage.TransformPoint(new Vector3(side*3.46f,-.392f,5.50f));
+                    Dot(fire+Vector3.up*scale*.14f,Vector2.right*scale*.46f,.44f*scale,new Color(1.4f,.26f,.013f,.57f),1);
+                    for(int k=0;k<24;k++){
+                        float tick=Frac(clock*(1.61f+Frac(k*.716f))+k*.247f);
+                        float offset=.119f*Mathf.Sin(k*4.93f+side)+tick*.053f*Mathf.Sin(k*.45f+clock*6);
+                        var seat=fire+scale*new Vector3(offset,.081f+tick*(.22f+.216f*Frac(k*.317f))-.05f*Mathf.Abs(offset)*5,0);
+                        Color flame=Color.Lerp(new Color(1.95f,1.42f,.41f,.94f),new Color(1.5f,.081f,.005f,0),tick);
+                        Dot(seat,new Vector2(.024f*Mathf.Sin(k+clock*7),.167f)*scale*(1-.38f*tick),scale*(.087f-.058f*tick),flame,1);
+                    }
+                }
+            }
             for(int j=1;j<=(low?42:venue==1?198:102);j++){
                 float speed=.55f+Frac(j*.733f),r=.004f*speed;
                 float px=Frac(j*.618034f+clock*.021f+Mathf.Sin(j+clock*.923f)*.011f)-.5f;
@@ -161,6 +174,10 @@ namespace Gladiators
             var tint=style.hot;
             tint.a=.56f;
             if(a!=null){
+                if(a.special!=null||a.finisher!=null||p.armored){
+                    var aura=style.cold;aura.a=.37f;
+                    Dot(new Vector3(p.x,p.y+1,.97f),Vector2.right*.89f,1.21f,aura,1);
+                }
                 if(swinging[i]&&Vector3.Distance(tip,tips[i])<1.1f){
                     Line(tips[i],tip,.008f*style.length,tint,1);
                     Line(tips[i],tip,.009f,style.cold,.54f);

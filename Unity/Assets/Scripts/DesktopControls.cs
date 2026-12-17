@@ -32,7 +32,25 @@ namespace Gladiators
             Choose();angle=ReviewAngle;still=1.6f;fx.Tone(318+player*11);
         }
         bool Press(KeyCode k)=>Input.GetKeyDown(k)||click==k;
+        float sampleTime;
+        int samples,lowSamples,fastSamples;
+        bool reduced;
+        void AutoQuality(){
+            if(grade!=0||duel==null||paused||duel.finished||intro>0)return;
+            sampleTime+=Time.unscaledDeltaTime;samples++;
+            if(sampleTime<.75f)return;
+            float measured=samples/sampleTime;
+            lowSamples=measured<38?lowSamples+1:0;
+            fastSamples=measured>55?fastSamples+1:0;
+            sampleTime=0;samples=0;
+            if(!reduced&&lowSamples>=2)reduced=true;
+            else if(reduced&&fastSamples>=7)reduced=false;
+            else return;
+            eye.allowMSAA=!reduced;
+            QualitySettings.pixelLightCount=reduced?2:4;
+        }
         void ApplyQuality(){
+            reduced=false;sampleTime=0;samples=lowSamples=fastSamples=0;
             high=grade==1||grade==0&&SystemInfo.graphicsMemorySize>=3500;
             eye.allowMSAA=grade!=2;
             QualitySettings.antiAliasing=grade==1?8:grade==2?0:4;
@@ -145,7 +163,7 @@ namespace Gladiators
                 while(accumulator>=Tick){accumulator-=Tick;TickDuel();}
             }
             clock+=dt;
-            LightRig();Present(dt);
+            AutoQuality();LightRig();Present(dt);
         }
     }
 }

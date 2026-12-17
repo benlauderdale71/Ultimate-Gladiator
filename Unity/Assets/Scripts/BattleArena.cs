@@ -175,12 +175,12 @@ namespace Gladiators
             plate.localScale=new Vector3(w,h,1);
             plate.localPosition=new Vector3(x,y,4);
             backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.43f,.43f,.46f):new Color(.78f,.78f,.83f));
-            fx.Begin(clock,dt,x,y,w,h,armory,grade==2);
+            fx.Begin(clock,dt,x,y,w,h,armory,grade==2||reduced);
             if(!menu){fx.Clearance(left,right,dt);fx.Trail(duel.left,left,0);fx.Trail(duel.right,right,1);}
             fx.End();
-            lamps[0].shadows=grade==2||illustrated?LightShadows.None:LightShadows.Soft;
+            lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
             lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.63f;
-            floorPass.enabled=!armory&&grade!=2;
+            floorPass.enabled=!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }
         static int Cel(Combatant a){

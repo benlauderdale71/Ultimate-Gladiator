@@ -341,7 +341,7 @@ namespace Gladiators
             Stud(cx, 58, 129, Ink);
             Stud(cx, 58, 115, RGB(42, 32, 28));
             int t = Mathf.Clamp((duel.ticksRemaining + 59) / 60, 0, 100);
-            Type(practice?"�":Counts[t], cx - 45, 30, 90, 54, 44, t <= 10 ? RGB(255, 135, 105) : Parchment, serif);
+            Type(practice?"\u221e":Counts[t], cx - 45, 30, 90, 54, 44, t <= 10 ? RGB(255, 135, 105) : Parchment, practice?body:serif);
             if (practice)
             {
                 Plate(cx - 65, 99, 130, 30, RGB(54, 34, 27), Bronze);
@@ -364,7 +364,7 @@ namespace Gladiators
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
-                Type(result+"     "+ctx.wins+"  –  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
+                Type(result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
             {
