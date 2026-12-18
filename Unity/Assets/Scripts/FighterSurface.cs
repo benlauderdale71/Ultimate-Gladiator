@@ -18,7 +18,8 @@ namespace Gladiators
         ClassicView old;
         IllustratedView drawn;
         int headIndex,streamed;
-        float otherEye,flow,lag,lastSpeed,time,effort;
+        float otherEye,flow,lastSpeed,time,effort;
+        Spring clothSway;
         Vector4 eyes;
         Vector3 eyePoint;
         readonly List<Influence> motion=new List<Influence>();
@@ -88,6 +89,7 @@ namespace Gladiators
                         beard=beard||id==8?Ramp(.065f,.145f,eye-y)*Ramp(.379f,.235f,eye-y)*Ramp(.13f,.069f,x)*Ramp(depth-.025f,depth+.026f,z):0};
                     if(m.jaw+m.brow+m.breath+m.hem+m.beard>.001f)motion.Add(m);
                 }
+                if(id==18)RefineNose(index,remap);
                 CrownHeight=(top-eyePoint.y)*fighter.stature;
                 var edges=new List<Edge>(index.Length/2);
                 var pairs=new HashSet<long>();
@@ -106,6 +108,36 @@ namespace Gladiators
                     edges.Add(new Edge{i=a,j=b,limit=d*limit+.0024f,weight=ca/(ca+cb)});
                 }
                 straps=edges.ToArray();
+            }
+        }
+        // The nose on this scan has several tiny, opposing triangle fans.
+        // Smooth depth less than the normals so the nostrils keep their shape.
+        // Group the UV duplicates before accumulating the neighbourhood.
+        void RefineNose(int[] triangles,int[] remap){
+            float mm=64000/Mathf.Max(1,eyes.y-eyes.x);
+            var axis=new Vector3[rest.Length];
+            var center=new Vector3[rest.Length];
+            var count=new int[rest.Length];
+            for(int j=0;j<triangles.Length;j++){
+                int a=remap[triangles[j]],b=remap[triangles[j%3==2?j-2:j+1]];
+                if((rest[a]-rest[b]).sqrMagnitude>.0005f)continue;
+                axis[a]+=normal[b];axis[b]+=normal[a];
+                center[a]+=rest[b];center[b]+=rest[a];count[a]++;count[b]++;
+            }
+            for(int i=0;i<rest.Length;i++){
+                int a=remap[i];
+                if(i!=a||count[i]==0)continue;
+                var p=(rest[i]-eyePoint)*mm;
+                float fit=Ramp(20,9,Mathf.Abs(p.x))*Ramp(-14,-26,p.y)*Ramp(-55,-44,p.y)*Ramp(2,-6,p.z);
+                if(fit<=0)continue;
+                rest[i].z+=fit*Mathf.Clamp((center[i].z/count[i]-rest[i].z)*.62f,-.0025f,.0025f);
+                normal[i]=Vector3.Lerp(normal[i],axis[i].normalized,.84f*fit).normalized;
+            }
+            foreach(var pair in seams){
+                int a=pair.y,b=pair.x;
+                var p=(rest[a]-eyePoint)*mm;
+                if(Mathf.Abs(p.x)>20||p.y> -14||p.y< -55||p.z>2)continue;
+                rest[b]=rest[a];normal[b]=normal[a];
             }
         }
         float Compliance(Vector3 p)=>p.y<.135f||p.y>eyePoint.y+.047f?.015f:.4f+.48f*Ramp(.105f,.365f,Mathf.Abs(p.x))+.11f*Ramp(1.18f,.96f,p.y);
@@ -194,10 +226,14 @@ namespace Gladiators
                 }
             }
             if(blood<=0&&flash==0)wear=Vector3.zero;
-            float speed=Mathf.Clamp(velocity,-1,1),step=Mathf.Min(2.5f,dt*60);
-            lag+=(speed-lastSpeed)*.34f;lastSpeed=speed;
-            lag=(lag-flow*.18f*step)*Mathf.Pow(.665f,step);
-            flow=Mathf.Clamp(flow+lag*step,-1.5f,1.5f);
+            if(dt>0){
+                float speed=Mathf.Clamp(velocity,-1,1);
+                if(dt>.12f){clothSway=default;lastSpeed=speed;}
+                clothSway.Push((speed-lastSpeed)*19f);
+                lastSpeed=speed;
+                clothSway.Step(engaged?.011f*turn-.09f*driveState:0,19,11,dt);
+                flow=Mathf.Clamp(clothSway.value,-1.35f,1.35f);
+            }
             float breath=(.0035f+.001f*effort)*Mathf.Sin(time*(3.72f+fighter.id*.018f)+fighter.id*.87f);
             float throb=.15f+.85f*effort;
             var jaw=pose[headIndex].MultiplyVector(new Vector3(0,-.0041f,-.001f))*Mathf.Clamp01(flash*.14f+throb*.51f+.08f*Mathf.Sin(time*6.36f+fighter.id));

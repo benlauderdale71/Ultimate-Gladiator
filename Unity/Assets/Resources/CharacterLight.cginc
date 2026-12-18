@@ -1,6 +1,15 @@
 // Visibility.xyz stores the weighted first direction of blocked light,
 // in unposed coordinates. Project the tangent component through the same
 // deformation frame as the original surface normals.
+float hairRegion(float3 face,float3 dye,float metal,float skin){
+    float band=_Fighter==7?68:(_Fighter==17?79:36);
+    float cap=smoothstep(band,band+12,face.y);
+    float side=(_Fighter==18||_Fighter==13||_Fighter==19||_Fighter==11)?
+        smoothstep(46,64,abs(face.x))*smoothstep(-64,2,face.y):0;
+    float reach=smoothstep(-239,-189,face.z)*(1-smoothstep(91,113,abs(face.x)));
+    float lum=dot(dye,float3(.26,.62,.12));
+    return max(cap,side)*reach*(1-metal)*(1-skin)*(1-smoothstep(.049,.175,lum));
+}
 float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
                  float3 local,float skin,float flesh,float cloth,float metal,float eye,
                  inout float3 dye,inout float3 n,inout float rough,inout float ao,inout float shade){
@@ -22,12 +31,7 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
     // Comb visible hair in a scalp-relative frame. Keep the fibres on
     // dark hair, clear of the headband, facial markings and exposed skin.
     if(_Fighter==7||_Fighter==11||_Fighter==13||_Fighter==17||_Fighter==18||_Fighter==19){
-        float band=_Fighter==7?64:(_Fighter==17?55:35);
-        float cap=smoothstep(band,band+15,face.y);
-        float sideHair=(_Fighter==18||_Fighter==13||_Fighter==19||_Fighter==11)?
-            smoothstep(46,64,abs(face.x))*smoothstep(-64,2,face.y):0;
-        float hair=max(cap,sideHair)*(1-smoothstep(89,115,abs(face.x)))*
-                   (1-metal)*(1-skin)*(1-smoothstep(.049,.175,dot(dye,float3(.26,.62,.12))));
+        float hair=hairRegion(face,dye,metal,skin);
         float detail=1-smoothstep(.00058,.0036,frame.pixel);
         if(hair*detail>.001){
             float3 p=face*.001;
@@ -37,7 +41,9 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
             float ribbon=lerp(strand,p.y+.42*p.z+3*p.x*p.x,knot);
             float breakup=grain3(float3(192*ribbon,32*p.y,29*p.z))-.5;
             float fibre=grain3(float3(516*ribbon,16*p.y+breakup,43*p.z))-.5;
-            float wave=(.56*sin(ribbon*1250+5*breakup)+.8*fibre)*detail;
+            float wave=(.37*sin(ribbon*1250+5*breakup)+1.19*fibre+.54*breakup)*detail;
+            if(_Fighter==7||_Fighter==11||_Fighter==19)
+                wave=detail*(1.9*(grain3(p*396)-.5)+.91*(grain3(p*141)-.5));
             float3 tangent=normalize(float3(-part*3,1,-.42)+knot*float3(1,-.76,.5));
             float3 along=rotate10(frame,tangent);
             float pDot=dot(along,normalize(key+view10));
@@ -45,7 +51,7 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
             float3 slope=lerp(float3(1,.23,.12),float3(.18,1,.42),knot);
             n=normalize(n+rotate10(frame,slope)*wave*hair*.25);
             dye=lerp(dye,dye*(.81+.43*breakup+.57*wave)+float3(.012,.014,.018)*shine*(1+wave),hair*detail);
-            rough=lerp(rough,.48+.13*breakup+.11*wave,hair*detail);
+            rough=lerp(rough,.65+.13*breakup+.13*wave,hair*detail);
         }
     }
     if(_Fighter==3){
@@ -112,5 +118,13 @@ float3 finish13(float3 color,float3 n,float3 light,float3 face,float3 dye,float 
     // A gentle toe holds deep blacks while preserving the hue of metal.
     float value=dot(color,float3(.2126,.7152,.0722));
     color*=lerp(.79,1.11,smoothstep(.016,.32,value));
+    // Absorb the broad rim under dark fibres instead of lighting a
+    // second, glossy scalp under them.
+    if(_Fighter==7||_Fighter==11||_Fighter==13||_Fighter==17||_Fighter==18||_Fighter==19){
+        float hair=hairRegion(face,dye,metal,skin);
+        float curl=grain3(face*float3(.37,.31,.28))-.5;
+        float group=grain3(face*float3(.129,.034,.076))-.5;
+        color*=lerp(1,.42+.31*curl+.27*group,hair);
+    }
     return max(.0001,color);
 }

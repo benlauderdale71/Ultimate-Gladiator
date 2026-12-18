@@ -117,8 +117,8 @@ namespace Gladiators
                 eye.Render();
                 Graphics.Blit(full,tile);
                 RenderTexture.active=tile;
-                // Save a native-resolution crop as well as the overview.
-                if(id==3||id==7||id==14||id==18){
+                // Capture a full-resolution image for every fighter.
+                {
                     RenderTexture.active=full;
                     var portrait=new Texture2D(2*Tile,2*Tile,TextureFormat.RGB24,false);
                     portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
@@ -169,6 +169,8 @@ namespace Gladiators
             return varied&&prior==span;
         }
         void VerifyTechnique(int id){
+            float accelerationSum=0,slide=0,path=0;
+            int samples=0,plants=0;
             foreach(int track in new[]{4,5,6,7,8,12,13}){
                 left.BeginRound();
                 Demo(track,track<12?0:left.fighter.combos[track-12].keys.Length-1);
@@ -177,20 +179,43 @@ namespace Gladiators
                 Check(action.LastBeat<=span,"Release timing "+id+"/"+track);
                 Vector3 previous=Vector3.zero,firstTip=Vector3.zero;
                 float travel=0;
-                for(int tick=0;tick<=span;tick+=2){
+                Vector3 priorDelta=Vector3.zero,tip=Vector3.zero;
+                Vector3[] feet=new Vector3[2];
+                for(int tick=0;tick<=span;tick++){
                     float phase=StrikeAge(left.fighter,track,tick,span)/span;
-                    left.Drive(demonstrator,tick,1f/30);
-                    left.Animate(track,phase,1f/30,0);
+                    left.Drive(demonstrator,tick,Tick);
+                    left.Animate(track,phase,Tick,0);
                     var position=left.FaceCenter;
                     if(tick==0)firstTip=left.Tip;
                     travel=Mathf.Max(travel,Vector3.Distance(firstTip,left.Tip));
                     Check(Mathf.Abs(position.x)<10&&Mathf.Abs(left.Tip.y)<10&&
                         (tick==0||Vector3.Distance(previous,position)<.65f),"Technique continuity "+id+"/"+track+"/"+tick);
-                    previous=position;
+                    // Finite differences at 60 Hz. Measure discontinuities, not just
+                    // the distance between endpoints of the authored strike.
+                    var delta=position-previous;
+                    if(tick>1){
+                        accelerationSum+=(delta-priorDelta).sqrMagnitude;
+                        path+=Vector3.Distance(tip,left.Tip);
+                        samples++;
+                    }
+                    for(int foot=0;foot<2;foot++){
+                        var now=left.Sole(foot);
+                        if(tick>0&&now.y<.022f&&feet[foot].y<.022f){
+                            slide+=Mathf.Abs(now.x-feet[foot].x);plants++;
+                        }
+                        feet[foot]=now;
+                    }
+                    priorDelta=delta;tip=left.Tip;previous=position;
                 }
                 if(track==6||track==8)Check(travel>.015f,"Stationary weapon "+id+"/"+track);
                 Check(left.ValidPose(),"Technique reach "+id+"/"+track);
             }
+            Check(samples>0&&plants>0&&path>.1f&&!float.IsNaN(accelerationSum+slide+path)&&!float.IsInfinity(accelerationSum+slide+path),"Motion samples "+id);
+            // These are regression limits for this 60 Hz sample sequence,
+            // not a measure of historical accuracy or frame rate.
+            Check(Mathf.Sqrt(accelerationSum/samples)<.035f,"Head continuity "+id);
+            Check(slide/plants<.0045f,"Low foot travel "+id);
+            Debug.Log($"MOTION {id} headDelta={1000*Mathf.Sqrt(accelerationSum/samples):F3} slide={1000*slide/plants:F3} travel={path:F3} planted={plants}");
             demoAge=-1;
             left.BeginRound();
         }
@@ -215,9 +240,15 @@ namespace Gladiators
             Check(Mathf.Abs(low-left.Brace)<.001f,"Frame rate dependence "+id);
             left.BeginRound();h.blocked=true;
             left.Respond(h,true);left.Drive(victim,0,.05f);
-            Check(left.BodyPitch>0&&left.Wear==Vector3.zero,"Guard "+id);
+            Check(left.BodyPitch>0&&left.Wear==Vector3.zero&&left.GuardCompression>0,"Guard "+id);
+            left.Respond(h,false);left.Drive(victim,0,.03f);
+            float caught=left.GripRecoil;
+            left.BeginRound();h.parried=true;
+            left.Respond(h,false);left.Drive(victim,0,.03f);
+            Check(caught>0&&left.GripRecoil>caught,"Parry redirects blade "+id);
+            left.BeginRound();h.parried=false;left.Respond(h,true);left.Drive(victim,0,.05f);
             for(int i=0;i<60;i++)left.Drive(victim,0,Tick);
-            Check(Mathf.Abs(left.BodyPitch)<.001f&&Mathf.Abs(left.Brace)<.001f,"Settle "+id);
+            Check(Mathf.Abs(left.BodyPitch)<.001f&&Mathf.Abs(left.Brace)<.001f&&Mathf.Abs(left.GuardCompression)<.001f,"Settle "+id);
             left.BeginRound();
         }
         void VerifyFootwork(int id){

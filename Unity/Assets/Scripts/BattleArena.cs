@@ -404,6 +404,9 @@ namespace Gladiators
             view.floorX=x*side/scale;view.floorY=height/scale;
             bool preview=armory&&Previewing&&view==left&&demonstrator?.fighter==view.fighter;
             float motionDt=preview?dt*demoSpeed:dt;
+            // Use the displayed, distance-driven stride for the pelvis as well
+            // as the soles. Actor phase runs on a different simulation clock.
+            view.stridePhase=clip==1?phase:0;
             view.Drive(preview?demonstrator:actor,preview?demoAge:actionAge,motionDt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);

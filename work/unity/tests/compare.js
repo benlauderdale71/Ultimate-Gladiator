@@ -8,7 +8,7 @@ function cases(){
  for(let f of styles){
   const x=f.id;
   const sequences=["a","s","d","f","e",...f.combos.map(c=>c.keys)]
-  for(let other of styles)for(let seq of sequences){
+  for(let other of styles)for(let seq of sequences)for(const defense of ["open","guard"]){
    const pos=seq==="e"?253:60.5
    const p=make(x,640-pos,1),o=make(other.id,640+pos,-1);
    players=[p,o];freeze=0;flair=0;
@@ -17,12 +17,12 @@ function cases(){
     if(seq[i])p.queue.push({key:seq[i],left:35+p.queue.length*14})
     if(freeze){freeze--; continue}
     p.initialX=p.x;o.initialX=o.x
-    step(p,o,{},{});step(o,p,{},{});bounds(p,o)
+    step(p,o,{},{});step(o,p,{arrowdown:defense==="guard"},{});bounds(p,o)
     let hits=[];collectHits(p,o,hits);collectHits(o,p,hits);
     for(let hit of hits)impact(...hit)
     bounds(p,o);
    }
-   output.push([f.id,other.id,seq,o.hp,o.armorHP,p.energy,o.energy].join(" "))
+   output.push([f.id,other.id,seq,defense,o.hp,o.armorHP,p.energy,o.energy,Math.round(o.guard)].join(" "))
   }
  }
  return output

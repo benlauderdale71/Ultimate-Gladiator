@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodlines of War | Warrior study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1013;color:#efede7;font:16px/1.5 system-ui,sans-serif}main{max-width:1270px;margin:auto;padding:26px 4%}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #544738;padding-bottom:18px;gap:12px}
+small,header b{font-size:12px;letter-spacing:.16em;color:#dfbd85;text-transform:uppercase}
+header b{font-family:Georgia;font-size:18px}section{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,1fr);gap:5%;padding:30px 0}
+figure{margin:0;position:relative;aspect-ratio:1;background:#080909;isolation:isolate;cursor:ew-resize;touch-action:pan-y;overflow:hidden;border:1px solid #4d4940}
+img{position:absolute;width:100%;height:100%;inset:0}#prior{clip-path:inset(0 calc(100% - var(--p)) 0 0)}
+i{position:absolute;left:var(--p);width:2px;height:100%;background:#e7c792;transform:translateX(-1px)}i:after{content:"↔";position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);background:#e7c792;color:#0c1013;border-radius:50%;padding:7px 11px;font:700 19px system-ui}
+figure span{position:absolute;font-size:12px;letter-spacing:.1em;padding:4px 11px;background:#101416cc;top:12px;left:12px}figure span:last-child{left:auto;right:12px;color:#a3ded3}
+input{display:block;width:100%;accent-color:#e5bd7f;margin:16px 0}nav{display:flex;gap:9px;margin:17px 0 24px}select,button{color:inherit;background:#191f24;border:1px solid #464c50;border-radius:5px;padding:11px 14px;font-weight:600;cursor:pointer}select{flex:1;width:60%}button:hover,button:focus{background:#373c3d}
+h1{font:normal clamp(27px,3vw,44px)/1.15 Georgia;margin:14px 0 10px;color:#f4e6cd}p{color:#c4c9cd;margin:12px 0 22px}table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:12px 0;border-bottom:1px solid #33393d}th:first-child,td:first-child{text-align:left}td:last-child{color:#a3ded3}th{font-size:12px;text-transform:uppercase;color:#c4c9cd;letter-spacing:.05em}
+details{margin-top:19px;color:#c4c9cd;font-size:14px}summary{cursor:pointer;color:#dfbd85}footer{font-size:13px;color:#aaaeb1;border-top:1px solid #33393d;padding-top:16px}
+@media(max-width:800px){section{display:flex;flex-direction:column;gap:13px}main{padding:16px}header b{font-size:14px}header small{font-size:10px}section{padding:17px 0}nav{margin:10px 0 16px}}
+</style><main>
+<header><b>Bloodlines of War</b><small>Unity &nbsp; / &nbsp; Character study</small></header>
+<section><div><figure id="stage" style="--p:50%"><img id="current" alt="Current Unity render"><img id="prior" alt="Previous Unity render"><i></i><span>PRIOR</span><span>CURRENT</span></figure>
+<input aria-label="Reveal the previous render" type="range" min="0" max="100" value="50" id="split"></div>
+<div><small id="index"></small><nav><button id="prev" aria-label="Previous warrior">←</button><select id="pick" aria-label="Warrior"></select><button id="next" aria-label="Next warrior">→</button></nav>
+<h1 id="name"></h1><p>Drag the divider to compare the materials under matching studio lighting. Move it fully left for the current portrait.</p>
+<small>Motion &nbsp; / &nbsp; 7 attack sequences</small>
+<table><thead><tr><th>Measurement</th><th>Prior</th><th>Current</th></tr></thead><tbody id="numbers"></tbody></table>
+<details open><summary>Reading the measurements</summary><p>At 60 samples per second, the head value measures how abruptly the head changes velocity. The foot value measures horizontal movement while the sole stays within 22 mm of the floor. Both are in millimetres, per frame squared and per frame respectively.</p>
+<p>Weapon travel totals the length of the tip path across all seven sequences. A shorter path can mean a tighter swing or lost reach. These measurements alone cannot establish natural technique.</p></details></div></section>
+<footer>Unity 6.5 &nbsp; · &nbsp; Previous build 4135e54 &nbsp; · &nbsp; 768 × 768 native portraits &nbsp; · &nbsp; 20 warriors &nbsp; · &nbsp; 140 sampled sequences per build</footer></main>
+<script>
+const entries=DATA14,by=id=>document.getElementById(id),pick=by('pick'),stage=by('stage'),split=by('split')
+entries.forEach((e,i)=>pick.add(new Option(e.title,i)))
+function show(j){
+ const i=(j+entries.length)%entries.length,e=entries[i]
+ pick.value=i
+ by('index').textContent='Warrior '+String(i+1).padStart(2,'0')+' / 20'
+ by('name').textContent=e.title
+ by('prior').src=e.prior
+ by('current').src=e.current
+ by('numbers').innerHTML=['Head change','Low foot travel','Weapon travel (m)','Low foot pairs'].map((k,j)=>'<tr><td>'+k+'</td><td>'+e.metrics[2*j].toFixed(j===3?0:2)+'</td><td>'+e.metrics[2*j+1].toFixed(j===3?0:2)+'</td></tr>').join('')
+}
+function change(){stage.style.setProperty('--p',split.value+'%')}
+function move(e){let box=stage.getBoundingClientRect();split.value=100*(e.clientX-box.left)/box.width;change()}
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);move(e)}
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))move(e)}
+stage.ondragstart=()=>false
+split.oninput=change
+pick.onchange=()=>show(+pick.value)
+by('prev').onclick=()=>show(+pick.value-1)
+by('next').onclick=()=>show(+pick.value+1)
+show(7)
+</script></html>

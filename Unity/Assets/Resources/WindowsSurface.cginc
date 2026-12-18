@@ -309,6 +309,14 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
       n=relief9(restN,frame,vLocal,n,3.0,.072,.24*cloth,weave);
     }
     if(materialMaps>.5)n=relief9(restN,frame,vLocal+.12*complexion.w,n,-1.0,.087,.44*skin*complexion.z,pore);
+    // Recover local color under the broad light baked into the original
+    // scans. Keep dark stitching and the fighter's own markings.
+    float3 diffuseMean=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,3.45)).rgb);
+    float broadLum=dot(diffuseMean,float3(.24,.64,.12));
+    float neutral=smoothstep(.2,.44,broadLum)*(1-eye);
+    float3 broadDiff=d-diffuseMean;
+    d+=neutral*clamp(broadDiff,-.09,.09)*(.15+.24*metal+.18*cloth);
+    d*=1-neutral*(.091*skin+.043*cloth+.104*metal);
     float3 albedo=pow(max(((float3)(0.0)),(d+.055)/1.055),((float3)(2.4)));
     albedo=lerp(d/12.92,albedo,step(((float3)(.04045)),d));
     albedo=max(((float3)(.002)),albedo)*(1.05+.12*armory);
@@ -370,12 +378,24 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     // Feather compression marks in the thin nasal wings without
     // blurring eyelids, jewellery, war paint or the nostril openings.
     if(role9==18.0){
-        float nose=gauss11(float2(mx/17,(my+28)/16))*face;
+        float nose=gauss11(float2(mx/18,(my+36)/15))*face;
         float blemish=smoothstep(.024,.14,dot(blurred-d,float3(.26,.62,.12)));
         albedo=lerp(albedo,GammaToLinearSpace(blurred),nose*.74*blemish);
         n=normalize(lerp(n,geomN,nose*.37));
     }
     float shelter=material13(IN.visibility,frame,restN,l,faceMM,vLocal,skin,flesh,cloth,metal,eye,albedo,n,rough,ao,shade);
+    if(role9==18.0){
+        // The baked nostril shadows touch the UV seam on this scan.
+        // Reconstruct the alar folds in the same metric frame as the lids.
+        float wing=gauss11(float2((mx-7.3)/3.8,(my+38.6-.19*mx)/1.65));
+        float philtrum=gauss11(float2(mx/2.6,(my+46)/6.1));
+        float nasal=(1-smoothstep(9,20,mx))*smoothstep(-54,-42,my)*(1-smoothstep(-32,-14,my))*face;
+        float3 pigment=lerp(float3(.83,.65,.55),clamp(diffuseMean,float3(.69,.49,.4),float3(.91,.74,.65)),.64);
+        albedo=lerp(albedo,GammaToLinearSpace(pigment)*(.97-.69*wing-.12*philtrum),nasal*.94);
+        n=normalize(lerp(n,geomN,.87*nasal));rough=lerp(rough,.49,nasal);
+        ao=lerp(ao,max(ao,.84),nasal);shade=lerp(shade,max(.77,shade),nasal);
+        shelter*=1-.86*nasal;
+    }
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     float3 light;
@@ -402,7 +422,7 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     col+=float3(1,.82,.56)*softbox*metal*ao*(.55-.49*rough)*(.44+albedo);
     col*=1-.36*metal*smoothstep(.13,.43,abs(reflected.y+.15))*(1-shade*.66);
     col+=float3(.46,.096,.041)*through*(.19+.81*grazed)*(1.0-saturate(dot(geomN,l)));
-    col+=float3(.066,.083,.102)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
+    col+=float3(.027,.032,.038)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
     // Absorb light below overhangs, leave a warm grazing response at the terminator.
     float wrappedShadow=1.0-smoothstep(-.25,.53,dot(n,l));
     col*=1-.29*wrappedShadow*(1-.33*skin);
@@ -410,6 +430,16 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
     col=finish13(col,n,l,faceMM,albedo,skin,flesh,eye,metal,cloth,ao,shelter,shade,rough);
     col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
+    // Dark roots and strands hold their color in backlight. Reduce the
+    // diffuse contribution on steel to restore reflected contrast.
+    float3 energy=lerp(float3(.58,.60,.67),float3(.97,.94,.91),smoothstep(-.30,.79,dot(geomN,l)));
+    col*=lerp(1,energy,(1-eye)*(.62+.24*cloth+.12*skin));
+    col*=1-.29*metal*(1-.65*exposed);
+    float sheen=saturate(1-rough);
+    float glintLine=exp2(-abs(reflected.x-.57*reflected.y+.28)*lerp(12,56,sheen));
+    col+=metal*glintLine*ao*shade*(.26+.85*sheen)*float3(.88,.94,1);
+    float rush=flush*skin*ao;
+    col+=rush*pow(saturate(dot(n,normalize(view10+l))),105)*float3(.073,.058,.044);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
     return float4(GammaToLinearSpace(film9(col)),1);

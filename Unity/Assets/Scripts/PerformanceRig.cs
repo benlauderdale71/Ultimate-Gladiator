@@ -68,6 +68,19 @@ namespace Gladiators
                 m03=frame[k+9],m13=frame[k+10],m23=-frame[k+11],m33=1
             };
         }
+        // Filter in captured time, where both sides of a cut are known.
+        // The symmetric kernel has no delay. Its weights sum to one and
+        // straight segments are unchanged. Work in metres, never average
+        // rotation matrix elements to approximate head orientation.
+        Vector3 capturedOffset;
+        Vector3 RecordedEye(short[] data,int tick,int span){
+            int n=Mathf.Clamp(tick,0,span)*frame.Length+jointMap[headIndex];
+            float x=eyePoint.x,y=eyePoint.y,z=-eyePoint.z;
+            return new Vector3(
+                data[n]*x+data[n+3]*y+data[n+6]*z+data[n+9],
+                data[n+1]*x+data[n+4]*y+data[n+7]*z+data[n+10],
+                -(data[n+2]*x+data[n+5]*y+data[n+8]*z+data[n+11]))/8192;
+        }
         void Sample(int next,float phase,float dt){
             int k=next+(capture?0:Tracks);
             // A repeated key can restart a move without changing its clip number.
@@ -118,6 +131,27 @@ namespace Gladiators
                 frame[i]=result;
             }
             for(int i=0;i<bones;i++)pose[i]=Matrix(jointMap[i]);
+            capturedOffset=Vector3.zero;
+            if(engaged&&capture&&(next>=4&&next<=8||next==12||next==13)){
+                // Evaluate the low-pass curve at the fractional cursor. A
+                // six-sample span catches the single-tick reversals found in
+                // multi-hit specials without looking beyond the current clip.
+                Vector3 filtered=Vector3.zero;
+                float sum=0;
+                for(int j=-4;j<=5;j++){
+                    float distance=j-t;
+                    float w=Mathf.Exp(-.188f*distance*distance);
+                    filtered+=w*RecordedEye(data,tick+j,span);
+                    sum+=w;
+                }
+                if(mix>.001f){
+                    Vector3 current=RecordedEye(data,tick,span);
+                    Vector3 nextPoint=RecordedEye(data,tick+1,span);
+                    if(progress>=1)current=pose[headIndex].MultiplyPoint3x4(eyePoint);
+                    else current=Vector3.LerpUnclamped(current,nextPoint,t);
+                    capturedOffset=Vector3.ClampMagnitude((filtered/sum-current)*mix,.097f);
+                }
+            }
             for(int i=0;i<4;i++){
                 int index=socketOffset+12*i;
                 // Preserve the translational carry and interpolate the tool
