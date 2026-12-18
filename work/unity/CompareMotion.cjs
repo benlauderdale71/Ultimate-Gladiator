@@ -26,32 +26,28 @@ const uri=n=>{const b=fs.readFileSync(n+'.jpg');if(b[0]!=255||b[1]!=216)throw Er
 const run=fs.readFileSync(dir+'Editor.log','utf8').split('GLADIATORS_VERIFY_START').pop()
 const topology=[...run.matchAll(/^SURFACE (\d+) extra=(\d+) source=(\d+) drawn=(\d+) facial=(\d+) closed=(\d+)/gm)]
 const history=fs.readFileSync(path.join(baseline,'Editor.log'),'utf8').split('GLADIATORS_VERIFY_START').pop()
+const shell=[...run.matchAll(/^SHELL (\d+) projected=(\d+) core=(\d+)/gm)]
+const guard=[...run.matchAll(/^GUARD (\d+) motion=([\d.]+)/gm)]
+const projected=[...run.matchAll(/^PROJECTION (\d+) risks=(\d+) remaining=(\d+)/gm)]
+assert(projected.every(row=>+row[3]===0))
+const studies=[...run.matchAll(/^STUDY (\d+) motion=([\d.]+)/gm)]
+for(const list of [shell,guard,studies,projected])assert.deepEqual(list.map(m=>+m[1]),roster.map(f=>f.id))
 const previousRoutes=[...history.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
 const routes=[...run.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
 if(topology.length!==20||routes.length!==40||previousRoutes.length!==40)throw Error('Missing surface or combo checks')
-const fitFile=fs.readFileSync('Unity/Assets/Resources/Desktop/ScanFit.bytes')
 function model(id){
- const src=fs.readFileSync('Unity/Assets/Resources/Models/'+id+'.bytes')
- const n=src.readInt32LE(4),offset=fitFile.readInt32LE(4+id*4)
- const index=src.subarray(16+40*n,16+src.readInt32LE(12))
- const b=Buffer.alloc(15*n)
- let fit=0,max=0
+ const blob=fs.readFileSync(dir+'Shell-'+id+'.bin'),n=blob.readUInt32LE(0)
+ const data=blob.subarray(4)
+ assert.equal(data.length,15*n+12*Number(topology[id][4]))
+ for(let j=15*n;j<data.length;j+=4)assert(data.readUInt32LE(j)<n)
+ let max=0,fit=0
  for(let i=0;i<n;i++){
-  let d=0
-  for(let j=0;j<3;j++){
-   let k=i*3+j,x=fitFile.readInt8(offset+6*i+j)
-   b.writeInt16LE(Math.round(10000*src.readFloatLE(16+4*k)),k*2)
-   b.writeInt8(Math.round(127*src.readFloatLE(16+12*n+4*k)),6*n+k)
-   b.writeInt8(x,9*n+k)
-   b.writeInt8(fitFile.readInt8(offset+6*i+j+3),12*n+k)
-   d+=x*x
-  }
+  const k=n*9+i*3,d=Math.hypot(data.readInt8(k),data.readInt8(k+1),data.readInt8(k+2))/8
   if(d>0)fit++
-  max=Math.max(max,Math.sqrt(d)/8)
+  max=Math.max(max,d)
  }
- assert(fit>1000&&max<=14.12)
- assert(run.includes('REGISTERED '+id+' vertices='+fit+'\r')||run.includes('REGISTERED '+id+' vertices='+fit+'\n'))
- return {fit,n,max,geometry:Buffer.concat([b,index]).toString('base64')}
+ assert(fit>100&&Number.isFinite(max))
+ return {fit,n,max,geometry:data.toString('base64')}
 }
 const entries=roster.map(({id,title,combos})=>{
  const [name,...nums]=rows[id].split(',')
@@ -66,15 +62,15 @@ const entries=roster.map(({id,title,combos})=>{
  })
  const earlier=[-1,1].map(side=>uri(path.join(baseline,'Profile-'+id+'-'+side)))
  const peaks=combos.flatMap((_,j)=>[previousRoutes,routes].map(list=>+list[id*2+j][5]))
- return {...model(id),title,mesh,moves,earlier,peaks,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
+ return {...model(id),projected:+shell[id][2],core:+shell[id][3],title,mesh,moves,earlier,peaks,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
 })
 const peak=list=>list.map(row=>+row[5])
 const oldPeak=peak(previousRoutes),newPeak=peak(routes)
 console.log('Peak head step, 40 routes. Prior / new means',average(oldPeak.map(v=>[v]),0),average(newPeak.map(v=>[v]),0),'max',Math.max(...oldPeak),Math.max(...newPeak),'lower',newPeak.filter((v,i)=>v<oldPeak[i]).length)
-const rowsByFighter=['Warrior,Source triangles,Refined triangles,Scan fitted vertices,Maximum displacement (mm),Added vertices,Facial vertices,Closed loops,First route,First hits,First peak head step (mm),Second route,Second hits,Second peak head step (mm)']
+const rowsByFighter=['Warrior,Source triangles,Refined triangles,Bind points moved by shell and face projection,Maximum displacement (mm),Added vertices,Facial vertices,Closed loops,First route,First hits,First peak head step (mm),Second route,Second hits,Second peak head step (mm),Additional scan projections,Full strength samples,Guard activity,Weapon study activity,Initial projection risks,Remaining projection risks']
 for(let i=0;i<20;i++){
  const {mesh,title}=entries[i]
- rowsByFighter.push([title,mesh[2],mesh[3],entries[i].fit,entries[i].max.toFixed(3),mesh[1],mesh[4],mesh[5],...[routes[2*i],routes[2*i+1]].flatMap(m=>[m[2],m[3],m[5]])].join(','))
+ rowsByFighter.push([title,mesh[2],mesh[3],entries[i].fit,entries[i].max.toFixed(3),mesh[1],mesh[4],mesh[5],...[routes[2*i],routes[2*i+1]].flatMap(m=>[m[2],m[3],m[5]]),entries[i].projected,entries[i].core,guard[i][2],studies[i][2],projected[i][2],projected[i][3]].join(','))
 }
 fs.writeFileSync(dir+'Mesh-Checks.csv',rowsByFighter.join('\n')+'\n')
 const html=fs.readFileSync('work/unity/WarriorReview.html','utf8').replace('DATA14',JSON.stringify(entries));

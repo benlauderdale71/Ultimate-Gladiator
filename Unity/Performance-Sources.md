@@ -57,11 +57,25 @@ The exposed faces use an adapted depth field, tangent detail and local color dif
 
 The bake projects the front shell, registers the eyes and samples relief from the scan UVs. The runtime fits the surface to individual landmark spacing, blends the depth and normals with the existing mesh, and tapers at the mouth, eye openings, beard or mask edges. The Aztec Jaguar mask is excluded from the scan fit. Existing full-body meshes, skeletons and facial identities remain in use. This earlier scan still contributes fine relief and a fraction of the overall shape.
 
+### Weapon and guard performances
+
+Each fighter has an independent Meshy Prime study for the primary weapon. The [prompts](../work/unity/WeaponPrompts.json) follow fighter ID order. Each 3.5 second request was animated on the corresponding biped rig. These are generated interpretations of the game's techniques. They have no historical or performer certification. The [study table](../work/unity/WeaponStudies.csv) reports the estimated action frame, peak smoothed movement in the source channels before blending and the SHA-256 value of each GLB. The algorithm removes whole-body heading changes before extracting relative motion. Rebuilding the exact study requires the original GLB. Running the game only requires the compact baked channels committed with the project.
+
+The game uses the relative movement of the trunk, pelvis, elbows and knees. The animation clock aligns each study to the strike, then returns to the authored recovery. Absolute foot travel and the weapon's hand path stay under the game rig's control. A smaller contribution on the three ranged characters preserves aiming. The guard layer uses [20 separate CMU windows](../work/unity/GuardTakes.csv) in addition to the 57 melee sources. Guard windows were selected for balance and weight transfer. Their original recordings were made for general movement studies.
+
+### Render surface
+
+The high detail mesh divides each triangle of the animation cage into four. It samples the two licensed full-body scans in joint coordinates. Each side has independent shoulder, elbow, hip and knee frames. A ninth frame follows the torso. A continuity mask protects clothing, armor edges and joint ends. The mesh retains the game's original rig, outfit, texture coordinates and silhouette outside these regions. The core column counts vertices that receive the full radial projection. There can be zero on armored fighters. The result is a hybrid body surface, with two source anatomies shared across the roster.
+
 ### Reproducing the data
 
 Use the repository root and the existing Node dependencies. For each HSRD identifier above, extract the matching -Scan-LOD0.zip under data/HSRxxxx/HSRxxxx-Body-xxx/scans into a shared directory. Keep the OBJ and the diffuse PNG together. For the facial bake, place `LeePerrySmith.glb`, `Map-COL.jpg` and `Infinite-Level_02_Tangent_SmoothUV.jpg` from r170 in one source directory. Omit `--check` to regenerate the corresponding asset.
 
 ```text
+node work/unity/BakeShell.cjs <hsrd-directory> --check
+node work/unity/BakeGuards.cjs <cmu-mocap/data> --check
+node work/unity/BakeWeaponStudies.cjs <folder-of-Prime0.glb-through-Prime19.glb> --check
+node work/unity/tests/CheckStudies.cjs
 node work/unity/BakeScanFit.cjs <hsrd-directory> --check
 node work/unity/BakePortraits.cjs <hsrd-directory> --check
 node work/unity/tests/CheckScanFit.cjs

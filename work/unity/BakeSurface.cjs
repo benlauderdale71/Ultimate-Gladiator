@@ -143,6 +143,22 @@ const output=result
         albedo=lerp(albedo,GammaToLinearSpace(blurred),nose*.74*blemish);
         n=normalize(lerp(n,geomN,nose*.37));
     }
+    // Dampen painted-in highlights and discontinuities under the eyes.
+    // Preserve markings, the limbus, brows, lip line and beard boundary.
+    float saneSkin=flesh*(1-eye)*smoothstep(8,15,length(float2(mx-32,my)));
+    float cheekPlane=gauss11(float2((mx-34)/24,(my+25)/20));
+    float browPlane=gauss11(float2((mx-25)/27,(my-29)/10));
+    float bridge=gauss11(float2(mx/10,(my+16)/14));
+    float planeWeight=saneSkin*saturate(cheekPlane+browPlane+bridge);
+    if(role9==11||role9==10||role9==1)planeWeight*=.09;
+    float mark=smoothstep(.028,.16,abs(dot(blurred-d,float3(.25,.63,.12))));
+    float3 softBase=GammaToLinearSpace(clamp(blurred,d-.125,d+.125));
+    albedo=lerp(albedo,softBase,planeWeight*(.13+.44*mark));
+    float tearLine=gauss11(float2((mx-29)/14,(my+6.1-.012*(mx-30)*(mx-30))/1.2));
+    float lowerLid=gauss11(float2((mx-33)/13,(my+9.9)/2.1));
+    float smileLine=gauss11(float2((mx-16+.44*(my+40))/2.2,(my+51)/13));
+    albedo*=1+flesh*(.066*lowerLid-.081*smileLine-.13*tearLine);
+    rough=lerp(rough,.29,tearLine*flesh);
     float shelter=material13(IN.visibility,frame,restN,l,faceMM,vLocal,skin,flesh,cloth,metal,eye,albedo,n,rough,ao,shade);
     if(role9==18.0){
         // The baked nostril shadows touch the UV seam on this scan.
@@ -277,6 +293,9 @@ const output=result
       n=normalize(n+rotate10(frame,float3(relief.x,relief.y,0))*(1.38*exposed));
       float tone=clamp(imprint.b-.502,-.24,.24);
       albedo*=1+exposed*(.64*tone+float3(.08,-.053,-.066)*(imprint.a-.49));
+      // Use band-limited scan color on flat areas where UV marks
+      // were suppressed. Keep each character's skin hue.
+      albedo*=1+portraitMask*(.44*variation+.18*tone);
       facialShine=keep*fine.b+.45*tone*exposed;`)
  .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)

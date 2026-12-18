@@ -46,7 +46,13 @@ Shader "Gladiators/Lamellar" {
         float3 color=lerp(lacquer,braid,lace*(.83+.17*sin(218*uv.y)));
         color*=.42+.58*smoothstep(.012,.081,rim);
         o.Albedo=lerp(color,float3(.413,.211,.073),accent)*(.87+finish+.057*sin(q.x*48+q.y*2));
-        o.Metallic=.21+.56*accent;
+        // Brass fasteners are domed, with contact shadows and a worn rim.
+        float roll=1-smoothstep(.006,.034+pixel,abs(rim-.058));
+        float socket=1-smoothstep(.094,.155+pixel,length(dotPos));
+        float glint=1-smoothstep(.019,.069+pixel,length(dotPos+float2(.032,-.029)));
+        o.Albedo*=1-.51*saturate(socket-stud);
+        o.Albedo+=float3(.32,.19,.071)*glint+float3(.071,.057,.037)*roll;
+        o.Metallic=.21+.56*accent+.13*roll;
         o.Smoothness=.34+.18*accent+.09*(1-lace)+finish;
         o.Occlusion=.61+.39*smoothstep(.014,.13,rim);
     }

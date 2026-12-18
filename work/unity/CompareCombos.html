@@ -21,9 +21,14 @@ output{font-variant-numeric:tabular-nums}#note{color:#e8bd86}
 </style>
 <main><header><b>Bloodlines of War</b><small>Unity &nbsp; / &nbsp; Combat study</small></header>
 <nav><h1 id="name"></h1><select id="route" aria-label="Warrior and combo"></select></nav>
+<nav aria-label="Review three revised combos"><span>Transition review</span>
+ <button id="immortal">Immortal &nbsp; D A D</button>
+ <button id="mamluk">Mamluk &nbsp; D D A S</button>
+ <button id="agojie">Agojie &nbsp; D A A</button>
+</nav>
 <nav><span id="move"></span><span id="keys"></span></nav>
-<section><figure><figcaption>Previous &nbsp; / &nbsp; 07541a9</figcaption><div class="crop"><video id="before" muted playsinline preload="auto"></video></div></figure>
-<figure><figcaption>Current &nbsp; / &nbsp; Individual takes</figcaption><div class="crop"><video id="after" muted playsinline preload="auto"></video></div></figure></section>
+<section><figure><figcaption>Previous &nbsp; / &nbsp; 368b046</figcaption><div class="crop"><video id="before" muted playsinline preload="auto"></video></div></figure>
+<figure><figcaption>Current &nbsp; / &nbsp; Revised transitions and weapon motion</figcaption><div class="crop"><video id="after" muted playsinline preload="auto"></video></div></figure></section>
 <input aria-label="Combat frame" type="range" id="range" min="0" max="95" value="0">
 <nav><div><button id="play">Play</button> <button id="back" aria-label="Previous frame">&minus;1 frame</button> <button id="forward">+1 frame</button></div>
 <output id="frame"></output>
@@ -31,7 +36,7 @@ output{font-variant-numeric:tabular-nums}#note{color:#e8bd86}
 <nav><span id="travel"></span><button id="flag">Next increased peak &rarr;</button></nav>
 <div id="note" role="status"></div>
 <footer><span>Each loop covers 96 simulation ticks at 60 Hz. The same inputs and starting distance are used for each pair.</span>
-<span>Pause and step for precise comparisons. Live video decoding can drift slightly.</span><span><a style="color:inherit" href="https://www.digitalrealitylab.com/">HSRD-100 by Digital Reality Lab</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted body, face and skin data. Facial relief adapted from <a style="color:inherit" href="https://github.com/mrdoob/three.js/tree/r170/examples/models/gltf/LeePerrySmith">Infinite, 3D Head Scan by Lee Perry-Smith</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> &nbsp; / &nbsp; Motion data from the CMU Graphics Lab</span></footer></main>
+<span>Pause and step for precise comparisons. Live video decoding can drift slightly.</span><span><a style="color:inherit" href="https://www.digitalrealitylab.com/">HSRD-100 by Digital Reality Lab</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted body, face and skin data. Facial relief adapted from <a style="color:inherit" href="https://github.com/mrdoob/three.js/tree/r170/examples/models/gltf/LeePerrySmith">Infinite, 3D Head Scan by Lee Perry-Smith</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> &nbsp; / &nbsp; CMU Graphics Lab motion data and Meshy Prime weapon studies</span></footer></main>
 <script>
 const routes=ROUTES_JSON,chapters=VIDEO_JSON,by=k=>document.getElementById(k)
 const route=by('route'),range=by('range'),pair=[by('before'),by('after')]
@@ -119,5 +124,9 @@ by('speed').onchange=()=>{for(const v of pair)v.playbackRate=+by('speed').value}
 by('next').onclick=()=>load((+route.value+1)%routes.length)
 range.oninput=()=>{pause();seek(+range.value)}
 route.onchange=()=>load(+route.value)
-load(5);tick()
+by('immortal').onclick=()=>load(18)
+by('mamluk').onclick=()=>load(25)
+by('agojie').onclick=()=>load(38)
+by('speed').onchange()
+load(18);tick()
 </script></html>

@@ -123,7 +123,7 @@ namespace Gladiators
             }
         }
         void ResetAction(){
-            measured=default;take=default;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
+            measured=default;take=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
             engaged=false;
             driveState=driveVelocity=rotationState=rotationVelocity=0;
             blendIn=impactAge=bodyHit=legHit=stepBack=stepIn=cutLow=0;
@@ -144,7 +144,7 @@ namespace Gladiators
             engaged=true;
             linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
             linkAge=age;
-            FollowBody(actor.attack,age,dt);
+            FollowBody(actor,age,dt);
             TraceStroke(actor,age,dt);
             var s=styles[fighter.id];
             var a=actor.attack;

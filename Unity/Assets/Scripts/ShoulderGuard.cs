@@ -57,6 +57,19 @@ namespace Gladiators {
                 foreach(int i in pins[slot])sum+=positions[i];
                 return sum/pins[slot].Length;
             }
+            float Clearance(Vector3[] p,int band,Vector3 up){
+                float peak=0;
+                for(int j=0;j<3;j++){
+                    foreach(int i in pins[3*band+j]){
+                        var d=p[i]-tops[band];
+                        float depth=Vector3.Dot(d,across[band]);
+                        float rise=Vector3.Dot(d,up)+3.6f*depth*depth;
+                        peak=Mathf.Max(peak,rise);
+                    }
+                }
+                return Mathf.Clamp(peak-(.024f-.005f*band),0,.016f);
+            }
+            readonly float[] lift=new float[3];
             internal void Fit(Vector3[] p){
                 for(int k=0;k<3;k++){
                     var front=Center(3*k,p);var back=Center(3*k+2,p);
@@ -66,6 +79,7 @@ namespace Gladiators {
                 for(int k=0;k<3;k++){
                     var along=tops[Mathf.Min(2,k+1)]-tops[Mathf.Max(0,k-1)];
                     axes[k]=Vector3.ProjectOnPlane(along,across[k]).normalized;
+                    lift[k]=Clearance(p,k,Vector3.Cross(across[k],axes[k])*sign);
                 }
                 int i=0;
                 for(int k=0;k<3;k++){
@@ -88,6 +102,7 @@ namespace Gladiators {
                             float edge=col==0||col==Width?-.008f:0;
                             float bow=.004f*(1-u*u);
                             float offset=.043f-.005f*k+lip+edge-height*u*u;
+                            offset+=Mathf.Lerp(lift[a],lift[a+1],t);
                             float frontBias=(red?.035f:.018f)*Mathf.Clamp01(1-r*.43f);
                             pos[i]=center+x*bow+y*offset+z*(width*u-frontBias);
                             norm[i]=(y+z*(2*height*u/width)+x*(row==0?-.7f:row==Rows?.7f:0)).normalized;

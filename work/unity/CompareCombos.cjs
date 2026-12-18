@@ -27,8 +27,14 @@ const template=fs.readFileSync('work/unity/CompareCombos.html','utf8')
 const html=template.replace('ROUTES_JSON',JSON.stringify(routes)).replace('VIDEO_JSON',JSON.stringify(chapters))
 const script=html.split('<script>')[1].split('</script>')[0]
 const elements={},document={getElementById(id){return elements[id]??={
- style:{},add(){},load(){this.onloadedmetadata()},pause(){},readyState:4,currentTime:0}}}
+ style:{},value:id==='speed'?'.5':'',add(){},load(){this.onloadedmetadata()},pause(){},readyState:4,currentTime:0}}}
 require('node:vm').runInNewContext(script,{document,Option:function(){},requestAnimationFrame(){}})
+assert.equal(elements.route.value,18)
+for(const [button,keys] of [['immortal','DAD'],['mamluk','DDAS'],['agojie','DAA']]){
+ elements[button].onclick()
+ assert.equal(elements.keys.textContent,keys.split('').join('  '))
+ assert.equal(elements.before.currentTime,elements.after.currentTime)
+}
 for(const zoom of [1,2,0]){
  elements.zoom.value=zoom
  elements.zoom.onchange()

@@ -6,13 +6,27 @@ namespace Gladiators {
         // One row per fighter and attack family. The capture displacements
         // are in the attack plane, relative to the rig's own strike path.
         const int BodyChannels=35;
-        static short[] bodySamples;
+        static short[] bodySamples,guardSamples,weaponSamples;
+        internal float StudyMotion {get;private set;}
+        float guardAge;
         static void BindBodyPerformance(){
             if(bodySamples!=null)return;
             using(var stream=Read("Desktop/BodyPerformance")){
                 var data=new short[20*3*33*BodyChannels];
                 if(stream.BaseStream.Length!=data.Length*2)throw new InvalidDataException("Body sample count");
                 for(int i=0;i<data.Length;i++)data[i]=stream.ReadInt16();
+                using(var auxiliary=Read("Desktop/GuardTakes")){
+                    var rows=new short[20*33*BodyChannels];
+                    if(auxiliary.BaseStream.Length!=rows.Length*2)throw new InvalidDataException("Guard sample count");
+                    for(int i=0;i<rows.Length;i++)rows[i]=auxiliary.ReadInt16();
+                    guardSamples=rows;
+                }
+                using(var studies=Read("Desktop/WeaponStudies")){
+                    var rows=new short[20*33*BodyChannels];
+                    if(studies.BaseStream.Length!=rows.Length*2)throw new InvalidDataException("Weapon sample count");
+                    for(int i=0;i<rows.Length;i++)rows[i]=studies.ReadInt16();
+                    weaponSamples=rows;
+                }
                 bodySamples=data;
             }
         }
@@ -29,15 +43,16 @@ namespace Gladiators {
             }
         }
         BodyTake take;
-        static BodyTake ReadTake(int track,float t,float gain){
+        static BodyTake ReadTake(int track,float t,float gain,short[] source=null){
+            var samples=source??bodySamples;
             float sample=Mathf.Clamp(t*16,0,32);
             int k=Mathf.Min(31,(int)sample);
             int b=(track*33+k)*BodyChannels;
             float u=sample-k;
             float Scalar(int j){
                 int p=b+j;
-                float y=bodySamples[p],z=bodySamples[p+BodyChannels];
-                float a=k==0?y:bodySamples[p-BodyChannels],d=k==31?z:bodySamples[p+2*BodyChannels];
+                float y=samples[p],z=samples[p+BodyChannels];
+                float a=k==0?y:samples[p-BodyChannels],d=k==31?z:samples[p+2*BodyChannels];
                 return gain*.001f*(y+.5f*u*(z-a+u*(2*a-5*y+4*z-d+u*(3*(y-z)+d-a))));
             }
             Vector3 Part(int j,float scale,float limit){
@@ -53,11 +68,24 @@ namespace Gladiators {
                 shoulder=Mathf.Clamp(Scalar(33)*32,-14,14),hip=Mathf.Clamp(Scalar(34)*44,-9,9)
             };
         }
-        void FollowBody(Attack action,float age,float dt){
+        void FollowBody(Combatant actor,float age,float dt){
+            var action=actor.attack;
             if(dt<=0)return;
             var next=new BodyTake();
             float gripWeight=0;
-            if(capture&&action!=null&&!action.ranged){
+            // Blend one complete weight transfer into a raised guard. On
+            // release, ease out from the current phase without reversing time.
+            if(capture&&actor.blocking&&action==null&&actor.stun<=0){
+                float tempo=1.36f+.25f*rhythm[fighter.id].tempo;
+                guardAge=Mathf.Min(2,guardAge+dt*tempo);
+                float gain=.58f*Ramp(0,.35f,guardAge)*Ramp(2,1.51f,guardAge);
+                next=ReadTake(fighter.id,guardAge,gain,guardSamples);
+                next.root*=.71f;next.shoulder*=.62f;next.hip*=.68f;
+                // Preserve the existing weapon line and keep both soles grounded.
+                next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
+                next.front=next.rear=Vector3.zero;
+            }else guardAge=0;
+            if(capture&&action!=null&&(!action.ranged||action.key=='d')){
                 for(int i=0;i<action.Count;i++){
                     float contact=action.Beat(i);
                     float before=i==0?0:(contact+action.Beat(i-1))*.5f;
@@ -68,12 +96,33 @@ namespace Gladiators {
                         int pose=action.special!=null?action.special.poses[i]:action.finisher.pose;
                         slot=pose==6||pose==10?2:0;
                     }
+                    bool primary=slot==2||action.ranged;
                     if(slot==2&&(fighter.id==2||fighter.id==4||fighter.id==17))slot=0;
                     float t=age<contact?Mathf.InverseLerp(before,contact,age):1+Mathf.InverseLerp(contact,after,age);
                     float weight=Ramp(0,.4f,t)*Ramp(2,1.6f,t)*(action.Chain>1?.86f:1);
                     // Return strokes reverse the sweep around the spine without
                     // flipping the support leg or swapping the gripping hand.
-                    next=ReadTake(3*fighter.id+slot,t,weight);
+                    if(!action.ranged)next=ReadTake(3*fighter.id+slot,t,weight);
+                    if(primary){
+                        // Synchronize the generated weapon study to each hit.
+                        // Retain calibrated wrist paths and actual foot plants.
+                        var study=ReadTake(fighter.id,t,weight,weaponSamples);
+                        float mix=action.ranged?.43f:.61f;
+                        float load=Ramp(0,.67f,Mathf.Abs(t-1));
+                        study.weapon=next.weapon;
+                        study.guard=next.guard;
+                        study.front=next.front;
+                        study.rear=next.rear;
+                        if(action.ranged){
+                            study.elbow*=.20f;study.offElbow*=.20f;
+                            study.shoulder*=.35f;study.hip*=.61f;
+                        }
+                        study.root*=.47f+.32f*load;
+                        study.gaze*=.32f;
+                        var prior=next;
+                        next.Blend(study,mix);
+                        StudyMotion+=(prior.root-next.root).magnitude+(prior.chest-next.chest).magnitude;
+                    }
                     if(slot==2&&((i+action.Chain-1)&1)!=0){
                         next.shoulder*=-1;next.hip*=-1;
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;
