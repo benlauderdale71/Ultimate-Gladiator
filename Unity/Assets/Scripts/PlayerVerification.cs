@@ -29,7 +29,7 @@ namespace Gladiators
             var n=new Vector3[p.Length];
             var delta=new Vector3[p.Length];
             var tilt=new Vector3[p.Length];
-            System.Array.Copy(rest,p,rest.Length);System.Array.Copy(normal,n,normal.Length);
+            System.Array.Copy(dressed,p,dressed.Length);System.Array.Copy(normal,n,normal.Length);
             for(int j=0;j<splits.Length;j++){
                 var e=splits[j];int i=j+rest.Length;
                 n[i]=(normal[e.a]+normal[e.b]).normalized;
@@ -468,7 +468,7 @@ namespace Gladiators
                 Application.isEditor?"../Logs/WindowsReference":"../../../Logs/WindowsReference"));
             bool comparePoses=Directory.Exists(references);
             Debug.Log("GLADIATORS_VERIFY_START reference="+comparePoses);
-            foreach(var name in new[]{"Forge","Sculpt","Lamellar","Fibres","Armaments","Pigment","Guardian","WetFloor","ArenaPlate","Sparks"}){
+            foreach(var name in new[]{"Forge","Sculpt","Lamellar","Fibres","Armaments","Pigment","Mantle","Guardian","WetFloor","ArenaPlate","Sparks"}){
                 if(name=="Sculpt"&&!SystemInfo.supportsTessellationShaders)continue;
                 var shader=Resources.Load<Shader>(name);
                 Check(shader&&shader.isSupported,name);
@@ -500,6 +500,8 @@ namespace Gladiators
                 left.TestStride();
                 VerifyReactions(i);
                 VerifyFootwork(i);
+                Check(left.MantleReady(),"Mantle geometry "+i);
+                Check(left.MaxFitOffset>.003f&&left.MaxFitOffset<.0391f,"Build displacement "+i);
                 Check(left.FittedVertices>1000,"Registered scan "+i);
                 Debug.Log($"REGISTERED {i} vertices={left.FittedVertices}");
                 Check(left.ValidLoops(),"Motion loop endpoints "+i);

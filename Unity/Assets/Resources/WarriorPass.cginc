@@ -63,4 +63,5 @@
         }
         return max(.436,1-occ*.128);
       }
+      #include "Costume.cginc"
       #include "WindowsSurface.cginc"

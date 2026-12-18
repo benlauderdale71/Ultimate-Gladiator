@@ -297,6 +297,17 @@ const output=result
       // were suppressed. Keep each character's skin hue.
       albedo*=1+portraitMask*(.44*variation+.18*tone);
       facialShine=keep*fine.b+.45*tone*exposed;`)
+ .replace('    rough=clamp(rough,.19,.95);',`    costume21(role9,vLocal,bolt19,footprint19,cotton19,metal,skin,eye,face,exposed,recess,patina,d,diffuseMean,albedo,rough,n);
+    rough=clamp(rough,.19,.95);`)
+ .replace('    col=wounds10',`    // Separate the moonlit and sunlit sides, grazing the cloth pile,
+    // metal edge and the ears with the colour of the current set.
+    float3 sun21=lerp(float3(1,.47,.16),float3(.27,.63,1),coolStage);
+    float3 rim21=normalize(float3(_Venue==0?-1:1,.58,-.19));
+    float edge21=pow(saturate(dot(n,rim21)),3)*ao*(1-eye);
+    col+=edge21*sun21*(.095+.27*metal+.15*skin+.35*sqrt(albedo));
+    col+=ao*shade*skin*pow(saturate(dot(n,normalize(l+view10))),36)*float3(.099,.071,.057);
+    col+=saturate(dot(n,normalize(float3(-.46,.72,.48))))*ao*sqrt(albedo)*(.049+.066*cloth);
+    col=wounds10`)
  .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)
 else fs.writeFileSync(file,output)

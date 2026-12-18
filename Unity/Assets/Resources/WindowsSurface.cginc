@@ -479,6 +479,7 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
         rough=lerp(rough,.52,plane*.81);
         n=normalize(lerp(n,geomN,.46*plane));
     }
+    costume21(role9,vLocal,bolt19,footprint19,cotton19,metal,skin,eye,face,exposed,recess,patina,d,diffuseMean,albedo,rough,n);
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     float3 light;
@@ -540,6 +541,14 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
             col=lerp(col,indirectJaw,.82*fill);
         }
     }
+    // Separate the moonlit and sunlit sides, grazing the cloth pile,
+    // metal edge and the ears with the colour of the current set.
+    float3 sun21=lerp(float3(1,.47,.16),float3(.27,.63,1),coolStage);
+    float3 rim21=normalize(float3(_Venue==0?-1:1,.58,-.19));
+    float edge21=pow(saturate(dot(n,rim21)),3)*ao*(1-eye);
+    col+=edge21*sun21*(.095+.27*metal+.15*skin+.35*sqrt(albedo));
+    col+=ao*shade*skin*pow(saturate(dot(n,normalize(l+view10))),36)*float3(.099,.071,.057);
+    col+=saturate(dot(n,normalize(float3(-.46,.72,.48))))*ao*sqrt(albedo)*(.049+.066*cloth);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
     return float4(GammaToLinearSpace(film9(col)),1);

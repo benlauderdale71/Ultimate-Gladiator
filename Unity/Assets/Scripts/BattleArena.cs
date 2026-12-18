@@ -229,12 +229,12 @@ namespace Gladiators
         {
             bool menu=duel==null;
             float aspect=eye.aspect;
-            float x=0,y=.90f,halfH=Mathf.Max(1.78f,2.65f/aspect);
+            float x=0,y=.86f,halfH=Mathf.Max(1.69f,2.65f/aspect);
             if(!menu){
                 // No translation, shake or zoom follows either player. Fit the
                 // whole playable lane, including the tallest jump and HUD.
-                halfH=Mathf.Max(1.665f,2.82f/aspect);
-                y=halfH*.623f;
+                halfH=Mathf.Max(1.59f,2.79f/aspect);
+                y=halfH*.695f;
             }
             float offset=halfH*aspect*.421f;
             right.root.gameObject.SetActive(!armory);
@@ -260,7 +260,10 @@ namespace Gladiators
             // The floor line and scenery share one permanent arena coordinate system.
             plate.localScale=new Vector3(48,24,1);
             plate.localPosition=new Vector3(0,0,4);
-            backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.43f,.43f,.46f):new Color(.78f,.78f,.83f));
+            // Keep the horizon pinned to the lane, including in portrait windows.
+            float unit=armory?3.13f:2*halfH;
+            backdrop.SetVector("_StageSize",new Vector4(unit*Mathf.Clamp(aspect,1.65f,1.92f),unit,menu&&!armory?.22f:.1525f,0));
+            backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.54f,.54f,.57f):new Color(.90f,.90f,.94f));
             Shader.SetGlobalFloat("_ContactQuality",grade==2||reduced?0:1);
             Shader.SetGlobalFloat("_Preview",armory?1:0);
             Shader.SetGlobalFloat("_StudioLight",armory?studio:0);

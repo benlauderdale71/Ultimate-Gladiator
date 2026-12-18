@@ -30,6 +30,10 @@ namespace Gladiators {
         }
         // Repeatable gameplay input. One frame per tick, no HUD or slow-down.
         IEnumerator RecordReplay(){
+            if(SessionState.GetBool(StageKey,false)){
+                SessionState.EraseBool(StageKey);
+                yield return StageStudy();yield break;
+            }
             bool combos=SessionState.GetBool(ComboKey,false);
             SessionState.EraseBool(ComboKey);
             bool all=SessionState.GetBool(RosterKey,false);

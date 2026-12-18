@@ -3,8 +3,9 @@
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const dir='Unity/Logs/'
 const roster=require('../../Unity/Assets/Resources/Roster.json').fighters
-function jpg(name){
- const image=fs.readFileSync(dir+name+'.jpg')
+const old=process.argv[2]
+function jpg(name,base=dir){
+ const image=fs.readFileSync(require('node:path').join(base,name+'.jpg'))
  assert.equal(image.readUInt16BE(0),0xffd8)
  assert.equal(image.readUInt16BE(image.length-2),0xffd9)
  return 'data:image/jpeg;base64,'+image.toString('base64')
@@ -18,9 +19,13 @@ const kit=roster.map(({id,title,style,prop,specialName})=>{
 })
 assert.equal(kit.length,20)
 const close=[0,1,2].map(id=>jpg('Carbine-'+id))
+const before=old?{
+ kit:roster.map(({id})=>['Kit-'+id+'-1','Kit-'+id+'--1','Portrait-'+id].map(n=>jpg(n,old))),
+ rifle:[0,1,2].map(id=>jpg('Carbine-'+id,old))
+}:null
 const template=fs.readFileSync('work/unity/ReviewKit.html','utf8')
-const html=template.replace('CAPTURES19',()=>JSON.stringify({kit,close}))
-assert.equal(html.split('data:image/jpeg;base64,').length,64)
+const html=template.replace('CAPTURES19',()=>JSON.stringify({kit,close,before}))
+assert.equal(html.split('data:image/jpeg;base64,').length,before?127:64)
 new Function(html.split('<script>')[1].split('</script>')[0])
 fs.writeFileSync(dir+'Warrior-Equipment-Review.html',html)
 console.log('Verified 60 roster views and 3 carbine views, all 20 garment tests passed.')

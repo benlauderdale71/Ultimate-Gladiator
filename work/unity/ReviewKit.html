@@ -21,15 +21,18 @@ dialog{border:1px solid #71654e;background:#100f0f;padding:0;max-width:96vw;max-
 <header><strong>Gladiators &nbsp; / &nbsp; Bloodlines of War</strong><small>Unity &nbsp; &middot; &nbsp; Equipment study</small></header>
 <nav><div><small id="counter"></small><h1 id="name"></h1><p id="desc"></p></div>
 <div class="control"><button id="prev" aria-label="Previous warrior">&#8592;</button><select id="pick" aria-label="Warrior"></select><button id="next" aria-label="Next warrior">&#8594;</button></div></nav>
+<p style="margin-top:18px"><button id="compare">Compare builds</button></p>
 <section id="panels"></section>
 <footer><div class="control" id="views"><button>Full stance</button><button>Portrait</button><button>Carbine grip</button><button>Aim</button></div>
 <span>Select a frame to enlarge it. Use the arrow keys to change fighters.</span></footer>
 <p style="font-size:12px;margin-top:1.4rem">Body and skin surfaces adapted from <a style="color:inherit" href="https://www.digitalrealitylab.com/">Digital Reality Lab, HSRD-100</a> (CC BY 4.0). Facial relief adapted from Lee Perry-Smith by Infinite-Realities (CC BY 3.0). Meshy character rigs. Motion data from CMU Graphics Lab.</p>
 </main><dialog id="light"><img id="large" alt="Enlarged detail"></dialog>
 <script>
-const {kit,close:rifle}=CAPTURES19
+const {kit,close:rifle,before}=CAPTURES19
 const el=id=>document.getElementById(id)
-let index=2,mode=2
+let index=2,mode=before?5:2,compare=!!before
+el('compare').hidden=!before
+el('compare').onclick=()=>{compare=!compare;show(index,compare?[0,2,3,5][mode]:[0,0,1,2,2,3][mode])}
 kit.forEach((w,i)=>el('pick').add(new Option(w.title,i)))
 function frame(src,caption){
  const f=document.createElement('figure'),im=new Image(),cap=document.createElement('figcaption')
@@ -39,13 +42,25 @@ function frame(src,caption){
  f.append(im,cap);el('panels').append(f)
 }
 function show(i,m){
- index=(i+kit.length)%kit.length;mode=index===2?m:Math.min(1,m)
+ index=(i+kit.length)%kit.length;mode=index===2?m:Math.min(compare?2:1,m)
  const w=kit[index]
  el('pick').value=index;el('name').textContent=w.title
  el('counter').textContent=String(index+1).padStart(2,'0')+' / 20'
  el('desc').textContent=[w.prop,w.style,w.specialName].join('   /   ')
  el('panels').replaceChildren()
- Array.from(el('views').children).forEach((b,k)=>{b.hidden=k>=2&&index!==2;b.setAttribute('aria-pressed',k===mode);b.onclick=()=>show(index,k)})
+ const names=compare?['Front','Back','Portrait','Low ready','Raised grip','Aim']:['Full stance','Portrait','Carbine grip','Aim']
+ el('compare').setAttribute('aria-pressed',compare)
+ el('compare').textContent=compare?'Previous and updated builds':'Updated build only'
+ el('views').replaceChildren()
+ names.slice(0,index===2?names.length:compare?3:2).forEach((label,k)=>{
+   const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',k===mode)
+   b.onclick=()=>show(index,k);el('views').append(b)
+ })
+ if(compare){
+   frame(mode<3?before.kit[index][mode]:before.rifle[mode-3],'Previous / '+names[mode])
+   frame(mode<3?w.shots[mode]:rifle[mode-3],'Updated / '+names[mode])
+   return
+ }
  if(mode===0){frame(w.shots[0],'Front quarter');frame(w.shots[1],'Rear quarter')}
  if(mode===1){frame(w.shots[2],'Portrait');frame(w.shots[0],'Equipment')}
  if(mode===2){frame(rifle[0],'Low ready');frame(rifle[1],'Raised grip')}
