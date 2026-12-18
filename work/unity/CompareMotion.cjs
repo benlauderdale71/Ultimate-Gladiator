@@ -1,0 +1,41 @@
+'use strict'
+// Run from the repository root with a directory containing the previous
+// Portrait-N.jpg files and the corresponding Editor.log from Verify.
+const fs=require('node:fs'),path=require('node:path')
+const dir='Unity/Logs/',roster=require('../../Unity/Assets/Resources/Roster.json').fighters
+const baseline=process.argv[2]
+if(!baseline)throw Error('Pass the folder containing the earlier log and portraits')
+function take(file){
+ const text=fs.readFileSync(file,'utf8').split('GLADIATORS_VERIFY_START').pop()
+ if(!text.includes('GLADIATORS_VERIFY_COMPLETE errors=0'))throw Error('Incomplete verification in '+file)
+ return [...text.matchAll(/^MOTION (\d+) headDelta=([\d.]+) slide=([\d.]+) travel=([\d.]+) planted=(\d+)/gm)].slice(-20).map(m=>m.slice(1).map(Number))
+}
+const base=take(path.join(baseline,'Editor.log')),after=take(path.join(dir,'Editor.log'))
+if(after.length!==20||base.length!==20||after.some((r,i)=>r[0]!==i||base[i][0]!==i))throw Error('Missing samples')
+const average=(rows,j)=>rows.reduce((s,r)=>s+r[j],0)/rows.length
+for(let j=1;j<=4;j++){
+const a=average(base,j),b=average(after,j)
+console.log(j,a,b,(b/a-1)*100,base.filter((r,i)=>r[j]>after[i][j]).length)}
+let csv='Warrior,Prior head second difference RMS (mm),New head second difference RMS (mm),Prior mean low foot travel (mm),New mean low foot travel (mm),Prior weapon tip path (m),New weapon tip path (m),Prior low foot pairs,New low foot pairs\n'
+for(let i=0;i<20;i++)csv+=[roster[i].title,...[1,2,3,4].flatMap(j=>[base[i][j],after[i][j]])].join(',')+'\n'
+fs.writeFileSync(dir+'Motion-Checks.csv',csv)
+console.log('groom guides',(fs.statSync('Unity/Assets/Resources/Desktop/Groom.bytes').size-88)/12)
+const rows=fs.readFileSync(dir+'Motion-Checks.csv','utf8').trim().split(/\r?\n/).slice(1)
+const uri=n=>{const b=fs.readFileSync(n+'.jpg');if(b[0]!=255||b[1]!=216)throw Error(n);return 'data:image/jpeg;base64,'+b.toString('base64')}
+const entries=roster.map(({id,title})=>{
+ const [name,...nums]=rows[id].split(',')
+ if(name!==title||nums.length!==8||nums.some(v=>!Number.isFinite(+v)))throw Error(name)
+ return {title,metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
+})
+const html=fs.readFileSync('work/unity/WarriorReview.html','utf8').replace('DATA14',JSON.stringify(entries));
+const script=html.split('<script>')[1].split('</script>')[0]
+const assert=require('assert/strict')
+const elements={},document={getElementById(k){return elements[k]??={add(){},style:{setProperty(k,v){this[k]=v}},getBoundingClientRect(){return {left:10,width:100}}}}}
+require('vm').runInNewContext(script,{document,Option:function(){}})
+assert.equal(elements.name.textContent,roster[7].title)
+for(let i=0;i<20;i++){elements.next.onclick();let e=entries[(i+8)%20];assert.equal(elements.prior.src,e.prior);assert.equal(elements.current.src,e.current);assert.equal(elements.name.textContent,e.title)}
+elements.prev.onclick();assert.equal(elements.name.textContent,roster[6].title)
+elements.pick.value='0';elements.pick.onchange();assert.equal(elements.name.textContent,roster[0].title)
+elements.split.value='70';elements.split.oninput();assert.equal(elements.stage.style['--p'],'70%')
+console.log('Viewer tested for',entries.length,'fighters',html.length,'bytes')
+fs.writeFileSync(dir+'Warrior-Review.html',html)

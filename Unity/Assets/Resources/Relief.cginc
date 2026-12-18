@@ -26,12 +26,13 @@ float faceRelief(float3 f,float id,float blink,float effort){
 sampler2D _Dermis,_Twill,_Hide,_Forging;
 // Project signed slopes in metric rest space, so creases follow the rig.
 // Hardware repeat keeps every mip continuous across the tile boundary.
-float4 materialGrain(sampler2D map,float3 p,float3 w,float pitch,float pixel){
-    float level=max(0,log2(max(.25,384*pixel/pitch)));
+float4 materialGrain(sampler2D map,float3 p,float3 w,float pitch,float pixel,out float finish){
+    float level=max(0,log2(max(.25,768*pixel/pitch)));
     float3 q=p/pitch;
-    float3 a=tex2Dlod(map,float4(q.zy,0,level)).rgb-.50196;
-    float3 b=tex2Dlod(map,float4(q.xz,0,level)).rgb-.50196;
-    float3 c=tex2Dlod(map,float4(q.xy,0,level)).rgb-.50196;
+    float4 a=tex2Dlod(map,float4(q.zy,0,level))-.50196;
+    float4 b=tex2Dlod(map,float4(q.xz,0,level))-.50196;
+    float4 c=tex2Dlod(map,float4(q.xy,0,level))-.50196;
+    finish=dot(w,float3(a.a,b.a,c.a));
     return float4(b.r*w.y+c.r*w.z,a.g*w.x+c.g*w.z,a.r*w.x+b.g*w.y,
                   dot(w,float3(a.b,b.b,c.b)));
 }
@@ -46,14 +47,38 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
               *(1-metal)*(1-skin)*(1-eye)*smoothstep(.3,.86,baseColor.g/max(.002,baseColor.r));
     float fabric=cloth*(1-hide);
     float4 detail=0;
-    if(skin>.015)detail+=materialGrain(_Dermis,p,w,.058,frame.pixel)*skin*(1-eye)*.83;
-    if(metal>.015)detail+=materialGrain(_Forging,p,w,.207,frame.pixel)*metal*(.64+.36*rough);
-    if(fabric>.015)detail+=materialGrain(_Twill,p,w,.118,frame.pixel)*fabric*.84;
-    if(hide>.015)detail+=materialGrain(_Hide,p,w,.132,frame.pixel)*hide;
+    // Each finish has independent dye and gloss. Keep the weave finer
+    // on silk garments, coarser on wool and on the archer's bindings.
+    float gloss=0,textureRough=0;
+    p+=frac(_Fighter*float3(.327,.742,.171));
+    if(skin>.015){
+        float faceZone=saturate(flesh);
+        float4 field=materialGrain(_Dermis,p,w,.073,frame.pixel,gloss);
+        detail+=field*skin*(1-eye)*lerp(.83,1.26,faceZone);
+        textureRough+=gloss*.46*skin;
+        baseColor*=1+skin*field.w*float3(.05,.25,.39);
+    }
+    if(metal>.015){
+        float4 field=materialGrain(_Forging,p,w,.268,frame.pixel,gloss);
+        detail+=field*metal*(.78+.46*rough);
+        textureRough+=gloss*.69*metal;
+        float stain=metal*smoothstep(.035,.31,gloss)*(.37+.63*cavity)*fade;
+        baseColor*=lerp(1,float3(.81,.64,.51),stain);
+    }
+    if(fabric>.015){
+        float pitch=(_Fighter==1||_Fighter==8||_Fighter==14||_Fighter==18)?.094:
+                     (_Fighter==3||_Fighter==13||_Fighter==17)?.165:.123;
+        detail+=materialGrain(_Twill,p,w,pitch,frame.pixel,gloss)*fabric*1.23;
+        textureRough+=gloss*.53*fabric;
+    }
+    if(hide>.015){
+        detail+=materialGrain(_Hide,p,w,.138,frame.pixel,gloss)*hide;
+        textureRough+=gloss*.73*hide;
+    }
     detail*=fade;
-    float3 normalShift=detail.xyz*1.19;
-    baseColor*=1+detail.w*(.82+.41*cloth+.45*metal);
-    rough-=detail.w*(.39+.16*metal);
+    float3 normalShift=detail.xyz*1.51;
+    baseColor*=clamp(1+detail.w*(1.32+.51*cloth+.46*metal),.51,1.56);
+    rough+=textureRough*fade;
     if(flesh>.005){
         float3 e=float3(.72,0,0);
         float sx=faceRelief(f-e,_Fighter,_Blink,_Effort)-faceRelief(f+e,_Fighter,_Blink,_Effort);

@@ -18,7 +18,7 @@ namespace Gladiators
                 speed=decay*((y*frequency-damping*x)*c-(x*frequency+damping*y)*s);
             }
         }
-        Spring spine,neck,sink,twist;
+        Spring spine,neck,sink,twist,deflection,braceHand;
         Vector3 wear;
         Vector2 gaze;
         internal Vector3 Wear=>wear;
@@ -45,6 +45,8 @@ namespace Gladiators
         Vector2[] influence;
         internal Vector3 Sole(int side)=>root.TransformPoint(soleCenters[side]);
         internal float Brace=>sink.value;
+        internal float GripRecoil=>deflection.value;
+        internal float GuardCompression=>braceHand.value;
         internal float HeadPitch=>neck.value;
         internal float BodyPitch=>spine.value;
 
@@ -76,7 +78,8 @@ namespace Gladiators
         }
         internal void ResetDynamics(){
             ResetAction();
-            spine=neck=sink=twist=default;
+            trackingHead=false;
+            spine=neck=sink=twist=deflection=braceHand=default;
             dynamicPose=false;
             upper=skull=Matrix4x4.identity;
         }
@@ -86,6 +89,7 @@ namespace Gladiators
             if(!defending){
                 // A parried swing recoils harder than an unopposed cut.
                 if(hit.parried||hit.blocked){
+                    deflection.Push((hit.parried?513:222)*force);
                     spine.Push(hit.parried?118:44);twist.Push(hit.parried?-132:-57);
                 }
                 return;
@@ -98,6 +102,7 @@ namespace Gladiators
             force*=Mathf.Clamp(1.14f-fighter.stats.armor*.0026f,.81f,1.12f);
             if(hit.blocked){
                 float brace=hit.parried?.42f:.79f;
+                braceHand.Push((gear.HasShield?2750:1980)*brace*force);
                 spine.Push(91*brace);neck.Push(-44*brace);sink.Push(485*brace);
             }else if(hit.zone=="HEAD"){
                 neck.Push(342*force);spine.Push(112*force);twist.Push(-81*force);
@@ -136,6 +141,8 @@ namespace Gladiators
             float run=Mathf.Clamp(actor.vx*actor.direction/Mathf.Max(.1f,fighter.speed),-1,1);
             float lean=actor.dash>0?2.5f:actor.blocking?1.4f:1.48f*run;
             float torque=2.6f+.017f*fighter.stats.strength;
+            deflection.Step(0,28,17,dt);
+            braceHand.Step(0,24,19,dt);
             spine.Step(-lean-2.7f*pulse,24,24,dt);
             neck.Step(.48f*lean+.96f*pulse,31,21,dt);
             twist.Step(torque*rotation,25,21,dt);
@@ -145,14 +152,44 @@ namespace Gladiators
         static Matrix4x4 Around(Vector3 point,Quaternion q,Vector3 translation){
             return Matrix4x4.TRS(point+translation-q*point,q,Vector3.one);
         }
-        void PositionBody(){
+        Vector3 headTarget,headFollow,headVelocity,headCorrection;
+        bool trackingHead;
+        // Follow the moving target with a critically damped mass. Integrating
+        // a linear ramp instead of a held sample keeps the lag consistent on
+        // 30, 60 and 120 Hz displays. Keep the neck inside a short range.
+        void BalanceHead(float dt){
+            Vector3 correction=skull.MultiplyVector(capturedOffset);
+            Vector3 target=skull.MultiplyPoint3x4(pose[headIndex].MultiplyPoint3x4(eyePoint))+correction;
+            if(!trackingHead||dt>.12f){
+                trackingHead=true;
+                headTarget=headFollow=target;
+                headVelocity=Vector3.zero;headCorrection=correction;
+            }else if(dt>0){
+                float omega=53-11*rhythm[fighter.id].pause;
+                Vector3 speed=(target-headTarget)/dt;
+                Vector3 offset=headFollow-headTarget+speed*(2/omega);
+                Vector3 slope=headVelocity-speed+omega*offset;
+                float decay=Mathf.Exp(-omega*dt);
+                headFollow=target-speed*(2/omega)+(offset+slope*dt)*decay;
+                headVelocity=speed+(headVelocity-speed-omega*slope*dt)*decay;
+                headTarget=target;
+                Vector3 delta=headFollow-target;
+                float limit=.053f;
+                headCorrection=correction+delta*(limit/Mathf.Sqrt(limit*limit+delta.sqrMagnitude));
+            }
+            // The chest takes most of the correction. Carry the hands with
+            // it, but leave the intended line of contact at the hit beat.
+            upper=Matrix4x4.Translate(headCorrection*.61f)*upper;
+            skull=Matrix4x4.Translate(headCorrection)*skull;
+        }
+        void PositionBody(float dt){
             if(!dynamicPose)return;
             var hip=pose[0].MultiplyPoint3x4(pivot);
             var hinge=pose[headIndex].MultiplyPoint3x4(eyePoint+new Vector3(0,-.121f,.073f));
             var chest=Quaternion.Euler(0,turn+Mathf.Clamp(twist.value,-6,6),waist+Mathf.Clamp(spine.value,-6,6));
             upper=Around(hip,chest,shift+Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
             skull=upper*Around(hinge,Quaternion.Euler(0,-turn*.84f-twist.value*.41f,look+Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
-            if(engaged)SetArms();
+            if(engaged){BalanceHead(dt);SetArms();}
             else for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];
         }
         Vector3 PoseAnchor(Vector3 p,int bone,Vector3 bind){

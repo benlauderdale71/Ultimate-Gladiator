@@ -175,7 +175,7 @@ namespace Gladiators
         public void Animate(int next, float phase, float dt, int flash,bool overlap=false)
         {
             Sample(next,phase,dt);
-            PositionBody();
+            PositionBody(dt);
             for(int k=0;k<4;++k) {
                 var m=pose[bones+k];
                 sockets[k].localPosition=m.GetColumn(3);

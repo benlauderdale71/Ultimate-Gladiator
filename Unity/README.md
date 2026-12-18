@@ -84,7 +84,7 @@ From the repository root on Windows, run the following checks.
 .\work\unity\tests\VerifyPlayer.ps1
 ```
 
-The first command compares 2,800 outcomes with the original combat engine and runs 1,347 assertions, including all 400 ordered CPU matchups. It needs Node.js and the .NET Framework compiler. The second checks the packaged GLBs by SHA-256, then starts the built player with a graphics device and the optional `-gladiatorsVerify` switch. It exercises the shaders, 20 fighters, both motion sets, 16 illustrated poses per fighter, special contacts and first-to-two scoring. Its log is in `Unity/Logs/GladiatorsVerification.log`.
+The first command compares 5,600 outcomes with the original combat engine (20 attackers × 20 opponents × 7 attack routes × 2 defenses). It checks health, armor, energy and remaining guard against both open and guarding opponents. It also runs 1,347 assertions, including all 400 ordered CPU matchups. It needs Node.js and the .NET Framework compiler. The second checks the packaged GLBs by SHA-256, then starts the built player with a graphics device and the optional `-gladiatorsVerify` switch. It exercises the shaders, 20 fighters, both motion sets, 16 illustrated poses per fighter, special contacts and first-to-two scoring. Its log is in `Unity/Logs/GladiatorsVerification.log`.
 
 The runtime uses the built-in render pipeline, legacy input, fixed 60 Hz combat and a native C# presentation layer. Auto uses full maps on GPUs reporting at least 3,500 MB. Ultra requests full maps and 8x MSAA. Both Ultra and full-quality Auto run two garment constraint passes. Performance uses optimized maps and reduces shadows, weather and postprocessing. Hardware support and desktop size can limit the requested settings.
 
@@ -114,7 +114,7 @@ After changing source geometry, run **Gladiators > Bake warrior surfaces** in Ed
 
 On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat and seven in the Armory. Eye spacing sets the scale of the brow ridge, lids, cheek and nasal relief on the animated mesh. The Jaguar mask keeps its original contours. Seam vertices stay fixed. Performance uses the base geometry and omits the additional near-field shadows and fine texture samples.
 
-Four seamless maps add relief, roughness and colour variation. The renderer projects each map in the rig’s rest coordinates so the surface follows a moving fighter. Leather selection uses the source colour and material properties, so some warm brown fabrics can also show grain. The short hair bake samples visible facial regions in the original UV layout. It adds 8,272 tapered strands to 15 warriors alongside the six original hair and fur sets. Some fighters use both. Painted features and the original GLBs remain part of the result.
+Four 768 × 768 seamless maps encode surface slopes in red and green, pigment in blue and roughness in alpha. The fabric map uses different scales for fine weaves, heavy wool and common cloth. The metal map includes abrasion, hammer strikes and local polish. The renderer projects each map in the rig’s rest coordinates so the surface follows a moving fighter. Leather selection uses the source colour and material properties, so some warm brown fabrics can also show grain. The hair bake samples facial regions in the original UV layout and distributes scalp guides by triangle area. It adds 80,957 tapered guides across 16 warriors alongside the six original hair and fur sets. Some fighters use both. Painted features and the original GLBs remain part of the result.
 
 Rebuild the detail maps and hair guides from the repository root using Node and sharp. Use `--check` to compare the saved assets without rewriting them.
 
@@ -125,9 +125,19 @@ node work/unity/BakeSurface.cjs --check
 node work/unity/BakeRidges.cjs --check
 ```
 
-The editor also exports 768-pixel close-ups for the Viking, Zulu Warrior, Ming Guard and Onna-Bugeisha under `Unity/Logs`. Press **O** to cycle to Ultra, **V** for the Armory, **Z** to zoom in and **N** to compare light setups.
+The editor also exports 768-pixel close-ups for every fighter under `Unity/Logs`. Press **O** to cycle to Ultra, **V** for the Armory, **Z** to zoom in and **N** to compare light setups.
 
 [View the 20-warrior studio render](Warriors.jpg)
+
+### Motion measurements
+
+[Per-fighter results](Motion-Checks.csv) compare the PR 4 game with this version. The baseline used the same 60 Hz sampling routine added in this change. For each warrior the verification scene advances seven attack tracks (A, S, D, E, F and both combo finishers). It tracks the RMS second difference of the head position, mean absolute horizontal travel of each sole while both successive samples are within 22 mm of the floor, and accumulated weapon tip travel. The final two columns give the number of low-foot pairs. Lower head and foot numbers can indicate smoother motion. They can also reflect deliberate changes in stance, speed or time in contact with the floor.
+
+Across 20 fighters, mean head second difference fell from 34.58 to 23.33 mm per frame squared. Mean low-foot travel fell from 2.61 to 0.63 mm per frame. Mean tip travel across the seven moves changed from 32.88 to 32.14 m. These figures measure the preview sequences and do not establish match frame rate or historical accuracy.
+
+To reproduce the interactive report, keep the earlier verification log and all 20 original `Portrait-N.jpg` images in a separate folder. Use the same verification routine in both builds. Run `node work/unity/CompareMotion.cjs <earlier-folder>` from the repo root after the second verification. The tool reads `Unity/Logs/Editor.log` and saves `Warrior-Review.html` and `Motion-Checks.csv` under `Unity/Logs`.
+
+During a fight, the hips follow the projected stride phase. A moving head and chest share the correction for sudden changes of direction. The sole carries the plant until lift-off or the reach limit, when a short step releases the lock. Blocks and parries use separate hand compression and weapon deflection responses.
 
 | Row | Left | Second | Center | Fourth | Right |
 | --- | --- | --- | --- | --- | --- |
