@@ -505,7 +505,17 @@ namespace Gladiators
                 for(int i=0;i<slices;i++)
                 {
                     float a=side*Tau*i/slices, y=row.z*S(a);
-                    float tendon=.0016f*Mathf.Max(0,C(a))*C(304*y)*Bell((j-7)*.3f);
+                    // The extensor tendons fan from the wrist to the four
+                    // metacarpal heads. Keep a softer pad on the thumb side.
+                    float back=Mathf.Max(0,C(a));
+                    float across=y/Mathf.Max(.63f,row.z/.045f);
+                    float tendon=0;
+                    for(int f=0;f<4;f++){
+                        float line=.031f-.0205f*f;
+                        float ridge=Bell((across-line)/.0054f);
+                        tendon+=ridge*(.0017f*Bell((j-6)*.34f)+.0034f*Bell((j-8)*.8f));
+                    }
+                    tendon=back*back*tendon+.0038f*Bell((y-.022f)/.016f)*Bell((j-5)*.46f);
                     float offset=row.w+(x-.017f)*Mathf.Clamp01(j/6f);
                     Vertex(V(side*(offset+(row.y+tendon)*C(a)),y,row.x*Mathf.Max(.87f,(z+.027f)/.046f)));
                 }
@@ -514,14 +524,18 @@ namespace Gladiators
 
             // Smooth rings carry the full finger around the hilt. The raised
             // knuckles and flexion creases share vertices with the fingertip.
-            const int ring=14;
+            const int ring=18;
             for(int f=0;f<4;f++)
             {
                 float y=.031f-.0205f*f, r=f==1 ? .0112f : .0108f-f*.0004f;
                 Vector3 pad=Vector3.zero;
-                for(int j=0;j<=24;j++)
+                for(int j=0;j<=36;j++)
                 {
-                    float v=j/24f, theta=-.235f+v*(3.66f-.084f*f+(draw ? .26f : 0));
+                    float v=j/36f;
+                    // Straighter phalanges separated by two localized bends.
+                    float flex=.66f*v+.215f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.28f,.49f,v))
+                        +.125f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.62f,.82f,v));
+                    float theta=-.235f+flex*(3.66f-.084f*f+(draw ? .26f : 0));
                     float bend=Bell((v-.395f)/.103f)+.71f*Bell((v-.715f)/.075f);
                     float fold=Bell((v-.414f)/.025f)+.77f*Bell((v-.719f)/.026f);
                     float end=Mathf.Clamp01((v-.879f)/.121f);
@@ -529,10 +543,11 @@ namespace Gladiators
                     for(int i=0;i<ring;i++)
                     {
                         float a=side*Tau*i/ring;
-                        float d=.86f*r+rad*C(a)+.0018f*bend;
+                        float crease=Bell((v-.363f)/.021f)+.74f*Bell((v-.67f)/.024f);
+                        float d=.86f*r+rad*C(a)+.0023f*bend-.0011f*crease*Mathf.Max(0,C(a));
                         Vector3 p=V(side*C(theta)*(x+d),y+rad*S(a)+.0025f*S(theta)*S(theta)-.0016f*v,S(theta)*(z+d));
                         Vertex(p);
-                        if(j==21 && i==0) pad=p;
+                        if(j==31 && i==0) pad=p;
                     }
                     if(j>0) Bridge(triangles,vertices.Count-2*ring,ring);
                 }
@@ -563,7 +578,11 @@ namespace Gladiators
             }
             Orb(skin,path[6],.0118f,.0118f,.0118f);
             Orb(nail,path[5]+V(-side*.012f,0,0),.0018f,.0067f,.0075f);
-            Rod(leather,V(0,0,-.032f),V(0,0,-.052f),.025f,.043f,20);
+            // Gather the cuff under the heel of the hand. The separate
+            // raised lip keeps the sleeve hidden when the wrist bends.
+            Rod(leather,V(0,0,-.022f),V(0,0,-.052f),.031f,.044f,28);
+            Rod(leather,V(0,0,-.031f),V(0,0,-.046f),.042f,.046f,28);
+            Rod(plate?Bronze:trim,V(0,0,-.043f),V(0,0,-.047f),.046f,.047f,28);
             Rod(leather,V(0,0,-.052f),V(0,0,-.094f),.042f,.045f,20);
             Rod(trim,V(0,0,-.075f),V(0,0,-.085f),.045f,.046f,20);
             Rod(plate ? Brass : trim,V(0,0,-.088f),V(0,0,-.091f),.046f,-1,20);

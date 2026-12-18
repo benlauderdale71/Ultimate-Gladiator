@@ -16,6 +16,43 @@ namespace Gladiators
         float lastPhase;
         float[] frame,previous,rate,outgoing;
         float blendDuration;
+        Matrix4x4[] fromBone;
+        Vector3[] centers;
+        float[] incoming;
+        void BindCenters(){
+            centers=new Vector3[bones];fromBone=new Matrix4x4[bones];
+            var mass=new float[bones];
+            incoming=new float[socketOffset];
+            for(int i=0;i<rest.Length;i++)for(int j=0;j<4;j++){
+                int slot=i*4+j,w=weights[slot];
+                if(w==0)continue;
+                int bone=joints[slot];
+                centers[bone]+=rest[i]*w;
+                mass[bone]+=w;
+            }
+            for(int i=0;i<bones;i++)if(mass[i]>0)centers[i]/=mass[i];
+        }
+        // An element-wise blend of opposing rotations collapses forearms.
+        // Carry the skinned centre on the velocity curve, interpolate stretch
+        // in the local frames and rotate that shape along the shorter arc.
+        Matrix4x4 BlendBone(int i,Matrix4x4 linear,float mix){
+            var src=fromBone[i];
+            var dst=Matrix(jointMap[i],incoming);
+            var start=Orientation(src);
+            var end=Orientation(dst);
+            var rotation=Quaternion.SlerpUnclamped(start,end,mix);
+            var a=rotation*Quaternion.Inverse(start);
+            var b=rotation*Quaternion.Inverse(end);
+            var p=centers[i];
+            Vector3 center=linear.MultiplyPoint3x4(p);
+            for(int col=0;col<3;col++){
+                Vector3 u=src.GetColumn(col),v=dst.GetColumn(col);
+                linear.SetColumn(col,Vector3.LerpUnclamped(a*u,b*v,mix));
+            }
+            Vector3 shift=center-linear.MultiplyVector(p);
+            linear.SetColumn(3,new Vector4(shift.x,shift.y,shift.z,1));
+            return linear;
+        }
         readonly Quaternion[] fromGrip=new Quaternion[4];
         readonly Quaternion[] gripRotation=new Quaternion[4];
         readonly float[] targetGrip=new float[48];
@@ -44,6 +81,7 @@ namespace Gladiators
                 if(width!=classicOffset+10*pieces||width>8192)throw new InvalidDataException("Performance layout");
                 frame=new float[width];previous=new float[width];
                 rate=new float[width];outgoing=new float[width];
+                BindCenters();
                 ReadSections(r);
                 ReadFibres(r);
                 for(int k=0;k<tracks.Length;k++){
@@ -59,7 +97,8 @@ namespace Gladiators
             }
         }
         Vector3 V(int k)=>new Vector3(frame[k],frame[k+1],-frame[k+2]);
-        Matrix4x4 Matrix(int k){
+        Matrix4x4 Matrix(int k)=>Matrix(k,frame);
+        static Matrix4x4 Matrix(int k,float[] frame){
             // Reflect both sides of each affine transform into Unity space.
             return new Matrix4x4{
                 m00=frame[k],m10=frame[k+1],m20=-frame[k+2],
@@ -88,6 +127,7 @@ namespace Gladiators
             lastPhase=phase;
             if(k!=lastTrack||restart){
                 progress=lastTrack<0?1:0;
+                Array.Copy(pose,fromBone,bones);
                 Array.Copy(frame,previous,frame.Length);
                 Array.Copy(gripRotation,fromGrip,4);
                 Array.Copy(rate,outgoing,frame.Length);
@@ -96,6 +136,7 @@ namespace Gladiators
                 blendDuration=next==9?.062f:next==2?.072f:next==10?.068f:
                     next==0||next==14?.173f:next==1?.118f:next==3||next==11?.102f:
                     next==4?.070f:next==5?.087f:next==6||next==8?.094f:.082f;
+                if(linkStartup>0)blendDuration=Mathf.Min(linkStartup*.91f/60,blendDuration*1.23f);
                 lastTrack=k;
             }
             clip=next;
@@ -118,6 +159,7 @@ namespace Gladiators
                 float y=data[b+i],z=data[c+i],s=z-y,l=y-data[a+i],r=data[d+i]-z;
                 float u=l*s>0?2*l*s/(l+s):0,v=r*s>0?2*r*s/(r+s):0;
                 float value=(y+t*(u+t*(3*s-2*u-v+t*(u+v-2*s))))/8192;
+                if(i<socketOffset)incoming[i]=value;
                 if(i>=socketOffset&&i<sectionOffset)targetGrip[i-socketOffset]=value;
                 float old=frame[i],result=value;
                 if(progress<1){
@@ -130,17 +172,20 @@ namespace Gladiators
                 if(dt>0)rate[i]=dt>.1f?0:Mathf.Clamp((result-old)*invDt,-18,18);
                 frame[i]=result;
             }
-            for(int i=0;i<bones;i++)pose[i]=Matrix(jointMap[i]);
+            for(int i=0;i<bones;i++){
+                var joint=Matrix(jointMap[i]);
+                pose[i]=progress<1&&engaged?BlendBone(i,joint,mix):joint;
+            }
             capturedOffset=Vector3.zero;
             if(engaged&&capture&&(next>=4&&next<=8||next==12||next==13)){
                 // Evaluate the low-pass curve at the fractional cursor. A
-                // six-sample span catches the single-tick reversals found in
+                // ten-sample span catches the single-tick reversals found in
                 // multi-hit specials without looking beyond the current clip.
                 Vector3 filtered=Vector3.zero;
                 float sum=0;
                 for(int j=-4;j<=5;j++){
                     float distance=j-t;
-                    float w=Mathf.Exp(-.188f*distance*distance);
+                    float w=Mathf.Exp(-.115f*distance*distance);
                     filtered+=w*RecordedEye(data,tick+j,span);
                     sum+=w;
                 }

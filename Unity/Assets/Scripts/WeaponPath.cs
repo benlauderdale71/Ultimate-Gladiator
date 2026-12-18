@@ -62,13 +62,35 @@ namespace Gladiators
         };
         Vector4 handPath;
         float swingPlane,shieldLead,drawHand;
+        int linkStartup;
+
+        // Start a linked strike on the exit line of the previous blow.
+        // A compact check retracts directly. Long cuts clear the opposing
+        // guard on the return. Both offsets vanish at the contact tick.
+        void LinkStroke(Attack a,float age,Stroke profile,ref Vector4 path,ref float plane,ref float cover){
+            if(a==null||a.ranged||a.Chain<2||age>=a.hit)return;
+            char previous=a.path[a.Chain-2];
+            bool cut=previous=='d'&&!fighter.ranged;
+            bool repeated=previous==a.key;
+            float t=Mathf.Clamp01(age/a.hit);
+            float arc=16*t*t*(1-t)*(1-t);
+            float carry=1-t*t*(3-2*t);
+            float lateral=cut?profile.exit.z:profile.load.z*.46f;
+            path+=(cut?profile.exit:profile.ready*.3f)*carry;
+            path.x-=arc*(repeated?49:cut?32:19);
+            path.y+=arc*(previous=='s'?22:cut?profile.exit.y*.48f:-13);
+            path.z+=arc*lateral*.64f;
+            path.w+=arc*(cut?profile.exit.w*.68f:-3);
+            plane-=profile.sweep*(cut?.55f:.18f)*arc;
+            cover+=arc*(previous=='a'?.85f:.48f);
+        }
         void TraceStroke(Combatant actor,float age,float dt){
             if(dt<=0)return;
             int id=fighter.id;
             var profile=strokes[id];
             var a=actor.attack;
             float cover=actor.blocking?1.5f:.62f,plane=0,draw=0;
-            float free=a==null?1:1-Ramp(0,Mathf.Min(a.hit*.57f,6),age)*Ramp(a.total,a.LastBeat+2,age);
+            float free=a==null?1:a.Chain>1&&age<a.hit?0:1-Ramp(0,Mathf.Min(a.hit*.57f,6),age)*Ramp(a.total,a.LastBeat+2,age);
             Vector4 path=profile.ready*(free*(actor.stun>0||actor.y>0?0:actor.blocking?.42f:1));
             if(a!=null)for(int j=0;j<a.Count;j++){
                 float beat=a.Beat(j),t=age-beat;
@@ -99,6 +121,7 @@ namespace Gladiators
                 plane+=side*profile.sweep*(prep-follow);
                 cover+=.45f*prep+.67f*follow;
             }
+            LinkStroke(a,age,profile,ref path,ref plane,ref cover);
             float mix=1-Mathf.Exp(-dt*54);
             handPath=Vector4.LerpUnclamped(handPath,path,mix);
             swingPlane=Mathf.LerpUnclamped(swingPlane,plane,mix);

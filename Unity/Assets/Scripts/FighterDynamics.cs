@@ -49,6 +49,24 @@ namespace Gladiators
         internal float GuardCompression=>braceHand.value;
         internal float HeadPitch=>neck.value;
         internal float BodyPitch=>spine.value;
+        internal float BodyTurn=>twist.value;
+        // Project the attacker's authored path into the defender's frame.
+        // A straight thrust has little lateral torque. A descending cut
+        // compresses the stance while a rising contact lifts the chin.
+        static Vector2 ContactLine(Duel.ContactReport hit){
+            if(hit.ranged||hit.source==null)return Vector2.zero;
+            int id=hit.source.fighter.id;
+            bool weapon=hit.special||hit.finisher?hit.pose==6||hit.pose==10:hit.key=='d';
+            if(!weapon){
+                bool low=hit.key=='s'&&Duel.LowSecondary(id);
+                return new Vector2(hit.key=='a'?-.33f:.28f,low?-.22f:hit.pose==5?.35f:0);
+            }
+            var stroke=strokes[id];
+            var line=stroke.exit-stroke.load;
+            if((hit.beat&1)!=0&&(id==11||id==14||id==19))line.z=-line.z;
+            float vertical=hit.pose==10?Mathf.Min(-52,line.y):line.y;
+            return Vector2.ClampMagnitude(new Vector2(-line.z,vertical)/88,1);
+        }
 
         void MapBody(){
             influence=new Vector2[rest.Length];
@@ -88,7 +106,7 @@ namespace Gladiators
                 (hit.finisher?.25f:0),.42f,1.35f);
             if(!defending){
                 // A parried swing recoils harder than an unopposed cut.
-                if(hit.parried||hit.blocked){
+                if(!hit.ranged&&(hit.parried||hit.blocked)){
                     deflection.Push((hit.parried?513:222)*force);
                     spine.Push(hit.parried?118:44);twist.Push(hit.parried?-132:-57);
                 }
@@ -98,18 +116,27 @@ namespace Gladiators
                 int zone=hit.zone=="HEAD"?0:hit.zone=="LEGS"?2:1;
                 wear[zone]=Mathf.Clamp01(wear[zone]+hit.damage*.028f);
             }
+            Vector2 line=ContactLine(hit);
+            float across=line.x,down=-line.y;
+            if(hit.armored)force*=.32f;
+            else if(hit.chain>1&&!hit.blocked)force*=1+.055f*Mathf.Min(3,hit.chain-1);
             HitAction(hit,force);
             force*=Mathf.Clamp(1.14f-fighter.stats.armor*.0026f,.81f,1.12f);
             if(hit.blocked){
                 float brace=hit.parried?.42f:.79f;
                 braceHand.Push((gear.HasShield?2750:1980)*brace*force);
-                spine.Push(91*brace);neck.Push(-44*brace);sink.Push(485*brace);
+                spine.Push(91*brace*force);neck.Push(-44*brace*force);
+                sink.Push((485+218*down)*brace*force);
+                twist.Push(156*across*brace*force);
             }else if(hit.zone=="HEAD"){
-                neck.Push(342*force);spine.Push(112*force);twist.Push(-81*force);
+                neck.Push((342-136*down)*force);spine.Push((112-80*down)*force);
+                twist.Push((225*across-28)*force);sink.Push(321*Mathf.Max(0,down)*force);
             }else if(hit.zone=="LEGS"){
-                sink.Push(1250*force);spine.Push(-91*force);neck.Push(60*force);
+                sink.Push((1250+166*down)*force);spine.Push(-91*force);neck.Push(60*force);
+                twist.Push(-155*across*force);
             }else{
-                spine.Push(-147*force);neck.Push(87*force);sink.Push(704*force);twist.Push(87*force);
+                spine.Push((-147-58*down)*force);neck.Push((87-46*down)*force);
+                sink.Push((704+265*down)*force);twist.Push((43+247*across)*force);
             }
         }
         internal void Drive(Combatant actor,float age,float dt){
@@ -165,7 +192,7 @@ namespace Gladiators
                 headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
             }else if(dt>0){
-                float omega=53-11*rhythm[fighter.id].pause;
+                float omega=36-8*rhythm[fighter.id].pause;
                 Vector3 speed=(target-headTarget)/dt;
                 Vector3 offset=headFollow-headTarget+speed*(2/omega);
                 Vector3 slope=headVelocity-speed+omega*offset;
@@ -174,12 +201,12 @@ namespace Gladiators
                 headVelocity=speed+(headVelocity-speed-omega*slope*dt)*decay;
                 headTarget=target;
                 Vector3 delta=headFollow-target;
-                float limit=.053f;
+                float limit=.092f;
                 headCorrection=correction+delta*(limit/Mathf.Sqrt(limit*limit+delta.sqrMagnitude));
             }
             // The chest takes most of the correction. Carry the hands with
             // it, but leave the intended line of contact at the hit beat.
-            upper=Matrix4x4.Translate(headCorrection*.61f)*upper;
+            upper=Matrix4x4.Translate(headCorrection*.72f)*upper;
             skull=Matrix4x4.Translate(headCorrection)*skull;
         }
         void PositionBody(float dt){

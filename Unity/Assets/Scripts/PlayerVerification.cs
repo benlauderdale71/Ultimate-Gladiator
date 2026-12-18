@@ -25,7 +25,7 @@ namespace Gladiators
                     int samples=0;
                     for(int j=0;j<n;j+=stride){
                         var p=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                        total+=(points[j]-p).sqrMagnitude;
+                        total+=(DrawPoint(j)-p).sqrMagnitude;
                         samples++;
                     }
                     float rms=1000*Mathf.Sqrt((float)(total/samples));
@@ -123,6 +123,16 @@ namespace Gladiators
                     var portrait=new Texture2D(2*Tile,2*Tile,TextureFormat.RGB24,false);
                     portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
                     File.WriteAllBytes(Path.Combine(Application.dataPath,"../Logs/Portrait-"+id+".jpg"),portrait.EncodeToJPG(97));
+                    // Check the silhouette with side light on both sides.
+                    for(int side=-1;side<=1;side+=2){
+                        angle=side*61;studio=side<0?0:2;
+                        LightRig();Present(0);
+                        eye.orthographicSize=.337f+Mathf.Max(0,left.CrownHeight-.19f)*.56f;
+                        eye.Render();
+                        RenderTexture.active=full;
+                        portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
+                        File.WriteAllBytes(Path.Combine(Application.dataPath,$"../Logs/Profile-{id}-{side}.jpg"),portrait.EncodeToJPG(93));
+                    }
                     Destroy(portrait);
                     RenderTexture.active=tile;
                 }
@@ -246,9 +256,60 @@ namespace Gladiators
             left.BeginRound();h.parried=true;
             left.Respond(h,false);left.Drive(victim,0,.03f);
             Check(caught>0&&left.GripRecoil>caught,"Parry redirects blade "+id);
-            left.BeginRound();h.parried=false;left.Respond(h,true);left.Drive(victim,0,.05f);
+            left.BeginRound();h.ranged=true;
+            left.Respond(h,false);left.Drive(victim,0,.03f);
+            Check(left.GripRecoil==0,"Remote parry "+id);
+            left.BeginRound();h=new Duel.ContactReport{zone="TORSO",key='d',damage=12,
+                source=new Combatant(roster.fighters[3],-1)};
+            left.Respond(h,true);left.Drive(victim,0,.05f);
+            float first=left.BodyTurn,solid=left.Brace;
+            left.BeginRound();h.armored=true;left.Respond(h,true);left.Drive(victim,0,.05f);
+            Check(left.Brace<solid*.5f,"Armored stability "+id);
+            left.BeginRound();h.armored=false;h.source=new Combatant(roster.fighters[5],-1);
+            left.Respond(h,true);left.Drive(victim,0,.05f);
+            Check(first*left.BodyTurn<0,"Opposite cuts "+id);
+            left.BeginRound();h.blocked=true;left.Respond(h,true);left.Drive(victim,0,.05f);
             for(int i=0;i<60;i++)left.Drive(victim,0,Tick);
             Check(Mathf.Abs(left.BodyPitch)<.001f&&Mathf.Abs(left.Brace)<.001f&&Mathf.Abs(left.GuardCompression)<.001f,"Settle "+id);
+            left.BeginRound();
+        }
+        static InputFrame RouteKey(string keys,int index){
+            char key=index>=0&&index<keys.Length?keys[index]:' ';
+            return new InputFrame{a=key=='a',s=key=='s',d=key=='d'};
+        }
+        void VerifyRoute(int id,int route){
+            var f=left.fighter;
+            string keys=f.combos[route].keys;
+            var bout=new Duel(f,roster.fighters[(id+7)%20],42){training=true};
+            bout.left.x=-.55f;bout.right.x=.55f;
+            int hits=0,finish=0;
+            bout.OnContact+=h=>{
+                hits++;
+                Check(h.chain==hits&&hits<=keys.Length&&h.key==keys[hits-1],"Contact order "+id+"/"+keys);
+                if(h.finisher)finish++;
+            };
+            for(int t=0;t<100;t++)bout.Step(RouteKey(keys,t-6),default);
+            Check(hits==keys.Length&&finish==1,"Buffered route "+id+"/"+keys);
+            left.BeginRound();
+            Demo(12+route);
+            int seen=0;
+            Vector3 prev=Vector3.zero;
+            float peak=0;
+            for(int j=0;j<300&&Previewing;j++){
+                PreviewPose(out int clip,out float phase);
+                var a=demonstrator.attack;
+                Check(a.Chain==demoStep+1&&phase>=0&&phase<=1,"Preview chain "+id);
+                int span=left.Ticks(clip);
+                left.Drive(demonstrator,demoAge,Tick);
+                left.Animate(clip,StrikeAge(f,clip,phase*span,span)/span,Tick,0);
+                var now=left.FaceCenter;
+                if(j>0)peak=Mathf.Max(peak,Vector3.Distance(prev,now));
+                prev=now;
+                if(left.ValidPose())seen|=1<<demoStep;
+                AdvanceDemo(Tick);
+            }
+            Check(!Previewing&&seen==(1<<keys.Length)-1&&peak<.65f,"Combo preview "+id+"/"+route);
+            Debug.Log($"ROUTE {id} {keys} hits={hits} finish={finish} peak={peak*1000:F2}");
             left.BeginRound();
         }
         void VerifyFootwork(int id){
@@ -300,6 +361,8 @@ namespace Gladiators
 #if UNITY_EDITOR
                 CaptureWarrior(i);
 #endif
+                Check(left.Refined&&left.AddedVertices>0&&left.DrawFaces>left.OriginalFaces,"Topology "+i);
+                Debug.Log($"SURFACE {i} extra={left.AddedVertices} source={left.OriginalFaces} drawn={left.DrawFaces} facial={left.Contours} closed={left.PatchedLoops}");
                 Check(left.SurfaceReady,"Surface channels "+i);
                 if(SystemInfo.supportsTessellationShaders)Check(left.Curved,"Curved surface "+i);
                 if(comparePoses){
@@ -309,16 +372,7 @@ namespace Gladiators
                 VerifyReactions(i);
                 VerifyFootwork(i);
                 Check(left.ValidLoops(),"Motion loop endpoints "+i);
-                for(int route=0;route<2;route++){
-                    Demo(12+route);
-                    int seen=0;
-                    for(int j=0;j<300&&Previewing;j++){
-                        PreviewPose(out int clip,out float phase);
-                        if(phase>=0&&phase<=1&&clip>=4&&clip<=13)seen|=1<<demoStep;
-                        AdvanceDemo(Tick);
-                    }
-                    Check(!Previewing&&seen==(1<<left.fighter.combos[route].keys.Length)-1,"Combo preview "+i+"/"+route);
-                }
+                for(int route=0;route<2;route++)VerifyRoute(i,route);
                 for(int mode=0;mode<4;mode++){
                     capture=mode%2==0;classic[i]=mode>=2;
                     left.capture=capture;left.classic=classic[i];left.illustrated=false;

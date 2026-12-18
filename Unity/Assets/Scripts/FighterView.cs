@@ -142,7 +142,9 @@ namespace Gladiators
                     tex.wrapMode=TextureWrapMode.Clamp;
                 }
             }
-            root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            RefineMesh();
+            bodyFilter=root.gameObject.AddComponent<MeshFilter>();
+            bodyFilter.sharedMesh=mesh;
             basicShader=Resources.Load<Shader>("Forge");
             if(SystemInfo.supportsTessellationShaders){
                 var detail=Resources.Load<Shader>("Sculpt");
@@ -229,6 +231,7 @@ namespace Gladiators
             }
             ApplyBody();
             Deform(skinDelta,skinFlash);
+            if(FullSurface)ResolveSurface();
             MeasureFeet();
         }
         // Linear dye target with strength, then reflection tint for the metal.
@@ -257,8 +260,10 @@ namespace Gladiators
         }
         void Upload(){
             Comb(skinFlash);
-            mesh.SetVertices(points); mesh.SetNormals(normals);
-            mesh.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
+            Mesh target=FullSurface?refined:mesh;
+            if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
+            target.SetVertices(FullSurface?surfacePoints:points);target.SetNormals(FullSurface?surfaceNormals:normals);
+            target.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }
         public void Dispose()
@@ -268,6 +273,7 @@ namespace Gladiators
             gear.Dispose();
             Object.Destroy(root.gameObject);
             Object.Destroy(skin);
+            Object.Destroy(refined);
             Object.Destroy(mesh);
             foreach(var tex in maps) Object.Destroy(tex);
         }

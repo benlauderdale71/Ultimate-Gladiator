@@ -187,7 +187,8 @@ namespace Gladiators
             Stream();
             UpdateExpression(dt);
             float blink=Mathf.Repeat(time*60+73*fighter.id+53,173+(fighter.id*23)%96);
-            skin.SetFloat("_Blink",Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,3.8f,blink)*(1-Ramp(4.3f,10.4f,blink))));
+            eyelids=Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,3.8f,blink)*(1-Ramp(4.3f,10.4f,blink)));
+            skin.SetFloat("_Blink",eyelids);
             skin.SetFloat("_Blood",blood);skin.SetFloat("_Integrity",integrity);
             skin.SetFloat("_Effort",effort);
             return true;

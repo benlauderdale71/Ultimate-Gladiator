@@ -80,7 +80,11 @@ namespace Gladiators
         }
         // Preview the same cancel windows and accelerated links used in Duel.
         static float LinkedTime(float age,int hit,int originalHit){
-            return age<=hit?age*originalHit/hit:age-hit+originalHit;
+            if(hit<=0||age>=hit)return age-hit+originalHit;
+            // Enter at normal speed, accelerate between contacts and meet
+            // recovery at unit speed. Both clip endpoints remain exact.
+            float t=Mathf.Clamp01(age/hit);
+            return age+(originalHit-hit)*t*t*(3-2*t);
         }
         void PreviewPose(out int clip,out float phase){
             clip=demoClip;
@@ -103,7 +107,7 @@ namespace Gladiators
             char key=end!=null?end.keys[end.keys.Length-1]:"asdef"[track-4];
             var move=key=='e'?f.distance:f.normals.Get(key);
             var a=new Attack{key=key,move=move,finisher=end,special=key=='f'?f.special:null,
-                ranged=key=='e'||f.ranged&&(key=='f'||key=='d'),path=key.ToString()};
+                ranged=key=='e'||f.ranged&&(key=='f'||key=='d'),path=demoClip>=12?f.combos[demoClip-12].keys.Substring(0,demoStep+1):key.ToString()};
             a.hit=a.special!=null?f.special.beats[0]:end!=null?Mathf.Min(move.hit,8):
                 demoStep==0?move.hit:Mathf.Min(move.hit,6);
             a.total=a.LastBeat+(a.special!=null?a.special.recovery:move.recovery);

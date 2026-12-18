@@ -156,7 +156,9 @@ namespace Gladiators
         public struct ContactReport
         {
             public Combatant source, target;
-            public int damage, absorbed, wear, beat;
+            public int damage, absorbed, wear, beat, pose, chain;
+            public bool ranged, armored;
+            public char key;
             public string zone, move;
             public bool blocked, parried, finisher, special;
         }
@@ -700,7 +702,8 @@ namespace Gladiators
             bool far = a.ranged && Math.Abs(o.x - a.origin) * Units > 300;
             Strike result = Evaluate(hit, far, parry);
             o.armor -= result.wear;
-            a.connected = !guard && !o.armored;
+            bool armored = o.armored;
+            a.connected = !guard && !armored;
             if (a.connected)
             {
                 p.hits++;
@@ -741,6 +744,8 @@ namespace Gladiators
             if(training && o==right)regenerate=80;
             if(OnContact!=null)OnContact(new ContactReport {
                 source=p, target=o, damage=result.damage, absorbed=result.prevented, wear=result.wear,
+                key=a.key, pose=special?a.special.poses[beat]:a.finisher!=null?a.finisher.pose:a.move.pose,
+                chain=a.Chain, ranged=a.ranged, armored=armored,
                 zone=result.zone, blocked=guard, parried=parry, beat=beat, special=special, finisher=end,
                 move=a.step>0?"DRIVING CHECK":a.step<0?"PULL COUNTER":special?p.fighter.specialName:a.finisher!=null?a.finisher.name:a.key=='e'?p.fighter.distance.name:
                     p.fighter.moves[a.key=='a'?0:a.key=='s'?1:2]
