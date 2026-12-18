@@ -89,7 +89,7 @@ namespace Gladiators
                         beard=beard||id==8?Ramp(.065f,.145f,eye-y)*Ramp(.379f,.235f,eye-y)*Ramp(.13f,.069f,x)*Ramp(depth-.025f,depth+.026f,z):0};
                     if(m.jaw+m.brow+m.breath+m.hem+m.beard>.001f)motion.Add(m);
                 }
-                if(id==18)RefineNose(index,remap);
+                RefineContours(index,remap);
                 CrownHeight=(top-eyePoint.y)*fighter.stature;
                 var edges=new List<Edge>(index.Length/2);
                 var pairs=new HashSet<long>();
@@ -110,17 +110,18 @@ namespace Gladiators
                 straps=edges.ToArray();
             }
         }
-        // The nose on this scan has several tiny, opposing triangle fans.
-        // Smooth depth less than the normals so the nostrils keep their shape.
-        // Group the UV duplicates before accumulating the neighbourhood.
-        void RefineNose(int[] triangles,int[] remap){
+        // Share the local tangent plane across UV islands. Keep geometric
+        // creases, mask rims and jewellery sharp. Restrict depth relaxation
+        // to bare cheeks, brow and the two damaged nasal fans.
+        void RefineContours(int[] triangles,int[] remap){
             float mm=64000/Mathf.Max(1,eyes.y-eyes.x);
             var axis=new Vector3[rest.Length];
             var center=new Vector3[rest.Length];
             var count=new int[rest.Length];
             for(int j=0;j<triangles.Length;j++){
                 int a=remap[triangles[j]],b=remap[triangles[j%3==2?j-2:j+1]];
-                if((rest[a]-rest[b]).sqrMagnitude>.0005f)continue;
+                if(Mathf.Abs(rest[a].y-eyePoint.y)>.147f||Mathf.Abs(rest[a].x)>.13f||
+                   (rest[a]-rest[b]).sqrMagnitude>.0005f)continue;
                 axis[a]+=normal[b];axis[b]+=normal[a];
                 center[a]+=rest[b];center[b]+=rest[a];count[a]++;count[b]++;
             }
@@ -128,7 +129,16 @@ namespace Gladiators
                 int a=remap[i];
                 if(i!=a||count[i]==0)continue;
                 var p=(rest[i]-eyePoint)*mm;
-                float fit=Ramp(20,9,Mathf.Abs(p.x))*Ramp(-14,-26,p.y)*Ramp(-55,-44,p.y)*Ramp(2,-6,p.z);
+                float x=Mathf.Abs(p.x);
+                bool exposed=fighter.id!=1&&fighter.id!=10;
+                bool repair=fighter.id==18||fighter.id==19;
+                float nose=repair?Ramp(20,9,x)*Ramp(-14,-26,p.y)*Ramp(-55,-44,p.y)*Ramp(2,-6,p.z):0;
+                float cheek=Ramp(17,33,x)*Ramp(68,54,x)*Ramp(-8,-18,p.y)*Ramp(-63,-40,p.y);
+                float brow=Ramp(14,22,p.y)*Ramp(53,31,p.y)*Ramp(60,40,x);
+                float jaw=repair?Ramp(-72,-84,p.y)*Ramp(-111,-95,p.y)*Ramp(54,34,x):0;
+                float planar=exposed?Mathf.Max(Mathf.Max(cheek,brow),jaw)*Ramp(39,17,p.z)*
+                    Ramp(-35,-23,p.z)*Ramp(.36f,.86f,Vector3.Dot(normal[i],axis[i].normalized)):0;
+                float fit=Mathf.Max(nose,.62f*planar);
                 if(fit<=0)continue;
                 rest[i].z+=fit*Mathf.Clamp((center[i].z/count[i]-rest[i].z)*.62f,-.0025f,.0025f);
                 normal[i]=Vector3.Lerp(normal[i],axis[i].normalized,.84f*fit).normalized;
@@ -136,8 +146,12 @@ namespace Gladiators
             foreach(var pair in seams){
                 int a=pair.y,b=pair.x;
                 var p=(rest[a]-eyePoint)*mm;
-                if(Mathf.Abs(p.x)>20||p.y> -14||p.y< -55||p.z>2)continue;
-                rest[b]=rest[a];normal[b]=normal[a];
+                if(Mathf.Abs(p.x)>80||p.y>67||p.y< -118||p.z>52||p.z< -45)continue;
+                rest[b]=rest[a];
+                float limit=fighter.id==1||fighter.id==10?.86f:.59f;
+                if(Vector3.Dot(normal[a],normal[b])>limit){
+                    normal[a]=normal[b]=(normal[a]+normal[b]).normalized;
+                }
             }
         }
         float Compliance(Vector3 p)=>p.y<.135f||p.y>eyePoint.y+.047f?.015f:.4f+.48f*Ramp(.105f,.365f,Mathf.Abs(p.x))+.11f*Ramp(1.18f,.96f,p.y);
@@ -170,6 +184,7 @@ namespace Gladiators
             gear.Stain(weaponBlood);
             effort=Mathf.MoveTowards(effort,clip>=4&&clip!=14?1:clip==2?.36f:clip==1?.19f:0,dt*8);
             visual.enabled=!classic&&!illustrated;
+            if(plates!=null)foreach(var guard in plates)guard.renderer.enabled=visual.enabled;
             if(hair)hair.enabled=visual.enabled&&high;
             foreach(var socket in sockets)if(socket.gameObject.activeSelf==illustrated)socket.gameObject.SetActive(!illustrated);
             if(old!=null)old.root.gameObject.SetActive(classic&&!illustrated);

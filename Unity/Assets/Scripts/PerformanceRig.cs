@@ -120,6 +120,7 @@ namespace Gladiators
                 data[n+1]*x+data[n+4]*y+data[n+7]*z+data[n+10],
                 -(data[n+2]*x+data[n+5]*y+data[n+8]*z+data[n+11]))/8192;
         }
+        float linkAge;
         void Sample(int next,float phase,float dt){
             int k=next+(capture?0:Tracks);
             // A repeated key can restart a move without changing its clip number.
@@ -141,11 +142,23 @@ namespace Gladiators
             }
             clip=next;
             progress=Mathf.Min(1,progress+dt/blendDuration);
+            bool linked=engaged&&linkStartup>0&&(next>=4&&next<=6||next==12||next==13);
+            if(linked&&linkAge<linkStartup&&dt<.12f)
+                progress=Mathf.Min(progress,Mathf.Clamp01((linkAge+.5f)/(linkStartup*.96f)));
             float carry=blendDuration*progress*(1-progress)*(1-progress);
             float invDt=1/Mathf.Max(.001f,dt);
             float mix=progress*progress*(3-2*progress);
             int span=spans[k],width=frame.Length;
             float cursor=Mathf.Clamp01(phase)*span;
+            // A follow-up inherits the preceding extension. Skip the return
+            // to guard and rejoin the strike with unit speed at contact.
+            if(linked){
+                float contact=next>=12?linkStartup:fighter.normals.Get("asd"[next-4]).hit;
+                if(cursor<contact){
+                    float f=1-cursor/contact;
+                    cursor+=.62f*contact*f*f;
+                }
+            }
             int tick=Mathf.Min((int)cursor,span-1);
             float t=cursor-tick;
             bool loop=next<3||next==14;
@@ -223,6 +236,10 @@ namespace Gladiators
             if(!(FaceCenter.sqrMagnitude<10&&Tip.sqrMagnitude<25))return false;
             if(classic||illustrated)return true;
             foreach(var p in points)if(!(p.sqrMagnitude<16))return false;
+            if(plates!=null)foreach(var plate in plates){
+                foreach(var p in plate.pos)if(!(p.sqrMagnitude<16))return false;
+                foreach(var n in plate.norm)if(!(n.sqrMagnitude>.96f&&n.sqrMagnitude<1.04f))return false;
+            }
             return true;
         }
 

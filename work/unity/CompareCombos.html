@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodlines of War | Combo comparison</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1014;color:#efe7d3;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1700px;margin:auto;padding:3vh 3vw}
+header,nav,section,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header{border-bottom:1px solid #493d30;padding-bottom:16px}header b{font:22px Georgia,serif}
+h1{font:normal clamp(28px,3.3vw,54px)/1.2 Georgia,serif;margin:18px 0 8px}nav{margin:10px 0;gap:9px}
+small,figcaption{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#e8bd86}
+button,select,output{font:600 15px system-ui;padding:11px 14px;color:inherit;border-radius:5px}
+button,select{cursor:pointer;background:#191f24;border:1px solid #4a525b}button:hover,button:focus{background:#2a353f}
+#play{background:#e8bd86;color:#18140f;min-width:100px}#keys{font:600 21px monospace;letter-spacing:.14em;color:#a3ded3}
+#route{max-width:100%;min-width:0}#range{accent-color:#e8bd86;width:100%;margin:16px 0 0}
+section{display:grid;grid-template-columns:1fr 1fr}figure{margin:0;min-width:0}figcaption{padding:8px 0}
+video{width:100%;aspect-ratio:16/9;background:#030404;display:block;border:1px solid #4d4940}
+figure+figure figcaption{color:#a3ded3}footer{color:#acb4bb;font-size:14px;border-top:1px solid #343637;margin-top:20px;padding-top:14px}
+output{font-variant-numeric:tabular-nums}#note{color:#e8bd86}
+@media(max-width:760px){section{grid-template-columns:1fr;gap:4px}main{padding:15px}button,select,output{padding:9px;font-size:14px}header small{display:none}h1{margin-top:6px}}
+</style>
+<main><header><b>Bloodlines of War</b><small>Unity &nbsp; / &nbsp; Combat study</small></header>
+<nav><h1 id="name"></h1><select id="route" aria-label="Warrior and combo"></select></nav>
+<nav><span id="move"></span><span id="keys"></span></nav>
+<section><figure><figcaption>Previous &nbsp; / &nbsp; a4e0042</figcaption><video id="before" muted playsinline preload="auto"></video></figure>
+<figure><figcaption>Current &nbsp; / &nbsp; Motion &amp; mesh pass</figcaption><video id="after" muted playsinline preload="auto"></video></figure></section>
+<input aria-label="Combat frame" type="range" id="range" min="0" max="95" value="0">
+<nav><div><button id="play">Play</button> <button id="back" aria-label="Previous frame">&minus;1 frame</button> <button id="forward">+1 frame</button></div>
+<output id="frame"></output>
+<div><select id="speed" aria-label="Playback speed"><option value=".25">0.25x</option><option value=".5" selected>0.5x</option><option value="1">1x</option></select> <button id="next">Next combo &rarr;</button></div></nav>
+<div id="note" role="status"></div>
+<footer><span>Each loop covers 96 simulation ticks at 60 Hz. The same inputs and starting distance are used for each pair.</span>
+<span>Pause and step for precise comparisons. Live video decoding can drift slightly.</span></footer></main>
+<script>
+const routes=ROUTES_JSON,chapters=VIDEO_JSON,by=k=>document.getElementById(k)
+const route=by('route'),range=by('range'),pair=[by('before'),by('after')]
+routes.forEach(([fighter,name,keys],i)=>route.add(new Option(fighter+' / '+name,i)))
+let chapter=-1,start=0,frame=0,playing=false,ready=0,token=0
+function show(f){
+ frame=(f+96)%96
+ range.value=frame
+ by('frame').textContent='Frame '+String(frame+1).padStart(2,'0')+' / 96'
+}
+function seek(f){
+ show(f)
+ for(const v of pair)if(v.readyState>0)v.currentTime=(start+frame+.25)/60
+}
+function pause(){
+ playing=false
+ by('play').textContent='Play'
+ for(const v of pair)v.pause()
+}
+function play(){
+ if(ready<2)return
+ playing=true
+ const request=token
+ by('play').textContent='Pause'
+ for(const v of pair){
+  v.muted=true
+  v.playbackRate=+by('speed').value
+  v.play().catch(e=>{
+   if(request===token&&playing&&e.name!=='AbortError'){
+    pause();by('note').textContent='Video playback is unavailable. Open the downloaded file in Edge or Chrome.'
+   }
+  })
+ }
+}
+function tick(){
+ if(playing){
+  const [a,b]=pair
+  const t=Math.floor(b.currentTime*60+.001)-start
+  if(t>=96||b.ended){seek(0);play()}
+  else if(t>=0){
+   show(t)
+   if(!a.seeking&&!b.seeking&&Math.abs(a.currentTime-b.currentTime)>.036)a.currentTime=b.currentTime
+  }
+ }
+ requestAnimationFrame(tick)
+}
+function load(i){
+ pause()
+ route.value=i
+ const [name,move,keys]=routes[i]
+ by('name').textContent=name
+ by('move').textContent=move
+ by('keys').textContent=keys.split('').join('  ')
+ start=i%4*96
+ if(chapter===(i>>2)){seek(0);return}
+ chapter=i>>2
+ const request=++token
+ ready=0;show(0);by('note').textContent='Loading both recordings...'
+ pair.forEach((v,k)=>{
+  v.onloadedmetadata=()=>{
+   if(request!==token)return
+   v.currentTime=(start+frame+.25)/60
+   if(++ready===2)by('note').textContent=''
+  }
+  v.onerror=()=>{by('note').textContent='Open the downloaded file in a browser with H.264 support.'}
+  v.src='data:video/mp4;base64,'+chapters[chapter][k]
+  v.load()
+ })
+}
+by('back').onclick=()=>{pause();seek(frame-1)}
+by('forward').onclick=()=>{pause();seek(frame+1)}
+by('play').onclick=()=>{if(playing){pause();seek(frame)}else play()}
+by('speed').onchange=()=>{for(const v of pair)v.playbackRate=+by('speed').value}
+by('next').onclick=()=>load((+route.value+1)%routes.length)
+range.oninput=()=>{pause();seek(+range.value)}
+route.onchange=()=>load(+route.value)
+load(3);tick()
+</script></html>

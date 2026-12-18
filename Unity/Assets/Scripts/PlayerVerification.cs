@@ -344,7 +344,7 @@ namespace Gladiators
                 Application.isEditor?"../Logs/WindowsReference":"../../../Logs/WindowsReference"));
             bool comparePoses=Directory.Exists(references);
             Debug.Log("GLADIATORS_VERIFY_START reference="+comparePoses);
-            foreach(var name in new[]{"Forge","Sculpt","Fibres","Armaments","Pigment","Guardian","WetFloor","ArenaPlate","Sparks"}){
+            foreach(var name in new[]{"Forge","Sculpt","Lamellar","Fibres","Armaments","Pigment","Guardian","WetFloor","ArenaPlate","Sparks"}){
                 if(name=="Sculpt"&&!SystemInfo.supportsTessellationShaders)continue;
                 var shader=Resources.Load<Shader>(name);
                 Check(shader&&shader.isSupported,name);
