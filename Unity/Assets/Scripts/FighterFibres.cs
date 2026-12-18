@@ -96,13 +96,15 @@ namespace Gladiators
             var down=head.MultiplyVector(new Vector3(0,-.94f,-.36f));
             float wind=.039f*Mathf.Sin(time*3.72f+fighter.id)+.42f*Mathf.Clamp01(flash*.15f);
             var p=anchors;
+            var follicle=FullSurface?surfacePoints:points;
+            var roots=FullSurface?surfaceNormals:normals;
             for(int i=0,j=0;i<p.Length;i+=11,j+=5){
                 int a=(int)p[i]/3,b=(int)p[i+1]/3,c=(int)p[i+2]/3;
                 float s=p[i+3],t=p[i+4],h=p[i+5],len=p[i+6];
                 float wave=Mathf.Sin(p[i+8]+time*2.88f),bend=p[i+7]+.055f*wave+wind;
                 bool fur=p[i+10]>.5f;
-                var pos=points[a]*s+points[b]*t+points[c]*h;
-                var nn=normals[a]*s+normals[b]*t+normals[c]*h;
+                var pos=follicle[a]*s+follicle[b]*t+follicle[c]*h;
+                var nn=roots[a]*s+roots[b]*t+roots[c]*h;
                 var span=side*p[i+9];
                 // A long lock trails the moving head more than a short tuft.
                 bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);

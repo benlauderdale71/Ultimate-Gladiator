@@ -105,7 +105,7 @@ namespace Gladiators
             }
         }
         void ResetAction(){
-            handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
+            linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
             engaged=false;
             driveState=driveVelocity=rotationState=rotationVelocity=0;
             blendIn=impactAge=bodyHit=legHit=stepBack=stepIn=cutLow=0;
@@ -114,7 +114,7 @@ namespace Gladiators
             support[0]=support[1]=default;
         }
         void HitAction(Duel.ContactReport hit,float scale){
-            if(hit.blocked)return;
+            if(hit.blocked||hit.armored)return;
             bodyHit=hit.zone=="TORSO"?1:0;
             legHit=hit.zone=="LEGS"?1:0;
             impactAge=0;impactScale=scale;
@@ -124,6 +124,7 @@ namespace Gladiators
         void Choreograph(Combatant actor,float age,float dt){
             if(landmarks==null)return;
             engaged=true;
+            linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
             TraceStroke(actor,age,dt);
             var s=styles[fighter.id];
             var a=actor.attack;
@@ -244,7 +245,7 @@ namespace Gladiators
             // Move both grips in the same frame for a two-handed action.
             // A shield and the drawing hand on a bow can move independently.
             Vector3 hand=rightArm.MultiplyPoint3x4(origin);
-            Vector3 travel=(Vector3)handPath*.001f-headCorrection*(.61f*aim);
+            Vector3 travel=(Vector3)handPath*.001f-headCorrection*(.72f*aim);
             bool bow=fighter.id==4||fighter.id==17;
             // An intercepted blade turns away at the grip. On defense, give
             // ground at the forearm before the shield springs back.

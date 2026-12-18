@@ -80,11 +80,19 @@ Shader "Gladiators/Armaments" {
             }
             if(_Surface==4){
                 float3 skin=tex2D(_Dermis,q/.058).rgb-.502;
-                float joint=pow(saturate(cos(306*p.y)),5);
-                dye*=float3(1.07,.95,.91)*(1+.63*skin.z+.17*(stain-.5));
-                dye*=1+joint*float3(.085,-.035,-.028);
-                slope=skin.xy*.66;
-                polished=.41+joint*.09;
+                // Occlusion along the finger webs falls off at the wrist.
+                // Match the .0205 m spacing and .031 m first knuckle.
+                float row=(p.y-.031)/.0205;
+                float fingers=smoothstep(-.029,.004,-p.z)*(1-smoothstep(.031,.045,abs(p.y)));
+                float joint=pow(saturate(cos(6.28318*row)),3)*fingers;
+                float web=pow(saturate(-cos(6.28318*row)),6)*fingers;
+                float furrow=abs(abs(p.x)-.021+sin(row*6.28318)*.0016);
+                float fold=(1-smoothstep(.0003,.0013+width,furrow))*fine*fingers;
+                float blotch=mottling(q*134)-.5;
+                dye*=float3(.78,.75,.74)*(1+.83*skin.z+.24*(stain-.5)+.14*blotch);
+                dye*=1+joint*float3(.094,-.037,-.034)-.32*web-.19*fold;
+                slope=skin.xy*.74+float2(.12*fold,.09*web*sin(6.28318*row));
+                polished=.31+joint*.055-.13*web-.07*fold;
             }
             if(_Surface==5){
                 float3 hide=tex2D(_Hide,q/.132).rgb-.502;
@@ -104,7 +112,7 @@ Shader "Gladiators/Armaments" {
             float glint=reflected.x-.38*reflected.y-.19;
             float strip=exp2(-glint*glint/(.006+.042*(1-o.Smoothness)));
             o.Emission+=o.Metallic*(.054+.43*strip+.17*rim)*half3(.72,.86,1)*(.3+sqrt(max(.001,dye)));
-            if(_Surface==4)o.Emission+=dye*half3(.21,.108,.085);
+            if(_Surface==4)o.Emission+=dye*half3(.066,.028,.021);
             o.Alpha=1;
         }
         ENDCG

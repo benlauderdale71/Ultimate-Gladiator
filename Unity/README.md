@@ -32,6 +32,20 @@ Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. 
 
 [Weapon references and interpretation by fighter](Weapon-References.md)
 
+### Combo recordings
+
+**Gladiators > Record combo sequences** records both routes for each of the 20 warriors. The editor simulates attack buttons against a neutral practice opponent at a starting separation of 1.10 game units. The recorder checks each hit count and finisher, uses a fixed close camera, and writes a silent 64-second MP4 and ten chapters under Unity/Logs. Each chapter includes both routes for two warriors in roster order. The camera in a playable match still frames the entire lane. From the repository root, run `node work/unity/tests/CheckComboReplay.cjs` after recording to check the input order, hits, finishers, chapter durations and frame counts against the roster and editor log.
+
+| Chapter | Fighters | Chapter | Fighters |
+| --- | --- | --- | --- |
+| [01](Routes-1.mp4) | Spartan and Samurai | [06](Routes-6.mp4) | Aztec Jaguar and Maori Warrior |
+| [02](Routes-2.mp4) | Navy SEAL and Viking | [07](Routes-7.mp4) | Mamluk and Highlander |
+| [03](Routes-3.mp4) | Mongol Archer and Crusader | [08](Routes-8.mp4) | Ming Guard and Janissary |
+| [04](Routes-4.mp4) | Roman Legionary and Zulu Warrior | [09](Routes-9.mp4) | Musketeer and Nubian Archer |
+| [05](Routes-5.mp4) | Rajput and Persian Immortal | [10](Routes-10.mp4) | Onna-Bugeisha and Agojie |
+
+### Earlier technique footage (PR 5)
+
 Watch each roster group in order. These are 60 Hz Unity renders of four practice matchups per clip.
 
 [Spartan to Viking](Roster-1.mp4) · [Mongol to Zulu](Roster-2.mp4) · [Rajput to Māori](Roster-3.mp4) · [Mamluk to Janissary](Roster-4.mp4) · [Musketeer to Agojie](Roster-5.mp4)
@@ -84,7 +98,7 @@ From the repository root on Windows, run the following checks.
 .\work\unity\tests\VerifyPlayer.ps1
 ```
 
-The first command compares 5,600 outcomes with the original combat engine (20 attackers × 20 opponents × 7 attack routes × 2 defenses). It checks health, armor, energy and remaining guard against both open and guarding opponents. It also runs 1,347 assertions, including all 400 ordered CPU matchups. It needs Node.js and the .NET Framework compiler. The second checks the packaged GLBs by SHA-256, then starts the built player with a graphics device and the optional `-gladiatorsVerify` switch. It exercises the shaders, 20 fighters, both motion sets, 16 illustrated poses per fighter, special contacts and first-to-two scoring. Its log is in `Unity/Logs/GladiatorsVerification.log`.
+The first command compares 5,600 outcomes with the original combat engine (20 attackers × 20 opponents × 7 attack routes × 2 defenses). It checks health, armor, energy and remaining guard against both open and guarding opponents. The suite checks contact metadata across 14,100 contacts, including 2,800 ranged hits and 5,780 blocks. It also runs 1,347 assertions, including all 400 ordered CPU matchups. It needs Node.js and the .NET Framework compiler. The second checks the packaged GLBs by SHA-256, then starts the built player with a graphics device and the optional `-gladiatorsVerify` switch. It exercises the shaders, 20 fighters, both motion sets, 16 illustrated poses per fighter, special contacts and first-to-two scoring. Its log is in `Unity/Logs/GladiatorsVerification.log`.
 
 The runtime uses the built-in render pipeline, legacy input, fixed 60 Hz combat and a native C# presentation layer. Auto uses full maps on GPUs reporting at least 3,500 MB. Ultra requests full maps and 8x MSAA. Both Ultra and full-quality Auto run two garment constraint passes. Performance uses optimized maps and reduces shadows, weather and postprocessing. Hardware support and desktop size can limit the requested settings.
 
@@ -97,6 +111,8 @@ Each fighter has 15 authored and 15 capture-blended tracks sampled at the simula
 The rig retains outgoing motion during changes of pose. Each attack has a continuous acceleration curve between its authored strike frames. Verify arena and fighters samples these curves at one eighth of a tick for the seven attack tracks in each motion set. It checks for forward progress, fixed contacts and an exact end frame.
 
 ### Movement and contact
+
+The detailed rig blends orientation separately from stretch around each bone’s weighted centre. Combo links accelerate between fixed hit ticks. The incoming hand path depends on the previous cut, check or repeated attack. A blocked projectile leaves the shooter’s wrist alone. The direction of a cut, hit location, armor and shield change how the defender turns or folds. This is procedural animation on the existing authored tracks.
 
 Detailed warriors shift their weight during anticipation and follow-through. The chest and neck respond separately to a hit, while a low hit lowers the upper body. The same upper-body transform drives the grip sockets. Low kicks pivot from the hip toward the leg hit zone. The simulation still owns reach, health, hit ticks and movement. The render pass waits for both poses before positioning the effects at the face, torso, leading knee, shield or hand. Foot contact shadows follow the lowest points of each boot. The illustrated and classic modes retain their original animation.
 
@@ -111,6 +127,10 @@ WeaponPath.cs adds four control points for each fighter to the existing captured
 Dyes.cginc filters by hue, anatomical region and surface type to keep costume accents off exposed skin. The material blends cool fill, ground bounce and grazing highlights. After changing facial hair guides, regenerate with `node work/unity/BakeGroom.cjs` and verify with `--check`.
 
 After changing source geometry, run **Gladiators > Bake warrior surfaces** in Edit mode. The editor casts 48 visibility rays and eight thickness probes at each vertex of each detailed warrior. Keep the resulting `Anatomy*.bytes` files with their corresponding models. The two channels provide short-range occlusion, sheltered metal, and backlighting on thin skin. This calculation runs only during authoring.
+
+[Mesh counts and combo measurements](Mesh-Checks.csv) list the triangle counts before GPU tessellation, added vertices, small closed facial loops and the largest single-frame change in head position on each route preview. Motion values are in fighter space. The hit counts come from separate simulated practice exchanges.
+
+Ultra and full-quality Auto refine selected edges after skinning. The base mesh, UV coordinates, rig and source GLBs remain available. Across all 20 body meshes this changes 521,874 triangles to 1,370,953 before GPU tessellation, including seven closed boundary loops. The refined surface adds relief to exposed facial areas, attaches the hair roots to the corrected surface and tucks the sleeve into the cuff. At sustained low frame rates Auto can drop to the base mesh during a match. Press **O** to choose Ultra for inspection. The rear view still shows uneven edges on the Samurai's shoulder plate. The Onna-Bugeisha has a light seam under the chin. The revised cuff covers the sleeve intrusion in her studio pose, but the extreme wrist angles still need visual checks.
 
 On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat and seven in the Armory. Eye spacing sets the scale of the brow ridge, lids, cheek and nasal relief on the animated mesh. The Jaguar mask keeps its original contours. Seam vertices stay fixed. Performance uses the base geometry and omits the additional near-field shadows and fine texture samples.
 
@@ -131,9 +151,9 @@ The editor also exports 768-pixel close-ups for every fighter under `Unity/Logs`
 
 ### Motion measurements
 
-[Per-fighter results](Motion-Checks.csv) compare the PR 4 game with this version. The baseline used the same 60 Hz sampling routine added in this change. For each warrior the verification scene advances seven attack tracks (A, S, D, E, F and both combo finishers). It tracks the RMS second difference of the head position, mean absolute horizontal travel of each sole while both successive samples are within 22 mm of the floor, and accumulated weapon tip travel. The final two columns give the number of low-foot pairs. Lower head and foot numbers can indicate smoother motion. They can also reflect deliberate changes in stance, speed or time in contact with the floor.
+[Per-fighter results](Motion-Checks.csv) compare the PR 5 game (d7d72c1) with this version. Both runs use the same set of seven attack tracks sampled at 60 Hz. For each warrior the verification scene advances seven attack tracks (A, S, D, E, F and both combo finishers). It tracks the RMS second difference of the head position, mean absolute horizontal travel of each sole while both successive samples are within 22 mm of the floor, and accumulated weapon tip travel. The final two columns give the number of low-foot pairs. Lower head and foot numbers can indicate smoother motion. They can also reflect deliberate changes in stance, speed or time in contact with the floor.
 
-Across 20 fighters, mean head second difference fell from 34.58 to 23.33 mm per frame squared. Mean low-foot travel fell from 2.61 to 0.63 mm per frame. Mean tip travel across the seven moves changed from 32.88 to 32.14 m. These figures measure the preview sequences and do not establish match frame rate or historical accuracy.
+Across 20 fighters, mean head second difference fell from 23.33 to 20.59 mm per frame squared (11.7%). All 20 head measurements decreased. Mean low-foot travel was effectively unchanged at 0.63 mm per frame. Mean tip travel across the seven moves changed from 32.14 to 31.77 m. These figures measure the preview sequences and do not establish match frame rate or historical accuracy.
 
 To reproduce the interactive report, keep the earlier verification log and all 20 original `Portrait-N.jpg` images in a separate folder. Use the same verification routine in both builds. Run `node work/unity/CompareMotion.cjs <earlier-folder>` from the repo root after the second verification. The tool reads `Unity/Logs/Editor.log` and saves `Warrior-Review.html` and `Motion-Checks.csv` under `Unity/Logs`.
 
@@ -146,7 +166,7 @@ During a fight, the hips follow the projected stride phase. A moving head and ch
 | 3 | Aztec Jaguar | Māori Warrior | Mamluk | Highlander | Ming Guard |
 | 4 | Janissary | Musketeer | Nubian Archer | Onna-Bugeisha | Agojie |
 
-The editor verification pass also renders a 5 by 4 contact sheet to `Unity/Logs/Warriors.jpg` in roster order. It uses the detailed models, studio lighting, and the Armory face angles with hand-held gear hidden.
+The editor also saves two extra lighting angles per warrior as `Profile-N--1.jpg` and `Profile-N-1.jpg`. The editor verification pass renders a 5 by 4 contact sheet to `Unity/Logs/Warriors.jpg` in roster order. It uses the detailed models, studio lighting, and the Armory face angles with hand-held gear hidden.
 
 The stage, guardian statues, flames, precipitation volume and floor use fixed world coordinates. The combat camera stays fixed at a given aspect ratio during movement, strikes, knockouts and jumps. Fighter spacing uses the Windows projection at 197 drawing units per metre. Footwork and footfall sounds follow projected travel. Distant wings mirror the painted scenery. The player verification run checks all 1,200 fighter, motion, model and clip combinations at mid-clip, periodic endpoints, all 40 combo timelines and arena transforms through attacks, jumps and full separation.
 

@@ -45,8 +45,10 @@ namespace Gladiators
                 oldShown=shown;x=p.x;y=p.y;phase=p.phase;clip=p.clip;dash=p.dash;attack=p.attack;
             }
             public void Advance(Combatant p){
-                float delta=p.x-shown;
-                shown+=p.stun>0||p.hitFlash>0?delta*.21f:delta;
+                // Ease out the remaining knockback even when stun ends.
+                // New walking and dash input still takes effect immediately.
+                if(p.stun>0||p.hitFlash>0)shown+=(p.x-shown)*.21f;
+                else shown+=p.x-x+(x-shown)*.36f;
                 if(Mathf.Abs(shown-p.x)<.3f/110)shown=p.x;
             }
             public void Walk(Combatant p,float metres,float cycle){
@@ -352,7 +354,8 @@ namespace Gladiators
             if(actor!=null)x=PositionX(VisualX(last));
             float scale=view.fighter.stature;
             view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory;
-            view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;view.cel=Cel(actor);
+            view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;
+            view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
             view.gearHidden=armory&&hideGear;
             view.integrity=actor==null?1:actor.armor*.01f;
             view.blood=actor==null||gore==0?0:(1-actor.hp*.01f)*(gore==1?.62f:1);

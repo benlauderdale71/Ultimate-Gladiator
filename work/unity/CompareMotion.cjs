@@ -22,17 +22,35 @@ fs.writeFileSync(dir+'Motion-Checks.csv',csv)
 console.log('groom guides',(fs.statSync('Unity/Assets/Resources/Desktop/Groom.bytes').size-88)/12)
 const rows=fs.readFileSync(dir+'Motion-Checks.csv','utf8').trim().split(/\r?\n/).slice(1)
 const uri=n=>{const b=fs.readFileSync(n+'.jpg');if(b[0]!=255||b[1]!=216)throw Error(n);return 'data:image/jpeg;base64,'+b.toString('base64')}
-const entries=roster.map(({id,title})=>{
+const run=fs.readFileSync(dir+'Editor.log','utf8').split('GLADIATORS_VERIFY_START').pop()
+const topology=[...run.matchAll(/^SURFACE (\d+) extra=(\d+) source=(\d+) drawn=(\d+) facial=(\d+) closed=(\d+)/gm)]
+const routes=[...run.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
+if(topology.length!==20||routes.length!==40)throw Error('Missing surface or combo checks')
+const entries=roster.map(({id,title,combos})=>{
  const [name,...nums]=rows[id].split(',')
  if(name!==title||nums.length!==8||nums.some(v=>!Number.isFinite(+v)))throw Error(name)
- return {title,metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
+ const mesh=topology[id].slice(1).map(Number)
+ if(mesh[0]!==id||mesh[3]<=mesh[2])throw Error('Surface '+id)
+ const moves=combos.map(({name,keys},j)=>{
+  const row=routes[id*2+j]
+  if(+row[1]!==id||row[2]!==keys||+row[3]!==keys.length||row[4]!=='1')throw Error('Route '+keys)
+  return name+'  /  '+keys.toUpperCase().split('').join(' ')
+ })
+ return {title,mesh,moves,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
 })
+const rowsByFighter=['Warrior,Source triangles,Refined triangles,Added vertices,Facial vertices,Closed loops,First route,First hits,First peak head step (mm),Second route,Second hits,Second peak head step (mm)']
+for(let i=0;i<20;i++){
+ const {mesh,title}=entries[i]
+ rowsByFighter.push([title,mesh[2],mesh[3],mesh[1],mesh[4],mesh[5],...[routes[2*i],routes[2*i+1]].flatMap(m=>[m[2],m[3],m[5]])].join(','))
+}
+fs.writeFileSync(dir+'Mesh-Checks.csv',rowsByFighter.join('\n')+'\n')
 const html=fs.readFileSync('work/unity/WarriorReview.html','utf8').replace('DATA14',JSON.stringify(entries));
 const script=html.split('<script>')[1].split('</script>')[0]
 const assert=require('assert/strict')
 const elements={},document={getElementById(k){return elements[k]??={add(){},style:{setProperty(k,v){this[k]=v}},getBoundingClientRect(){return {left:10,width:100}}}}}
 require('vm').runInNewContext(script,{document,Option:function(){}})
 assert.equal(elements.name.textContent,roster[7].title)
+assert.equal(elements.leftView.src,entries[7].angles[0]);assert.equal(elements.rightView.src,entries[7].angles[1])
 for(let i=0;i<20;i++){elements.next.onclick();let e=entries[(i+8)%20];assert.equal(elements.prior.src,e.prior);assert.equal(elements.current.src,e.current);assert.equal(elements.name.textContent,e.title)}
 elements.prev.onclick();assert.equal(elements.name.textContent,roster[6].title)
 elements.pick.value='0';elements.pick.onchange();assert.equal(elements.name.textContent,roster[0].title)
