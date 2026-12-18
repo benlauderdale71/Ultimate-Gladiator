@@ -97,7 +97,7 @@ namespace Gladiators
         internal void ResetDynamics(){
             ResetAction();
             RelaxFabric(1);clothSway=default;lastSpeed=flow=0;
-            trackingHead=false;torsoCorrection=Vector3.zero;
+            trackingHair=false;trackingHead=false;torsoCorrection=Vector3.zero;
             spine=neck=sink=twist=deflection=braceHand=default;
             dynamicPose=false;
             upper=skull=Matrix4x4.identity;
@@ -193,7 +193,11 @@ namespace Gladiators
                 carriedHead=headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
             }else if(dt>0){
-                float omega=30.5f-7*rhythm[fighter.id].pause;
+                // If lag builds on a fast return, start catching up before the
+                // spine reaches its travel limit. A hard stop there caused a
+                // single-frame jump on the Immortal's second spear thrust.
+                float tension=Ramp(.176f,.29f,headCorrection.magnitude);
+                float omega=30.5f-7*rhythm[fighter.id].pause+9*tension;
                 Vector3 speed=(target-headTarget)/dt;
                 Vector3 offset=headFollow-headTarget+speed*(2/omega);
                 Vector3 slope=headVelocity-speed+omega*offset;
@@ -215,12 +219,18 @@ namespace Gladiators
                 Vector3 basePoint=target-correction;
                 Vector3 stride=basePoint+headCorrection-carriedHead;
                 float distance=stride.magnitude;
-                const float onset=2.72f,band=1.62f;
+                const float onset=2.08f,band=1.16f;
                 if(distance>dt*onset){
                     float excess=(distance/dt-onset)/band;
                     float span=dt*(onset+band*(1-Mathf.Exp(-excess)));
                     Vector3 next=carriedHead+stride*(span/distance);
-                    headCorrection=Vector3.ClampMagnitude(next-basePoint,.315f);
+                    // Share any remaining excess across chest and pelvis. Never
+                    // add to neck extension when the weapon changes direction.
+                    // Unwind the pelvis over several ticks. Projecting onto a
+                    // fixed sphere in a single tick snaps at extreme extension.
+                    Vector3 lag=next-basePoint;
+                    var overflow=Vector3.ClampMagnitude(lag,.314f)-lag;
+                    headCorrection=lag+Vector3.ClampMagnitude(overflow,dt*.58f);
                 }
                 carriedHead=basePoint+headCorrection;
             }

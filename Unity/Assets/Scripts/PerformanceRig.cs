@@ -157,7 +157,10 @@ namespace Gladiators
                 float contact=next>=12?linkStartup:fighter.normals.Get("asd"[next-4]).hit;
                 if(cursor<contact){
                     float f=1-cursor/contact;
-                    cursor+=.62f*contact*f*f;
+                    // A quadratic at 62% played the first few samples
+                    // backwards. This cubic starts at the same point with
+                    // zero speed, and joins the hit at recorded speed.
+                    cursor+=contact*f*f*(.86f-.24f*f);
                 }
             }
             int tick=Mathf.Min((int)cursor,span-1);

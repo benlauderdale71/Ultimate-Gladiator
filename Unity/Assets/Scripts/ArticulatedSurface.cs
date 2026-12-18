@@ -92,7 +92,7 @@ namespace Gladiators
             float wing=BellCurve(x/24,(y+31)/26);
             float u=x*Mathf.Lerp(1,1/noseWidth[fighter.id],wing);
             float v=y+(fighter.id==18?-2:fighter.id==13?4:0)*BellCurve(x/28,(y+60)/21);
-            return .72f*Scan(u,v)+.28f*Scan(-u,v);
+            return .86f*Scan(u,v)+.14f*Scan(-u,v);
         }
         void BindFace(List<Feature> list,int i,Vector3 p){
             if(fighter.id==10)return;
@@ -112,7 +112,7 @@ namespace Gladiators
                fighter.id==9||fighter.id==12||fighter.id==13||fighter.id==16)allow*=Ramp(-49,-31,y);
             if(fighter.id==3)allow*=Ramp(9,19,w);
             float depth=CapturedDepth(x,y);
-            float fit=.72f*mask*allow*Ramp(32,13,Mathf.Abs(mm.z+depth));
+            float fit=.90f*mask*allow*Ramp(32,13,Mathf.Abs(mm.z+depth));
             h+=fit*Mathf.Clamp(depth+mm.z-h,-10,10);
             // Reorient the normal toward the tangent plane of the scan.
             float dx=(CapturedDepth(x+2,y)-CapturedDepth(x-2,y))*.25f;
@@ -121,7 +121,7 @@ namespace Gladiators
             float lid=BellCurve((w-32)/13,(y-5)/4.5f)*mask;
             if(Mathf.Abs(h)+Mathf.Abs(sx)+Mathf.Abs(sy)+lid<.016f)return;
             list.Add(new Feature{vertex=i,offset=Vector3.back*(h*scale),
-                normalDelta=new Vector3(-sx,-sy,0)*(.79f-fit)+(scanned-surfaceNormals[i])*fit,blink=new Vector3(0,-2.4f,-.73f)*(lid*scale)});
+                normalDelta=new Vector3(-sx,-sy,0)*Mathf.Max(.07f,.85f-fit)+(scanned-surfaceNormals[i])*fit,blink=new Vector3(0,-2.4f,-.73f)*(lid*scale)});
         }
         static long Pair(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         internal int PatchedLoops {get;private set;}
@@ -185,7 +185,7 @@ namespace Gladiators
             var index=mesh.triangles;
             OriginalFaces=index.Length/3;
             index=PatchSkin(index,welded,uv);
-            var faces=new List<int>(index.Length*2);
+            var faces=new List<int>(index.Length*4);
             int SplitEdge(int a,int b){
                 long key=Pair(a,b);
                 if(edges.TryGetValue(key,out int entry))return entry;
@@ -194,12 +194,7 @@ namespace Gladiators
                 float y=center.y,x=Mathf.Abs(center.x);
                 bool head=y>eyePoint.y-.177f&&x<.18f;
                 bool arm=x>.225f&&y>1.13f&&y<1.53f;
-                bool hinge=y>.326f&&y<.621f&&x<.26f;
-                bool chest=x<.32f&&y>1.03f&&y<1.5f;
-                if(!(head||arm||hinge||chest))return -1;
                 var d=rest[v]-rest[u];
-                float len=d.magnitude;
-                if(len<(head?.0026f:arm?.009f:hinge?.017f:.021f)||len>.119f)return -1;
                 long shape=Pair(u,v);
                 // Texture seams need two UVs but one physical position. A
                 // shared edge also uses the same split on both adjacent faces.
@@ -210,30 +205,17 @@ namespace Gladiators
                 if(!physical.TryGetValue(shape,out int source)){
                     source=next;
                     physical.Add(shape,next);
-                    if(a!=u||b!=v)sag=0;
+                    if(a!=u||b!=v||d.sqrMagnitude>.014f)sag=0;
                 }
                 extra.Add(new Split{a=a,b=b,source=source,bulge=Mathf.Clamp(sag,-limit,limit)});
                 edges.Add(key,next);
                 return next;
             }
             void Tri(int a,int b,int c){faces.Add(a);faces.Add(b);faces.Add(c);}
-            void Two(int a,int b,int c,int ab,int bc){
-                Tri(ab,b,bc);
-                if((rest[a]-(rest[b]+rest[c])*.5f).sqrMagnitude<(rest[c]-(rest[a]+rest[b])*.5f).sqrMagnitude){
-                    Tri(a,ab,bc);Tri(a,bc,c);
-                }else{Tri(a,ab,c);Tri(ab,bc,c);}
-            }
             for(int j=0;j<index.Length;j+=3){
                 int a=index[j],b=index[j+1],c=index[j+2];
                 int ab=SplitEdge(a,b),bc=SplitEdge(b,c),ca=SplitEdge(c,a);
-                if(ab>=0&&bc>=0&&ca>=0){Tri(a,ab,ca);Tri(ab,b,bc);Tri(ca,bc,c);Tri(ab,bc,ca);}
-                else if(ab>=0&&bc>=0)Two(a,b,c,ab,bc);
-                else if(bc>=0&&ca>=0)Two(b,c,a,bc,ca);
-                else if(ca>=0&&ab>=0)Two(c,a,b,ca,ab);
-                else if(ab>=0){Tri(a,ab,c);Tri(ab,b,c);}
-                else if(bc>=0){Tri(b,bc,a);Tri(bc,c,a);}
-                else if(ca>=0){Tri(c,ca,b);Tri(ca,a,b);}
-                else Tri(a,b,c);
+                Tri(a,ab,ca);Tri(ab,b,bc);Tri(ca,bc,c);Tri(ab,bc,ca);
             }
             DrawFaces=faces.Count/3;
             splits=extra.ToArray();
@@ -257,7 +239,9 @@ namespace Gladiators
                 if(i<n&&Mathf.Abs(p.x)>.48f&&p.y>1.104f&&p.y<1.54f)fit.Add(i);
                 if(p.y>eyePoint.y-.17f)BindFace(contours,i,p);
             }
+            RegisterShell();
             features=contours.ToArray();wrists=fit.ToArray();
+            GuardProjection(faces,welded);
             refined=new Mesh{name=fighter.title+" articulated surface"};
             if(count>65535)refined.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             refined.MarkDynamic();
@@ -293,6 +277,7 @@ namespace Gladiators
                 surfaceNormals[i]=axis.sqrMagnitude>.01f?axis:normals[e.a];
                 surfacePoints[i]=e.source==i?(surfacePoints[e.a]+surfacePoints[e.b])*.5f+axis*e.bulge:surfacePoints[e.source];
             }
+            PoseShell();
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
             foreach(var f in features){

@@ -21,6 +21,43 @@ namespace Gladiators
                 if(!((drape[j]-drape[j-Columns]).sqrMagnitude<.0311f*.0311f))return false;
             return true;
         }
+#if UNITY_EDITOR
+        // Store the actual high detail bind surface for the interactive
+        // inspector. Isolate the final projection from animation and cloth.
+        internal void ExportShell(){
+            var p=new Vector3[surfacePoints.Length];
+            var n=new Vector3[p.Length];
+            var delta=new Vector3[p.Length];
+            var tilt=new Vector3[p.Length];
+            System.Array.Copy(rest,p,rest.Length);System.Array.Copy(normal,n,normal.Length);
+            for(int j=0;j<splits.Length;j++){
+                var e=splits[j];int i=j+rest.Length;
+                n[i]=(normal[e.a]+normal[e.b]).normalized;
+                p[i]=e.source==i?(p[e.a]+p[e.b])*.5f+n[i]*e.bulge:p[e.source];
+            }
+            foreach(var region in shell)foreach(var sample in region.samples){
+                delta[sample.vertex]=sample.position;
+                tilt[sample.vertex]=sample.normal;
+            }
+            foreach(var f in features){
+                delta[f.vertex]+=f.offset;
+                tilt[f.vertex]+=f.normalDelta;
+            }
+            foreach(var pair in seams)delta[pair.x]=p[pair.y]+delta[pair.y]-p[pair.x];
+            for(int j=0;j<splits.Length;j++)delta[rest.Length+j]=delta[splits[j].source];
+            using(var writer=new BinaryWriter(File.Create(Path.Combine(Application.dataPath,"../Logs/Shell-"+fighter.id+".bin")))){
+                writer.Write(p.Length);
+                for(int i=0;i<p.Length;i++)for(int k=0;k<3;k++)
+                    writer.Write((short)Mathf.RoundToInt(p[i][k]*(k==2?-10000:10000)));
+                void Pack(Vector3[] values,float scale){
+                    foreach(var v in values)for(int k=0;k<3;k++)
+                        writer.Write((sbyte)Mathf.Clamp(Mathf.RoundToInt(v[k]*(k==2?-scale:scale)),-127,127));
+                }
+                Pack(n,127);Pack(delta,8000);Pack(tilt,128);
+                foreach(int index in refined.triangles)writer.Write(index);
+            }
+        }
+#endif
         internal void TestStride(){
             var demo=new Duel(fighter,fighter,71).left;
             BeginRound();
@@ -38,6 +75,16 @@ namespace Gladiators
             Debug.Log($"FABRIC {fighter.id} bound={fabric.Count} travel={excursion*1000:F1} mm stable={stable}");
             if(!stable||excursion<.001f)Debug.LogError("Garment test "+fighter.title);
             velocity=before;ResetDynamics();
+            demo.vx=0;demo.blocking=true;
+            float travel=0;
+            for(int i=0;i<80;i++){
+                Drive(demo,0,1f/60f);
+                travel+=take.root.magnitude+take.guard.magnitude+take.weapon.magnitude;
+                if(i%8==0){Animate(2,i/80f,1f/60f,0);stable&=ValidPose();}
+            }
+            if(!stable||travel<.015f)Debug.LogError("Defensive motion "+fighter.title);
+            Debug.Log($"GUARD {fighter.id} motion={travel:F4}");
+            ResetDynamics();
             RelaxFabric(1);clothSway=default;lastSpeed=flow=0;
         }
         internal Vector3 GripCenter=>pose[bones+2].MultiplyPoint3x4(new Vector3(0,.04f,-.15f));
@@ -285,6 +332,10 @@ namespace Gladiators
                         feet[foot]=now;
                     }
                     priorDelta=delta;tip=left.Tip;previous=position;
+                    if(track==6&&tick==span){
+                        Check(left.StudyMotion>.001f,"Weapon study "+id);
+                        Debug.Log($"STUDY {id} motion={left.StudyMotion:F4}");
+                    }
                 }
                 if(track==6||track==8)Check(travel>.015f,"Stationary weapon "+id+"/"+track);
                 Check(left.ValidPose(),"Technique reach "+id+"/"+track);
@@ -378,6 +429,10 @@ namespace Gladiators
                 AdvanceDemo(Tick);
             }
             Check(!Previewing&&seen==(1<<keys.Length)-1&&peak<.65f,"Combo preview "+id+"/"+route);
+            if((id==9&&keys=="dad")||(id==12&&keys=="ddas")||(id==19&&keys=="daa")){
+                float prior=id==9?.08166f:id==12?.057f:.05695f;
+                Check(peak<prior,"Recovery regression "+id+"/"+keys);
+            }
             Debug.Log($"ROUTE {id} {keys} hits={hits} finish={finish} peak={peak*1000:F2}");
             left.BeginRound();
         }
@@ -428,9 +483,13 @@ namespace Gladiators
                 while(!left.FullMaps&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
                 Check(left.FullMaps,"Full maps for "+i);
 #if UNITY_EDITOR
+                left.ExportShell();
                 CaptureWarrior(i);
 #endif
-                Check(left.Refined&&left.AddedVertices>0&&left.DrawFaces>left.OriginalFaces,"Topology "+i);
+                Check(left.Refined&&left.AddedVertices>0&&left.DrawFaces>=4*left.OriginalFaces&&left.Projected>100,"Topology "+i);
+                Check(left.FoldRemainder==0,"Folded projection "+i);
+                Debug.Log($"PROJECTION {i} risks={left.FoldRepairs} remaining={left.FoldRemainder}");
+                Debug.Log($"SHELL {i} projected={left.Projected} core={left.ScanCore}");
                 Debug.Log($"SURFACE {i} extra={left.AddedVertices} source={left.OriginalFaces} drawn={left.DrawFaces} facial={left.Contours} closed={left.PatchedLoops}");
                 Check(left.SurfaceReady,"Surface channels "+i);
                 if(SystemInfo.supportsTessellationShaders)Check(left.Curved,"Curved surface "+i);

@@ -25,7 +25,7 @@ button[aria-pressed=true]{background:#dfbd85;color:#161513;border-color:#dfbd85}
 <section><div><nav class="views" aria-label="Lighting and angle"><button id="view2">Studio</button><button id="view0">Reverse</button><button id="view1">Warm light</button></nav><figure id="stage" style="--p:50%"><img id="current" alt="Current Unity render"><img id="prior" alt="Previous Unity render"><i></i><span>PRIOR</span><span>CURRENT</span></figure>
 <input aria-label="Reveal the previous render" type="range" min="0" max="100" value="50" id="split"><small>Current mesh &nbsp; / &nbsp; Side lighting</small><div class="profiles"><img id="leftView" alt="Reverse angle under side lighting"><img id="rightView" alt="Alternate angle under side lighting"></div></div>
 <div><small id="index"></small><nav><button id="prev" aria-label="Previous warrior">←</button><select id="pick" aria-label="Warrior"></select><button id="next" aria-label="Next warrior">→</button></nav>
-<h1 id="name"></h1><p>Drag the divider to compare the meshes and shading under matching lighting. Move it fully left for the current portrait. Select Studio for a frontal view. <a href="#fit" style="color:#a3ded3">Rotate the fitted body in 3D</a>.</p>
+<h1 id="name"></h1><p>Drag the divider to compare the meshes and shading under matching lighting. Move it fully left for the current portrait. Select Studio for a frontal view. <a href="#fit" style="color:#a3ded3">Inspect the dense surface in 3D</a>.</p>
 <small>Surface &nbsp; / &nbsp; Triangles before GPU subdivision</small>
 <p id="mesh"></p><small>What to inspect</small><p id="change"></p><small>Combos &nbsp; / &nbsp; Both finishers verified</small><p id="routes"></p>
 <small>Motion &nbsp; / &nbsp; Seven attacks and two combo loops</small>
@@ -38,19 +38,19 @@ button[aria-pressed=true]{background:#dfbd85;color:#161513;border-color:#dfbd85}
 <canvas id="body" width="940" height="920" aria-label="Rotatable fitted warrior mesh" style="display:block;width:100%;touch-action:none;cursor:grab;background:#11171e"></canvas>
 <nav class="views"><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="trunk">Torso</button></nav>
 </div>
-<div><small>3D study &nbsp; / &nbsp; Registered body</small>
+<div><small>3D study &nbsp; / &nbsp; Projected surface</small>
 <h1 id="figureName"></h1>
 <nav><button id="fitPrev" aria-label="Previous fighter">&larr;</button><select aria-label="Body model" id="fitPick"></select><button id="fitNext" aria-label="Next fighter">&rarr;</button></nav>
 <p id="fitStats"></p>
 <div id="modelTools">
-<p>Drag to rotate the mesh. Move the slider to compare the original and fitted shapes. Each change is shown at its actual scale.</p>
+<p>Drag to rotate the mesh. Move the slider to isolate the additional body and face projections on the subdivided mesh. Each change is shown at its actual scale.</p>
 <label for="amount" id="amountLabel">Current fit &nbsp; / &nbsp; 100%</label><input type="range" id="amount" min="0" max="100" value="100">
 <button id="heat" aria-pressed="false">Show displacement</button>
 <div id="key" hidden><div style="height:8px;background:linear-gradient(90deg,#242d37,#34b9bd,#ffe7a6);margin:18px 0 2px"></div>
 <small style="display:flex;justify-content:space-between"><span>0 mm</span><span>5 mm</span><span>10+ mm</span></small></div>
-<p>Neutral lighting isolates the body geometry in its bind pose. The color scale measures the full change at each vertex. The portraits above include Unity's face shaping, materials, hair and separate armor pieces.</p>
+<p>This is the Unity high detail body in its neutral bind pose. The slider isolates the final projection on the same topology. The color scale measures the full change at each vertex. The portraits above include Unity's face shaping, materials, hair and separate armor pieces.</p>
 </div></div></section>
-<footer>Unity 6.5 &nbsp; · &nbsp; Previous build 07541a9 &nbsp; · &nbsp; 768 × 768 native portraits &nbsp; · &nbsp; 20 warriors &nbsp; · &nbsp; 140 sampled sequences per build<br><a style="color:inherit" href="https://www.digitalrealitylab.com/">HSRD-100 by Digital Reality Lab</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted body, face and skin data. Facial relief adapted from <a style="color:inherit" href="https://github.com/mrdoob/three.js/tree/r170/examples/models/gltf/LeePerrySmith">Infinite, 3D Head Scan by Lee Perry-Smith</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> &nbsp; / &nbsp; Motion data from the CMU Graphics Lab</footer></main>
+<footer>Unity 6.5 &nbsp; · &nbsp; Previous build 368b046 &nbsp; · &nbsp; 768 × 768 native portraits &nbsp; · &nbsp; 20 warriors &nbsp; · &nbsp; 140 sampled sequences per build<br><a style="color:inherit" href="https://www.digitalrealitylab.com/">HSRD-100 by Digital Reality Lab</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted body, face and skin data. Facial relief adapted from <a style="color:inherit" href="https://github.com/mrdoob/three.js/tree/r170/examples/models/gltf/LeePerrySmith">Infinite, 3D Head Scan by Lee Perry-Smith</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> &nbsp; / &nbsp; CMU Graphics Lab motion data and Meshy Prime weapon studies</footer></main>
 <script>
 const entries=DATA14,by=id=>document.getElementById(id),pick=by('pick'),stage=by('stage'),split=by('split')
 entries.forEach((e,i)=>pick.add(new Option(e.title,i)))
@@ -83,7 +83,7 @@ function inspectBody(){
    p.y-=mix(.97,1.30,closeup);
    vec3 q=turn(p);
    gl_Position=vec4(q.xy*vec2(.9787,1)*mix(.928,2.23,closeup),-.48*q.z,1.);
-   normal=turn(axis/127.+amount*tilt/192.);
+   normal=turn(axis/127.+amount*tilt/128.);
    travel=length(delta)*.125;
  }`)
  attach(gl.FRAGMENT_SHADER,`#version 300 es
@@ -111,10 +111,10 @@ function inspectBody(){
  let yaw=0,pitch=0,closeup=0,heat=0,count=0
  function draw(){
   const amount=+by('amount').value/100
-  by('amountLabel').textContent=(amount===0?'Original':amount===1?'Current fit':'Blend')+' / '+Math.round(100*amount)+'%'
+  by('amountLabel').textContent=(amount===0?'Before projection':amount===1?'Current fit':'Blend')+' / '+Math.round(100*amount)+'%'
   for(let [k,x] of Object.entries({yaw,pitch,amount,heat,closeup}))gl.uniform1f(gl.getUniformLocation(prog,k),x)
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
-  gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_SHORT,0)
+  gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0)
  }
  function loadMesh(i){
   const e=entries[i],n=e.n
@@ -125,7 +125,7 @@ function inspectBody(){
    gl.bindBuffer(gl.ARRAY_BUFFER,buffers[j]);gl.bufferData(gl.ARRAY_BUFFER,data.subarray(start,end),gl.STATIC_DRAW)
    gl.enableVertexAttribArray(j);gl.vertexAttribPointer(j,3,type,false,0,0)
   }
-  count=(data.length-15*n)/2
+  count=(data.length-15*n)/4
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers[4])
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.subarray(15*n),gl.STATIC_DRAW)
   draw()
@@ -167,7 +167,7 @@ function show(j){
  by('leftView').src=e.angles[0]
  by('rightView').src=e.angles[1]
  by('routes').textContent=e.moves.join('\n')
- by('mesh').textContent=e.fit.toLocaleString('en-US')+' vertices refitted from scan data. '+e.mesh[3].toLocaleString('en-US')+' rendered body triangles before hardware subdivision.'
+ by('mesh').textContent=e.fit.toLocaleString('en-US')+' render vertices moved. '+e.projected.toLocaleString('en-US')+' points on the final surface sampled the body scans. '+e.mesh[3].toLocaleString('en-US')+' rendered body triangles before hardware subdivision.'
  const values=e.metrics.concat(e.peaks)
  by('change').textContent=i===1?'Check the lower rim at the rear of the helmet. The old shell now sits underneath the four moving plates.':i===10?'The jaguar mask keeps its original surface. Inspect the shoulder and arm outlines.':i===7||i===11||i===17?'Check the chest, deltoids and the contours beside the nose. Use the displacement view to locate changes beneath the costume.':'Compare the brow, cheek contours and nose in Studio. The face combines the original character with registered scan detail.'
  by('numbers').innerHTML=['Head change','Low foot travel','Weapon travel (m)','Low foot pairs','Peak head step A (mm)','Peak head step B (mm)'].map((k,j)=>'<tr><td>'+k+'</td><td>'+values[2*j].toFixed(j===3?0:2)+'</td><td>'+values[2*j+1].toFixed(j===3?0:2)+'</td></tr>').join('')

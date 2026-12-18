@@ -66,14 +66,22 @@ namespace Gladiators
             if(anchors.Length==0)return;
             int n=anchors.Length/11;
             if(tex.Length!=10*n||attr.Length!=15*n)throw new InvalidDataException("Hair guides");
-            locks=new Vector3[5*n];directions=new Vector3[5*n];
-            var lookup=new Vector2[5*n];var arc=new Vector3[5*n];var indices=new int[9*n];
-            int[] strip={0,1,2,1,3,2,2,3,4};
-            for(int i=0;i<5*n;i++){
-                lookup[i]=new Vector2(tex[2*i],1-tex[2*i+1]);
-                arc[i]=new Vector3(attr[3*i],attr[3*i+1],attr[3*i+2]);
+            locks=new Vector3[7*n];directions=new Vector3[7*n];
+            var lookup=new Vector2[7*n];var arc=new Vector3[7*n];var indices=new int[15*n];
+            int[] strip={0,1,2,1,3,2,2,3,4,3,5,4,4,5,6};
+            for(int j=0;j<n;j++){
+                int b=7*j;
+                for(int k=0;k<5;k++){
+                    int i=5*j+k,dst=b+(k==4?6:k);
+                    lookup[dst]=new Vector2(tex[2*i],1-tex[2*i+1]);
+                    arc[dst]=new Vector3(attr[3*i],attr[3*i+1],attr[3*i+2]);
+                }
+                for(int k=b+4;k<b+6;k++){
+                    lookup[k]=Vector2.Lerp(lookup[k-2],lookup[b+6],.53f);
+                    arc[k]=Vector3.Lerp(arc[k-2],arc[b+6],.53f);
+                }
             }
-            for(int i=0;i<indices.Length;i++)indices[i]=i/9*5+strip[i%9];
+            for(int i=0;i<indices.Length;i++)indices[i]=i/15*7+strip[i%15];
             strands=new Mesh{name="Groom"};
             if(locks.Length>65535)strands.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             strands.MarkDynamic();strands.vertices=locks;strands.uv=lookup;
@@ -86,11 +94,32 @@ namespace Gladiators
             hair=child.AddComponent<MeshRenderer>();hair.sharedMaterial=strandMaterial;
             hair.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+        Vector3 lastRoot,hairDrift,hairSpeed;
+        bool trackingHair;
+        void FollowHead(Vector3 root){
+            float dt=skinDelta;
+            var step=root-lastRoot;
+            lastRoot=root;
+            if(!trackingHair||!engaged||dt<=0||dt>.1f||step.sqrMagnitude>.0225f){
+                trackingHair=engaged;hairDrift=hairSpeed=Vector3.zero;return;
+            }
+            // Integrate the free end in head-relative space. Use substeps
+            // to keep the damped spring stable on slower frames.
+            int count=Mathf.CeilToInt(dt*120);
+            float h=dt/count;
+            for(int k=0;k<count;k++){
+                hairDrift-=step/count;
+                hairSpeed-=(hairDrift*414+hairSpeed*26)*h;
+                hairDrift+=hairSpeed*h;
+            }
+            hairDrift=Vector3.ClampMagnitude(hairDrift,.048f);
+        }
         void Comb(int flash){
             if(!hair||!hair.enabled)return;
             strandMaterial.mainTexture=skin.mainTexture;
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
+            FollowHead(head.MultiplyPoint3x4(eyePoint));
             var side=head.MultiplyVector(Vector3.right);
             var vertical=head.MultiplyVector(Vector3.up);
             var down=head.MultiplyVector(new Vector3(0,-.94f,-.36f));
@@ -98,7 +127,7 @@ namespace Gladiators
             var p=anchors;
             var follicle=FullSurface?surfacePoints:points;
             var roots=FullSurface?surfaceNormals:normals;
-            for(int i=0,j=0;i<p.Length;i+=11,j+=5){
+            for(int i=0,j=0;i<p.Length;i+=11,j+=7){
                 int a=(int)p[i]/3,b=(int)p[i+1]/3,c=(int)p[i+2]/3;
                 float s=p[i+3],t=p[i+4],h=p[i+5],len=p[i+6];
                 float wave=Mathf.Sin(p[i+8]+time*2.88f),bend=p[i+7]+.055f*wave+wind;
@@ -149,9 +178,20 @@ namespace Gladiators
                         locks[j+4]=start+len*(pointing+nn*(longHair?.72f:curled?.28f:.19f));
                     }
                 }
+                Vector3 tip=locks[j+4];
+                float loose=(fur?.16f:p[i+10]==-3?.93f:.54f)*Ramp(.011f,.096f,len);
+                var trail=Vector3.ProjectOnPlane(hairDrift,nn)*loose;
+                trail+=side*(loose*.0042f*Mathf.Sin(p[i+8]+time*4.6f));
+                mid+=trail*.23f;
+                locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;
+                tip+=trail;
+                var quarter=mid*.75f+tip*.375f-pos*.125f+span*(.27f*wave);
+                locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;
+                locks[j+6]=tip;
                 directions[j]=directions[j+1]=(mid-pos).normalized;
-                directions[j+2]=directions[j+3]=(locks[j+4]-pos).normalized;
-                directions[j+4]=(locks[j+4]-mid).normalized;
+                directions[j+2]=directions[j+3]=(quarter-pos).normalized;
+                directions[j+4]=directions[j+5]=(tip-mid).normalized;
+                directions[j+6]=(tip-quarter).normalized;
             }
             strands.SetVertices(locks);strands.SetUVs(2,directions);
         }

@@ -46,6 +46,10 @@ Shader "Gladiators/Fibres" {
                     float stripe=exp2(-109*(th+.075-.16*clump)*(th+.075-.16*clump));
                     fiber=(pigment*(.45+.66*diffuse)+float3(.041,.048,.055)*stripe*(.31+.69*grain))*root;
                 }
+                float family=.5+.5*sin(i.uv.x*196+i.uv.y*45+2.2*i.hair.x);
+                float glint=th-.12+.24*family;
+                fiber*=lerp(.68,1.26,.66*family+.34*grain);
+                fiber+=half3(.054,.046,.038)*exp2(-128*glint*glint)*root*grain;
                 return half4(fiber,1);
             }
             ENDCG
