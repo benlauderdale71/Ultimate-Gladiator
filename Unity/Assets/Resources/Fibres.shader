@@ -27,8 +27,15 @@ Shader "Gladiators/Fibres" {
                 float nl=dot(tangent,l),th=dot(tangent,h);
                 float diffuse=sqrt(saturate(1-nl*nl));
                 float sheen=exp(-41*(th-.09)*(th-.09))+.34*exp(-18*(th+.21)*(th+.21));
-                half3 fiber=GammaToLinearSpace(tone)*(.57+.52*diffuse);
+                float fine=step(1.5,i.hair.z);
+                float root=lerp(.53,1.05,smoothstep(.0,.81,i.hair.x));
+                float grain=frac(i.hair.y*37.2);
+                float secondary=exp(-85*(th+.22-.13*grain)*(th+.22-.13*grain));
+                half3 fiber=GammaToLinearSpace(tone)*(.39+.66*diffuse)*root;
+                fiber+=half3(.036,.042,.057)*secondary*(.25+.75*grain)*root;
                 fiber+=half3(.064,.054,.043)*sheen*(.26+.74*i.hair.x)*diffuse;
+                fiber*=1-.34*fine;
+                if(i.hair.z>2.5)fiber=lerp(fiber,half3(.19,.133,.094)*(.41+.87*grain)*root,.63);
                 return half4(fiber,1);
             }
             ENDCG

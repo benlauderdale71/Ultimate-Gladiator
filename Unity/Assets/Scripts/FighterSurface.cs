@@ -25,6 +25,7 @@ namespace Gladiators
         Edge[] straps;
         readonly List<int> shoulderDetail=new List<int>();
         readonly List<(int vertex,float weight)> beardBlend=new List<(int,float)>();
+        readonly List<(int a,int b,Vector3 axis)> braidEdges=new List<(int,int,Vector3)>();
         public float CrownHeight {get; private set;}
         readonly List<Vector2Int> seams=new List<Vector2Int>();
         struct Influence {public int i; public float jaw,brow,breath,hem,beard,side;}
@@ -96,6 +97,11 @@ namespace Gladiators
                     float d=(rest[a]-rest[b]).magnitude;
                     if(d<.00012f)continue;
                     float limit=Mathf.Abs(rest[a].x)>.30f&&rest[a].y>1.08f?1.74f:rest[a].y<.92f?1.5f:1.36f;
+                    if(id==3){
+                        var mid=(rest[a]+rest[b])*.5f;
+                        if(mid.y>1.23f&&mid.y<1.515f&&mid.z<-.169f&&Mathf.Abs(mid.x)<.113f&&d<.053f)
+                            braidEdges.Add((a,b,rest[b]-rest[a]));
+                    }
                     float ca=Compliance(rest[a]),cb=Compliance(rest[b]);
                     edges.Add(new Edge{i=a,j=b,limit=d*limit+.0024f,weight=ca/(ca+cb)});
                 }
@@ -171,6 +177,21 @@ namespace Gladiators
                 float weight=strand.weight*.094f/Mathf.Sqrt(.094f*.094f+loose*loose*delta.sqrMagnitude);
                 points[i]+=delta*weight;
                 normals[i]=Vector3.LerpUnclamped(normals[i],pose[headIndex].MultiplyVector(normal[i]),weight).normalized;
+            }
+            if(braidEdges.Count>0){
+                // A folded braid can have correct edge lengths but reversed
+                // edges. Preserve its local direction as the head turns, with
+                // stronger corrections wherever neighbouring edges fold back.
+                var head=pose[headIndex];
+                if(dynamicPose)head=skull*head;
+                for(int pass=0;pass<4;pass++)foreach(var e in braidEdges){
+                    ref var a=ref points[e.a];ref var b=ref points[e.b];
+                    var axis=head.MultiplyVector(e.axis);
+                    var delta=b-a;
+                    float strength=Vector3.Dot(axis,delta)<.5f*axis.sqrMagnitude?.31f:.13f;
+                    var stepAlong=Vector3.ClampMagnitude(axis-delta,.021f)*strength;
+                    a-=stepAlong;b+=stepAlong;
+                }
             }
             if(blood<=0&&flash==0)wear=Vector3.zero;
             float speed=Mathf.Clamp(velocity,-1,1),step=Mathf.Min(2.5f,dt*60);

@@ -1,0 +1,95 @@
+// Anatomical landmarks in a 64 mm interocular frame. Displace the live
+// tessellated mesh and use the same profile for finer fragment normals.
+float gauss11(float2 a){return exp2(-dot(a,a));}
+float faceRelief(float3 f,float id,float blink,float effort){
+    if(id==10||abs(f.x)>84||f.y>49||f.y< -100||f.z< -48)return 0;
+    float x=abs(f.x),y=f.y,q=x-32;
+    float contour=1-smoothstep(58,84,x);
+    float mask=contour*smoothstep(-48,-17,f.z)*(1-smoothstep(31,49,y))*smoothstep(-100,-78,y);
+    if(id==0||id==1||id==3||id==6||id==12)
+        mask*=smoothstep(-27,-9,y)*(1-smoothstep(13,22,y));
+    if(id==3)mask*=smoothstep(9,19,x);
+    float ridge=13+.145*q-.009*q*q-2.5*effort;
+    float plane=gauss11(float2(q/21,(y-ridge)/6.8));
+    float socket=gauss11(float2(q/17,(y-1)/9.5));
+    float orbit=gauss11(float2((q-7)/18,(y+24)/13));
+    float lidY=5.2-.016*q*q-6.4*blink;
+    float lid=gauss11(float2(q/11,(y-lidY)/2.2));
+    float bridge=gauss11(float2(x/7.6,(y+17)/21));
+    float cheek=gauss11(float2((x-47)/14,(y+48)/21));
+    float crease=gauss11(float2((x-21+.38*(y+39))/3.9,(y+53)/16));
+    float mass=(id==18||id==17)?.69:(id==5||id==13||id==11?1.12:.93);
+    return mask*(mass*((1.73+.59*effort)*plane-1.34*socket+1.52*orbit-.96*cheek)
+        +(.60+.31*blink)*lid+.82*bridge-(.54+.23*effort)*crease);
+}
+
+sampler2D _Dermis,_Twill,_Hide,_Forging;
+// Project signed slopes in metric rest space, so creases follow the rig.
+// Hardware repeat keeps every mip continuous across the tile boundary.
+float4 materialGrain(sampler2D map,float3 p,float3 w,float pitch,float pixel){
+    float level=max(0,log2(max(.25,384*pixel/pitch)));
+    float3 q=p/pitch;
+    float3 a=tex2Dlod(map,float4(q.zy,0,level)).rgb-.50196;
+    float3 b=tex2Dlod(map,float4(q.xz,0,level)).rgb-.50196;
+    float3 c=tex2Dlod(map,float4(q.xy,0,level)).rgb-.50196;
+    return float4(b.r*w.y+c.r*w.z,a.g*w.x+c.g*w.z,a.r*w.x+b.g*w.y,
+                  dot(w,float3(a.b,b.b,c.b)));
+}
+void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float skin,
+              float cloth,float metal,float eye,float cavity,inout float3 baseColor,
+              inout float3 n,inout float rough){
+    float fade=1-smoothstep(.0037,.012,frame.pixel);
+    if(fade<.002||_ContactQuality<.5)return;
+    float3 w=bindN*bindN;w*=w;w/=max(1e-5,w.x+w.y+w.z);
+    float warm=smoothstep(.008,.13,baseColor.r-baseColor.b);
+    float hide=warm*(1-smoothstep(.36,.63,baseColor.r))*smoothstep(.18,.57,rough)
+              *(1-metal)*(1-skin)*(1-eye)*smoothstep(.3,.86,baseColor.g/max(.002,baseColor.r));
+    float fabric=cloth*(1-hide);
+    float4 detail=0;
+    if(skin>.015)detail+=materialGrain(_Dermis,p,w,.058,frame.pixel)*skin*(1-eye)*.83;
+    if(metal>.015)detail+=materialGrain(_Forging,p,w,.207,frame.pixel)*metal*(.64+.36*rough);
+    if(fabric>.015)detail+=materialGrain(_Twill,p,w,.118,frame.pixel)*fabric*.84;
+    if(hide>.015)detail+=materialGrain(_Hide,p,w,.132,frame.pixel)*hide;
+    detail*=fade;
+    float3 normalShift=detail.xyz*1.19;
+    baseColor*=1+detail.w*(.82+.41*cloth+.45*metal);
+    rough-=detail.w*(.39+.16*metal);
+    if(flesh>.005){
+        float3 e=float3(.72,0,0);
+        float sx=faceRelief(f-e,_Fighter,_Blink,_Effort)-faceRelief(f+e,_Fighter,_Blink,_Effort);
+        float sy=faceRelief(f-e.yxz,_Fighter,_Blink,_Effort)-faceRelief(f+e.yxz,_Fighter,_Blink,_Effort);
+        normalShift.xy+=float2(sx,sy)*(.68*flesh*fade);
+        float d=abs(f.x)-32;
+        float lower=gauss11(float2(d/16,(f.y+7-.011*d*d)/3.2));
+        float upper=gauss11(float2(d/18,(f.y-5+.011*d*d)/4.9));
+        float cheek=gauss11(float2((d-9)/14,(f.y+27)/14));
+        float mottling=grain3(p*78+_Fighter)-.5;
+        baseColor*=1+flesh*(float3(.13,-.049,-.052)*cheek
+                 +mottling*float3(.14,.23,.26)-.26*upper-.15*lower);
+    }
+    n=normalize(n+rotate10(frame,normalShift));
+    // Retain brown oxidation and cool reflected steel in different zones.
+    baseColor*=1+metal*cavity*float3(.026,-.12,-.21);
+}
+
+// March toward the actual key in orthographic view space. Reject remote
+// silhouettes and keep the darkest contact near the occluding surface.
+float proximity11(float4 screen,float3 pos,float3 light){
+    if(_ContactQuality<.5)return 1;
+    float2 start=screen.xy/screen.w;
+    float occ=0;
+    float pixelSpan=unity_OrthoParams.y/_ScreenParams.y;
+    [unroll]for(int k=0;k<12;k++){
+        float range=.003+.0039*k+.00012*k*k;
+        float2 uv=start+light.xy*range/unity_OrthoParams.xy;
+        float z=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0));
+        #if defined(UNITY_REVERSED_Z)
+          z=1-z;
+        #endif
+        float gap=-pos.z-light.z*range-lerp(_ProjectionParams.y,_ProjectionParams.z,z);
+        float bias=.002+.95*pixelSpan+.035*range;
+        float overlap=smoothstep(bias,bias+.005+.13*range,gap)*(1-smoothstep(.038,.119,gap));
+        occ+=overlap*(1-smoothstep(.025,.061,range));
+    }
+    return 1-.64*smoothstep(.1,6.1,occ);
+}

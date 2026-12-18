@@ -95,6 +95,17 @@ float4 fragment10(StageVertex IN):SV_Target {
 `
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
 const output=result
+ .replace('#include "Portrait.cginc"','#include "Portrait.cginc"\n#include "Relief.cginc"')
+ .replace('float shade=SHADOW_ATTENUATION(IN);','float shade=min(SHADOW_ATTENUATION(IN),proximity11(IN.screen,vPosition,l));')
+ .replace('float3(-.31,.57,.83)','float3(-.73,.54,.53)')
+ .replace('float3(.61,.63,.68)','float3(.76,.56,.58)')
+ .replace('ambient*=float3(.84,.82,.81);ambient+=.016*armory+.70*ndf*fillTint;',
+           'ambient*=float3(.51,.54,.58);ambient+=.008*armory+.38*ndf*fillTint;')
+ .replace('light=ambient+direct*key*','light=ambient+direct*key*(1.32+.16*armory)*')
+ .replace('float mappedResponse=quality','float mappedResponse=1.25*quality')
+ .replace('    rough=sqrt(sqrt(',`    finish11(frame,vLocal,restN,faceMM,flesh,skin,cloth,metal,eye,sheltered,albedo,n,rough);
+    rough=clamp(rough,.19,.95);
+    rough=sqrt(sqrt(`)
  .replace('    float oil=skin',`    // Surface response from the signed, welded neighbourhood of this mesh.
     float signedCurve=IN.surface.a*2.0-1.004;
     float recess=smoothstep(.09,.84,-signedCurve);
@@ -118,14 +129,27 @@ const output=result
     float skySide=saturate(dot(n,normalize(float3(.39,.79,.48))));
     float coolStage=(_Venue==1.0||_Venue==2.0)?1.0:0.0;
     float3 border=lerp(float3(.46,.68,1.0),float3(1.0,.50,.21),coolStage);
-    col*=lerp(.74,1.15,smoothstep(-.29,.77,dot(geomN,l)))+.055*skySide;
-    col+=border*grazed*grazed*ao*(.082+.49*sqrt(albedo)+.49*metal+.12*cloth);
+    // Preserve material colour in shade while reducing fill on occluded planes.
+    float sideLight=smoothstep(-.29,.77,dot(geomN,l));
+    col*=lerp(.58,1.09,sideLight)+.039*skySide;
+    col*=lerp(.69,1.0,shade)*lerp(1.0,ao,.42);
+    col+=sqrt(albedo)*float3(.098,.033,.016)*skin*(1.0-shade)*ao;
+    col+=border*grazed*grazed*ao*(.033+.33*sqrt(albedo)+.37*metal+.069*cloth);
     float3 reflected=reflect(-view10,n);
     float ribbon=reflected.y-.26+.37*reflected.x;
     float bandLight=exp2(-ribbon*ribbon/(.005+.08*rough*rough));
-    col+=float3(.85,.92,1.0)*bandLight*(.075+.23*edgeMetal)*metal*ao;
+    float softbox=exp2(-pow(abs(reflected.x+.32*reflected.y+.44),2.0)/(.004+.056*rough*rough));
+    col+=float3(.85,.92,1.0)*bandLight*(.105+.34*edgeMetal)*metal*ao;
+    col+=float3(1,.82,.56)*softbox*metal*ao*(.55-.49*rough)*(.44+albedo);
+    col*=1-.36*metal*smoothstep(.13,.43,abs(reflected.y+.15))*(1-shade*.66);
     col+=float3(.46,.096,.041)*through*(.19+.81*grazed)*(1.0-saturate(dot(geomN,l)));
     col+=float3(.066,.083,.102)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
+    // Absorb light below overhangs, leave a warm grazing response at the terminator.
+    float wrappedShadow=1.0-smoothstep(-.25,.53,dot(n,l));
+    col*=1-.29*wrappedShadow*(1-.33*skin);
+    col*=1-sheltered*(.21+.26*cloth+.21*metal);
+    float luma=dot(col,float3(.2126,.7152,.0722));
+    col=lerp(luma.xxx,col,.92+.065*skin);
     col=lerp(col,max(col,albedo*.35),eye)`)
  .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)

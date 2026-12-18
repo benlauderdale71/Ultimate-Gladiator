@@ -105,6 +105,8 @@ namespace Gladiators
             RenderSettings.ambientEquatorColor=new Color(.31f,.30f,.32f);
             RenderSettings.ambientGroundColor=new Color(.24f,.18f,.12f);
             Sun("Warm key",new Vector3(38,31,0),new Color(1,.83f,.68f),1.55f);
+            // ForwardBase must use the shadow caster, even with a brighter rim.
+            RenderSettings.sun=lamps[0];
             Sun("Cold fill",new Vector3(23,-53,0),new Color(.62f,.80f,1),.76f);
             Sun("Copper rim",new Vector3(27,161,0),new Color(1,.67f,.41f),2.1f);
             var shader=Resources.Load<Shader>("ArenaPlate");
@@ -275,12 +277,12 @@ namespace Gladiators
                 fx.Trail(duel.left,left,0,projection,hitStop?0:Alpha);
                 fx.Trail(duel.right,right,1,projection,hitStop?0:Alpha);}
             fx.End();
-            Vector3 key=armory?(studio==2?new Vector3(-.83f,.26f,-.35f):studio==1?new Vector3(-.31f,.57f,-.83f):new Vector3(.61f,.63f,-.68f)):
+            Vector3 key=armory?(studio==2?new Vector3(-.83f,.26f,-.35f):studio==1?new Vector3(-.73f,.54f,-.53f):new Vector3(.76f,.56f,-.58f)):
                 arena==1?new Vector3(-.48f,.81f,-.44f):arena==2?new Vector3(.74f,.69f,-.35f):
                 arena==3?new Vector3(-.74f,.84f,-.38f):new Vector3(.45f,.83f,-.43f);
             lamps[0].transform.rotation=Quaternion.LookRotation(-key);
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
-            lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.63f;
+            lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.82f;
             floorPass.enabled=!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }

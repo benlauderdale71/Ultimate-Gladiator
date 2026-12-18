@@ -71,7 +71,20 @@ Detailed warriors shift their weight during anticipation and follow-through. The
 
 After changing source geometry, run **Gladiators > Bake warrior surfaces** in Edit mode. The editor casts 48 visibility rays and eight thickness probes at each vertex of each detailed warrior. Keep the resulting `Anatomy*.bytes` files with their corresponding models. The two channels provide short-range occlusion, sheltered metal, and backlighting on thin skin. This calculation runs only during authoring.
 
-On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat and five in the Armory. The displacement is bounded to 2.28 mm and tapers away at UV seams. Performance uses the base geometry with the same baked surface data. The six existing grooms use strand-directed highlights.
+On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat and seven in the Armory. Eye spacing sets the scale of the brow ridge, lids, cheek and nasal relief on the animated mesh. The Jaguar mask keeps its original contours. Seam vertices stay fixed. Performance uses the base geometry and omits the additional near-field shadows and fine texture samples.
+
+Four seamless maps add relief, roughness and colour variation. The renderer projects each map in the rig’s rest coordinates so the surface follows a moving fighter. Leather selection uses the source colour and material properties, so some warm brown fabrics can also show grain. The short hair bake samples visible facial regions in the original UV layout. It adds 8,272 tapered strands to 15 warriors alongside the six original hair and fur sets. Some fighters use both. Painted features and the original GLBs remain part of the result.
+
+Rebuild the detail maps and hair guides from the repository root using Node and sharp. Use `--check` to compare the saved assets without rewriting them.
+
+```powershell
+node work/unity/BakeFinish.cjs --check
+node work/unity/BakeGroom.cjs --check
+node work/unity/BakeSurface.cjs --check
+node work/unity/BakeRidges.cjs --check
+```
+
+The editor also exports 768-pixel close-ups for the Viking, Zulu Warrior, Ming Guard and Onna-Bugeisha under `Unity/Logs`. Press **O** to cycle to Ultra, **V** for the Armory, **Z** to zoom in and **N** to compare light setups.
 
 [View the 20-warrior studio render](Warriors.jpg)
 

@@ -38,6 +38,11 @@ namespace Gladiators
             listener=eye;
             ReadProfiles(parent);eye.gameObject.AddComponent<AudioListener>();
             sound=eye.gameObject.AddComponent<AudioSource>();sound.playOnAwake=false; sound.spatialBlend=0;
+            foreach(var finish in new[]{"Dermis","Forging","Twill","Hide"}){
+                var map=Texture(finish);
+                map.wrapMode=TextureWrapMode.Repeat;
+                Shader.SetGlobalTexture("_"+finish,map);
+            }
             Shader.SetGlobalTexture("_WeaveMap",Texture("weave"));
             Shader.SetGlobalTexture("_ReliefMap",Texture("reliefAtlas"));
             Shader.SetGlobalTexture("_SkinMap",Texture("skinAtlas"));

@@ -117,6 +117,15 @@ namespace Gladiators
                 eye.Render();
                 Graphics.Blit(full,tile);
                 RenderTexture.active=tile;
+                // Save a native-resolution crop as well as the overview.
+                if(id==3||id==7||id==14||id==18){
+                    RenderTexture.active=full;
+                    var portrait=new Texture2D(2*Tile,2*Tile,TextureFormat.RGB24,false);
+                    portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
+                    File.WriteAllBytes(Path.Combine(Application.dataPath,"../Logs/Portrait-"+id+".jpg"),portrait.EncodeToJPG(97));
+                    Destroy(portrait);
+                    RenderTexture.active=tile;
+                }
                 proof.ReadPixels(new Rect(0,0,Tile,Tile),id%5*Tile,(3-id/5)*Tile,false);
                 if(id==19){
                     proof.Apply(false);

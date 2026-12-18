@@ -38,7 +38,9 @@ Shader "Gladiators/Sculpt" {
         // Evaluate the shared edge in pixels independently of triangle order.
         float span=length(mul((float3x3)UNITY_MATRIX_MV,a.p.xyz-b.p.xyz).xy);
         float pixels=span*_ScreenParams.y/max(.01,unity_OrthoParams.y);
-        return clamp(pixels/(_Preview>.5?7.0:10.0),1.0,_Preview>.5?5.0:3.0);
+        float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
+        float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
+        return clamp(pixels/spanLimit,1.0,_Preview>.5?7.0:3.0);
       }
       Factors detailLevel(InputPatch<Corner,3> patch){
         Factors f;
@@ -53,7 +55,7 @@ Shader "Gladiators/Sculpt" {
       [outputtopology("triangle_cw")]
       [outputcontrolpoints(3)]
       [patchconstantfunc("detailLevel")]
-      [maxtessfactor(5.0)]
+      [maxtessfactor(7.0)]
       Corner refine(InputPatch<Corner,3> patch,uint i:SV_OutputControlPointID){return patch[i];}
       float3 projectCorner(float3 p,Corner c){
         float3 v=c.p.xyz-p;
@@ -79,6 +81,15 @@ Shader "Gladiators/Sculpt" {
                            w.z*c.n*(c.data.a-.502)*c.data.b;
         float millimetres=lerp(5.2,1.65,smoothstep(1.43,1.56,v.texcoord1.y));
         v.vertex.xyz+=ridgeVector*(millimetres*.001);
+        if(v.texcoord1.y>1.36&&_ContactQuality>.5){
+            float3 center=float3((_Eyes.x+_Eyes.y)*.5,_Eyes.z,(_Eyes.w+_OtherEye)*.5);
+            float spacing=max(1,_Eyes.y-_Eyes.x);
+            float3 face=(v.texcoord1.xyz*float3(1000,1000,-1000)-center)*(64/spacing);
+            float move=faceRelief(face,_Fighter,_Blink,_Effort)*(.001*spacing/64);
+            // Seam vertices have zero displacement even where normals differ.
+            float3 direction=w.x*a.n*a.data.b+w.y*b.n*b.data.b+w.z*c.n*c.data.b;
+            v.vertex.xyz+=direction*move;
+        }
         v.texcoord2.xyz=w.x*a.bind+w.y*b.bind+w.z*c.bind;
         return vertex10(v);
       }

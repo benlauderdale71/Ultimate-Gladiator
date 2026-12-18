@@ -58,11 +58,11 @@
    // One broad key and a colder softbox. Direction is shared with the
    // shadow camera. Half-vector widths account for microfacet variance.
    float3 key10(){
-     if(studio>.5)return normalize(studio>1.5?float3(-.83,.26,.35):float3(-.31,.57,.83));
+     if(studio>.5)return normalize(studio>1.5?float3(-.83,.26,.35):float3(-.73,.54,.53));
      if(environment>2.5)return normalize(float3(-.74,.84,.38));
      if(environment>1.5)return normalize(float3(.74,.69,.35));
      if(environment>.5)return normalize(float3(-.48,.81,.44));
-     return normalize(lerp(float3(.45*tone,.83,.43),float3(.61,.63,.68),armory));
+     return normalize(lerp(float3(.45*tone,.83,.43),float3(.76,.56,.58),armory));
    }
    float fifth10(float x){float xx=x*x;return xx*xx*x;}
    float3 highlights10(float3 n,float3 l,float3 t,float aniso,float rough,float3 f0){
@@ -111,9 +111,9 @@
      float3 wrap=(lerp(((float3)dot(geomN,l)),((float3)(ndl)),float3(.32,.62,.82))+diffusion)/(1.0+diffusion);
      float3 direct=lerp(((float3)max(0.0,ndl*.958+.042)),clamp(wrap,0.0,1.0),skin);
      float3 ambient=lerp(float3(.133,.124,.124),float3(.23,.291,.389),.5+.5*n.y);
-     ambient*=float3(.84,.82,.81);ambient+=.016*armory+.70*ndf*fillTint;
+     ambient*=float3(.51,.54,.58);ambient+=.008*armory+.38*ndf*fillTint;
      float3 trans=lerp(((float3)(.135)),float3(.39,.24,.19),skin);
-     light=ambient+direct*key*lerp(trans,((float3)(1.0)),shade);
+     light=ambient+direct*key*(1.32+.16*armory)*lerp(trans,((float3)(1.0)),shade);
      float3 col=albedo*light*(1.0-.86*metal);
      float3 f0=lerp(((float3)(.034-.008*skin)),albedo,metal);
      float aniso=(.29*metal+.145*cloth)*alignment;
@@ -177,6 +177,7 @@
    }
 
 #include "Portrait.cginc"
+#include "Relief.cginc"
 float4 fragment10(StageVertex IN):SV_Target {
     float3 vPosition=IN.view, vLocal=IN.rest, restN=IN.bindNormal, N=IN.normal;
     float2 mapped=flipUV(IN.uv);
@@ -204,7 +205,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float quality=smoothstep(.0005,.042,det*det/max(1e-28,lengths));
     tu*=rsqrt(max(1e-16,dot(tu,tu)));
     tv=cross(geomN,tu)*sign(det);
-    float mappedResponse=quality*smoothstep(.10,.49,normalSample.z);
+    float mappedResponse=1.25*quality*smoothstep(.10,.49,normalSample.z);
     float3 n=normalize(geomN*max(.45,normalSample.z)+mappedResponse*(tu*normalSample.x+tv*normalSample.y));
     // Filter the specular lobe by the unresolved normal cone. Do not bias
     // texture LOD toward sharper mips. The source maps are already large.
@@ -293,7 +294,7 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     skin*=1.0-eye;
     float ao=contact10(geomN,IN.screen,vPosition);
     float3 l=key10();
-    float shade=SHADOW_ATTENUATION(IN);
+    float shade=min(SHADOW_ATTENUATION(IN),proximity11(IN.screen,vPosition,l));
     float patina=grain3(vLocal*float3(37.0,48.0,37.0)+complexion.w);
     float wear=(1.0-integrity)*smoothstep(.28,.81,patina);
     float pore=0.0,weave=0.0,grind=0.0;
@@ -361,6 +362,8 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     albedo*=1.0+skin*((patina-.5)*.092+float3(.077,-.079,-.053)*(.27+.47*cheek+.73*flush));
     rough=lerp(rough,.553-.188*oil-.28*pore-.18*facialShine,.69*skin);
     rough=clamp(rough+metal*(.165*wear-.21*grind)-.135*weave,.218,.93);
+    finish11(frame,vLocal,restN,faceMM,flesh,skin,cloth,metal,eye,sheltered,albedo,n,rough);
+    rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     float3 light;
     float3 thread=rotate10(frame,float3(0.0,1.0,0.0));
@@ -372,14 +375,27 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     float skySide=saturate(dot(n,normalize(float3(.39,.79,.48))));
     float coolStage=(_Venue==1.0||_Venue==2.0)?1.0:0.0;
     float3 border=lerp(float3(.46,.68,1.0),float3(1.0,.50,.21),coolStage);
-    col*=lerp(.74,1.15,smoothstep(-.29,.77,dot(geomN,l)))+.055*skySide;
-    col+=border*grazed*grazed*ao*(.082+.49*sqrt(albedo)+.49*metal+.12*cloth);
+    // Preserve material colour in shade while reducing fill on occluded planes.
+    float sideLight=smoothstep(-.29,.77,dot(geomN,l));
+    col*=lerp(.58,1.09,sideLight)+.039*skySide;
+    col*=lerp(.69,1.0,shade)*lerp(1.0,ao,.42);
+    col+=sqrt(albedo)*float3(.098,.033,.016)*skin*(1.0-shade)*ao;
+    col+=border*grazed*grazed*ao*(.033+.33*sqrt(albedo)+.37*metal+.069*cloth);
     float3 reflected=reflect(-view10,n);
     float ribbon=reflected.y-.26+.37*reflected.x;
     float bandLight=exp2(-ribbon*ribbon/(.005+.08*rough*rough));
-    col+=float3(.85,.92,1.0)*bandLight*(.075+.23*edgeMetal)*metal*ao;
+    float softbox=exp2(-pow(abs(reflected.x+.32*reflected.y+.44),2.0)/(.004+.056*rough*rough));
+    col+=float3(.85,.92,1.0)*bandLight*(.105+.34*edgeMetal)*metal*ao;
+    col+=float3(1,.82,.56)*softbox*metal*ao*(.55-.49*rough)*(.44+albedo);
+    col*=1-.36*metal*smoothstep(.13,.43,abs(reflected.y+.15))*(1-shade*.66);
     col+=float3(.46,.096,.041)*through*(.19+.81*grazed)*(1.0-saturate(dot(geomN,l)));
     col+=float3(.066,.083,.102)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
+    // Absorb light below overhangs, leave a warm grazing response at the terminator.
+    float wrappedShadow=1.0-smoothstep(-.25,.53,dot(n,l));
+    col*=1-.29*wrappedShadow*(1-.33*skin);
+    col*=1-sheltered*(.21+.26*cloth+.21*metal);
+    float luma=dot(col,float3(.2126,.7152,.0722));
+    col=lerp(luma.xxx,col,.92+.065*skin);
     col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
