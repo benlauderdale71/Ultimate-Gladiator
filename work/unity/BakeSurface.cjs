@@ -117,7 +117,7 @@ const output=result
     dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
     // Feather compression marks in the thin nasal wings without
     // blurring eyelids, jewellery, war paint or the nostril openings.
-    if(role9==18.0){
+    if(role9==18.0||role9==19.0){
         float nose=gauss11(float2(mx/18,(my+36)/15))*face;
         float blemish=smoothstep(.024,.14,dot(blurred-d,float3(.26,.62,.12)));
         albedo=lerp(albedo,GammaToLinearSpace(blurred),nose*.74*blemish);
@@ -135,6 +135,18 @@ const output=result
         n=normalize(lerp(n,geomN,.87*nasal));rough=lerp(rough,.49,nasal);
         ao=lerp(ao,max(ao,.84),nasal);shade=lerp(shade,max(.77,shade),nasal);
         shelter*=1-.86*nasal;
+    }
+    if(role9==19.0) {
+        // Break up the baked band of white light above the left brow
+        // and around the nose. Preserve the live key and iris highlights.
+        float forehead=gauss11(float2((mx-31)/19,(my-27)/14));
+        float nose=gauss11(float2(mx/18,(my+30)/16));
+        float plane=face*saturate(forehead+nose+.52*cheek)*(1-eye);
+        float pale=smoothstep(.41,.68,dot(d,float3(.24,.64,.12)));
+        float3 pigment=clamp(diffuseMean,float3(.29,.15,.10),float3(.56,.345,.238));
+        albedo=lerp(albedo,GammaToLinearSpace(pigment),plane*pale*.84);
+        rough=lerp(rough,.52,plane*.81);
+        n=normalize(lerp(n,geomN,.46*plane));
     }
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(`)
@@ -164,6 +176,15 @@ const output=result
     col+=metal*glintLine*ao*shade*(.26+.85*sheen)*float3(.88,.94,1);
     float rush=flush*skin*ao;
     col+=rush*pow(saturate(dot(n,normalize(view10+l))),105)*float3(.073,.058,.044);
+    // Suppress baked highlights on the chin's underside. Locate
+    // the jaw in bind space so the repair follows a turning head.
+    if(role9==18.0||role9==11.0||role9==17.0||role9==19.0){
+        float under=smoothstep(76,95,-my+.006*mx*mx)*(1-smoothstep(105,134,-my));
+        float lower=under*(1-smoothstep(48,74,mx))*smoothstep(-94,-53,faceMM.z);
+        float3 jaw=role9==18.0?float3(.274,.153,.091):role9==11.0?float3(.122,.060,.035):float3(.095,.041,.023);
+        float3 bounce=jaw*(.38+.48*max(0,dot(geomN,l))+.27*shade);
+        col=lerp(col,min(col,bounce+col*.09),lower);
+    }
     col=wounds10`)
  .replace('    col=lerp(col,max(col,albedo*.35),eye)',`    // Separate the fighters from the scenery with a broad side key,
     // grazing reflections on bevels and warm light through thin tissue.

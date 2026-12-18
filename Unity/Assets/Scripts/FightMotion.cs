@@ -94,6 +94,7 @@ namespace Gladiators
         Matrix4x4 rightArm,leftArm,rightHand,leftHand;
         Vector4[] articulation;
         void BindMotion(){
+            LoadStrikeData();
             articulation=new Vector4[rest.Length];
             for(int i=0;i<rest.Length;i++){
                 Vector3 p=rest[i];
@@ -105,7 +106,7 @@ namespace Gladiators
             }
         }
         void ResetAction(){
-            linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
+            measured=default;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
             engaged=false;
             driveState=driveVelocity=rotationState=rotationVelocity=0;
             blendIn=impactAge=bodyHit=legHit=stepBack=stepIn=cutLow=0;
@@ -125,6 +126,8 @@ namespace Gladiators
             if(landmarks==null)return;
             engaged=true;
             linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
+            linkAge=age;
+            FollowCapture(actor.attack,age,dt);
             TraceStroke(actor,age,dt);
             var s=styles[fighter.id];
             var a=actor.attack;
@@ -205,11 +208,11 @@ namespace Gladiators
             var goal=new Vector3(.015f*sway+.012f*gait+.029f*run+.011f*toeOff+s.travel*drive-.093f*retreat,
                 -dip+.009f*toeOff,.012f*Mathf.Cos(phase)+gait*.019f+rollStep*.012f)*combat;
             goal+=new Vector3(technique.x,technique.y,technique.z)*(.01f*motionScale);
-            goal=Vector3.ClampMagnitude(goal,.191f);
+            goal=Vector3.ClampMagnitude(goal+measured.mass,.191f);
             goal+=new Vector3(-.082f*gut-.036f*low,-.077f*gut-.106f*low,0);
             shift=Vector3.LerpUnclamped(shift,goal,alpha);
             waist=Mathf.LerpUnclamped(waist,(bend+7*retreat-1.6f*sway-2.3f*run)*combat-18*gut-7*low,poseMix);
-            turn=Mathf.LerpUnclamped(turn,s.turn*rotate+technique.yaw*motionScale+combat*(3.2f*sway-5*gait+2.7f*rollStep)-11*gut,poseMix);
+            turn=Mathf.LerpUnclamped(turn,measured.winding+measured.hip+s.turn*rotate+technique.yaw*motionScale+combat*(3.2f*sway-5*gait+2.7f*rollStep)-11*gut,poseMix);
             look=Mathf.LerpUnclamped(look,-waist*.67f-2.2f*combat,alpha);
             armArc=Mathf.LerpUnclamped(armArc,arc+combat*(3.1f*sway+3*gait)-12*gut,poseMix);
             offArc=Mathf.LerpUnclamped(offArc,guard+combat*(3.1f*Mathf.Cos(phase)-4*gait)-16*gut,poseMix);
@@ -245,7 +248,7 @@ namespace Gladiators
             // Move both grips in the same frame for a two-handed action.
             // A shield and the drawing hand on a bow can move independently.
             Vector3 hand=rightArm.MultiplyPoint3x4(origin);
-            Vector3 travel=(Vector3)handPath*.001f-headCorrection*(.72f*aim);
+            Vector3 travel=(Vector3)handPath*.001f-torsoCorrection*aim+measured.grip*(1-aim);
             bool bow=fighter.id==4||fighter.id==17;
             // An intercepted blade turns away at the grip. On defense, give
             // ground at the forearm before the shield springs back.
@@ -290,7 +293,7 @@ namespace Gladiators
         struct Support {
             internal bool down;
             internal float unlocking;
-            internal float anchor,releaseX;
+            internal float anchor,releaseX,releaseZ,anchorZ;
             internal Vector3 ankle,knee;
             internal Matrix4x4 sweep;
             internal bool sweeping;
@@ -308,6 +311,7 @@ namespace Gladiators
             // Use the load-bearing part of the boot. Locking the ankle makes
             // the toes skate whenever the heel rolls over the planted sole.
             float world=soleCenters[side].x+floorX;
+            float depth=soleCenters[side].z;
             float lift=soleCenters[side].y+floorY;
             // Rotate raised kicks into the same strike zone used by the duel.
             // The hip pivot preserves shin length and the supporting boot's lock.
@@ -323,14 +327,17 @@ namespace Gladiators
                     f.sweeping=true;
                 }
             }
-            if(f.down&&lift>.032f)f.down=false;
-            if(f.down&&Mathf.Abs(world-f.anchor)>.144f){
+            if(f.down&&lift>.029f)f.down=false;
+            if(f.down&&(Mathf.Abs(world-f.anchor)>.112f||Mathf.Abs(depth-f.anchorZ)>.084f)){
                 // Transfer to the next support over a small lift. An abrupt
                 // reset to zero here used to pull the boot along the floor.
-                f.down=false;f.unlocking=.133f;f.releaseX=f.anchor-world;
+                f.down=false;f.unlocking=.15f;
+                f.releaseX=f.anchor;f.releaseZ=f.anchorZ;
             }
-            if(!f.down&&f.unlocking<=0&&lift<.019f){f.down=true;f.anchor=world+f.ankle.x;}
-            float travel=f.down?Mathf.Clamp(f.anchor-world,-.124f,.124f):0;
+            if(!f.down&&f.unlocking<=0&&lift<.024f){
+                f.down=true;f.anchor=world+f.ankle.x;f.anchorZ=depth+f.ankle.z;
+            }
+            float travel=f.down?f.anchor-world:0;
             float raised=side==0?stepIn:stepBack;
             var goal=new Vector3(travel,Mathf.Clamp(-lift,0,.036f),0);
             if(!f.down){
@@ -338,20 +345,31 @@ namespace Gladiators
                 // touchdown, and absent for jumps and high kicks.
                 var pace=rhythm[fighter.id];
                 float swing=Ramp(.014f,.064f,lift)*Ramp(.205f,.105f,lift)*Ramp(.055f,0,floorY);
-                goal.y+=.037f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(f.unlocking/.133f))*Ramp(.09f,0,lift);
+                goal.y+=.037f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(f.unlocking/.15f))*Ramp(.09f,0,lift);
                 goal.y+=swing*(.014f*raised+.00038f*(pace.step-16));
                 goal.z=(side==0?1:-1)*.001f*pace.step*swing;
             }
             f.ankle=Vector3.LerpUnclamped(f.ankle,goal,1-Mathf.Exp(-dt*(f.down?122:29)));
-            if(f.down)f.ankle.x=travel;
-            else if(f.unlocking>0){
-                float liftTime=1-f.unlocking/.133f;
-                f.ankle.x=Mathf.Lerp(f.releaseX,0,Ramp(.1f,.92f,liftTime));
-                f.ankle.y=Mathf.Max(f.ankle.y,.046f*Mathf.Sin(Mathf.PI*liftTime)-lift);
+            if(f.down){
+                f.ankle.x=travel;f.ankle.z=f.anchorZ-depth;
+            }else if(f.unlocking>0){
+                // Interpolate in world space. Blending the initial offset
+                // towards zero lets the whole lunge drag the sole on frame two.
+                float unload=1-f.unlocking/.15f;
+                float swing=Ramp(.14f,.87f,unload);
+                float blend=1-Ramp(.07f,.19f,lift);
+                float toe=Mathf.Sin(Mathf.PI*unload);
+                var landing=new Vector3(f.releaseX-world,0,f.releaseZ-depth);
+                landing*=1-swing;
+                landing.z+=(side==0?1:-1)*.017f*toe*toe;
+                landing=Vector3.ClampMagnitude(landing,.235f);
+                f.ankle.x=Mathf.Lerp(f.ankle.x,landing.x,blend);
+                f.ankle.z=Mathf.Lerp(f.ankle.z,landing.z,blend);
+                f.ankle.y=Mathf.Max(f.ankle.y,.055f*toe-lift);
             }
             // Solve the knee on the intersection of the thigh and shin spheres.
             // Use the existing knee plane to preserve kicking direction.
-            Vector3 h=hip+shift,d=ankle+f.ankle-h;
+            Vector3 h=hip+Pelvis(side),d=ankle+f.ankle-h;
             float len=d.magnitude;
             if(len<.03f){f.knee=Vector3.zero;return;}
             Vector3 axis=d/len,pole=Vector3.ProjectOnPlane(knee-hip,ankle-hip);
@@ -362,10 +380,13 @@ namespace Gladiators
             Vector3 target=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,u-along*along));
             f.knee=Vector3.ClampMagnitude(target-knee,.137f);
         }
+        Vector3 Pelvis(int side)=>shift+torsoCorrection*.34f+
+            Vector3.right*(side==0?-1:1)*measured.support;
         Vector3 LegOffset(int side,float y,float hip,float bend){
             var leg=support[side];
             float boot=1-Ramp(.17f,.53f,y);
-            return leg.ankle*boot+shift*hip+(leg.knee-shift*.5f)*bend;
+            var pivotOffset=Pelvis(side);
+            return leg.ankle*boot+pivotOffset*hip+(leg.knee-pivotOffset*.5f)*bend;
         }
         Vector3 LimbPoint(Vector3 p,Vector3 restPoint,float arm,float hand,float pelvis,float bend){
             if(arm!=0){

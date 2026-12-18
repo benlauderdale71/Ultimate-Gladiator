@@ -1,6 +1,6 @@
 'use strict'
 // Run from the repository root with a directory containing the previous
-// Portrait-N.jpg files and the corresponding Editor.log from Verify.
+// Portrait-N.jpg and Profile-N-*.jpg files and the corresponding Editor.log from Verify.
 const fs=require('node:fs'),path=require('node:path')
 const dir='Unity/Logs/',roster=require('../../Unity/Assets/Resources/Roster.json').fighters
 const baseline=process.argv[2]
@@ -24,20 +24,28 @@ const rows=fs.readFileSync(dir+'Motion-Checks.csv','utf8').trim().split(/\r?\n/)
 const uri=n=>{const b=fs.readFileSync(n+'.jpg');if(b[0]!=255||b[1]!=216)throw Error(n);return 'data:image/jpeg;base64,'+b.toString('base64')}
 const run=fs.readFileSync(dir+'Editor.log','utf8').split('GLADIATORS_VERIFY_START').pop()
 const topology=[...run.matchAll(/^SURFACE (\d+) extra=(\d+) source=(\d+) drawn=(\d+) facial=(\d+) closed=(\d+)/gm)]
+const history=fs.readFileSync(path.join(baseline,'Editor.log'),'utf8').split('GLADIATORS_VERIFY_START').pop()
+const previousRoutes=[...history.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
 const routes=[...run.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
-if(topology.length!==20||routes.length!==40)throw Error('Missing surface or combo checks')
+if(topology.length!==20||routes.length!==40||previousRoutes.length!==40)throw Error('Missing surface or combo checks')
 const entries=roster.map(({id,title,combos})=>{
  const [name,...nums]=rows[id].split(',')
  if(name!==title||nums.length!==8||nums.some(v=>!Number.isFinite(+v)))throw Error(name)
  const mesh=topology[id].slice(1).map(Number)
  if(mesh[0]!==id||mesh[3]<=mesh[2])throw Error('Surface '+id)
  const moves=combos.map(({name,keys},j)=>{
-  const row=routes[id*2+j]
+  const row=routes[id*2+j],old=previousRoutes[id*2+j]
+  if(old.slice(1,5).join()!==row.slice(1,5).join())throw Error('Changed route '+keys)
   if(+row[1]!==id||row[2]!==keys||+row[3]!==keys.length||row[4]!=='1')throw Error('Route '+keys)
   return name+'  /  '+keys.toUpperCase().split('').join(' ')
  })
- return {title,mesh,moves,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
+ const earlier=[-1,1].map(side=>uri(path.join(baseline,'Profile-'+id+'-'+side)))
+ const peaks=combos.flatMap((_,j)=>[previousRoutes,routes].map(list=>+list[id*2+j][5]))
+ return {title,mesh,moves,earlier,peaks,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
 })
+const peak=list=>list.map(row=>+row[5])
+const oldPeak=peak(previousRoutes),newPeak=peak(routes)
+console.log('Peak head step, 40 routes. Prior / new means',average(oldPeak.map(v=>[v]),0),average(newPeak.map(v=>[v]),0),'max',Math.max(...oldPeak),Math.max(...newPeak),'lower',newPeak.filter((v,i)=>v<oldPeak[i]).length)
 const rowsByFighter=['Warrior,Source triangles,Refined triangles,Added vertices,Facial vertices,Closed loops,First route,First hits,First peak head step (mm),Second route,Second hits,Second peak head step (mm)']
 for(let i=0;i<20;i++){
  const {mesh,title}=entries[i]
@@ -49,11 +57,18 @@ const script=html.split('<script>')[1].split('</script>')[0]
 const assert=require('assert/strict')
 const elements={},document={getElementById(k){return elements[k]??={add(){},style:{setProperty(k,v){this[k]=v}},getBoundingClientRect(){return {left:10,width:100}}}}}
 require('vm').runInNewContext(script,{document,Option:function(){}})
-assert.equal(elements.name.textContent,roster[7].title)
-assert.equal(elements.leftView.src,entries[7].angles[0]);assert.equal(elements.rightView.src,entries[7].angles[1])
-for(let i=0;i<20;i++){elements.next.onclick();let e=entries[(i+8)%20];assert.equal(elements.prior.src,e.prior);assert.equal(elements.current.src,e.current);assert.equal(elements.name.textContent,e.title)}
-elements.prev.onclick();assert.equal(elements.name.textContent,roster[6].title)
-elements.pick.value='0';elements.pick.onchange();assert.equal(elements.name.textContent,roster[0].title)
+assert.equal(elements.name.textContent,roster[1].title)
+assert.equal(elements.leftView.src,entries[1].angles[0]);assert.equal(elements.rightView.src,entries[1].angles[1])
+for(let i=0;i<20;i++){elements.next.onclick();let e=entries[(i+2)%20];assert.equal(elements.prior.src,e.prior);assert.equal(elements.current.src,e.current);assert.equal(elements.name.textContent,e.title)
+ for(let side=0;side<2;side++){
+  elements['view'+side].onclick()
+  assert.equal(elements.prior.src,e.earlier[side]);assert.equal(elements.current.src,e.angles[side])
+ }
+ elements.view2.onclick()
+ assert.equal(elements.current.src,e.current)
+}
+elements.prev.onclick();assert.equal(elements.name.textContent,roster[0].title)
+elements.pick.value='18';elements.pick.onchange();assert.equal(elements.name.textContent,roster[18].title)
 elements.split.value='70';elements.split.oninput();assert.equal(elements.stage.style['--p'],'70%')
 console.log('Viewer tested for',entries.length,'fighters',html.length,'bytes')
-fs.writeFileSync(dir+'Warrior-Review.html',html)
+fs.writeFileSync(dir+'Warrior-Mesh-Review.html',html)

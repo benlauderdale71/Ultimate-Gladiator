@@ -142,7 +142,7 @@ namespace Gladiators
                     tex.wrapMode=TextureWrapMode.Clamp;
                 }
             }
-            RefineMesh();
+            RefineMesh();BindPlates();
             bodyFilter=root.gameObject.AddComponent<MeshFilter>();
             bodyFilter.sharedMesh=mesh;
             basicShader=Resources.Load<Shader>("Forge");
@@ -260,6 +260,7 @@ namespace Gladiators
         }
         void Upload(){
             Comb(skinFlash);
+            if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
             Mesh target=FullSurface?refined:mesh;
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
             target.SetVertices(FullSurface?surfacePoints:points);target.SetNormals(FullSurface?surfaceNormals:normals);
@@ -273,6 +274,8 @@ namespace Gladiators
             gear.Dispose();
             Object.Destroy(root.gameObject);
             Object.Destroy(skin);
+            if(plates!=null)foreach(var guard in plates)Object.Destroy(guard.mesh);
+            if(enamel)Object.Destroy(enamel);
             Object.Destroy(refined);
             Object.Destroy(mesh);
             foreach(var tex in maps) Object.Destroy(tex);

@@ -16,36 +16,48 @@ details{margin-top:19px;color:#c4c9cd;font-size:14px}summary{cursor:pointer;colo
 @media(max-width:800px){section{display:flex;flex-direction:column;gap:13px}main{padding:16px}header b{font-size:14px}header small{font-size:10px}section{padding:17px 0}nav{margin:10px 0 16px}}
 .profiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
 .profiles img{position:static;display:block;aspect-ratio:1;height:auto;border:1px solid #403930}
+button[aria-pressed=true]{background:#dfbd85;color:#161513;border-color:#dfbd85}
+.views{margin:6px 0 14px;flex-wrap:wrap}.views button{flex:auto;font-size:14px;padding:10px}
 #mesh{font-variant-numeric:tabular-nums}
 #routes{white-space:pre-line;font:600 16px/1.65 system-ui;color:#a3ded3}
 </style><main>
 <header><b>Bloodlines of War</b><small>Unity &nbsp; / &nbsp; Character study</small></header>
-<section><div><figure id="stage" style="--p:50%"><img id="current" alt="Current Unity render"><img id="prior" alt="Previous Unity render"><i></i><span>PRIOR</span><span>CURRENT</span></figure>
+<section><div><nav class="views" aria-label="Lighting and angle"><button id="view2">Studio</button><button id="view0">Reverse</button><button id="view1">Warm light</button></nav><figure id="stage" style="--p:50%"><img id="current" alt="Current Unity render"><img id="prior" alt="Previous Unity render"><i></i><span>PRIOR</span><span>CURRENT</span></figure>
 <input aria-label="Reveal the previous render" type="range" min="0" max="100" value="50" id="split"><small>Current mesh &nbsp; / &nbsp; Side lighting</small><div class="profiles"><img id="leftView" alt="Reverse angle under side lighting"><img id="rightView" alt="Alternate angle under side lighting"></div></div>
 <div><small id="index"></small><nav><button id="prev" aria-label="Previous warrior">←</button><select id="pick" aria-label="Warrior"></select><button id="next" aria-label="Next warrior">→</button></nav>
-<h1 id="name"></h1><p>Drag the divider to compare the meshes and shading under matching studio lighting. Move it fully left for the current portrait.</p>
+<h1 id="name"></h1><p>Drag the divider to compare the meshes and shading under matching lighting. Move it fully left for the current portrait.</p>
 <small>Surface &nbsp; / &nbsp; Triangles before GPU subdivision</small>
 <p id="mesh"></p><small>Combos &nbsp; / &nbsp; Both finishers verified</small><p id="routes"></p>
-<small>Motion &nbsp; / &nbsp; 7 attack sequences</small>
+<small>Motion &nbsp; / &nbsp; Seven attacks and two combo loops</small>
 <table><thead><tr><th>Measurement</th><th>Prior</th><th>Current</th></tr></thead><tbody id="numbers"></tbody></table>
 <details open><summary>Reading the measurements</summary><p>At 60 samples per second, the head value measures how abruptly the head changes velocity. The foot value measures horizontal movement while the sole stays within 22 mm of the floor. Both are in millimetres, per frame squared and per frame respectively.</p>
+<p>A and B correspond to the two combos in order above. Peak head step is the largest distance the head travels in one frame of the Armory preview.</p>
 <p>Weapon travel totals the length of the tip path across all seven sequences. A shorter path can mean a tighter swing or lost reach. These measurements alone cannot establish natural technique.</p></details></div></section>
-<footer>Unity 6.5 &nbsp; · &nbsp; Previous build d7d72c1 &nbsp; · &nbsp; 768 × 768 native portraits &nbsp; · &nbsp; 20 warriors &nbsp; · &nbsp; 140 sampled sequences per build</footer></main>
+<footer>Unity 6.5 &nbsp; · &nbsp; Previous build a4e0042 &nbsp; · &nbsp; 768 × 768 native portraits &nbsp; · &nbsp; 20 warriors &nbsp; · &nbsp; 140 sampled sequences per build</footer></main>
 <script>
 const entries=DATA14,by=id=>document.getElementById(id),pick=by('pick'),stage=by('stage'),split=by('split')
 entries.forEach((e,i)=>pick.add(new Option(e.title,i)))
+let view=2
+function angle(k){
+ view=k
+ const e=entries[+pick.value]
+ for(let i=0;i<3;i++)by('view'+i).ariaPressed=String(i===view)
+ by('prior').src=k===2?e.prior:e.earlier[k]
+ by('current').src=k===2?e.current:e.angles[k]
+}
+for(let i=0;i<3;i++)by('view'+i).onclick=()=>angle(i)
 function show(j){
  const i=(j+entries.length)%entries.length,e=entries[i]
  pick.value=i
  by('index').textContent='Warrior '+String(i+1).padStart(2,'0')+' / 20'
  by('name').textContent=e.title
- by('prior').src=e.prior
- by('current').src=e.current
+ angle(view)
  by('leftView').src=e.angles[0]
  by('rightView').src=e.angles[1]
  by('routes').textContent=e.moves.join('\n')
- by('mesh').textContent=e.mesh[2].toLocaleString('en-US')+' to '+e.mesh[3].toLocaleString('en-US')+' triangles. '+e.mesh[1].toLocaleString('en-US')+' added vertices.'
- by('numbers').innerHTML=['Head change','Low foot travel','Weapon travel (m)','Low foot pairs'].map((k,j)=>'<tr><td>'+k+'</td><td>'+e.metrics[2*j].toFixed(j===3?0:2)+'</td><td>'+e.metrics[2*j+1].toFixed(j===3?0:2)+'</td></tr>').join('')
+ by('mesh').textContent=e.mesh[2].toLocaleString('en-US')+' to '+e.mesh[3].toLocaleString('en-US')+' triangles. '+e.mesh[1].toLocaleString('en-US')+' added vertices.'+([1,18].includes(i)?' Two separately fitted guards add 5,760 triangles across both shoulders.':'')
+ const values=e.metrics.concat(e.peaks)
+ by('numbers').innerHTML=['Head change','Low foot travel','Weapon travel (m)','Low foot pairs','Peak head step A (mm)','Peak head step B (mm)'].map((k,j)=>'<tr><td>'+k+'</td><td>'+values[2*j].toFixed(j===3?0:2)+'</td><td>'+values[2*j+1].toFixed(j===3?0:2)+'</td></tr>').join('')
 }
 function change(){stage.style.setProperty('--p',split.value+'%')}
 function move(e){let box=stage.getBoundingClientRect();split.value=100*(e.clientX-box.left)/box.width;change()}
@@ -56,5 +68,5 @@ split.oninput=change
 pick.onchange=()=>show(+pick.value)
 by('prev').onclick=()=>show(+pick.value-1)
 by('next').onclick=()=>show(+pick.value+1)
-show(7)
+show(1)
 </script></html>

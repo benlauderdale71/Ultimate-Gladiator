@@ -32,6 +32,12 @@ Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. 
 
 [Weapon references and interpretation by fighter](Weapon-References.md)
 
+### Comparing the two builds
+
+The mesh viewer opens on the Samurai. Use **Studio**, **Reverse** and **Warm light** to compare the same angle in both builds. Slide the divider left for the new geometry. To generate the viewer, save the previous run's `Editor.log`, portraits and both profiles for all 20 warriors in a separate directory and follow the motion measurement instructions below.
+
+For synchronized combo review, save the previous ten `Routes-N.mp4` files before recording. After recording the new ten, run `node work/unity/CompareCombos.cjs <previous-chapter-folder>` at the repository root. Open `Unity/Logs/Warrior-Combo-Comparison.html` in a browser with H.264 support. Select one of the 40 routes, scrub the 96 ticks, or play it at quarter, half or full speed. The viewer embeds the local video files. Pause to compare exact frames as two playing video streams can drift.
+
 ### Combo recordings
 
 **Gladiators > Record combo sequences** records both routes for each of the 20 warriors. The editor simulates attack buttons against a neutral practice opponent at a starting separation of 1.10 game units. The recorder checks each hit count and finisher, uses a fixed close camera, and writes a silent 64-second MP4 and ten chapters under Unity/Logs. Each chapter includes both routes for two warriors in roster order. The camera in a playable match still frames the entire lane. From the repository root, run `node work/unity/tests/CheckComboReplay.cjs` after recording to check the input order, hits, finishers, chapter durations and frame counts against the roster and editor log.
@@ -112,13 +118,23 @@ The rig retains outgoing motion during changes of pose. Each attack has a contin
 
 ### Movement and contact
 
-The detailed rig blends orientation separately from stretch around each bone’s weighted centre. Combo links accelerate between fixed hit ticks. The incoming hand path depends on the previous cut, check or repeated attack. A blocked projectile leaves the shooter’s wrist alone. The direction of a cut, hit location, armor and shield change how the defender turns or folds. This is procedural animation on the existing authored tracks.
+The detailed rig blends orientation separately from stretch around each bone’s weighted centre. Combo links accelerate between fixed hit ticks. The incoming hand path depends on the previous cut, check or repeated attack. A blocked projectile leaves the shooter’s wrist alone. The direction of a cut, hit location, armor and shield change how the defender turns or folds. Capture mode also blends movement from performed strikes into these tracks. During chained attacks the next clip picks up partway through its preparation and rejoins the authored trajectory at first contact. The foot solver stores a world-space plant along both floor axes and uses a short raised step when it runs out of reach.
+
+### Captured movement and credits
+
+The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap.cs.cmu.edu/). The database was created with funding from NSF EIA-0196217.
+
+The 13 strike windows come from Carnegie Mellon Graphics Lab clips 02_05, 02_07, 02_08, 02_09, 74_03 and 74_05. The [Bruce Hahne BVH conversion in cmu-mocap](https://github.com/una-dinosauria/cmu-mocap/tree/09a07f54f3bbb58797325f009282d0b2048a2871/data) provides 120 Hz joint rotations. To reproduce the bake, place these six BVH files under `data/002` and `data/074` as in that repository and run `node work/unity/BakeCapture.cjs <path-to-data>`. Append `--check` to compare against the committed curves.
+
+`StrikeCurves.bytes` contains only derived, attack-relative motion. The bake solves world joint positions, normalizes scale by torso length and aligns the forward axis to extension. It removes the straight-line component between the endpoints and resamples the wind-up and recovery separately. At runtime the rig uses the 33 samples per window for torso travel, shoulder and pelvis turn, limb follow-through and stance changes. Capture mode chooses different curves for the initial and return strikes. The contact constraint takes priority at impact. The performers supply shared motion references for melee attacks. The detailed fighters still use the original bodies, weapon rigs, procedural responses and game timing.
 
 Detailed warriors shift their weight during anticipation and follow-through. The chest and neck respond separately to a hit, while a low hit lowers the upper body. The same upper-body transform drives the grip sockets. Low kicks pivot from the hip toward the leg hit zone. The simulation still owns reach, health, hit ticks and movement. The render pass waits for both poses before positioning the effects at the face, torso, leading knee, shield or hand. Foot contact shadows follow the lowest points of each boot. The illustrated and classic modes retain their original animation.
 
 [View the first special contact for each warrior](Strikes.jpg). The editor captures these frames in roster order, four per row, during **Gladiators > Verify arena and fighters**. The check compares reaction displacement at two update rates, tests that a frozen pose stays still, and checks that the rig settles after a block. It also checks the rendered contact poses and the foot positions.
 
 ### Warrior surfaces
+
+The Samurai and Onna-Bugeisha now have three overlapping lacquered plates on each shoulder. Their control points follow nearby deformed vertices on a shared surface. The two guards add 5,760 triangles per fighter outside the main character mesh totals. Crease-aware smoothing treats coincident facial texture seams as a single surface and preserves steep edges. The Onna-Bugeisha and Agojie also receive local nose and jaw adjustments. The source GLBs are unchanged.
 
 Each original rig has a per-vertex field in Desktop/Visibility.bytes. Run `node work/unity/BakeVisibility.cjs` after changing vertex order, positions or normals. Add `--check` for a deterministic comparison. The bake samples 96 directions and estimates local curvature at two scales. At runtime the vertex shader transports the direction of occlusion with the rig. The tessellated pass displaces mesh folds and picks local detail from the source textures, tapering the displacement at UV seams. In lower quality settings the same field affects shading without tessellation.
 
@@ -151,11 +167,11 @@ The editor also exports 768-pixel close-ups for every fighter under `Unity/Logs`
 
 ### Motion measurements
 
-[Per-fighter results](Motion-Checks.csv) compare the PR 5 game (d7d72c1) with this version. Both runs use the same set of seven attack tracks sampled at 60 Hz. For each warrior the verification scene advances seven attack tracks (A, S, D, E, F and both combo finishers). It tracks the RMS second difference of the head position, mean absolute horizontal travel of each sole while both successive samples are within 22 mm of the floor, and accumulated weapon tip travel. The final two columns give the number of low-foot pairs. Lower head and foot numbers can indicate smoother motion. They can also reflect deliberate changes in stance, speed or time in contact with the floor.
+[Per-fighter results](Motion-Checks.csv) compare the PR 6 game (a4e0042) with this version. Both runs use the same set of seven attack tracks sampled at 60 Hz. For each warrior the verification scene advances seven attack tracks (A, S, D, E, F and both combo finishers). It tracks the RMS second difference of the head position, mean absolute horizontal travel of each sole while both successive samples are within 22 mm of the floor, and accumulated weapon tip travel. The final two columns give the number of low-foot pairs. Lower head and foot numbers can indicate smoother motion. They can also reflect deliberate changes in stance, speed or time in contact with the floor.
 
-Across 20 fighters, mean head second difference fell from 23.33 to 20.59 mm per frame squared (11.7%). All 20 head measurements decreased. Mean low-foot travel was effectively unchanged at 0.63 mm per frame. Mean tip travel across the seven moves changed from 32.14 to 31.77 m. These figures measure the preview sequences and do not establish match frame rate or historical accuracy.
+Across 20 fighters, mean head second difference fell from 20.59 to 16.76 mm per frame squared (18.6%). Mean low-foot travel fell from 0.627 to 0.067 mm per frame. The number of frame pairs with a low foot decreased by 5.4%. Mean tip travel across seven moves changed from 31.77 to 30.73 m. In the separate 40 Armory combo previews, the mean of each route's largest head step fell from 140.74 to 79.81 mm and the worst step across all routes fell from 191.55 to 103.52 mm. These figures measure the preview sequences and do not establish match frame rate or historical accuracy.
 
-To reproduce the interactive report, keep the earlier verification log and all 20 original `Portrait-N.jpg` images in a separate folder. Use the same verification routine in both builds. Run `node work/unity/CompareMotion.cjs <earlier-folder>` from the repo root after the second verification. The tool reads `Unity/Logs/Editor.log` and saves `Warrior-Review.html` and `Motion-Checks.csv` under `Unity/Logs`.
+To reproduce the interactive report, keep the earlier verification log and all 20 original `Portrait-N.jpg` images and their `Profile-N--1.jpg` and `Profile-N-1.jpg` pairs in a separate folder. Use the same verification routine in both builds. Run `node work/unity/CompareMotion.cjs <earlier-folder>` from the repo root after the second verification. The tool reads `Unity/Logs/Editor.log` and saves `Warrior-Mesh-Review.html`, `Mesh-Checks.csv` and `Motion-Checks.csv` under `Unity/Logs`.
 
 During a fight, the hips follow the projected stride phase. A moving head and chest share the correction for sudden changes of direction. The sole carries the plant until lift-off or the reach limit, when a short step releases the lock. Blocks and parries use separate hand compression and weapon deflection responses.
 

@@ -96,7 +96,7 @@ namespace Gladiators
         }
         internal void ResetDynamics(){
             ResetAction();
-            trackingHead=false;
+            trackingHead=false;torsoCorrection=Vector3.zero;
             spine=neck=sink=twist=deflection=braceHand=default;
             dynamicPose=false;
             upper=skull=Matrix4x4.identity;
@@ -179,7 +179,7 @@ namespace Gladiators
         static Matrix4x4 Around(Vector3 point,Quaternion q,Vector3 translation){
             return Matrix4x4.TRS(point+translation-q*point,q,Vector3.one);
         }
-        Vector3 headTarget,headFollow,headVelocity,headCorrection;
+        Vector3 headTarget,headFollow,headVelocity,headCorrection,torsoCorrection;
         bool trackingHead;
         // Follow the moving target with a critically damped mass. Integrating
         // a linear ramp instead of a held sample keeps the lag consistent on
@@ -192,7 +192,7 @@ namespace Gladiators
                 headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
             }else if(dt>0){
-                float omega=36-8*rhythm[fighter.id].pause;
+                float omega=32-7*rhythm[fighter.id].pause;
                 Vector3 speed=(target-headTarget)/dt;
                 Vector3 offset=headFollow-headTarget+speed*(2/omega);
                 Vector3 slope=headVelocity-speed+omega*offset;
@@ -201,12 +201,16 @@ namespace Gladiators
                 headVelocity=speed+(headVelocity-speed-omega*slope*dt)*decay;
                 headTarget=target;
                 Vector3 delta=headFollow-target;
-                float limit=.092f;
-                headCorrection=correction+delta*(limit/Mathf.Sqrt(limit*limit+delta.sqrMagnitude));
+                // Absorb fast reversals at the hips and chest before solving
+                // the neck. Limit displacement from the original track.
+                Vector3 residual=correction+delta*.92f;
+                const float radius=.27f;
+                headCorrection=residual*(radius/Mathf.Sqrt(radius*radius+residual.sqrMagnitude));
             }
             // The chest takes most of the correction. Carry the hands with
             // it, but leave the intended line of contact at the hit beat.
-            upper=Matrix4x4.Translate(headCorrection*.72f)*upper;
+            torsoCorrection=headCorrection-Vector3.ClampMagnitude(headCorrection*.35f,.028f);
+            upper=Matrix4x4.Translate(torsoCorrection)*upper;
             skull=Matrix4x4.Translate(headCorrection)*skull;
         }
         void PositionBody(float dt){
