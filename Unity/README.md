@@ -18,6 +18,8 @@ For the full-resolution Windows textures, clone the complete repository and keep
 | Armory | L, W | Cycle slow, quarter and full playback speed. Hide or show weapons and shields. |
 | Armory or fight | A, S, D, E, F | Preview or perform two close attacks, main weapon, distance attack and special. |
 | Fight | Left, Right, Up, Down, Space | Move, dash, guard, jump. |
+| Fight | Right + A | Driving check. Step forward to close the gap and push the opponent back. |
+| Fight | Left + S | Pull counter. Retreat briefly and return with the second attack. Hits during recovery get a damage bonus. |
 | Practice | B, L, R | Toggle guard, half speed or reset the drill. |
 | Match | P, Esc, R | Pause, return to selection, restart. Enter also rematches after the final result. |
 | Roster, paused match or practice | J | Cycle the four venues. |
@@ -25,6 +27,16 @@ For the full-resolution Windows textures, clone the complete repository and keep
 | General | H, M, F11 | Cycle gore/blood/clean, toggle audio, change full screen in the player. |
 
 Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. The readout shows the hit location, health lost, damage absorbed and armor wear. The practice partner recovers between exchanges. [All fighters and combo routes](../Fighters.md).
+
+## Reviewing movement
+
+The two directional attacks require 12 guard, a grounded fighter and a fresh attack. They take longer to start and recover. Releasing the direction after pressing the attack keeps the chosen move in the buffer. Normal combos keep their existing follow-ups. The pull counter moves through real game space, so the edge of the arena limits the retreat.
+
+[Axe swing comparison](AxeStudy.gif) shows the recorded Viking mesh on the left and an offline reconstruction of the new pitch and weight transfer on the right. Both use the original textured geometry and the same swing clock, with a pause between loops. The study uses simplified props, lighting and skinning. It omits Unity's live cloth, foot solver, spring motion, damage effects and shaders.
+
+For a gameplay capture, use **Gladiators > Record motion study** outside Play mode. This renders a silent ten-second MP4 in `Unity/Logs` at 60 frames per second. It exercises movement, a weapon strike, both directional attacks and a special with the Viking and Samurai in turn. Inspect the knees, weight transfer, glove sockets and recovery in motion. Run **Gladiators > Verify arena and fighters** separately for all twenty characters. The older still sheets in this folder predate the new motion and surface work.
+
+The surface bake now includes a signed curvature channel for the material shader and the tessellated mesh. Run `node work/unity/BakeRidges.cjs` after changing the geometry. Run it with `--check` to compare the current meshes with the committed data.
 
 ## Build and verify
 

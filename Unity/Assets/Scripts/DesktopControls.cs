@@ -181,7 +181,13 @@ namespace Gladiators
             input.left|=Press(KeyCode.LeftArrow);
             input.right|=Press(KeyCode.RightArrow);
             input.guard|=Press(KeyCode.DownArrow);
-            input.a|=Press(KeyCode.A);input.s|=Press(KeyCode.S);
+            bool check=Press(KeyCode.A),counter=Press(KeyCode.S);
+            if(check||counter){
+                bool forward=input.right||Input.GetKey(KeyCode.RightArrow);
+                bool back=input.left||Input.GetKey(KeyCode.LeftArrow);
+                input.attackAxis=(forward?1:0)-(back?1:0);
+            }
+            input.a|=check;input.s|=counter;
             input.d|=Press(KeyCode.D);input.e|=Press(KeyCode.E);input.f|=Press(KeyCode.F);
             input.dash|=Press(KeyCode.UpArrow);input.jump|=Press(KeyCode.Space);
         }

@@ -94,6 +94,39 @@ float4 fragment10(StageVertex IN):SV_Target {
 }
 `
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
-const output=result.replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
+const output=result
+ .replace('    float oil=skin',`    // Surface response from the signed, welded neighbourhood of this mesh.
+    float signedCurve=IN.surface.a*2.0-1.004;
+    float recess=smoothstep(.09,.84,-signedCurve);
+    float exposed=smoothstep(.17,.94,signedCurve);
+    float edgeMetal=metal*exposed*(1.0-sheltered);
+    float polishEdge=edgeMetal*(.36+.64*smoothstep(.28,.69,patina));
+    float protection=1.0-.84*skin-.92*eye;
+    float depthCut=recess*max(.08,protection);
+    ao*=1.0-depthCut*(.17+.19*sheltered);
+    albedo*=1.0+cloth*(.095*exposed-.18*recess)+.24*polishEdge;
+    albedo=lerp(albedo,sqrt(albedo)*float3(.83,.82,.79),polishEdge*.29);
+    rough+=.093*depthCut-.17*polishEdge;
+    // Keep cheek colour in shadow and a cooler, narrower oily highlight.
+    float temple=flesh*(1.0-socketShade)*smoothstep(21.0,44.0,mx);
+    albedo*=1.0+temple*float3(.075,-.038,-.062);
+    float oil=skin`)
+ .replace('    col=lerp(col,max(col,albedo*.35),eye)',`    // Separate the fighters from the scenery with a broad side key,
+    // grazing reflections on bevels and warm light through thin tissue.
+    float3 edgeLight=normalize(float3(-.81*sign(l.x),.51,-.33));
+    float grazed=saturate(dot(n,edgeLight));
+    float skySide=saturate(dot(n,normalize(float3(.39,.79,.48))));
+    float coolStage=(_Venue==1.0||_Venue==2.0)?1.0:0.0;
+    float3 border=lerp(float3(.46,.68,1.0),float3(1.0,.50,.21),coolStage);
+    col*=lerp(.74,1.15,smoothstep(-.29,.77,dot(geomN,l)))+.055*skySide;
+    col+=border*grazed*grazed*ao*(.082+.49*sqrt(albedo)+.49*metal+.12*cloth);
+    float3 reflected=reflect(-view10,n);
+    float ribbon=reflected.y-.26+.37*reflected.x;
+    float bandLight=exp2(-ribbon*ribbon/(.005+.08*rough*rough));
+    col+=float3(.85,.92,1.0)*bandLight*(.075+.23*edgeMetal)*metal*ao;
+    col+=float3(.46,.096,.041)*through*(.19+.81*grazed)*(1.0-saturate(dot(geomN,l)));
+    col+=float3(.066,.083,.102)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
+    col=lerp(col,max(col,albedo*.35),eye)`)
+ .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)
 else fs.writeFileSync(file,output)

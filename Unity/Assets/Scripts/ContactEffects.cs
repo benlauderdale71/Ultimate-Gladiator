@@ -46,6 +46,10 @@ namespace Gladiators
                 src.playOnAwake=false;src.spatialBlend=0;
             }
         }
+        internal void BindMotion(FighterView view){
+            var profile=profiles[view.fighter.id];
+            view.UseLandmarks(profile.joint,profile.anchor);
+        }
         void Play(Cue cue,float x,float pitch=1,float gain=1){
             if(muted)return;
             var src=channels[channel++%channels.Length];
@@ -86,7 +90,7 @@ namespace Gladiators
         void Dust(float displayX,int n){
             for(int i=0;i<n;i++)spray.Add(new Drop{
                 p=new Vector3(displayX+Rand()*.45f-.225f,.02f,-.23f),v=new Vector3(Rand()*1.65f-.83f,.52f+Rand()*.84f,0),
-                radius=.029f+Rand()*.026f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.62f,.49f,.33f)});
+                radius=.008f+Rand()*.019f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.27f,.195f,.117f)});
         }
         void ContactSound(Duel.ContactReport h,int gore,float x){
             string material=h.target.fighter.stats.material.ToLowerInvariant();

@@ -26,13 +26,13 @@
         float3 bindNormal:TEXCOORD4;
         float4 screen:TEXCOORD5;
         SHADOW_COORDS(6)
-        float3 surface:TEXCOORD7;
+        float4 surface:TEXCOORD7;
       };
       StageVertex vertex10(appdata_full v){
         StageVertex o;
         o.pos=UnityObjectToClipPos(v.vertex);
         o.uv=v.texcoord.xy;
-        o.surface=v.color.rgb;
+        o.surface=v.color;
         o.normal=mul((float3x3)UNITY_MATRIX_V,UnityObjectToWorldNormal(v.normal));
         o.view=UnityObjectToViewPos(v.vertex.xyz);
         o.rest=v.texcoord1.xyz*float3(1,1,-1);

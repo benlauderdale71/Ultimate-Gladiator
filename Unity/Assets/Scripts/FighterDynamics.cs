@@ -58,6 +58,7 @@ namespace Gladiators
                 float head=Mathf.Max(face,collar*Ramp(.178f,.109f,Mathf.Abs(p.x)));
                 influence[i]=new Vector2(Ramp(.78f,1.17f,p.y),head);
             }
+            BindMotion();
             foreach(var foot in soles)if(foot.Count<8)throw new System.IO.InvalidDataException("Sole "+fighter.title);
         }
         void MeasureFeet(){
@@ -74,6 +75,7 @@ namespace Gladiators
             }
         }
         internal void ResetDynamics(){
+            ResetAction();
             spine=neck=sink=twist=default;
             dynamicPose=false;
             upper=skull=Matrix4x4.identity;
@@ -92,6 +94,7 @@ namespace Gladiators
                 int zone=hit.zone=="HEAD"?0:hit.zone=="LEGS"?2:1;
                 wear[zone]=Mathf.Clamp01(wear[zone]+hit.damage*.028f);
             }
+            HitAction(hit,force);
             force*=Mathf.Clamp(1.14f-fighter.stats.armor*.0026f,.81f,1.12f);
             if(hit.blocked){
                 float brace=hit.parried?.42f:.79f;
@@ -106,6 +109,7 @@ namespace Gladiators
         }
         internal void Drive(Combatant actor,float age,float dt){
             if(actor==null||classic||illustrated||actor.hp<=0){ResetDynamics();return;}
+            Choreograph(actor,age,dt);
             var attack=actor.attack;
             float pulse=0,rotation=0,drop=0;
             if(attack!=null&&!attack.ranged){
@@ -136,7 +140,7 @@ namespace Gladiators
             neck.Step(.48f*lean+.96f*pulse,31,21,dt);
             twist.Step(torque*rotation,25,21,dt);
             sink.Step(drop+(actor.blocking?15:0),22,20,dt);
-            dynamicPose=Mathf.Abs(spine.value)+Mathf.Abs(neck.value)+Mathf.Abs(twist.value)+Mathf.Abs(sink.value)>.002f;
+            dynamicPose=engaged||Mathf.Abs(spine.value)+Mathf.Abs(neck.value)+Mathf.Abs(twist.value)+Mathf.Abs(sink.value)>.002f;
         }
         static Matrix4x4 Around(Vector3 point,Quaternion q,Vector3 translation){
             return Matrix4x4.TRS(point+translation-q*point,q,Vector3.one);
@@ -145,28 +149,42 @@ namespace Gladiators
             if(!dynamicPose)return;
             var hip=pose[0].MultiplyPoint3x4(pivot);
             var hinge=pose[headIndex].MultiplyPoint3x4(eyePoint+new Vector3(0,-.121f,.073f));
-            var chest=Quaternion.Euler(0,Mathf.Clamp(twist.value,-6,6),Mathf.Clamp(spine.value,-6,6));
-            upper=Around(hip,chest,Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
-            skull=upper*Around(hinge,Quaternion.Euler(0,-twist.value*.41f,Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
-            for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];
+            var chest=Quaternion.Euler(0,turn+Mathf.Clamp(twist.value,-6,6),waist+Mathf.Clamp(spine.value,-6,6));
+            upper=Around(hip,chest,shift+Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
+            skull=upper*Around(hinge,Quaternion.Euler(0,-turn*.84f-twist.value*.41f,look+Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
+            if(engaged)SetArms();
+            else for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];
         }
         Vector3 PoseAnchor(Vector3 p,int bone,Vector3 bind){
             if(!dynamicPose)return p;
             if(bone==headIndex)return skull.MultiplyPoint3x4(p);
-            return Vector3.LerpUnclamped(p,upper.MultiplyPoint3x4(p),Ramp(.78f,1.17f,bind.y));
+            float torso=Ramp(.78f,1.17f,bind.y);
+            if(!engaged)return Vector3.LerpUnclamped(p,upper.MultiplyPoint3x4(p),torso);
+            float arm=Ramp(1.14f,1.29f,bind.y)*Ramp(1.55f,1.43f,bind.y)*Ramp(.185f,.326f,Mathf.Abs(bind.x));
+            return LimbPoint(p,bind,bind.x<0?-arm:arm,Ramp(.56f,.71f,Mathf.Abs(bind.x))*arm,
+                Ramp(.18f,.81f,bind.y)*(1-torso),Ramp(.19f,.53f,bind.y)*Ramp(.81f,.53f,bind.y));
         }
         void ApplyBody(){
             if(!dynamicPose)return;
             for(int i=0;i<points.Length;i++){
                 Vector2 w=influence[i];
-                if(w.x<=0)continue;
+                var limb=articulation[i];
+                var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w):Vector3.zero;
+                if(w.x<=0){points[i]+=lower;continue;}
                 var p=points[i];var n=normals[i];
                 var a=upper.MultiplyPoint3x4(p);var b=upper.MultiplyVector(n);
+                if(engaged&&limb.x!=0){
+                    a=LimbPoint(p,rest[i],limb.x,limb.y,0,0);
+                    var local=limb.x<0?rightArm:leftArm;
+                    var glove=limb.x<0?rightHand:leftHand;
+                    var bent=Vector3.LerpUnclamped(local.MultiplyVector(n),glove.MultiplyVector(n),limb.y);
+                    b=Vector3.LerpUnclamped(b,bent,Mathf.Abs(limb.x));
+                }
                 if(w.y>0){
                     a=Vector3.LerpUnclamped(a,skull.MultiplyPoint3x4(p),w.y);
                     b=Vector3.LerpUnclamped(b,skull.MultiplyVector(n),w.y);
                 }
-                points[i]=Vector3.LerpUnclamped(p,a,w.x);
+                points[i]=Vector3.LerpUnclamped(p,a,w.x)+lower;
                 normals[i]=Vector3.LerpUnclamped(n,b,w.x);
             }
         }
