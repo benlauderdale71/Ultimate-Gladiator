@@ -32,7 +32,12 @@ namespace Gladiators
                     float length=r.ReadByte()*.0000625f,bend=(r.ReadByte()-128)/64f;
                     float pick=r.ReadByte()/255f;
                     int style=r.ReadByte();
-                    if(style==2)length=.019f+.044f*pick;
+                    if(style==2){
+                        float level=rest[a].y*s+rest[b].y*t+rest[c].y*h;
+                        float bridge=Ramp(.184f,.129f,eyePoint.y-level);
+                        length=.022f+.045f*pick+bridge*(.033f+.022f*pick);
+                    }
+                    if(style==4)length=.006f+(fighter.id==13?.023f:.011f)*pick;
                     if(style==3)length=.005f+.006f*pick;
                     anchors[j]=3*a;anchors[j+1]=3*b;anchors[j+2]=3*c;
                     anchors[j+3]=s;anchors[j+4]=t;anchors[j+5]=h;
@@ -45,7 +50,7 @@ namespace Gladiators
                         tex[2*i]=dye.x;tex[2*i+1]=1-dye.y;
                         attr[3*i]=v==4?1:v>=2?.5f:0;
                         attr[3*i+1]=.83f+.38f*pick;
-                        attr[3*i+2]=style==2?3:2;
+                        attr[3*i+2]=style==2?3:style==4?1:2;
                     }
                 }
             }
@@ -108,7 +113,8 @@ namespace Gladiators
                     bool longHair=p[i+10]==-3,curled=p[i+10]==-4;
                     float tilt=p[i+7];
                     if(longHair){
-                        tilt=.59f*tilt+.046f*wave-.15f*flow+wind;
+                        tilt=.55f*tilt+.029f*wave-.15f*flow+wind;
+                        tilt+=.115f*Mathf.Sin(84*rest[a].x+14*rest[a].y);
                         // Let the chin locks clear the crest of the braid.
                         nn=Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f).normalized;
                     }
@@ -116,11 +122,11 @@ namespace Gladiators
                     Vector3 pointing=(side*tilt-vertical*(brow?.13f:1)).normalized;
                     span=(brow?vertical:side)*p[i+9];
                     var start=pos+rootOffset;
-                    mid=start+len*(.48f*pointing+nn*(longHair?.40f:curled?.51f:.24f));
+                    mid=start+len*(.48f*pointing+nn*(longHair?.59f:curled?.51f:.24f));
                     if(curled)mid+=side*(.0022f*Mathf.Cos(p[i+8]));
                     locks[j]=start-span;locks[j+1]=start+span;
                     locks[j+2]=mid-.59f*span;locks[j+3]=mid+.59f*span;
-                    locks[j+4]=start+len*(pointing+nn*(longHair?.39f:curled?.28f:.19f));
+                    locks[j+4]=start+len*(pointing+nn*(longHair?.78f:curled?.28f:.19f));
                 }
                 directions[j]=directions[j+1]=(mid-pos).normalized;
                 directions[j+2]=directions[j+3]=(locks[j+4]-pos).normalized;

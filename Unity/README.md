@@ -30,9 +30,15 @@ Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. 
 
 ## Reviewing movement
 
-[Compare the previous and current portrait renders](Unity-Comparison.jpg) · [Inspect four frames per warrior](Warrior-Motions.jpg) · [Watch the Viking and Samurai](Combat.mp4)
+[Weapon references and interpretation by fighter](Weapon-References.md)
 
-Choose **Gladiators > Record all 20 techniques** outside Play mode. The scene renders the left fighter’s D and F inputs in practice, changing pairings every 2.2 seconds. The silent 44-second MP4 appears in Unity/Logs. Each encoded frame advances one simulation tick. This records the animation timeline independently of real-time rendering performance. In a graphics-enabled batch editor, use CombatBatch.RecordRoster without -quit. The four columns on the frame sheet show seven ticks after D, the scheduled D strike, 22 ticks after D and the first scheduled F beat. A ranged release can precede impact.
+Watch each roster group in order. These are 60 Hz Unity renders of four practice matchups per clip.
+
+[Spartan to Viking](Roster-1.mp4) · [Mongol to Zulu](Roster-2.mp4) · [Rajput to Māori](Roster-3.mp4) · [Mamluk to Janissary](Roster-4.mp4) · [Musketeer to Agojie](Roster-5.mp4)
+
+[Compare the previous and current portrait renders](Unity-Comparison.jpg) · [See four close-ups](Warrior-Closeups.jpg) · [Inspect four frames per warrior](Warrior-Motions.jpg) · [Watch the Viking and Samurai](Combat.mp4)
+
+Choose **Gladiators > Record all 20 techniques** outside Play mode. The scene renders the left fighter’s D and F inputs in practice, changing pairings every 2.2 seconds. The silent 44-second MP4 and five 8.8-second chapters appear in Unity/Logs. Each encoded frame advances one simulation tick. This records the animation timeline independently of real-time rendering performance. In a graphics-enabled batch editor, use CombatBatch.RecordRoster without -quit. The four columns on the frame sheet show seven ticks after D, the scheduled D strike, 22 ticks after D and the first scheduled F beat. A ranged release can precede impact.
 
 These are arcade interpretations. The detailed rigs share capture data and add individual guards, close attacks, weapon handling, movement and recovery. Specials are fictional. Use **V** on the roster, then **R** and **L** to loop a technique and change speed. Use **T** to see it against another fighter. Classic and illustrated modes omit the extra joint corrections.
 
@@ -97,6 +103,10 @@ Detailed warriors shift their weight during anticipation and follow-through. The
 [View the first special contact for each warrior](Strikes.jpg). The editor captures these frames in roster order, four per row, during **Gladiators > Verify arena and fighters**. The check compares reaction displacement at two update rates, tests that a frozen pose stays still, and checks that the rig settles after a block. It also checks the rendered contact poses and the foot positions.
 
 ### Warrior surfaces
+
+Each original rig has a per-vertex field in Desktop/Visibility.bytes. Run `node work/unity/BakeVisibility.cjs` after changing vertex order, positions or normals. Add `--check` for a deterministic comparison. The bake samples 96 directions and estimates local curvature at two scales. At runtime the vertex shader transports the direction of occlusion with the rig. The tessellated pass displaces mesh folds and picks local detail from the source textures, tapering the displacement at UV seams. In lower quality settings the same field affects shading without tessellation.
+
+WeaponPath.cs adds four control points for each fighter to the existing captured tracks. The guard, preparation, arrival and follow-through drive the hand sockets. A two-link correction moves the elbows with the wrist offsets. The shield hand has its own lead on a bash. The two archers use different limb deflections, with the bowstring endpoints following the nocks. Timing still comes from Duel.cs. Verification checks rig bounds, head continuity and weapon travel. It does not certify historical form or prove edge contact at every distance.
 
 Dyes.cginc filters by hue, anatomical region and surface type to keep costume accents off exposed skin. The material blends cool fill, ground bounce and grazing highlights. After changing facial hair guides, regenerate with `node work/unity/BakeGroom.cjs` and verify with `--check`.
 

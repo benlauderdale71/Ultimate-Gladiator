@@ -25,7 +25,51 @@ namespace Gladiators
                                          .72f,1.09f,.87f,1.12f,.86f,.72f,.97f,.71f,1.30f,.60f };
         static readonly int[] Fire = {20,13,21,22,15,23,21,16,18,18,20,14,17,21,15,23,22,21,14,17};
         static readonly int[] Rest = {20,14,20,23,14,22,23,16,18,19,20,15,17,24,16,24,21,22,14,17};
-        public Vector3 Tip => grip.TransformPoint(id==2?V(0,.078f,.603f):Y(Reach[id]));
+        // Match the tracing point to the rendered edge, including blade curvature.
+        Vector3 EdgeAt(float t){
+            if(id==2)return V(0,.078f,.603f*t);
+            if(id==3)return V(0,.526f*t,.181f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.81f,1,t)));
+            float h=Reach[id]*t;
+            float k=Mathf.Clamp01((h-.081f)/(Reach[id]-.081f));
+            float curve=id==8?.156f:id==12?.209f:id==1?.063f:id==14?.122f:
+                id==19?.053f:id==15?.035f:0;
+            float z=-curve*k*k+(id==15?.066f*S(k*Mathf.PI):0);
+            if(id==18)z=-.181f*Mathf.Pow(Mathf.InverseLerp(.82f,1.3f,h),2.5f);
+            return V(0,h,z);
+        }
+        public Vector3 Tip => grip.TransformPoint(EdgeAt(1));
+        Mesh bowMesh;
+        Vector3[] bowRest,bowPos,bowShift,bowNormal,bowLit;
+        float[] bowSlope;
+        float previousDraw=-1;
+        Vector3 BowDisplacement(float y,float draw){
+            float u=Mathf.Clamp01((Mathf.Abs(y)-.067f)/(Reach[id]-.067f));
+            return new Vector3(0,-Mathf.Sign(y)*u*u*u*(id==4?.038f:.049f),u*u*(id==4?.084f:.102f))*draw;
+        }
+        void BindBow(){
+            bowMesh=main.GetComponent<MeshFilter>().sharedMesh;
+            bowMesh.MarkDynamic();
+            bowPos=bowMesh.vertices;bowRest=bowMesh.vertices;
+            bowNormal=bowMesh.normals;bowLit=bowMesh.normals;
+            bowShift=new Vector3[bowPos.Length];bowSlope=new float[bowPos.Length];
+            for(int i=0;i<bowPos.Length;i++){
+                float y=bowRest[i].y;
+                bowShift[i]=BowDisplacement(y,1);
+                bowSlope[i]=(BowDisplacement(y+.001f,1).z-BowDisplacement(y-.001f,1).z)*500;
+            }
+            var bounds=bowMesh.bounds;bounds.Expand(.25f);bowMesh.bounds=bounds;
+        }
+        void BendBow(float draw){
+            if(Mathf.Abs(previousDraw-draw)<.0001f)return;
+            previousDraw=draw;
+            for(int i=0;i<bowPos.Length;i++){
+                bowPos[i]=bowRest[i]+bowShift[i]*draw;
+                var n=bowNormal[i];
+                n.y-=bowSlope[i]*draw*n.z;
+                bowLit[i]=n.normalized;
+            }
+            bowMesh.SetVertices(bowPos);bowMesh.SetNormals(bowLit);
+        }
         internal bool HasShield => shield!=null;
         internal Vector3 ShieldCenter => shield.position;
         bool Archer => id == 4 || id == 17;
@@ -68,6 +112,7 @@ namespace Gladiators
                 main = Bake("Main arm", grip);
                 if (Archer)
                 {
+                    BindBow();
                     Rod(Ivory, Vector3.zero, Vector3.up, .0015f);
                     upperCord = Bake("Upper string", grip);
                     lowerCord = Node("Lower string", grip);
@@ -130,7 +175,7 @@ namespace Gladiators
             if(main.gameObject.activeSelf||spare&&spare.gameObject.activeSelf){
                 float span=main.gameObject.activeSelf?Reach[id]:.53f;
                 for(int i=Archer?-7:0;i<=10;i++){
-                    Vector3 pt=id==2?V(0,.078f,.0603f*i):Y(span*i*.1f);
+                    Vector3 pt=main.gameObject.activeSelf?EdgeAt(.1f*i):Y(span*i*.1f);
                     Add(grip,pt,id==3&&i>=8?.11f:id==2?.072f:.045f);
                 }
             }
@@ -195,8 +240,13 @@ namespace Gladiators
                 tail += Vector3.ClampMagnitude(fingers - tail,.11f) * draw;
             }
             float z = id == 4 ? -.173f : -.19f;
-            Stretch(upperCord,tail,V(0,Reach[id],z));
-            Stretch(lowerCord,tail,V(0,-Reach[id],z));
+            // Damped settling after release. Nocks and string share endpoints.
+            float tremor=shooting&&delta>0?.12f*Mathf.Sin(delta*1.46f)*Mathf.Exp(-.43f*delta):0;
+            float flex=draw+tremor;
+            BendBow(flex);
+            tail.z+=.092f*tremor;
+            Stretch(upperCord,tail,V(0,Reach[id],z)+BowDisplacement(Reach[id],flex));
+            Stretch(lowerCord,tail,V(0,-Reach[id],z)+BowDisplacement(-Reach[id],flex));
             arrow.localPosition = tail;
             Show(arrow, shooting && draw > .07f && delta < 0);
         }
@@ -517,6 +567,16 @@ namespace Gladiators
             Rod(leather,V(0,0,-.052f),V(0,0,-.094f),.042f,.045f,20);
             Rod(trim,V(0,0,-.075f),V(0,0,-.085f),.045f,.046f,20);
             Rod(plate ? Brass : trim,V(0,0,-.088f),V(0,0,-.091f),.046f,-1,20);
+            // A turned cuff covers the join between the skinned sleeve and
+            // the separate hand. The seam follows the actual wrist axis.
+            if(!draw){
+                Rod(leather,V(0,0,-.048f),V(0,0,-.065f),.046f,.048f,24);
+                for(int k=0;k<18;k++){
+                    float t=Tau*k/18,u=t+.18f;
+                    Rod(plate?Bronze:Russet,V(.047f*C(t),.047f*S(t),-.054f),
+                        V(.048f*C(u),.048f*S(u),-.060f),.00125f,-1,5);
+                }
+            }
             if(plate && glove) Orb(Iron,V(side*.037f,0,-.026f),.008f,.037f,.029f);
             if(plate) for(int j=0;j<8;j++)
                 Orb(Brass,V(.045f*C(Tau*j/8),.045f*S(Tau*j/8),-.08f),.0027f,.0027f,.0027f);
@@ -572,7 +632,11 @@ namespace Gladiators
             else Rod(Iron,Y(start-.07f),Y(start),.001f,.017f);
             Rod(id==9?Bronze:Iron,Y(neck-.11f),Y(neck+.006f),.019f,.012f);
             for(int i=0;i<3;i++) Band(neck-.105f+i*.012f,.019f,.004f,id==7?Hide:Brass);
-            Point(neck,Reach[id],id==7? .023f:.032f);
+            if(id==7){
+                // Broad blade at close quarters, slimmer point on the thrown shaft.
+                Blade(true,Row(neck,-.008f,.008f,.008f),Row(neck+.062f,-.036f,.036f,.007f),
+                      Row(neck+.17f,-.032f,.032f,.006f),Row(Reach[id],-.0005f,.0005f,.0005f));
+            }else Point(neck,Reach[id],id==0?.025f:.032f);
         }
 
         void Sword()
@@ -606,7 +670,14 @@ namespace Gladiators
             }
             else if(id==15 || id==19)
             {
-                Orb(Ivory,V(0,start,-.012f),.025f,.022f,.032f);
+                if(id==15){
+                    // The yatagan grip flares into two ears.
+                    for(int s=-1;s<=1;s+=2){
+                        Rod(Ivory,V(s*.008f,start+.036f,0),V(s*.025f,start,-.017f),.013f,.019f);
+                        Orb(Ivory,V(.026f*s,start,-.019f),.019f,.023f,.029f);
+                        Orb(Brass,V(.044f*s,start,-.018f),.002f,.006f,.006f);
+                    }
+                }else Orb(Ivory,V(0,start,-.012f),.025f,.022f,.032f);
                 Band(.066f,.024f,.018f,Bronze);
             }
             else
@@ -716,32 +787,56 @@ namespace Gladiators
             for(int s=-1;s<=1;s+=2)
             {
                 Block(Hide,V(.023f*s,.408f,0),.008f,.606f,.069f);
-                Block(Bronze,V(.027f*s,.409f,0),.004f,.59f,.008f);
+                Block(Wood,V(.027f*s,.409f,0),.004f,.59f,.008f);
                 for(int i=0;i<9;i++)
                 {
                     float y=.143f+i*.064f;
-                    Block(Obsidian,V(0,y,s*.063f),.024f,.058f,.04f);
-                    Orb(Brass,V(s*.03f,y,0),.004f,.006f,.006f);
+                    // Individual stone flakes bedded into the wooden spine.
+                    float edge=.083f+.003f*S(i*13.7f+s);
+                    for(int face=-1;face<=1;face+=2){
+                        Vector3 a=V(.009f*face,y-.03f,s*.048f),b=V(.009f*face,y+.03f,s*.048f);
+                        Vector3 c=V(.001f*face,y+.026f,s*edge),d=V(.001f*face,y-.022f,s*(edge-.004f));
+                        if(face*s==1)Panel(Obsidian,d,c,b,a);else Panel(Obsidian,a,b,c,d);
+                        Vector3 Opposite(Vector3 v)=>new Vector3(-v.x,v.y,v.z);
+                        if(face*s==1){
+                            Panel(Obsidian,c,d,Opposite(d),Opposite(c));
+                            Panel(Obsidian,b,c,Opposite(c),Opposite(b));
+                            Panel(Obsidian,d,a,Opposite(a),Opposite(d));
+                        }
+                    }
+                    Rod(Russet,V(s*.028f,y-.025f,-.019f),V(s*.028f,y+.012f,.019f),.002f);
                 }
             }
         }
 
         void Taiaha()
         {
-            Rod(Russet,Y(-.46f),Y(-.30f),.034f,.039f);
-            Rod(Russet,Y(-.30f),Y(-.085f),.039f,.018f);
-            Rod(Russet,Y(-.085f),Y(.80f),.018f);
-            Wrap(-.08f,.098f);
-            Wrap(.30f,.423f);
-            Orb(Wood,Y(.833f),.04f,.11f,.049f);
-            Rod(Russet,Y(.89f),Y(1.09f),.037f,.004f);
-            for(int s=-1;s<=1;s+=2)
-            {
-                Orb(Ivory,V(.041f*s,.84f,0),.006f,.017f,.019f);
-                Orb(Obsidian,V(.046f*s,.84f,0),.005f,.01f,.009f);
-                for(int k=0;k<4;k++) Rod(Red,Y(.724f),V(.013f*k-.02f,.53f+.017f*k,s*(.079f+.011f*k)),.006f,.017f);
+            // Lead with the broad rau. The carved head and arero occupy the
+            // shorter end behind the grip. Keep the two existing hand stations.
+            const int sides=16;
+            var blade=Face(Russet);
+            for(int j=0;j<=12;j++){
+                float t=j/12f;
+                float width=.018f+.029f*Mathf.Sin(t*2.03f);
+                float depth=.018f-.009f*t;
+                for(int i=0;i<sides;i++){
+                    float angle=Tau*i/sides;
+                    Vertex(new Vector3(depth*C(angle),.53f+.56f*t,width*S(angle)));
+                }
+                if(j>0)Bridge(blade,vertices.Count-2*sides,sides);
             }
-            for(int i=0;i<5;i++) Band(.68f+i*.018f,.028f,.011f,i%2==0?Ivory:Hide);
+            Orb(Wood,Y(1.088f),.009f,.004f,.044f);
+            Rod(Russet,Y(-.207f),Y(.536f),.018f);
+            Wrap(-.08f,.098f);Wrap(.30f,.423f);
+            Orb(Wood,Y(-.24f),.034f,.078f,.047f);
+            Rod(Russet,Y(-.285f),Y(-.46f),.031f,.003f);
+            for(int s=-1;s<=1;s+=2){
+                Orb(Ivory,V(.034f*s,-.242f,0),.006f,.014f,.016f);
+                Orb(Obsidian,V(.039f*s,-.242f,0),.004f,.008f,.008f);
+                for(int k=0;k<7;k++)
+                    Rod(k%3==1?Hide:Red,Y(-.17f),V(.01f*k-.025f,-.052f+.014f*k,s*(.068f+.006f*k)),.004f,.01f);
+            }
+            for(int i=0;i<4;i++)Band(-.188f+i*.016f,.024f,.01f,i%2==0?Ivory:Hide);
         }
 
         void Naginata()

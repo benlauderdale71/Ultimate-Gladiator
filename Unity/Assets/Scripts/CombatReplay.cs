@@ -36,11 +36,19 @@ namespace Gladiators {
             var prev=RenderTexture.active;
             high=true;fx.muted=true;
             bool complete=false;
+            MediaEncoder chapter=null;
             try{
                 using(var movie=new MediaEncoder(file,track)){
                     for(int take=0;take<(all?20:2);take++){
                         player=take==0?3:1;cpu=take==0?1:3;
-                        if(all){player=take;cpu=(take+7)%20;}
+                        if(all){
+                            player=take;cpu=(take+7)%20;
+                            if(take%4==0){
+                                chapter?.Dispose();
+                                string part=Path.Combine(logs,$"Roster-{take/4+1}.mp4");
+                                chapter=new MediaEncoder(part,track);
+                            }
+                        }
                         Choose();
                         float limit=Time.realtimeSinceStartup+30;
                         while(!(left.FullMaps&&right.FullMaps)&&Time.realtimeSinceStartup<limit){
@@ -80,14 +88,17 @@ namespace Gladiators {
                                 File.WriteAllBytes(Path.Combine(logs,$"Motion-{take}-{t}.jpg"),shot.EncodeToJPG(96));
                             RenderTexture.active=prev;
                             if(!movie.AddFrame(shot))throw new InvalidDataException("Frame "+t);
+                            if(chapter!=null&&!chapter.AddFrame(shot))throw new InvalidDataException("Chapter frame "+t);
                             if(t%10==0)yield return null;
                         }
                         if(all)Debug.Log($"Technique {take} primary={primary} signature={signature}");
                     }
                 }
+                chapter?.Dispose();chapter=null;
                 complete=true;
                 Debug.Log("GLADIATORS_REPLAY_COMPLETE "+file);
             }finally{
+                chapter?.Dispose();
                 eye.targetTexture=null;eye.ResetAspect();RenderTexture.active=prev;
                 RenderTexture.ReleaseTemporary(full);RenderTexture.ReleaseTemporary(flat);
                 Destroy(shot);

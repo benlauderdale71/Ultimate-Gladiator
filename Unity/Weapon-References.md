@@ -1,0 +1,26 @@
+# Weapon motion and historical references
+
+The references below document weapons, grips, equipment or depictions. The timing, footwork, strike arcs and combination moves interpret those references for a side-view fighting game. They are not recorded historical performances. An object from another period or region is identified as a comparison where applicable. The roster combines different eras. It does not simulate formation combat or mounted fighting.
+
+| Fighter | Motion and shape in the game | Evidence and limits |
+| --- | --- | --- |
+| Spartan | Hold the shield in front while the spear hand draws up and behind the shoulder. | [The Met, Greek warrior on an Attic vessel](https://www.metmuseum.org/art/collection/search/745153) shows the arm positions. It does not identify a specific Spartan drill. |
+| Samurai | Return a curved blade to a central guard after the downward cut. | [The Met, katana and mounting](https://www.metmuseum.org/art/collection/search/24388). The trajectory is not assigned to a particular school. |
+| Navy SEAL | Keep the carbine close with a short impulse and recovery. | [US Navy, SEAL training](https://www.navy.mil/Resources/Photo-Gallery/igphoto/2002295492/). A modern character with stylized recoil. |
+| Viking | Let the axe travel around the shield and follow through low. | [National Museum of Denmark, Viking axes](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/weapons/axes/). One-handed axe in this loadout. |
+| Mongol Archer | Cant the bow slightly on the draw. Short recurved limbs settle rapidly after release. | [The Met, Two Mounted Warriors](https://www.metmuseum.org/art/collection/search/450585). The game adapts the archery theme to a fighter on foot. |
+| Crusader | Lift a cross-hilt sword for a two-handed diagonal. | [The Met, hand-and-a-half sword](https://www.metmuseum.org/art/collection/search/27966). A later European comparison for this fantasy loadout, not a dated Crusades reconstruction. |
+| Roman Legionary | Draw the gladius back tightly behind the scutum after the thrust. | [British Museum, Legion](https://www.britishmuseum.org/sites/default/files/2023-11/Protection-from-seizure-Legion.pdf) lists examples of the equipment. |
+| Zulu Warrior | Begin below the shield. Use a broad blade up close and a slimmer throwing spear. | [National Army Museum, Zulu warriors in 1879](https://collection.nam.ac.uk/detail.php?acc=1954-06-5-2-13) distinguishes the spear types. |
+| Rajput | Pull the curved edge back through the cut. Keep a high buckler on recovery. | [The Met, Indian sword](https://www.metmuseum.org/art/collection/search/24324) describes talwar hilt features. |
+| Persian Immortal | Use a longer, level spear line and retrieve the point without a flourish. | [Encyclopaedia Iranica, Spear](https://www.iranicaonline.org/articles/spear-eastern-iran/) gives regional context. |
+| Aztec Jaguar | Separate dark stone cutting flakes along a wooden blade. A low return follows a committed swing. | [INAH, archaeological study of the macuahuitl](https://revistas.inah.gob.mx/index.php/arqueologia/article/view/3548). |
+| Māori Warrior | Lead with the broad rau of the taiaha. Keep both hands on the shaft while changing lines. | [Te Papa, Fighting figure](https://collections.tepapa.govt.nz/topic/3128) and [weapon description](https://collections.tepapa.govt.nz/category/90). This is not a reconstruction of a specific tradition. |
+| Mamluk | Carry the curved saber across the body and draw the hand back. | [The Met, kilij](https://www.metmuseum.org/art/collection/search/31300) is a later comparison for the saber silhouette. |
+| Highlander | Keep both hands together through a long load and low follow-through. | [The Met, Highland claymore](https://www.metmuseum.org/art/collection/search/27515). |
+| Ming Guard | Deflect, then redirect the dao up and across the body. | [The Met, Chinese sabers](https://resources.metmuseum.org/resources/metpublications/pdf/Notable_Sabers_of_the_Qing_Dynasty_at_MMA_The_Metropolitan_Museum_Journal_v_36_2001.pdf) covers a later dynasty. This animation has no verified Ming drill attached. |
+| Janissary | Use a short rising stroke and a double-curved blade with two flared pommel ears. | [The Met, yatagan](https://www.metmuseum.org/art/collection/search/24329). |
+| Musketeer | Extend the rapier hand ahead of the torso and return along a narrow line. | [The Met, early modern rapier](https://www.metmuseum.org/art/collection/search/22964) identifies the weapon as a thrusting sword. |
+| Nubian Archer | Hold the taller bow upright with a more measured release. | [The Archers of Kerma](https://escholarship.org/content/qt9px8p5b7/qt9px8p5b7_noSplash_ee3f166707d5fccd0273a5e5479675b7.pdf) provides archaeological context. The precise draw sequence is interpretive. |
+| Onna-Bugeisha | Sweep the curved naginata with the hands spaced on the shaft. | [The Met, Art of the Samurai, entry 78](https://resources.metmuseum.org/resources/metpublications/pdf/Art_of_the_Samurai_Japanese_Arms_and_Armor_1156_1868.pdf) documents a staff weapon. |
+| Agojie | Alternate quick short-blade cuts with a compact return. | [Smithsonian, Dahomey’s Women Warriors](https://www.smithsonianmag.com/history/dahomeys-women-warriors-88286072/). One interpretation of a group that used varied equipment. |

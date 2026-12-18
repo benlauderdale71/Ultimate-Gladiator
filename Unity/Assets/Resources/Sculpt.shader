@@ -26,11 +26,12 @@ Shader "Gladiators/Sculpt" {
         float3 rest:TEXCOORD1;
         float3 bind:TEXCOORD2;
         float4 data:COLOR;
+        float4 visibility:TEXCOORD3;
       };
       Corner controlPoint(appdata_full v){
         Corner o;
         o.p=v.vertex;o.n=v.normal;o.uv=v.texcoord.xy;
-        o.rest=v.texcoord1.xyz;o.bind=v.texcoord2.xyz;o.data=v.color;
+        o.rest=v.texcoord1.xyz;o.bind=v.texcoord2.xyz;o.data=v.color;o.visibility=v.texcoord3;
         return o;
       }
       struct Factors { float outer[3]:SV_TessFactor; float inner:SV_InsideTessFactor; };
@@ -89,6 +90,23 @@ Shader "Gladiators/Sculpt" {
             // Seam vertices have zero displacement even where normals differ.
             float3 direction=w.x*a.n*a.data.b+w.y*b.n*b.data.b+w.z*c.n*c.data.b;
             v.vertex.xyz+=direction*move;
+        }
+        v.texcoord3=w.x*a.visibility+w.y*b.visibility+w.z*c.visibility;
+        // The wider relief field separates overlapping folds, embossing and
+        // helmet ridges. Seam displacements are zero on both UV islands.
+        float3 detail=w.x*a.n*a.data.b*a.visibility.w+
+                      w.y*b.n*b.data.b*b.visibility.w+
+                      w.z*c.n*c.data.b*c.visibility.w;
+        float headBand=1-smoothstep(.07,.18,abs(v.texcoord1.y-.001*_Eyes.z));
+        v.vertex.xyz+=detail*lerp(.0038,.00125,headBand);
+        // Pull fine tooling from the original texture in the domain stage.
+        // Fade the texture term completely along any split edge.
+        if(_ContactQuality>.5 && v.color.b>.01){
+            float3 dye=tex2Dlod(_MainTex,float4(v.texcoord.xy,0,1)).rgb;
+            float3 mean=tex2Dlod(_MainTex,float4(v.texcoord.xy,0,3.5)).rgb;
+            float height=dot((dye-mean)/(.10+mean),float3(.24,.65,.11));
+            float mask=smoothstep(.02,.88,v.color.b);
+            v.vertex.xyz+=v.normal*(clamp(height,-.7,.7)*mask*lerp(.00185,.00048,headBand));
         }
         v.texcoord2.xyz=w.x*a.bind+w.y*b.bind+w.z*c.bind;
         return vertex10(v);

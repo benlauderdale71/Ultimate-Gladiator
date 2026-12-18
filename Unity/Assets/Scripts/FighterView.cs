@@ -49,6 +49,27 @@ namespace Gladiators
                     colors[seam.x]=colors[seam.y]=c;
                 }
                 mesh.colors32=colors;
+                // Unpack the octahedral directions before interpolation. Interpolating
+                // the packed values would produce discontinuities at the lower pole.
+                using(var input=DesktopAssets.Reader("Visibility")){
+                    if(input.ReadInt32()!=0x31534956)throw new InvalidDataException("Visibility format");
+                    input.BaseStream.Position=4+fighter.id*4;
+                    int start=input.ReadInt32(),end=input.ReadInt32();
+                    if(end-start!=4*n||end>input.BaseStream.Length)throw new InvalidDataException("Visibility count "+fighter.title);
+                    input.BaseStream.Position=start;
+                    var field=new Vector4[n];
+                    for(int i=0;i<n;i++){
+                        float x=input.ReadByte()*(2f/255)-1,y=input.ReadByte()*(2f/255)-1;
+                        float z=1-Mathf.Abs(x)-Mathf.Abs(y);
+                        float fold=Mathf.Max(0,-z);
+                        var axis=new Vector3(x-Mathf.Sign(x)*fold,y-Mathf.Sign(y)*fold,z);
+                        float occlusion=input.ReadByte()/255f;
+                        axis*=occlusion*occlusion/Mathf.Max(.001f,axis.magnitude);
+                        field[i]=new Vector4(axis.x,axis.y,axis.z,(input.ReadByte()-128)/127f);
+                    }
+                    foreach(var seam in seams)field[seam.x]=field[seam.y];
+                    mesh.SetUVs(3,field);
+                }
                 SurfaceReady=recessed>100&&thin>50;
             }
         }
