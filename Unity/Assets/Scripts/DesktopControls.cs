@@ -177,11 +177,18 @@ namespace Gladiators
             if(paused||duel.finished)return;
             if(practice&&Press(KeyCode.B))dummyGuard=!dummyGuard;
             if(practice&&Press(KeyCode.L))slow=!slow;
+            // Preserve quick presses that begin and end between simulation ticks.
+            input.left|=Press(KeyCode.LeftArrow);
+            input.right|=Press(KeyCode.RightArrow);
+            input.guard|=Press(KeyCode.DownArrow);
             input.a|=Press(KeyCode.A);input.s|=Press(KeyCode.S);
             input.d|=Press(KeyCode.D);input.e|=Press(KeyCode.E);input.f|=Press(KeyCode.F);
             input.dash|=Press(KeyCode.UpArrow);input.jump|=Press(KeyCode.Space);
         }
         void Update(){
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR
+            if(verifying)return;
+#endif
             float dt=Mathf.Min(.1f,Time.deltaTime);
             fps=Mathf.Lerp(fps,1/Mathf.Max(.001f,Time.unscaledDeltaTime),.08f);
             Controls(dt);click=KeyCode.None;

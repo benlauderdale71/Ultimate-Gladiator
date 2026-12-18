@@ -23,6 +23,7 @@ namespace Gladiators
         Vector3 eyePoint;
         readonly List<Influence> motion=new List<Influence>();
         Edge[] straps;
+        readonly List<(int vertex,float weight)> beardBlend=new List<(int,float)>();
         public float CrownHeight {get; private set;}
         readonly List<Vector2Int> seams=new List<Vector2Int>();
         struct Influence {public int i; public float jaw,brow,breath,hem,beard,side;}
@@ -48,7 +49,13 @@ namespace Gladiators
                 for(int i=0;i<rest.Length;i++){
                     top=Mathf.Max(top,rest[i].y);
                     Vector3 p=rest[i];float x=Mathf.Abs(p.x),y=p.y,z=-p.z,eye=eyePoint.y,depth=-eyePoint.z;
-                    if((y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
+                    // The Viking's braid extends to the breastplate. A hard
+                    // transition at the neck pulls the lower half sideways.
+                    if(id==3&&y<=skull.y-.18f&&y>1.15f&&x<.117f&&z>.18f){
+                        float w=Ramp(1.15f,skull.y-.18f,y)*Ramp(.18f,.232f,z)*Ramp(.117f,.071f,x);
+                        if(w>0)beardBlend.Add((i,w));
+                    }
+                    else if((y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
                         (y>skull.y-.048f&&x<.108f&&z>.056f)||(beard&&z>depth-.023f&&y>skull.y-.18f&&x<.117f)){
                         joints[4*i]=(byte)headIndex;weights[4*i]=255;
                         weights[4*i+1]=weights[4*i+2]=weights[4*i+3]=0;
@@ -58,11 +65,11 @@ namespace Gladiators
                     if(verts.TryGetValue(k,out int copy)){seams.Add(new Vector2Int(i,copy));remap[i]=copy;continue;}
                     remap[i]=verts[k]=i;
                     var m=new Influence{i=i,side=Mathf.Sign(p.x),
-                        jaw=(id==1||id==10?0:beard?.63f:1)*Ramp(.09f,.039f,x)*Ramp(.035f,.07f,eye-y)*Ramp(.184f,.116f,eye-y)*Ramp(depth-.044f,depth-.003f,z),
+                        jaw=(id==1||id==10?0:beard||id==8||id==14?.63f:1)*Ramp(.09f,.039f,x)*Ramp(.035f,.07f,eye-y)*Ramp(.184f,.116f,eye-y)*Ramp(depth-.044f,depth-.003f,z),
                         brow=(id<=1||id==10?0:1)*Ramp(.005f,.014f,y-eye)*Ramp(.052f,.026f,y-eye)*Ramp(.094f,.043f,x)*Ramp(depth-.036f,depth,z),
                         breath=Ramp(.18f,.104f,x)*Ramp(.09f,.225f,y-.91f)*Ramp(.49f,.364f,y-.91f)*Ramp(.043f,.117f,z),
                         hem=Ramp(.35f,.51f,y)*Ramp(.932f,.684f,y)*Ramp(.117f,.198f,Mathf.Sqrt(x*x+z*z))*Ramp(.049f,.123f,Mathf.Abs(z)),
-                        beard=beard?Ramp(.065f,.145f,eye-y)*Ramp(.379f,.235f,eye-y)*Ramp(.13f,.069f,x)*Ramp(depth-.025f,depth+.026f,z):0};
+                        beard=beard||id==8?Ramp(.065f,.145f,eye-y)*Ramp(.379f,.235f,eye-y)*Ramp(.13f,.069f,x)*Ramp(depth-.025f,depth+.026f,z):0};
                     if(m.jaw+m.brow+m.breath+m.hem+m.beard>.001f)motion.Add(m);
                 }
                 CrownHeight=(top-eyePoint.y)*fighter.stature;
@@ -130,13 +137,22 @@ namespace Gladiators
             return true;
         }
         void Deform(float dt,int flash){
+            foreach(var strand in beardBlend){
+                int i=strand.vertex;
+                // Limit the pull during an axe swing so the tip stays on the chest.
+                var delta=pose[headIndex].MultiplyPoint3x4(rest[i])-points[i];
+                float weight=strand.weight*.048f/Mathf.Sqrt(.048f*.048f+delta.sqrMagnitude);
+                points[i]+=delta*weight;
+                normals[i]=Vector3.LerpUnclamped(normals[i],pose[headIndex].MultiplyVector(normal[i]),weight).normalized;
+            }
             float speed=Mathf.Clamp(velocity,-1,1),step=Mathf.Min(2.5f,dt*60);
             lag+=(speed-lastSpeed)*.34f;lastSpeed=speed;
             lag=(lag-flow*.18f*step)*Mathf.Pow(.665f,step);
             flow=Mathf.Clamp(flow+lag*step,-1.5f,1.5f);
             float breath=(.0035f+.001f*effort)*Mathf.Sin(time*(3.72f+fighter.id*.018f)+fighter.id*.87f);
-            var jaw=pose[headIndex].MultiplyVector(new Vector3(0,-.0041f,-.001f))*Mathf.Clamp01(flash*.14f+effort*.51f+.08f*Mathf.Sin(time*6.36f+fighter.id));
-            var brow=pose[headIndex].MultiplyVector(new Vector3(0,-.0025f*effort,-.001f));
+            float throb=.15f+.85f*effort;
+            var jaw=pose[headIndex].MultiplyVector(new Vector3(0,-.0041f,-.001f))*Mathf.Clamp01(flash*.14f+throb*.51f+.08f*Mathf.Sin(time*6.36f+fighter.id));
+            var brow=pose[headIndex].MultiplyVector(new Vector3(0,-.0025f*throb+.0016f*Mathf.Clamp01(flash*.2f),-.001f));
             foreach(var m in motion){
                 float pull=flow*(.015f*m.hem+.009f*m.beard);
                 points[m.i]+=jaw*m.jaw+brow*m.brow+new Vector3(-pull,Mathf.Abs(pull)*.32f+breath*m.breath*.54f,-breath*m.breath-pull*m.side*.32f);

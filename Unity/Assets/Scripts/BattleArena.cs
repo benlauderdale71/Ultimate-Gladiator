@@ -21,22 +21,41 @@ namespace Gladiators
         float accumulator, clock;
         bool overlapFighters;
         const float Tick=1f/60;
-        float pan,panSpeed,extent,zoomSpeed,tilt,tiltSpeed;
+        // Keep damage, AI and collisions in the original simulation units.
+        // The Windows stage used 197 drawing units/metre and a separate
+        // presentation coordinate for the rebound from a heavy hit.
+        const float DrawScale=110f/197f;
+        float fighterClock;
+        System.Func<float,float> projection;
+        bool stopped;
+        static float ScreenX(float at,float a,float b,bool flat){
+            float mid=(a+b)*.5f;
+            float gap=Mathf.Max(96,(b-a)*110);
+            float extra=flat?Mathf.Clamp(117-gap*.092f,0,112):Mathf.Clamp(84-gap*.075f,0,84);
+            return (.72f*mid+(at-mid)*(1+extra/gap))*DrawScale;
+        }
         struct LastPose {
-            public float x,y,phase,stride;
+            public float x,y,phase,stride,shown,oldShown,travel;
+            public void Reset(Combatant p){shown=oldShown=p.x;Save(p);}
             public int clip,dash;
             public Attack attack;
             public void Save(Combatant p){
-                x=p.x;y=p.y;phase=p.phase;clip=p.clip;dash=p.dash;attack=p.attack;
+                oldShown=shown;x=p.x;y=p.y;phase=p.phase;clip=p.clip;dash=p.dash;attack=p.attack;
             }
-            public void Advance(Combatant p,FighterView model){
-                if(p.clip==1&&p.dash==0&&dash==0)
-                    stride=Mathf.Repeat(stride+(p.x-x)*p.direction/model.WalkMetres,1);
+            public void Advance(Combatant p){
+                float delta=p.x-shown;
+                shown+=p.stun>0||p.hitFlash>0?delta*.21f:delta;
+                if(Mathf.Abs(shown-p.x)<.3f/110)shown=p.x;
+            }
+            public void Walk(Combatant p,float metres,float cycle){
+                travel=p.clip==1&&p.dash==0&&dash==0?metres*p.direction/cycle:0;
+                stride=Mathf.Repeat(stride+travel,1);
             }
         }
         LastPose priorL,priorR;
         float Alpha=>Mathf.Clamp01(accumulator/Tick);
-        float Location(Combatant a,LastPose last)=>Mathf.Lerp(last.x,a.x,Alpha);
+        float VisualX(LastPose p)=>Mathf.Lerp(p.oldShown,p.shown,Alpha);
+        float PositionX(float x)=>ScreenX(x,VisualX(priorL),VisualX(priorR),illustrated);
 
         Transform Make(string label)
         {
@@ -65,6 +84,7 @@ namespace Gladiators
         }
         void Awake()
         {
+            projection=PositionX;
             overlapFighters=SystemInfo.processorCount>=4;
             roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             if (roster.fighters.Length!=20) throw new System.IO.InvalidDataException("Expected twenty fighters");
@@ -74,6 +94,7 @@ namespace Gladiators
             eye.clearFlags=CameraClearFlags.SolidColor;
             eye.backgroundColor=new Color(.033f,.026f,.019f);
             eye.farClipPlane=24;
+            eye.depthTextureMode=DepthTextureMode.Depth;
             floorPass=eye.gameObject.AddComponent<WetFloor>();
             fx=new ArenaEffects(transform,eye);
             ApplyQuality();
@@ -126,9 +147,8 @@ namespace Gladiators
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
             priorL=priorR=default;
-            priorL.Save(duel.left);priorR.Save(duel.right);
-            pan=(duel.left.x+duel.right.x)*.5f;
-            extent=panSpeed=zoomSpeed=tilt=tiltSpeed=0;
+            priorL.Reset(duel.left);priorR.Reset(duel.right);
+            stopped=false;
             if(drill)duel.left.energy=100;
             duel.OnContact+=Impact;
             left.weaponBlood=right.weaponBlood=0;
@@ -136,7 +156,7 @@ namespace Gladiators
             input=default;accumulator=0;paused=false;
         }
         void Impact(Duel.ContactReport h){
-            fx.Impact(h,gore);
+            fx.Impact(h,gore,h.target==duel.left?left.root.position:right.root.position);
             if(!h.blocked&&gore>0){
                 var attacker=h.source==duel.left?left:right;
                 attacker.weaponBlood=Mathf.Clamp01(attacker.weaponBlood+h.damage*.032f);
@@ -145,8 +165,19 @@ namespace Gladiators
         }
         void TickDuel(){
             priorL.Save(duel.left);priorR.Save(duel.right);
+            stopped=duel.freeze>0&&!duel.finished;
             StepDuel();
-            priorL.Advance(duel.left,left);priorR.Advance(duel.right,right);
+            if(!stopped){
+                priorL.Advance(duel.left);priorR.Advance(duel.right);
+                // Project the endpoints before stepping the gait. The spacing
+                // correction changes with distance between the two fighters.
+                float a=priorL.oldShown,b=priorR.oldShown,c=priorL.shown,d=priorR.shown;
+                float l=ScreenX(c,c,d,illustrated)-ScreenX(a,a,b,illustrated);
+                float r=ScreenX(d,c,d,illustrated)-ScreenX(b,a,b,illustrated);
+                priorL.Walk(duel.left,l,left.WalkMetres);
+                priorR.Walk(duel.right,r,right.WalkMetres);
+                if(intro==0&&!duel.finished){Sound(duel.left,l);Sound(duel.right,r);}
+            }else priorL.travel=priorR.travel=0;
         }
         void StepDuel(){
             if(duel.finished){
@@ -154,21 +185,21 @@ namespace Gladiators
                 return;
             }
             if(intro>0){if(--intro==0)fx.Tone(470);return;}
-            input.left=Input.GetKey(KeyCode.LeftArrow);
-            input.right=Input.GetKey(KeyCode.RightArrow);
-            input.guard=Input.GetKey(KeyCode.DownArrow);
+            input.left|=Input.GetKey(KeyCode.LeftArrow);
+            input.right|=Input.GetKey(KeyCode.RightArrow);
+            input.guard|=Input.GetKey(KeyCode.DownArrow);
             if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
             else duel.Step(input);
             input=default;
-            Sound(duel.left);Sound(duel.right);
             if(duel.finished){
                 if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
                 result=105;fx.Tone(225,.6f);
             }
         }
-        void Sound(Combatant p){
+        void Sound(Combatant p,float distance){
             if(duel.freeze>0)return;
-            fx.ActionSound(p,p==duel.left?0:1,(p==duel.left?left:right).WalkMetres);
+            var model=p==duel.left?left:right;
+            fx.ActionSound(p,p==duel.left?0:1,model.WalkMetres,model.root.position.x,distance);
             if(p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
         }
         void OnApplicationFocus(bool focused)
@@ -181,28 +212,20 @@ namespace Gladiators
             float aspect=eye.aspect;
             float x=0,y=.90f,halfH=Mathf.Max(1.78f,2.65f/aspect);
             if(!menu){
-                float a=Location(duel.left,priorL),b=Location(duel.right,priorR);
-                float middle=(a+b)*.5f,span=(b-a)*.5f;
-                float target=Mathf.Max(1.66f,(span+1.16f)/aspect);
-                if(extent==0)extent=target;
-                if(dt>0){
-                    extent=Mathf.SmoothDamp(extent,target,ref zoomSpeed,target>extent?.115f:.32f,8,dt);
-                    float zone=Mathf.Clamp(extent*aspect-span-1.04f,0,.68f);
-                    pan=Mathf.SmoothDamp(pan,Mathf.Clamp(pan,middle-zone,middle+zone),ref panSpeed,.18f,10,dt);
-                    float lift=Mathf.Max(0,Mathf.Max(duel.left.y,duel.right.y)+1.94f-1.70f*extent);
-                    tilt=Mathf.SmoothDamp(tilt,lift,ref tiltSpeed,.14f,6,dt);
-                }
-                halfH=extent=Mathf.Max(extent,(span+.74f)/aspect);
-                float room=Mathf.Max(0,halfH*aspect-span-.72f);
-                x=pan=Mathf.Clamp(pan,middle-room,middle+room);
-                y=halfH*.625f+Mathf.Min(.42f,tilt);
+                // No translation, shake or zoom follows either player. Fit the
+                // whole playable lane, including the tallest jump and HUD.
+                halfH=Mathf.Max(1.665f,2.82f/aspect);
+                y=halfH*.623f;
             }
             float offset=halfH*aspect*.421f;
             right.root.gameObject.SetActive(!armory);
             shadowR.gameObject.SetActive(!armory);
-            Show(left,shadowL,1,menu?null:duel.left,armory?0:-offset,dt);
+            bool hitStop=!menu&&!duel.finished&&stopped;
+            float poseDt=hitStop?0:dt;
+            fighterClock+=poseDt;
+            Show(left,shadowL,1,menu?null:duel.left,armory?0:-offset,poseDt);
             if(!armory){
-                try{Show(right,shadowR,-1,menu?null:duel.right,offset,dt);}
+                try{Show(right,shadowR,-1,menu?null:duel.right,offset,poseDt);}
                 finally{left.FinishPose();}
             }
             if(armory){
@@ -214,14 +237,23 @@ namespace Gladiators
                 y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
             }
             eye.orthographicSize=halfH;
-            eye.transform.position=new Vector3(x+Mathf.Sin(clock*131)*fx.shake,y+Mathf.Cos(clock*146)*fx.shake,-7);
+            eye.transform.position=new Vector3(x,y,-7);
             // The floor line and scenery share one permanent arena coordinate system.
             plate.localScale=new Vector3(48,24,1);
             plate.localPosition=new Vector3(0,0,4);
             backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.43f,.43f,.46f):new Color(.78f,.78f,.83f));
+            Shader.SetGlobalFloat("_ContactQuality",grade==2||reduced?0:1);
+            Shader.SetGlobalFloat("_Preview",armory?1:0);
+            Shader.SetGlobalFloat("_StudioLight",armory?studio:0);
             fx.Begin(clock,dt,armory,grade==2||reduced);
-            if(!menu){fx.Clearance(left,right,dt);fx.Trail(duel.left,left,0);fx.Trail(duel.right,right,1);}
+            if(!menu){fx.Clearance(left,right,poseDt);
+                fx.Trail(duel.left,left,0,projection,hitStop?0:Alpha);
+                fx.Trail(duel.right,right,1,projection,hitStop?0:Alpha);}
             fx.End();
+            Vector3 key=armory?(studio==2?new Vector3(-.83f,.26f,-.35f):studio==1?new Vector3(-.31f,.57f,-.83f):new Vector3(.61f,.63f,-.68f)):
+                arena==1?new Vector3(-.48f,.81f,-.44f):arena==2?new Vector3(.74f,.69f,-.35f):
+                arena==3?new Vector3(-.74f,.84f,-.38f):new Vector3(.45f,.83f,-.43f);
+            lamps[0].transform.rotation=Quaternion.LookRotation(-key);
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
             lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.63f;
             floorPass.enabled=!armory&&!reduced&&grade!=2;
@@ -250,19 +282,19 @@ namespace Gladiators
         void Show(FighterView view,Transform shadow,int side,Combatant actor,float x,float dt)
         {
             var last=side==1?priorL:priorR;
-            float height=actor==null?0:Mathf.Lerp(last.y,actor.y,Alpha);
-            if(actor!=null)x=Location(actor,last);
+            float height=actor==null?0:Mathf.Lerp(last.y,actor.y,Alpha)*DrawScale;
+            if(actor!=null)x=PositionX(VisualX(last));
             float scale=view.fighter.stature;
             view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory;
-            view.high=high||armory&&grade!=2;view.ultra=grade==1;view.cel=Cel(actor);
+            view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;view.cel=Cel(actor);
             view.gearHidden=armory&&hideGear;
             view.integrity=actor==null?1:actor.armor*.01f;
             view.blood=actor==null||gore==0?0:(1-actor.hp*.01f)*(gore==1?.62f:1);
-            view.velocity=actor==null?0:actor.vx*side/view.fighter.speed;
+            view.velocity=actor==null?0:actor.vx*side*.16f;
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
             view.root.localPosition=new Vector3(x,height,0);
             view.root.localScale=new Vector3(side*scale,scale,scale);
-            view.root.localRotation=Quaternion.Euler(0,armory?angle:view.illustrated?0:actor==null?side*19:side*2,0);
+            view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,armory?angle:view.illustrated?0:actor==null?side*19:side*1.89f,0);
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
                 if(actor.hp<=0&&!practice)clip=11;
@@ -271,12 +303,12 @@ namespace Gladiators
                 else if(clip==0&&duel.right.x-duel.left.x>2.55f)clip=14;
             }
             if(armory)clip=demoAge>=0?demoClip:pose;
-            float phase=Mathf.Repeat(clock*60/view.Ticks(clip)+(side<0?.31f:0),1);
+            float phase=Mathf.Repeat(fighterClock*60/view.Ticks(clip)+(side<0?.31f:0),1);
             if(armory&&demoAge>=0)PreviewPose(out clip,out phase);
             if(actor!=null){
                 float t=duel.freeze>0||last.clip!=actor.clip||actor.attack!=last.attack?1:Alpha;
                 if(clip==1){
-                    float travel=last.dash!=0?0:(actor.x-last.x)*side/view.WalkMetres;
+                    float travel=last.travel;
                     phase=Mathf.Repeat(last.stride-travel*(1-t),1);
                 }else if(clip==10){
                     phase=(actor.fighter.dash-Mathf.Lerp(last.dash>0?last.dash:actor.dash,actor.dash,t)+1)/view.Ticks(10);

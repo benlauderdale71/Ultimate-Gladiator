@@ -1,21 +1,69 @@
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR
 using UnityEngine;
 using System.Collections;
+using System.IO;
 
 namespace Gladiators
 {
+    internal sealed partial class FighterView
+    {
+        // Compare solved vertex positions against samples made by the Windows
+        // renderer itself, independently of Unity's joint and matrix decoder.
+        internal float CheckReference(string file){
+            capture=high=ultra=true;
+            classic=illustrated=false;
+            float worst=0;
+            int worstClip=-1;
+            using(var r=new BinaryReader(File.OpenRead(file))){
+                int n=r.ReadInt32(),stride=r.ReadInt32();
+                if(n!=points.Length||stride!=13)throw new InvalidDataException("Vertex order "+fighter.id);
+                foreach(int expected in new[]{0,1,2,3,4,5,6,8,10,12,13}){
+                    int id=r.ReadInt32(),tick=r.ReadInt32(),span=r.ReadInt32();
+                    if(id!=expected||span!=Ticks(id)||tick<0||tick>span)throw new InvalidDataException("Reference track "+id);
+                    Animate(id,(float)tick/span,1,0);
+                    double total=0;
+                    int samples=0;
+                    for(int j=0;j<n;j+=stride){
+                        var p=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+                        total+=(points[j]-p).sqrMagnitude;
+                        samples++;
+                    }
+                    float rms=1000*Mathf.Sqrt((float)(total/samples));
+                    if(float.IsNaN(rms)||float.IsInfinity(rms))throw new InvalidDataException("Non-finite reference delta");
+                    if(rms>worst){worst=rms;worstClip=id;}
+                }
+                if(r.BaseStream.Position!=r.BaseStream.Length)throw new InvalidDataException("Unexpected poses");
+            }
+            Debug.Log($"Windows reference {fighter.id} worst RMS {worst:F3} mm clip {worstClip}");
+            return worst;
+        }
+    }
     // Optional smoke run in the actual packaged player, including GPU resource upload.
     public sealed partial class BattleArena
     {
         int faults;
+        bool verifying;
+#if UNITY_EDITOR
+        const string VerifyKey="Gladiators.VerifyNextPlay";
+        [UnityEditor.MenuItem("Gladiators/Verify arena and fighters")]
+        static void VerifyInEditor(){
+            if(UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)return;
+            UnityEditor.SessionState.SetBool(VerifyKey,true);
+            UnityEditor.EditorApplication.EnterPlaymode();
+        }
+#endif
         void Start(){
-#if !UNITY_EDITOR
+#if UNITY_EDITOR
+            if(!UnityEditor.SessionState.GetBool(VerifyKey,false))return;
+            UnityEditor.SessionState.EraseBool(VerifyKey);
+#else
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-gladiatorsVerify")<0)return;
+#endif
+            verifying=true;
             Application.runInBackground=true;
             Application.logMessageReceived+=Fault;
             fx.muted=true;
             StartCoroutine(Verify());
-#endif
         }
         void Fault(string message,string trace,LogType type){
             if(type==LogType.Error||type==LogType.Exception||type==LogType.Assert)faults++;
@@ -23,6 +71,10 @@ namespace Gladiators
         void Check(bool ok,string reason){if(!ok)Debug.LogError("Gladiators verification failed: "+reason);}
         IEnumerator Verify(){
             high=true;
+            var references=Path.GetFullPath(Path.Combine(Application.dataPath,
+                Application.isEditor?"../Logs/WindowsReference":"../../../Logs/WindowsReference"));
+            bool comparePoses=Directory.Exists(references);
+            Debug.Log("GLADIATORS_VERIFY_START reference="+comparePoses);
             foreach(var name in new[]{"Forge","Fibres","Armaments","Pigment","Guardian","WetFloor","ArenaPlate","Sparks"}){
                 var shader=Resources.Load<Shader>(name);
                 Check(shader&&shader.isSupported,name);
@@ -31,8 +83,11 @@ namespace Gladiators
                 armory=true;Select(i,false);
                 if(i<4){arena=i;LoadArena();}
                 float deadline=Time.realtimeSinceStartup+35;
-                while(!left.FullMaps&&Time.realtimeSinceStartup<deadline)yield return null;
+                while(!left.FullMaps&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
                 Check(left.FullMaps,"Full maps for "+i);
+                if(comparePoses){
+                    Check(left.CheckReference(Path.Combine(references,i+".bin"))<10,"Windows pose drift "+i);
+                }
                 Check(left.ValidLoops(),"Motion loop endpoints "+i);
                 for(int route=0;route<2;route++){
                     Demo(12+route);
@@ -61,11 +116,13 @@ namespace Gladiators
                 StartMatch(true);
                 intro=0;
                 Present(Tick);
+                var frame=eye.projectionMatrix*eye.worldToCameraMatrix;
                 var anchor=fx.StageMatrix;
                 var background=plate.localToWorldMatrix;
                 for(int t=0;t<106;t++){
                     input.f=t==0;TickDuel();
-                    if(t%6==0)Present(Tick);
+                    Present(Tick);
+                    Check(frame==eye.projectionMatrix*eye.worldToCameraMatrix,"Camera during strike "+i);
                 }
                 Check(fx.StageMatrix==anchor&&plate.localToWorldMatrix==background,"Arena drift "+i);
                 Check(!string.IsNullOrEmpty(Readout),"Special contact "+i);
@@ -75,14 +132,32 @@ namespace Gladiators
                 if(i%4==3)yield return Resources.UnloadUnusedAssets();
             }
             StartMatch(true);intro=0;
+            Present(Tick);
+            var fixedFrame=eye.projectionMatrix*eye.worldToCameraMatrix;
+            float peak=0;
             var ground=fx.StageMatrix;
             for(int j=0;j<60;j++){
                 input.jump=j==1;
                 TickDuel();Present(Tick);
+                peak=Mathf.Max(peak,left.root.position.y);
+                Check(Mathf.Abs(left.root.position.y-priorL.y*110/197)<.0001f,"Jump projection");
+                Check(fixedFrame==eye.projectionMatrix*eye.worldToCameraMatrix,"Camera during jump");
                 Check(fx.StageMatrix==ground,"Venue during jump");
             }
+            Check(peak>.2f,"Jump input");
             duel.left.x=-5;duel.right.x=5;TickDuel();Present(Tick);
+            TickDuel();Present(Tick);
+            Check(fixedFrame==eye.projectionMatrix*eye.worldToCameraMatrix,"Camera at full separation");
             Check(ground==fx.StageMatrix,"Arena scale at full separation");
+            StartMatch(true);intro=0;
+            float steps=0;
+            for(int i=0;i<30;i++){
+                input.left=true;
+                TickDuel();
+                steps+=priorL.travel;
+            }
+            float x0=ScreenX(-140f/110,-140f/110,-12f/110,false);
+            Check(steps<0&&Mathf.Abs(steps*left.WalkMetres-(ScreenX(priorL.shown,priorL.shown,priorR.shown,false)-x0))<.002f,"Walk cadence");
             StartMatch(false);
             for(int i=0;i<2;i++){
                 intro=0;duel.right.hp=0;TickDuel();
@@ -92,7 +167,11 @@ namespace Gladiators
             yield return null;
             Debug.Log("GLADIATORS_VERIFY_COMPLETE errors="+faults);
             Application.logMessageReceived-=Fault;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.ExitPlaymode();
+#else
             Application.Quit(faults==0?0:1);
+#endif
         }
     }
 }

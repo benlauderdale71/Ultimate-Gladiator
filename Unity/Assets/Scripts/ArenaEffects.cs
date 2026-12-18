@@ -21,7 +21,6 @@ namespace Gladiators
         readonly AudioSource sound;
         readonly Dictionary<int,AudioClip> clips=new Dictionary<int,AudioClip>();
         int venue;
-        public float shake;
         public bool muted;
         struct Drop {public Vector3 p,v;public float life,radius;public bool red,stain;public Color color;}
         readonly List<Drop> spray=new List<Drop>();
@@ -101,14 +100,13 @@ namespace Gladiators
             }
             sound.PlayOneShot(clip);
         }
-        public void Reset(){depth=lastHeight[0]=lastHeight[1]=shake=0;spray.Clear();count[0]=count[1]=0;nextStep[0]=nextStep[1]=0;}
+        public void Reset(){depth=lastHeight[0]=lastHeight[1]=0;spray.Clear();count[0]=count[1]=0;nextStep[0]=nextStep[1]=0;}
         public void ClearBlood(){spray.RemoveAll(d=>d.red);}
-        public void Impact(Duel.ContactReport hit,int gore){
-            ContactSound(hit,gore);
+        public void Impact(Duel.ContactReport hit,int gore,Vector3 seat){
+            ContactSound(hit,gore,seat.x);
             Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
-            shake=hit.blocked?.015f:hit.finisher?.087f:hit.special?.062f:.034f;
             var target=hit.target;
-            var point=new Vector3(target.x-target.direction*-.15f,target.y+(hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f),-.54f);
+            var point=new Vector3(seat.x-target.direction*.10f,seat.y+(hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f),-.54f);
             bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
             for(int j=0;j<(bleed?gore*12+8:12);j++){
                 bool red=bleed&&j>4;
@@ -137,7 +135,6 @@ namespace Gladiators
             const float scale=.755f;
             stage.localScale=Vector3.one*scale;
             stage.localPosition=new Vector3(0,1.135f*scale+.15f,2.26f-5.7f*scale);
-            shake*=Mathf.Pow(.78f,dt*60);
             positions.Clear();colors.Clear();indices.Clear();uv.Clear();
             if(preview)return;
             if(venue==0){
@@ -173,7 +170,7 @@ namespace Gladiators
                 Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:.03f),d.radius*(d.stain?.44f:1),color,d.stain?.36f:0);
             }
         }
-        public void Trail(Combatant p,FighterView model,int i){
+        public void Trail(Combatant p,FighterView model,int i,System.Func<float,float> project,float subframe){
             var a=p.attack;
             var style=profiles[p.fighter.id];
             var tint=style.hot;tint.a=.56f;
@@ -222,17 +219,19 @@ namespace Gladiators
                 }
             }
             foreach(var z in p.projectiles){
-                Projectile(z,tint);
+                float shotX=project(z.x+z.direction*z.speed*subframe/110f);
+                float shotY=(z.y*110f+33+Mathf.Sin(z.angle)*subframe*z.speed)/197f;
+                Projectile(z,tint,shotX,shotY,subframe);
                 if(z.age<4&&z.kind=="bullet"){
-                    var origin=new Vector3(p.x+.68f*p.direction,p.y+1.23f,-.65f);
+                    var origin=new Vector3(model.Tip.x,model.Tip.y,-.65f);
                     Dot(origin,Vector2.right*.34f,.23f,new Color(1.9f,1.1f,.35f,.88f),1);
                     Dot(origin,Vector2.right*.09f,.29f,Color.white,1);
                 }
             }
         }
-        void Projectile(Projectile shot,Color tint){
-            string k=shot.kind;var p=new Vector3(shot.x,shot.y,-.53f);
-            float angle=shot.angle+(k=="axe"?shot.age*.51f*shot.direction:0);
+        void Projectile(Projectile shot,Color tint,float x,float y,float subframe){
+            string k=shot.kind;var p=new Vector3(x,y,-.53f);
+            float angle=shot.angle+(k=="axe"?(shot.age+subframe)*.51f*shot.direction:0);
             var u=new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0);
             var v=new Vector3(-u.y,u.x,0);
             var steel=new Color(.87f,.89f,.94f);var wood=new Color(.53f,.32f,.16f);

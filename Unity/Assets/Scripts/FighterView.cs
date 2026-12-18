@@ -18,7 +18,6 @@ namespace Gladiators
         readonly Transform[] sockets = new Transform[4];
         readonly Matrix4x4[] pose;
         readonly Vector3[] rest, normal, points, normals;
-        readonly Vector4[] tangent, tangents;
         readonly byte[] joints, weights;
         readonly int bones;
         readonly Equipment gear;
@@ -56,7 +55,6 @@ namespace Gladiators
                 int indexCount = (r.ReadInt32()-count*40)/2;
                 rest = new Vector3[count]; normal = new Vector3[count];
                 points = new Vector3[count]; normals = new Vector3[count];
-                tangents = new Vector4[count];
                 var uv = new Vector2[count];
                 for (int i=0; i<count; ++i) rest[i]=Point(r);
                 for (int i=0; i<count; ++i) normal[i]=Point(r);
@@ -75,8 +73,7 @@ namespace Gladiators
                 mesh.uv=uv;
                 mesh.SetUVs(1,rest);
                 mesh.triangles=triangles;
-                mesh.RecalculateTangents();
-                tangent=mesh.tangents;
+                mesh.SetUVs(2,normal);
                 for (int i=0; i<3; ++i) {
                     var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
                     if (!tex.LoadImage(r.ReadBytes(r.ReadInt32()),true)) throw new InvalidDataException(data.title);
@@ -158,15 +155,13 @@ namespace Gladiators
                 }
                 points[i]=m.MultiplyPoint3x4(rest[i]);
                 normals[i]=m.MultiplyVector(normal[i]).normalized;
-                var t=m.MultiplyVector(tangent[i]);
-                tangents[i]=new Vector4(t.x,t.y,t.z,tangent[i].w);
             }
             ShapeLimbs();
             Deform(skinDelta,skinFlash);
         }
         void Upload(){
             Comb(skinFlash);
-            mesh.SetVertices(points); mesh.SetNormals(normals); mesh.SetTangents(tangents);
+            mesh.SetVertices(points); mesh.SetNormals(normals);
             mesh.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }

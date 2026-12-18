@@ -56,41 +56,41 @@ namespace Gladiators
         readonly Projectile[] lastShot=new Projectile[2];
         readonly Attack[] lastAction=new Attack[2];
         readonly float[] lastHeight=new float[2],nextStep=new float[2];
-        public void ActionSound(Combatant p,int i,float stride){
+        public void ActionSound(Combatant p,int i,float stride,float displayX,float distance){
             Attack a=p.attack;
             if(a!=null&&a!=lastAction[i]){
                 lastAction[i]=a;
                 bool force=a.special!=null||a.finisher!=null||a.key=='d';
-                if(!a.ranged)Play(Cue.Swing,p.x,(force?.88f:1.36f)*(1+profiles[p.fighter.id].tone/6300f),force?1:.46f);
+                if(!a.ranged)Play(Cue.Swing,displayX,(force?.88f:1.36f)*(1+profiles[p.fighter.id].tone/6300f),force?1:.46f);
                 Tone(a.special!=null?145+(p.fighter.id*89+80)%266:99+a.hit*5+p.fighter.id*2,a.special!=null?.32f:.062f);
             }
             if(p.projectiles.Count>0){
                 var z=p.projectiles[p.projectiles.Count-1];
                 if(z!=lastShot[i]){
                     lastShot[i]=z;
-                    if(z.kind=="bullet")Play(Cue.Report,p.x,p.fighter.id==2?1.19f:.74f);
-                    else if(z.kind=="arrow")Play(Cue.Bow,p.x,p.fighter.id==4?1.32f:.89f);
-                    else Play(Cue.Swing,p.x,z.kind=="spear"?.736f:1.23f,.78f);
+                    if(z.kind=="bullet")Play(Cue.Report,displayX,p.fighter.id==2?1.19f:.74f);
+                    else if(z.kind=="arrow")Play(Cue.Bow,displayX,p.fighter.id==4?1.32f:.89f);
+                    else Play(Cue.Swing,displayX,z.kind=="spear"?.736f:1.23f,.78f);
                 }
             }
             if(p.y>0&&lastHeight[i]==0&&p.stun==0)Tone(275,.09f);
-            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,p.x,1.22f,.33f);Dust(p,9);}
+            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,displayX,1.22f,.33f);Dust(displayX,9);}
             if(p.clip==1&&p.y==0){
-                nextStep[i]-=Mathf.Abs(p.x-p.initialX);
+                nextStep[i]-=Mathf.Abs(distance);
                 if(nextStep[i]<=0){
-                    nextStep[i]+=p.dash>0?.38f* p.fighter.stature:stride*.5f;Play(Cue.Earth,p.x,1.46f+Rand()*.29f,.164f);Dust(p,p.dash>0?7:3);
+                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,displayX,1.46f+Rand()*.29f,.164f);Dust(displayX,p.dash>0?7:3);
                 }
             }
             lastHeight[i]=p.y;
         }
-        void Dust(Combatant p,int n){
+        void Dust(float displayX,int n){
             for(int i=0;i<n;i++)spray.Add(new Drop{
-                p=new Vector3(p.x+Rand()*.45f-.225f,.02f,-.23f),v=new Vector3(Rand()*1.65f-.83f,.52f+Rand()*.84f,0),
+                p=new Vector3(displayX+Rand()*.45f-.225f,.02f,-.23f),v=new Vector3(Rand()*1.65f-.83f,.52f+Rand()*.84f,0),
                 radius=.029f+Rand()*.026f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.62f,.49f,.33f)});
         }
-        void ContactSound(Duel.ContactReport h,int gore){
+        void ContactSound(Duel.ContactReport h,int gore,float x){
             string material=h.target.fighter.stats.material.ToLowerInvariant();
-            int id=h.target.fighter.id;float x=h.target.x;
+            int id=h.target.fighter.id;
             bool hard=h.parried||h.absorbed>0||h.blocked&&(id==0||id==3||id==6||id==8);
             if(hard)Play(material.Contains("bronze")?Cue.Bronze:Cue.Steel,x,
                 (h.parried?1.27f:.86f)+profiles[h.source.fighter.id].tone/5700f,h.blocked?.98f:.64f);

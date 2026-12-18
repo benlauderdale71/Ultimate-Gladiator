@@ -50,8 +50,32 @@ function driver(){
   return {stride,span,loop,beats}
  }}
 }
-const {T,api,H}=runtime(instrument,driver)
+const reference=process.argv.includes('--reference')
+const {T,api,H}=runtime(reference?s=>s:instrument,driver)
 const labels=['idle','walk','guard','jump','a','s','d','e','f','hit','dash','defeat','combo0','combo1','far']
+// Independent geometry baseline: run the original solver through the last
+// cloth and face operation, without exposing intermediate transforms.
+function referenceMesh(id){
+ const src=api.source(id),r=api.forgeWarrior(H,id)
+ r.hero9=api.makeHero9(T,r,src,[])
+ const output=[],every=13
+ function int(x){const b=Buffer.alloc(4);b.writeInt32LE(x);output.push(b)}
+ int(src.n);int(every)
+ for(const clip of [0,1,2,3,4,5,6,8,10,12,13]){
+  const poses=[]
+  const {span,beats}=api.run(H,r,true,labels[clip],()=>{
+   const vertices=r.hero9.mesh.geometry.attributes.position.array
+   const points=[]
+   for(let i=0;i<vertices.length;i+=3*every)points.push(vertices[i],vertices[i+1],-vertices[i+2])
+   poses.push(Buffer.from(Float32Array.from(points).buffer))
+  })
+  let tick=beats[0]??Math.floor(span*.5)
+  int(clip);int(tick);int(span);output.push(poses[tick])
+ }
+ const dir=path.resolve(__dirname,'../../Unity/Logs/WindowsReference')
+ fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,id+'.bin'),Buffer.concat(output))
+ console.log('Reference fighter',id)
+}
 function bake(id){
  const parts=[],int=n=>{const buf=Buffer.alloc(4);buf.writeInt32LE(n);parts.push(buf)}
  function floats(a){int(a.length);parts.push(Buffer.from(Float32Array.from(a).buffer))}
@@ -123,5 +147,5 @@ function bake(id){
  else fs.writeFileSync(file,zipped)
  console.log('fighter',id,'frames',total,'sections',classic.length,'bytes',zipped.length)
 }
-const ids=process.argv.slice(2).filter(x=>x!=='--check').map(Number)
-for(const id of ids.length?ids:Array.from({length:20},(_,i)=>i))bake(id)
+const ids=process.argv.slice(2).filter(x=>!x.startsWith('--')).map(Number)
+for(const id of ids.length?ids:Array.from({length:20},(_,i)=>i))(reference?referenceMesh:bake)(id)
