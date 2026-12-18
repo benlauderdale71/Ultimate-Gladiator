@@ -339,7 +339,8 @@ namespace Gladiators
             Debug.Log("GLADIATORS_VERIFY_COMPLETE errors="+faults);
             Application.logMessageReceived-=Fault;
 #if UNITY_EDITOR
-            UnityEditor.EditorApplication.ExitPlaymode();
+            if(Application.isBatchMode)UnityEditor.EditorApplication.Exit(faults==0?0:1);
+            else UnityEditor.EditorApplication.ExitPlaymode();
 #else
             Application.Quit(faults==0?0:1);
 #endif

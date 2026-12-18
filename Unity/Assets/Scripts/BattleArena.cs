@@ -264,7 +264,7 @@ namespace Gladiators
                 fx.Clearance(left,right,poseDt);
                 foreach(var contact in pendingContacts){
                     var target=contact.target==duel.left?left:right;
-                    fx.Impact(contact,gore,fx.ContactPoint(contact,target));
+                    fx.Impact(contact,gore,fx.ContactPoint(contact,target,contact.source==duel.left?left:right));
                 }
                 pendingContacts.Clear();
             }

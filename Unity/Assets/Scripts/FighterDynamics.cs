@@ -170,6 +170,14 @@ namespace Gladiators
                 Vector2 w=influence[i];
                 var limb=articulation[i];
                 var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w):Vector3.zero;
+                if(engaged&&rest[i].y<.91f){
+                    ref var foot=ref support[rest[i].x<0?0:1];
+                    if(foot.sweeping){
+                        float weight=Ramp(.91f,.64f,rest[i].y);
+                        points[i]=Vector3.LerpUnclamped(points[i],foot.sweep.MultiplyPoint3x4(points[i]),weight);
+                        normals[i]=Vector3.LerpUnclamped(normals[i],foot.sweep.MultiplyVector(normals[i]),weight);
+                    }
+                }
                 if(w.x<=0){points[i]+=lower;continue;}
                 var p=points[i];var n=normals[i];
                 var a=upper.MultiplyPoint3x4(p);var b=upper.MultiplyVector(n);

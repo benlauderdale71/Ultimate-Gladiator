@@ -34,7 +34,7 @@ The two directional attacks require 12 guard, a grounded fighter and a fresh att
 
 [Axe swing comparison](AxeStudy.gif) shows the recorded Viking mesh on the left and an offline reconstruction of the new pitch and weight transfer on the right. Both use the original textured geometry and the same swing clock, with a pause between loops. The study uses simplified props, lighting and skinning. It omits Unity's live cloth, foot solver, spring motion, damage effects and shaders.
 
-For a gameplay capture, use **Gladiators > Record motion study** outside Play mode. This renders a silent ten-second MP4 in `Unity/Logs` at 60 frames per second. It exercises movement, a weapon strike, both directional attacks and a special with the Viking and Samurai in turn. Inspect the knees, weight transfer, glove sockets and recovery in motion. Run **Gladiators > Verify arena and fighters** separately for all twenty characters. The older still sheets in this folder predate the new motion and surface work.
+For a gameplay capture, use **Gladiators > Record motion study** outside Play mode. This renders a silent ten-second MP4 in `Unity/Logs` at 60 frames per second. It exercises movement, a weapon strike, both directional attacks and a special with the Viking and Samurai in turn. Inspect the knees, weight transfer, glove sockets and recovery in motion. Run **Gladiators > Verify arena and fighters** separately for all twenty characters. The recorder also saves eight JPEG frames per take for contact inspection. The roster and strike sheets below were rendered by Unity.
 
 The surface bake now includes a signed curvature channel for the material shader and the tessellated mesh. Run `node work/unity/BakeRidges.cjs` after changing the geometry. Run it with `--check` to compare the current meshes with the committed data.
 
@@ -63,7 +63,7 @@ The rig retains outgoing motion during changes of pose. Each attack has a contin
 
 ### Movement and contact
 
-Detailed warriors shift their weight during anticipation and follow-through. The chest and neck respond separately to a hit, while a low hit lowers the upper body. The same upper-body transform drives the grip sockets. The simulation still owns reach, health, hit ticks and movement. The render pass waits for both poses before positioning the effects at the face, torso, leading knee, shield or hand. Foot contact shadows follow the lowest points of each boot. The illustrated and classic modes retain their original animation.
+Detailed warriors shift their weight during anticipation and follow-through. The chest and neck respond separately to a hit, while a low hit lowers the upper body. The same upper-body transform drives the grip sockets. Low kicks pivot from the hip toward the leg hit zone. The simulation still owns reach, health, hit ticks and movement. The render pass waits for both poses before positioning the effects at the face, torso, leading knee, shield or hand. Foot contact shadows follow the lowest points of each boot. The illustrated and classic modes retain their original animation.
 
 [View the first special contact for each warrior](Strikes.jpg). The editor captures these frames in roster order, four per row, during **Gladiators > Verify arena and fighters**. The check compares reaction displacement at two update rates, tests that a frozen pose stays still, and checks that the rig settles after a block. It also checks the rendered contact poses and the foot positions.
 

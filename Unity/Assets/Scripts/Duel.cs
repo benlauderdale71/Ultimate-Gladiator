@@ -603,6 +603,9 @@ namespace Gladiators
             public string zone;
         }
 
+        internal static bool LowSecondary(int id) { return
+            id == 0 || id == 1 || id == 3 || id == 4 || id == 7 || id == 15 || id == 18 || id == 19; }
+
         // Compute region, kinetic bonuses, armor coverage and wear at contact.
         // The same formulas apply to both players; AI never changes these rolls.
         static Strike Evaluate(Contact hit, bool far, bool parry)
@@ -619,7 +622,7 @@ namespace Gladiators
             if (special && !a.ranged && (pose == 4 || pose == 5)) type = "blunt";
             bool cut = type == "cut", blunt = type == "blunt", shot = type == "shot";
             bool high = (pose == 10 && (special || finish)) || (key == 'd' && (id == 3 || id == 5 || id == 13));
-            bool low = (key == 's' && (id == 0 || id == 1 || id == 3 || id == 4 || id == 7 || id == 15 || id == 18 || id == 19))
+            bool low = (key == 's' && LowSecondary(id))
                 || (special && pose == 9);
             float y = hit.shot != null ? 550 - (hit.shot.y - o.y) * Units :
                 (high ? 299 : low ? 447 : key == 'a' ? 359 : 376) - (p.y - o.y) * Units;

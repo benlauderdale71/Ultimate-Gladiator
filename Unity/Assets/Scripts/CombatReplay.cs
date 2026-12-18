@@ -26,6 +26,7 @@ namespace Gladiators {
             var track=new VideoTrackAttributes{width=w,height=h,frameRate=new MediaRational(60),bitRateMode=VideoBitrateMode.High};
             var prev=RenderTexture.active;
             high=true;fx.muted=true;
+            bool complete=false;
             try{
                 using(var movie=new MediaEncoder(file,track)){
                     for(int take=0;take<2;take++){
@@ -54,18 +55,22 @@ namespace Gladiators {
                             RenderTexture.active=flat;
                             shot.ReadPixels(new Rect(0,0,w,h),0,0,false);
                             shot.Apply(false);
+                            if(t==0||t==57||t==64||t==67||t==104||t==112||t==160||t==214)
+                                File.WriteAllBytes(Path.Combine(logs,$"Motion-{take}-{t}.jpg"),shot.EncodeToJPG(96));
                             RenderTexture.active=prev;
                             if(!movie.AddFrame(shot))throw new InvalidDataException("Frame "+t);
                             if(t%10==0)yield return null;
                         }
                     }
                 }
+                complete=true;
                 Debug.Log("GLADIATORS_REPLAY_COMPLETE "+file);
             }finally{
                 eye.targetTexture=null;eye.ResetAspect();RenderTexture.active=prev;
                 RenderTexture.ReleaseTemporary(full);RenderTexture.ReleaseTemporary(flat);
                 Destroy(shot);
-                EditorApplication.ExitPlaymode();
+                if(Application.isBatchMode)EditorApplication.Exit(complete?0:1);
+                else EditorApplication.ExitPlaymode();
             }
         }
     }
