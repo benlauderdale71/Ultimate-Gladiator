@@ -97,12 +97,51 @@ namespace Gladiators {
                 mesh.SetVertices(pos);mesh.SetNormals(norm);
             }
         }
+        // Sloping, laced shikoro plates. Bind the entire neck guard to
+        // the helmet, independent of shoulder skinning and the jaw.
+        Mesh shikoro;
+        MeshRenderer neckGuard;
+        readonly Vector3[] guardVertices=new Vector3[4*97*11];
+        readonly Vector3[] guardNormals=new Vector3[4*97*11];
+        Vector3[] restGuard,restAxes;
+        void BindNeckGuard(){
+            shikoro=new Mesh{name="Shikoro"};shikoro.MarkDynamic();
+            var go=new GameObject("Kabuto neck guard");
+            go.transform.SetParent(root,false);
+            go.AddComponent<MeshFilter>().sharedMesh=shikoro;
+            neckGuard=go.AddComponent<MeshRenderer>();neckGuard.sharedMaterial=enamel;
+            var uv=new List<Vector2>();var bands=new List<Vector2>();var tris=new List<int>();
+            restGuard=new Vector3[guardVertices.Length];restAxes=new Vector3[restGuard.Length];
+            for(int k=0;k<4;k++)for(int row=0;row<=10;row++)for(int i=0;i<=96;i++){
+                int a=uv.Count;
+                float u=i/96f,v=row*.1f,t=(k+v*1.20f)*.25f;
+                float angle=(u-.5f)*Mathf.Deg2Rad*(244-23*t);
+                float x=Mathf.Sin(angle),z=Mathf.Cos(angle);
+                float ridge=row==0||row==10?-.006f:row==9?.002f:0;
+                float r=.115f+.063f*t-.004f*k+ridge;
+                restGuard[a]=new Vector3(x*r,1.605f-.169f*t+.009f*(1-z),z*(r+.009f+.022f*t)-.005f);
+                restAxes[a]=new Vector3(x,.37f+(row==10?-.91f:0),z).normalized;
+                uv.Add(new Vector2(u,v));bands.Add(new Vector2(k+4,0));
+                if(row<10&&i<96)tris.AddRange(new[]{a,a+97,a+1,a+1,a+97,a+98});
+            }
+            shikoro.vertices=restGuard;shikoro.SetUVs(0,uv);shikoro.SetUVs(1,bands);
+            shikoro.SetTriangles(tris,0,false);shikoro.bounds=new Bounds(Vector3.up,new Vector3(5,4,5));
+        }
+        void FitNeckGuard(){
+            var m=pose[headIndex];if(dynamicPose)m=skull*m;
+            for(int i=0;i<restGuard.Length;i++){
+                guardVertices[i]=m.MultiplyPoint3x4(restGuard[i]);
+                guardNormals[i]=m.MultiplyVector(restAxes[i]).normalized;
+            }
+            shikoro.SetVertices(guardVertices);shikoro.SetNormals(guardNormals);
+        }
         Lamellar[] plates;
         Material enamel;
         void BindPlates(){
             if(fighter.id!=1&&fighter.id!=18)return;
             enamel=new Material(Resources.Load<Shader>("Lamellar"));
             enamel.SetFloat("_Red",fighter.id==18?1:0);
+            if(fighter.id==1)BindNeckGuard();
             plates=new[]{new Lamellar(this,-1,enamel),new Lamellar(this,1,enamel)};
         }
     }

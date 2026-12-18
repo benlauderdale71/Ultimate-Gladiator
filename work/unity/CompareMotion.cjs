@@ -59,6 +59,7 @@ const elements={},document={getElementById(k){return elements[k]??={add(){},styl
 require('vm').runInNewContext(script,{document,Option:function(){}})
 assert.equal(elements.name.textContent,roster[1].title)
 assert.equal(elements.leftView.src,entries[1].angles[0]);assert.equal(elements.rightView.src,entries[1].angles[1])
+assert.equal(elements.current.src,entries[1].angles[0]);elements.view2.onclick()
 for(let i=0;i<20;i++){elements.next.onclick();let e=entries[(i+2)%20];assert.equal(elements.prior.src,e.prior);assert.equal(elements.current.src,e.current);assert.equal(elements.name.textContent,e.title)
  for(let side=0;side<2;side++){
   elements['view'+side].onclick()
@@ -71,4 +72,4 @@ elements.prev.onclick();assert.equal(elements.name.textContent,roster[0].title)
 elements.pick.value='18';elements.pick.onchange();assert.equal(elements.name.textContent,roster[18].title)
 elements.split.value='70';elements.split.oninput();assert.equal(elements.stage.style['--p'],'70%')
 console.log('Viewer tested for',entries.length,'fighters',html.length,'bytes')
-fs.writeFileSync(dir+'Warrior-Mesh-Review.html',html)
+fs.writeFileSync(dir+'Warrior-Scan-Review.html',html)

@@ -65,6 +65,28 @@ namespace Gladiators
             h+=lipMask*(.76f*philtrum+1.13f*upper+1.48f*lower+1.97f*chin+1.25f*jaw)-.92f*age*crease;
             return h;
         }
+        static short[] facialDepth;
+        static float Scan(float x,float y){
+            if(facialDepth==null){
+                using(var r=Read("Desktop/FacialDepth")){
+                    facialDepth=new short[161*193];
+                    for(int i=0;i<facialDepth.Length;i++)facialDepth[i]=r.ReadInt16();
+                }
+            }
+            x=Mathf.Clamp(x+80,0,159.99f);y=Mathf.Clamp(y+120,0,191.99f);
+            int u=(int)x,v=(int)y,k=v*161+u;
+            var a=facialDepth;
+            return .01f*Mathf.Lerp(Mathf.Lerp(a[k],a[k+1],x-u),Mathf.Lerp(a[k+161],a[k+162],x-u),y-v);
+        }
+        // Refit the front shell only. The eye openings, corners of the
+        // mouth and beard boundaries stay anchored to the original UVs.
+        static readonly float[] noseWidth={1,.96f,1,1.03f,1,1,.94f,1.18f,1,1,1,1.12f,.96f,1,.98f,.97f,1,1.12f,.91f,1.14f};
+        float CapturedDepth(float x,float y){
+            float wing=BellCurve(x/24,(y+31)/26);
+            float u=x*Mathf.Lerp(1,1/noseWidth[fighter.id],wing);
+            float v=y+(fighter.id==18?-2:fighter.id==13?4:0)*BellCurve(x/28,(y+60)/21);
+            return .72f*Scan(u,v)+.28f*Scan(-u,v);
+        }
         void BindFace(List<Feature> list,int i,Vector3 p){
             if(fighter.id==10)return;
             float scale=(eyes.y-eyes.x)/64000;
@@ -75,10 +97,23 @@ namespace Gladiators
             float h=Profile(x,y)*mask;
             float sx=(Profile(x+1,y)-Profile(x-1,y))*.5f*mask;
             float sy=(Profile(x,y+1)-Profile(x,y-1))*.5f*mask;
+            float allow=Ramp(63,43,w)*Ramp(-97,-77,y)*Ramp(30,19,y);
+            allow*=Ramp(3,11,Mathf.Sqrt((w-32)*(w-32)*.29f+y*y));
+            allow*=1-.94f*BellCurve(x/23,(y+60)/5);
+            if(fighter.id==1)allow*=Ramp(-17,-8,y);
+            if(fighter.id==3||fighter.id==4||fighter.id==5||fighter.id==8||
+               fighter.id==9||fighter.id==12||fighter.id==13||fighter.id==16)allow*=Ramp(-49,-31,y);
+            float depth=CapturedDepth(x,y);
+            float fit=.57f*mask*allow*Ramp(32,13,Mathf.Abs(mm.z+depth));
+            h+=fit*Mathf.Clamp(depth+mm.z-h,-10,10);
+            // Reorient the normal toward the tangent plane of the scan.
+            float dx=(CapturedDepth(x+2,y)-CapturedDepth(x-2,y))*.25f;
+            float dy=(CapturedDepth(x,y+2)-CapturedDepth(x,y-2))*.25f;
+            Vector3 scanned=new Vector3(dx,dy,-1).normalized;
             float lid=BellCurve((w-32)/13,(y-5)/4.5f)*mask;
             if(Mathf.Abs(h)+Mathf.Abs(sx)+Mathf.Abs(sy)+lid<.016f)return;
             list.Add(new Feature{vertex=i,offset=Vector3.back*(h*scale),
-                normalDelta=new Vector3(-sx,-sy,0)*.79f,blink=new Vector3(0,-2.4f,-.73f)*(lid*scale)});
+                normalDelta=new Vector3(-sx,-sy,0)*(.79f-fit)+(scanned-surfaceNormals[i])*fit,blink=new Vector3(0,-2.4f,-.73f)*(lid*scale)});
         }
         static long Pair(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         internal int PatchedLoops {get;private set;}

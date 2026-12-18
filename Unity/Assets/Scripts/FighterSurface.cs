@@ -184,6 +184,7 @@ namespace Gladiators
             gear.Stain(weaponBlood);
             effort=Mathf.MoveTowards(effort,clip>=4&&clip!=14?1:clip==2?.36f:clip==1?.19f:0,dt*8);
             visual.enabled=!classic&&!illustrated;
+            if(neckGuard)neckGuard.enabled=visual.enabled;
             if(plates!=null)foreach(var guard in plates)guard.renderer.enabled=visual.enabled;
             if(hair)hair.enabled=visual.enabled&&high;
             foreach(var socket in sockets)if(socket.gameObject.activeSelf==illustrated)socket.gameObject.SetActive(!illustrated);
