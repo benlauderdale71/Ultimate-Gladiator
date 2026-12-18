@@ -20,8 +20,10 @@ Shader "Gladiators/Lamellar" {
     }
     void surf(Input i,inout SurfaceOutputStandard o){
         float2 uv=i.cell;
+        float guard=step(3.5,i.band);
+        uv.x=lerp(uv.x,uv.x*4,guard);
         float2 q=(uv-.5)*float2(3,1);
-        float2 edge=min(uv,1-uv)*float2(3,1);
+        float2 edge=min(i.cell,1-i.cell)*float2(3+9*guard,1);
         float rim=min(edge.x,edge.y);
         float pixel=clamp(fwidth(q.x)+fwidth(q.y),.002,.065);
         float wear=grain(floor(q*float2(188,227)));
@@ -39,6 +41,8 @@ Shader "Gladiators/Lamellar" {
         float accent=saturate(max(max(gold,stud),crest)+.43*step(.92,wear)*(1-smoothstep(.02,.07,rim)));
         float3 lacquer=lerp(float3(.021,.025,.038),float3(.157,.009,.013),_Red);
         float3 braid=lerp(float3(.27,.018,.011),float3(.024,.012,.019),_Red);
+        lacquer*=lerp(1,.65,guard);
+        accent*=lerp(1,.68,guard);
         float3 color=lerp(lacquer,braid,lace*(.83+.17*sin(218*uv.y)));
         color*=.42+.58*smoothstep(.012,.081,rim);
         o.Albedo=lerp(color,float3(.413,.211,.073),accent)*(.87+finish+.057*sin(q.x*48+q.y*2));

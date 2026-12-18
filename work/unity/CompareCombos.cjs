@@ -19,8 +19,14 @@ const template=fs.readFileSync('work/unity/CompareCombos.html','utf8')
 const html=template.replace('ROUTES_JSON',JSON.stringify(routes)).replace('VIDEO_JSON',JSON.stringify(chapters))
 const script=html.split('<script>')[1].split('</script>')[0]
 const elements={},document={getElementById(id){return elements[id]??={
- add(){},load(){this.onloadedmetadata()},pause(){},readyState:4,currentTime:0}}}
+ style:{},add(){},load(){this.onloadedmetadata()},pause(){},readyState:4,currentTime:0}}}
 require('node:vm').runInNewContext(script,{document,Option:function(){},requestAnimationFrame(){}})
+for(const zoom of [1,2,0]){
+ elements.zoom.value=zoom
+ elements.zoom.onchange()
+ assert.deepEqual(elements.before.style,elements.after.style)
+ assert.equal(elements.after.style.transform,zoom?'scale(1.9)':'none')
+}
 for(let i=0;i<40;i++){
  elements.route.value=i
  elements.route.onchange()
@@ -35,5 +41,5 @@ for(let i=0;i<40;i++){
  elements.back.onclick()
  assert.equal(Math.floor(elements.before.currentTime*60),96*(i%4)+95)
 }
-fs.writeFileSync(out+'Warrior-Combo-Comparison.html',html)
+fs.writeFileSync(out+'Warrior-Performance-Review.html',html)
 console.log('Checked 40 paired routes and 3840 scrub positions.',html.length,'bytes')

@@ -81,14 +81,17 @@ function sampleMotion(read){
   return tracks
 }
 
-const source=process.argv[2]
-if(!source)throw Error('Pass the path to cmu-mocap/data')
-const tracks=sampleMotion(id=>decode(fs.readFileSync(path.join(source,id.slice(0,2).padStart(3,'0'),id+'.bvh'),'utf8')))
-const samples=tracks.flat(2)
-const result=Buffer.alloc(samples.length*2)
-samples.forEach((n,i)=>result.writeInt16LE(n,i*2))
-const dest='Unity/Assets/Resources/Desktop/StrikeCurves.bytes'
-if(samples.length!==13*33*9||!samples.every(Number.isSafeInteger))throw Error('Invalid motion channels')
-if(process.argv.includes('--check')){
-  if(!fs.readFileSync(dest).equals(result))throw Error('Strike capture differs from source')
-}else fs.writeFileSync(dest,result)
+module.exports={decode}
+if(require.main===module){
+  const source=process.argv[2]
+  if(!source)throw Error('Pass the path to cmu-mocap/data')
+  const tracks=sampleMotion(id=>decode(fs.readFileSync(path.join(source,id.slice(0,2).padStart(3,'0'),id+'.bvh'),'utf8')))
+  const samples=tracks.flat(2)
+  const result=Buffer.alloc(samples.length*2)
+  samples.forEach((n,i)=>result.writeInt16LE(n,i*2))
+  const dest='Unity/Assets/Resources/Desktop/StrikeCurves.bytes'
+  if(samples.length!==13*33*9||!samples.every(Number.isSafeInteger))throw Error('Invalid motion channels')
+  if(process.argv.includes('--check')){
+    if(!fs.readFileSync(dest).equals(result))throw Error('Strike capture differs from source')
+  }else fs.writeFileSync(dest,result)
+}

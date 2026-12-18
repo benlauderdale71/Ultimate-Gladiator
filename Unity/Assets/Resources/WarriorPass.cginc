@@ -1,6 +1,6 @@
       #include "UnityCG.cginc"
       #include "AutoLight.cginc"
-      sampler2D _MainTex,_Detail,_Metal,_WeaveMap,_SkinMap,_ReliefMap,_ArenaMap;
+      sampler2D _MainTex,_Detail,_Metal,_WeaveMap,_SkinMap,_ReliefMap,_ArenaMap,_ScanRelief;
       UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
       float _Impact,_Fighter,_OtherEye,_ArenaTime,_Blink,_Blood,_Integrity,_Effort;
       float _Preview,_StudioLight,_Venue,_ContactQuality;

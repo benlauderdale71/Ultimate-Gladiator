@@ -260,6 +260,7 @@ namespace Gladiators
         }
         void Upload(){
             Comb(skinFlash);
+            if(shikoro)FitNeckGuard();
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
             Mesh target=FullSurface?refined:mesh;
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
@@ -275,6 +276,7 @@ namespace Gladiators
             Object.Destroy(root.gameObject);
             Object.Destroy(skin);
             if(plates!=null)foreach(var guard in plates)Object.Destroy(guard.mesh);
+            if(shikoro)Object.Destroy(shikoro);
             if(enamel)Object.Destroy(enamel);
             Object.Destroy(refined);
             Object.Destroy(mesh);

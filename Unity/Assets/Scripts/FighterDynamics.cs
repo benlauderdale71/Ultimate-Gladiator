@@ -179,7 +179,7 @@ namespace Gladiators
         static Matrix4x4 Around(Vector3 point,Quaternion q,Vector3 translation){
             return Matrix4x4.TRS(point+translation-q*point,q,Vector3.one);
         }
-        Vector3 headTarget,headFollow,headVelocity,headCorrection,torsoCorrection;
+        Vector3 headTarget,headFollow,headVelocity,headCorrection,torsoCorrection,carriedHead;
         bool trackingHead;
         // Follow the moving target with a critically damped mass. Integrating
         // a linear ramp instead of a held sample keeps the lag consistent on
@@ -189,7 +189,7 @@ namespace Gladiators
             Vector3 target=skull.MultiplyPoint3x4(pose[headIndex].MultiplyPoint3x4(eyePoint))+correction;
             if(!trackingHead||dt>.12f){
                 trackingHead=true;
-                headTarget=headFollow=target;
+                carriedHead=headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
             }else if(dt>0){
                 float omega=32-7*rhythm[fighter.id].pause;
@@ -203,9 +203,24 @@ namespace Gladiators
                 Vector3 delta=headFollow-target;
                 // Absorb fast reversals at the hips and chest before solving
                 // the neck. Limit displacement from the original track.
-                Vector3 residual=correction+delta*.92f;
-                const float radius=.27f;
-                headCorrection=residual*(radius/Mathf.Sqrt(radius*radius+residual.sqrMagnitude));
+                Vector3 residual=correction+delta*.96f;
+                const float radius=.275f;
+                float ratio=residual.sqrMagnitude/(radius*radius);
+                headCorrection=residual/Mathf.Sqrt(Mathf.Sqrt(1+ratio*ratio));
+                // Full-body entries can reverse faster than the prior clip
+                // releases. Carry excess travel into subsequent frames using
+                // a smooth speed limit in metres per second. The chest shares
+                // the correction and the hand solver retains the contact.
+                Vector3 basePoint=target-correction;
+                Vector3 stride=basePoint+headCorrection-carriedHead;
+                float distance=stride.magnitude;
+                if(distance>dt*3.2f){
+                    float excess=(distance/dt-3.2f)/1.85f;
+                    float span=dt*(3.2f+1.85f*(1-Mathf.Exp(-excess)));
+                    Vector3 next=carriedHead+stride*(span/distance);
+                    headCorrection=Vector3.ClampMagnitude(next-basePoint,.315f);
+                }
+                carriedHead=basePoint+headCorrection;
             }
             // The chest takes most of the correction. Carry the hands with
             // it, but leave the intended line of contact at the hit beat.
@@ -217,9 +232,9 @@ namespace Gladiators
             if(!dynamicPose)return;
             var hip=pose[0].MultiplyPoint3x4(pivot);
             var hinge=pose[headIndex].MultiplyPoint3x4(eyePoint+new Vector3(0,-.121f,.073f));
-            var chest=Quaternion.Euler(0,turn+Mathf.Clamp(twist.value,-6,6),waist+Mathf.Clamp(spine.value,-6,6));
+            var chest=Quaternion.Euler(-take.chest.z*87,turn+Mathf.Clamp(twist.value,-6,6),waist-take.chest.x*90+Mathf.Clamp(spine.value,-6,6));
             upper=Around(hip,chest,shift+Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
-            skull=upper*Around(hinge,Quaternion.Euler(0,-turn*.84f-twist.value*.41f,look+Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
+            skull=upper*Around(hinge,Quaternion.Euler(-take.gaze.z*130,-turn*.84f-twist.value*.41f,look-take.gaze.x*154+Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
             if(engaged){BalanceHead(dt);SetArms();}
             else for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];
         }

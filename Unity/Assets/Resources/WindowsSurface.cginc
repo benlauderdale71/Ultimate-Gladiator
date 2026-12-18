@@ -340,7 +340,15 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
       float keep=smoothstep(6.0,14.0,orbital)*smoothstep(6.0,17.0,length(float2(mx*.53,my+71.0)));
       keep*=flesh*complexion.z*(1.0-smoothstep(2.35,4.0,lod));
       n=normalize(n+rotate10(frame,float3(fine.r,-fine.g,0.0))*(.85*keep));
-      facialShine=keep*fine.b;
+      float2 scanUV=(faceMM.xy+float2(96,120))/192;
+      float4 imprint=tex2Dlod(_ScanRelief,float4(scanUV,0,lod));
+      float exposed=keep*(1-smoothstep(53,68,mx))*smoothstep(-98,-80,my);
+      if(role9==1)exposed*=smoothstep(-16,-7,my);
+      float2 relief=clamp(imprint.rg-.502,-.18,.18);
+      n=normalize(n+rotate10(frame,float3(relief.x,relief.y,0))*(1.38*exposed));
+      float tone=clamp(imprint.b-.502,-.24,.24);
+      albedo*=1+exposed*(.64*tone+float3(.08,-.053,-.066)*(imprint.a-.49));
+      facialShine=keep*fine.b+.45*tone*exposed;
     }
 
     // Local visibility complements dynamic contact shadows. Combine them
@@ -460,6 +468,14 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
         float3 jaw=role9==18.0?float3(.274,.153,.091):role9==11.0?float3(.122,.060,.035):float3(.095,.041,.023);
         float3 bounce=jaw*(.38+.48*max(0,dot(geomN,l))+.27*shade);
         col=lerp(col,min(col,bounce+col*.09),lower);
+        if(role9==18.0){
+            // Blend both sides of the jaw's texture boundary into the
+            // same soft submental shadow. Retain changes in venue light.
+            float band=smoothstep(85,97,-my+.006*mx*mx)*(1-smoothstep(106,121,-my+.006*mx*mx));
+            float fill=band*(1-smoothstep(33,56,mx))*smoothstep(-64,-28,faceMM.z);
+            float3 indirectJaw=jaw*(.47+.16*shade+.14*saturate((my+112)/23));
+            col=lerp(col,indirectJaw,.82*fill);
+        }
     }
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
