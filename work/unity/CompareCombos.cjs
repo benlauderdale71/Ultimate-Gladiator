@@ -13,7 +13,15 @@ const chapters=Array.from({length:10},(_,k)=>[folder,out].map(dir=>{
  assert.ok(table>0&&b.readUInt32BE(table+12)===384,file)
  return b.toString('base64')
 }))
-const routes=fighters.flatMap(f=>f.combos.map(c=>[f.title,c.name,c.keys.toUpperCase()]))
+function peaks(dir){
+ const file=path.join(dir,'Editor.log')
+ if(!fs.existsSync(file))return new Map()
+ const run=fs.readFileSync(file,'utf8').split('GLADIATORS_VERIFY_START').pop()
+ if(!run.includes('GLADIATORS_VERIFY_COMPLETE errors=0'))return new Map()
+ return new Map([...run.matchAll(/^ROUTE (\d+) (\w+) .* peak=([\d.]+)/gm)].map(m=>[m[1]+'-'+m[2],+m[3]]))
+}
+const measurements=[folder,out].map(peaks)
+const routes=fighters.flatMap(f=>f.combos.map(c=>[f.title,c.name,c.keys.toUpperCase(),...measurements.map(table=>table.get(f.id+'-'+c.keys.toLowerCase())??null)]))
 assert.equal(routes.length,40)
 const template=fs.readFileSync('work/unity/CompareCombos.html','utf8')
 const html=template.replace('ROUTES_JSON',JSON.stringify(routes)).replace('VIDEO_JSON',JSON.stringify(chapters))
@@ -41,5 +49,5 @@ for(let i=0;i<40;i++){
  elements.back.onclick()
  assert.equal(Math.floor(elements.before.currentTime*60),96*(i%4)+95)
 }
-fs.writeFileSync(out+'Warrior-Performance-Review.html',html)
+fs.writeFileSync(out+'Individual-Motion-Review.html',html)
 console.log('Checked 40 paired routes and 3840 scrub positions.',html.length,'bytes')

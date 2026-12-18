@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gladiators | Equipment study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100f0f;color:#f1e7d5;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding:25px clamp(15px,4vw,60px)}
+header,nav,footer,.control{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #665135;padding-bottom:18px;margin-bottom:22px}
+strong,small,figcaption{font:600 11px/1.5 system-ui;letter-spacing:.17em;text-transform:uppercase;color:#d3af75}
+h1{font:normal clamp(28px,4vw,52px)/1.2 Georgia;margin:4px 0 8px;letter-spacing:.025em}
+p{color:#c6bba9;margin:0}button,select{background:#1e1b19;color:#f3ece1;border:1px solid #685941;border-radius:3px;padding:11px 15px;font:inherit;cursor:pointer}button:hover,button[aria-pressed=true]{color:#1a110b;background:#dfbd87}
+button:focus-visible,select:focus-visible{outline:2px solid #dcbb80;outline-offset:3px}
+section{display:grid;gap:12px;margin:20px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+figure{margin:0;border:1px solid #443a2d;background:#161411}
+figcaption{padding:10px 15px}img{display:block;width:100%;cursor:zoom-in}
+footer{border-top:1px solid #493e2f;padding-top:16px;color:#b6aa99;font-size:13px}
+dialog{border:1px solid #71654e;background:#100f0f;padding:0;max-width:96vw;max-height:96vh}dialog img{width:min(94vh,94vw);cursor:zoom-out}dialog::backdrop{background:#060506ee}
+@media(max-width:760px){section{grid-template-columns:1fr}button,select{padding:9px 10px}nav{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><main>
+<header><strong>Gladiators &nbsp; / &nbsp; Bloodlines of War</strong><small>Unity &nbsp; &middot; &nbsp; Equipment study</small></header>
+<nav><div><small id="counter"></small><h1 id="name"></h1><p id="desc"></p></div>
+<div class="control"><button id="prev" aria-label="Previous warrior">&#8592;</button><select id="pick" aria-label="Warrior"></select><button id="next" aria-label="Next warrior">&#8594;</button></div></nav>
+<section id="panels"></section>
+<footer><div class="control" id="views"><button>Full stance</button><button>Portrait</button><button>Carbine grip</button><button>Aim</button></div>
+<span>Select a frame to enlarge it. Use the arrow keys to change fighters.</span></footer>
+<p style="font-size:12px;margin-top:1.4rem">Body and skin surfaces adapted from <a style="color:inherit" href="https://www.digitalrealitylab.com/">Digital Reality Lab, HSRD-100</a> (CC BY 4.0). Facial relief adapted from Lee Perry-Smith by Infinite-Realities (CC BY 3.0). Meshy character rigs. Motion data from CMU Graphics Lab.</p>
+</main><dialog id="light"><img id="large" alt="Enlarged detail"></dialog>
+<script>
+const {kit,close:rifle}=CAPTURES19
+const el=id=>document.getElementById(id)
+let index=2,mode=2
+kit.forEach((w,i)=>el('pick').add(new Option(w.title,i)))
+function frame(src,caption){
+ const f=document.createElement('figure'),im=new Image(),cap=document.createElement('figcaption')
+ cap.textContent=caption;im.src=src;im.alt=kit[index].title+' / '+caption;im.tabIndex=0;im.setAttribute('role','button')
+ im.onclick=()=>{el('large').src=im.src;el('large').alt=im.alt;el('light').showModal()}
+ im.onkeydown=e=>{if(e.key==='Enter')im.click()}
+ f.append(im,cap);el('panels').append(f)
+}
+function show(i,m){
+ index=(i+kit.length)%kit.length;mode=index===2?m:Math.min(1,m)
+ const w=kit[index]
+ el('pick').value=index;el('name').textContent=w.title
+ el('counter').textContent=String(index+1).padStart(2,'0')+' / 20'
+ el('desc').textContent=[w.prop,w.style,w.specialName].join('   /   ')
+ el('panels').replaceChildren()
+ Array.from(el('views').children).forEach((b,k)=>{b.hidden=k>=2&&index!==2;b.setAttribute('aria-pressed',k===mode);b.onclick=()=>show(index,k)})
+ if(mode===0){frame(w.shots[0],'Front quarter');frame(w.shots[1],'Rear quarter')}
+ if(mode===1){frame(w.shots[2],'Portrait');frame(w.shots[0],'Equipment')}
+ if(mode===2){frame(rifle[0],'Low ready');frame(rifle[1],'Raised grip')}
+ if(mode===3){frame(rifle[1],'Support hand');frame(rifle[2],'Trigger hand')}
+}
+el('prev').onclick=()=>show(index-1,mode)
+el('next').onclick=()=>show(index+1,mode)
+el('pick').onchange=e=>show(+e.target.value,mode)
+el('light').onclick=()=>el('light').close()
+document.onkeydown=e=>{if(e.target.tagName==='SELECT'||el('light').open)return
+ if(e.key==='ArrowRight')show(index+1,mode)
+ if(e.key==='ArrowLeft')show(index-1,mode)}
+show(index,mode)
+</script></body></html>

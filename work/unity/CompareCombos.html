@@ -22,19 +22,23 @@ output{font-variant-numeric:tabular-nums}#note{color:#e8bd86}
 <main><header><b>Bloodlines of War</b><small>Unity &nbsp; / &nbsp; Combat study</small></header>
 <nav><h1 id="name"></h1><select id="route" aria-label="Warrior and combo"></select></nav>
 <nav><span id="move"></span><span id="keys"></span></nav>
-<section><figure><figcaption>Previous &nbsp; / &nbsp; ba97815</figcaption><div class="crop"><video id="before" muted playsinline preload="auto"></video></div></figure>
-<figure><figcaption>Current &nbsp; / &nbsp; Full-body movement</figcaption><div class="crop"><video id="after" muted playsinline preload="auto"></video></div></figure></section>
+<section><figure><figcaption>Previous &nbsp; / &nbsp; 07541a9</figcaption><div class="crop"><video id="before" muted playsinline preload="auto"></video></div></figure>
+<figure><figcaption>Current &nbsp; / &nbsp; Individual takes</figcaption><div class="crop"><video id="after" muted playsinline preload="auto"></video></div></figure></section>
 <input aria-label="Combat frame" type="range" id="range" min="0" max="95" value="0">
 <nav><div><button id="play">Play</button> <button id="back" aria-label="Previous frame">&minus;1 frame</button> <button id="forward">+1 frame</button></div>
 <output id="frame"></output>
 <div><select id="zoom" aria-label="Review area"><option value="0">Full view</option><option value="1">Grip &amp; shoulders</option><option value="2">Footwork</option></select> <select id="speed" aria-label="Playback speed"><option value=".25">0.25x</option><option value=".5" selected>0.5x</option><option value="1">1x</option></select> <button id="next">Next combo &rarr;</button></div></nav>
+<nav><span id="travel"></span><button id="flag">Next increased peak &rarr;</button></nav>
 <div id="note" role="status"></div>
 <footer><span>Each loop covers 96 simulation ticks at 60 Hz. The same inputs and starting distance are used for each pair.</span>
-<span>Pause and step for precise comparisons. Live video decoding can drift slightly.</span><span>Facial relief adapted from <a style="color:inherit" href="https://github.com/mrdoob/three.js/tree/r170/examples/models/gltf/LeePerrySmith">Infinite, 3D Head Scan by Lee Perry-Smith</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> &nbsp; / &nbsp; Motion data from the CMU Graphics Lab</span></footer></main>
+<span>Pause and step for precise comparisons. Live video decoding can drift slightly.</span><span><a style="color:inherit" href="https://www.digitalrealitylab.com/">HSRD-100 by Digital Reality Lab</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted body, face and skin data. Facial relief adapted from <a style="color:inherit" href="https://github.com/mrdoob/three.js/tree/r170/examples/models/gltf/LeePerrySmith">Infinite, 3D Head Scan by Lee Perry-Smith</a>, <a style="color:inherit" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> &nbsp; / &nbsp; Motion data from the CMU Graphics Lab</span></footer></main>
 <script>
 const routes=ROUTES_JSON,chapters=VIDEO_JSON,by=k=>document.getElementById(k)
 const route=by('route'),range=by('range'),pair=[by('before'),by('after')]
-routes.forEach(([fighter,name,keys],i)=>route.add(new Option(fighter+' / '+name,i)))
+const rises=routes.flatMap(([, , ,old,now],i)=>old!=null&&now>old?[i]:[])
+routes.forEach(([fighter,name,keys],i)=>route.add(new Option(fighter+' / '+name+' / '+keys+(rises.includes(i)?'  +':''),i)))
+by('flag').hidden=!rises.length
+by('flag').onclick=()=>load(rises.find(i=>i>+route.value)??rises[0])
 let chapter=-1,start=0,frame=0,playing=false,ready=0,token=0
 function show(f){
  frame=(f+96)%96
@@ -80,7 +84,8 @@ function tick(){
 function load(i){
  pause()
  route.value=i
- const [name,move,keys]=routes[i]
+ const [name,move,keys,old,now]=routes[i]
+ by('travel').textContent=old==null||now==null?'':'Peak head movement per frame in Armory   '+old.toFixed(2)+' mm  \u2192  '+now.toFixed(2)+' mm'+(now>old?'    /    Increased':'')
  by('name').textContent=name
  by('move').textContent=move
  by('keys').textContent=keys.split('').join('  ')
@@ -114,5 +119,5 @@ by('speed').onchange=()=>{for(const v of pair)v.playbackRate=+by('speed').value}
 by('next').onclick=()=>load((+route.value+1)%routes.length)
 range.oninput=()=>{pause();seek(+range.value)}
 route.onchange=()=>load(+route.value)
-load(3);tick()
+load(5);tick()
 </script></html>

@@ -95,13 +95,12 @@ namespace Gladiators
             {
                 leatherGrain = Grain(false);
                 metalGrain = Grain(true);
-                Fist(left, 1);
-                Fist(right, -1);
+                if(id!=2){ Fist(left, 1); Fist(right, -1); }
                 grip = Node("Weapon socket", Archer ? left : right, true);
                 switch (id)
                 {
                     case 0: case 7: case 9: Spear(); break;
-                    case 2: Gun(false); break;
+                    case 2: RifleGloves(); Gun(false); break;
                     case 3: Axe(false); break;
                     case 4: case 17: Bow(); break;
                     case 10: Club(); break;
@@ -464,7 +463,16 @@ namespace Gladiators
         {
             Rod(mat,Y(a),Y(b),radius);
             int turns=Mathf.Max(3,Mathf.RoundToInt((b-a)/.022f));
-            for (int i=1;i<turns;i++) Band(Mathf.Lerp(a,b,(float)i/turns),radius+.0011f,.003f,mat==Ink?Hide:Ink);
+            // Continuous overlapping leather wrap and the tucked under-edge.
+            int count=turns*12;
+            Vector3 Cord(int k,float bias){
+                float t=(float)k/count,q=Tau*t*turns;
+                return V((radius+.0005f)*C(q),Mathf.Lerp(a+.002f,b-.002f,t)+bias,(radius+.0005f)*S(q));
+            }
+            for(int j=0;j<count;j++){
+                Rod(mat==Ink?Hide:Ink,Cord(j,0),Cord(j+1,0),.0013f,-1,5);
+                Rod(mat,Cord(j,.0018f),Cord(j+1,.0018f),.0012f,-1,5);
+            }
             Band(a,radius+.003f,.009f); Band(b,radius+.003f,.009f);
         }
 
@@ -482,6 +490,92 @@ namespace Gladiators
             new Vector4(.014f,.010f,.039f,.025f),new Vector4(.018f,.004f,.024f,.024f)
         };
         static float Bell(float x) => Mathf.Exp(-x*x);
+
+        // Sweep individual, tapered phalanges through the contact points. Transport
+        // the cross-section as it turns under the rail instead of twisting a fist.
+        void Digit(float radius, params Vector3[] path){
+            const int ring=16, steps=8;
+            var face=Face(Tone[2]);
+            Vector3 axis=(path[1]-path[0]).normalized;
+            Vector3 across=Vector3.Cross(axis,Mathf.Abs(axis.z)<.85f?Vector3.forward:Vector3.up).normalized;
+            int count=(path.Length-1)*steps;
+            for(int j=0;j<=count;j++){
+                int k=Mathf.Min(j/steps,path.Length-2);
+                float t=j/(float)steps-k,f=j/(float)count;
+                var a=path[Mathf.Max(0,k-1)];var b=path[k];var c=path[k+1];var d=path[Mathf.Min(path.Length-1,k+2)];
+                var h=.5f*(c-a);var g=.5f*(d-b);
+                var e=3*(c-b)-2*h-g;var l=2*(b-c)+h+g;
+                var center=b+t*(h+t*(e+t*l));
+                var tangent=(h+t*(2*e+3*t*l)).normalized;
+                across=Quaternion.FromToRotation(axis,tangent)*across;
+                axis=tangent;
+                var up=Vector3.Cross(across,tangent);
+                float end=Mathf.Clamp01((f-.87f)/.13f);
+                float r=radius*(1-.19f*f+.072f*Bell((f-.42f)*14)-.088f*Bell((f-.49f)*37)-.067f*Bell((f-.73f)*42))
+                    *Mathf.Sqrt(Mathf.Max(.0001f,1-end*end));
+                for(int i=0;i<ring;i++){
+                    float q=Tau*i/ring;
+                    Vertex(center+r*(across*C(q)+up*S(q)));
+                }
+                if(j>0)Bridge(face,vertices.Count-2*ring,ring);
+            }
+        }
+
+        // All measurements here are in the same frame as the carbine. The
+        // support palm cups the underside, with the thumb along the near rail.
+        void RifleGloves(){
+            const int knuckle=0x394037, thread=0x82785f;
+            int leather=Tone[2];
+            Orb(leather,V(.044f,.048f,.285f),.016f,.033f,.056f);
+            Orb(leather,V(.058f,.036f,.259f),.023f,.032f,.038f);
+            Orb(leather,V(.016f,.041f,.291f),.036f,.015f,.046f);
+            Rod(Olive,V(.056f,.026f,.265f),V(.079f,.004f,.236f),.029f,.041f,32);
+            Rod(Ink,V(.07f,.012f,.247f),V(.077f,.005f,.238f),.039f,.041f,32);
+            for(int j=0;j<4;j++){
+                float z=.322f-.0207f*j,r=.0106f-.00046f*j;
+                Digit(r,V(.032f,.038f,z),V(.002f,.047f,z),V(-.024f,.047f,z),
+                    V(-.037f,.060f,z),V(-.037f,.085f-j*.002f,z),V(-.034f,.102f-j*.003f,z+.002f));
+                Orb(knuckle,V(-.044f,.066f,z),.004f,.010f,r*.68f);
+                Rod(thread,V(.020f,.028f,z),V(.003f,.030f,z),.0008f,-1,6);
+            }
+            Digit(.014f,V(.053f,.052f,.253f),V(.043f,.080f,.263f),V(.041f,.104f,.28f),
+                  V(.039f,.114f,.307f),V(.035f,.115f,.327f));
+            // Trigger hand. Three curled fingers track the raked grip, index
+            // extended along the receiver, clear of the trigger guard.
+            Orb(leather,V(-.040f,-.010f,-.014f),.016f,.046f,.034f);
+            Orb(leather,V(-.026f,-.016f,-.050f),.027f,.037f,.017f);
+            Rod(Olive,V(-.025f,-.019f,-.047f),V(-.024f,-.045f,-.08f),.026f,.038f,32);
+            Rod(Ink,V(-.024f,-.033f,-.066f),V(-.024f,-.04f,-.075f),.035f,.038f,32);
+            for(int j=0;j<3;j++){
+                float y=.006f-.0206f*j,z=.23f*y;
+                Digit(.0107f-.0005f*j,V(-.04f,y,z-.014f),V(-.035f,y,z+.020f),V(-.028f,y,z+.034f),
+                      V(.008f,y,z+.036f),V(.032f,y,z+.026f),V(.032f,y,z+.004f+j*.005f));
+                Orb(knuckle,V(-.046f,y,z+.011f),.006f,.009f,.013f);
+                Rod(thread,V(-.055f,y,z-.011f),V(-.051f,y,z+.005f),.0008f,-1,6);
+            }
+            Digit(.0108f,V(-.039f,.019f,-.007f),V(-.037f,.028f,.018f),V(-.035f,.032f,.047f),
+                  V(-.033f,.034f,.078f),V(-.029f,.032f,.093f));
+            Digit(.013f,V(-.022f,.003f,-.049f),V(.013f,.017f,-.039f),V(.033f,.025f,-.021f),
+                  V(.036f,.031f,.003f),V(.034f,.034f,.026f));
+            // Fit the palm pads to conservative boxes around the swept
+            // handguard and canted pistol grip, with a half millimetre margin.
+            void Clear(Vector3 center,Vector3 extent,float rake){
+                var q=Quaternion.Euler(-rake,0,0);
+                var inv=Quaternion.Inverse(q);
+                for(int i=0;i<vertices.Count;i++){
+                    var p=inv*(vertices[i]-center);
+                    var depth=extent-new Vector3(Mathf.Abs(p.x),Mathf.Abs(p.y),Mathf.Abs(p.z));
+                    if(depth.x<=0||depth.y<=0||depth.z<=0)continue;
+                    int axis=depth.x<depth.y?(depth.x<depth.z?0:2):(depth.y<depth.z?1:2);
+                    p[axis]=Mathf.Sign(p[axis])*extent[axis];
+                    vertices[i]=center+q*p;
+                }
+            }
+            Clear(V(0,.084f,.336f),new Vector3(.0275f,.0265f,.1395f),0);
+            Clear(V(0,-.011f,-.003f),new Vector3(.0225f,.069f,.0275f),13);
+            Clear(V(0,.084f,.081f),new Vector3(.030f,.0395f,.127f),0);
+            Bake("Carbine gloves",grip);
+        }
 
         void Fist(Transform socket, int side)
         {
@@ -922,6 +1016,22 @@ namespace Gladiators
                 for(int i=-1;i<=1;i+=2) Orb(Brass,V(.037f,.065f,.036f+i*.033f),.004f,.006f,.006f);
                 return;
             }
+            // Guard, safety, takedown pins, optic rims and barrel crown.
+            Rod(Ink,V(0,.036f,.088f),V(0,.014f,.08f),.005f);
+            Rod(Ink,V(0,.014f,.08f),V(0,.018f,.025f),.004f);
+            Rod(Iron,V(0,.041f,.049f),V(0,.021f,.055f),.004f);
+            for(int side=-1;side<=1;side+=2){
+                for(int j=0;j<3;j++){
+                    float z=.008f+.075f*j;
+                    Rod(Ink,V(.029f*side,.072f,z),V(.032f*side,.072f,z),.0055f,-1,16);
+                    Orb(Steel,V(.032f*side,.072f,z),.0008f,.0015f,.0015f);
+                }
+                Block(Ink,V(.029f*side,.094f,.091f),.005f,.024f,.082f);
+                Block(Iron,V(.032f*side,.097f,.091f),.003f,.017f,.074f);
+            }
+            for(int j=0;j<3;j++)Rod(Iron,V(0,.084f,.566f+j*.018f),V(0,.084f,.570f+j*.018f),.019f,-1,24);
+            Rod(Obsidian,V(0,.084f,.611f),V(0,.084f,.612f),.010f,-1,24);
+            Rod(Ink,V(0,.169f,.093f),V(0,.169f,.101f),.031f,-1,24);
             Block(Ink,V(0,.066f,-.146f),.052f,.062f,.188f);
             Block(Olive,V(0,.062f,-.196f),.058f,.087f,.112f,8);
             Block(Ink,V(0,.043f,-.243f),.060f,.132f,.025f,7);
@@ -998,6 +1108,24 @@ namespace Gladiators
                 Rod(rim,At(.89f,a),At(.89f,b),.005f);
                 if(j%2==0) Orb(Brass,At(.945f,a),.007f,.007f,.007f);
                 if(id==8) Rod(Brass,At(.72f,a),At(.72f,b),.003f);
+                if(id==0){
+                    float p=Mathf.Lerp(a,b,.23f),q=Mathf.Lerp(a,b,.74f);
+                    // Raised bronze meander between the chased inner fillets.
+                    Rod(Bronze,At(.772f,a),At(.772f,b),.003f,-1,6);
+                    Rod(Brass,At(.858f,a),At(.858f,b),.0027f,-1,6);
+                    Rod(Brass,At(.797f,a),At(.837f,a),.0035f,-1,6);
+                    Rod(Brass,At(.837f,a),At(.837f,q),.0035f,-1,6);
+                    Rod(Brass,At(.837f,q),At(.811f,q),.0035f,-1,6);
+                    Rod(Brass,At(.811f,q),At(.811f,p),.0035f,-1,6);
+                    Rod(Brass,At(.797f,a),At(.797f,b),.0035f,-1,6);
+                }else if(id==3){
+                    float a2=Mathf.Lerp(a,b,.46f);
+                    Rod(Hide,At(.971f,a,.003f),At(1,a2,.005f),.0038f,-1,6);
+                    Rod(Hide,At(1,a2,.005f),At(1,b,-.026f),.004f,-1,6);
+                }else if(id==8){
+                    Rod(Brass,At(.744f,a),At(.819f,(a+b)*.5f),.0028f,-1,6);
+                    Rod(Brass,At(.819f,(a+b)*.5f),At(.744f,b),.0028f,-1,6);
+                }
             }
             if(id==0)
             {
@@ -1054,6 +1182,11 @@ namespace Gladiators
                     Rod(Brass,At(.132f*sign,(q+.047f)*side,.004f),At(.201f*sign,(q+.112f)*side),.016f,.001f);
                 }
             }
+            for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+                Orb(Brass,At(.087f*i,.087f*j,.014f),.009f,.009f,.006f);
+                Rod(Bronze,At(.014f*i,.132f*j),At(.014f*i,.39f*j),.005f,-1,8);
+                Rod(Brass,At(.014f*i,.39f*j),At(.064f*i,.344f*j),.006f,.002f,8);
+            }
             Block(Bronze,At(0,0),.221f,.219f,.017f);
             Orb(Steel,At(0,0),.092f,.092f,.082f);
         }
@@ -1073,7 +1206,10 @@ namespace Gladiators
                     Panel(Wood,At(u,a,-.01f),At(v,a,-.01f),At(v,b,-.01f),At(u,b,-.01f));
                 }
                 for(int sign=-1;sign<=1;sign+=2)
+                {
                     Rod(Hide,At(sign,a,-.004f),At(sign,b,-.004f),.009f);
+                    Rod(Russet,At(.95f*sign,a,.004f),At(sign,(a+b)*.5f,.005f),.003f,-1,6);
+                }
             }
             Rod(Wood,V(0,-.62f,.041f),V(0,.64f,.041f),.016f);
             for(int j=-6;j<=6;j++)

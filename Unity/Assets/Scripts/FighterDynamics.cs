@@ -96,6 +96,7 @@ namespace Gladiators
         }
         internal void ResetDynamics(){
             ResetAction();
+            RelaxFabric(1);clothSway=default;lastSpeed=flow=0;
             trackingHead=false;torsoCorrection=Vector3.zero;
             spine=neck=sink=twist=deflection=braceHand=default;
             dynamicPose=false;
@@ -192,7 +193,7 @@ namespace Gladiators
                 carriedHead=headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
             }else if(dt>0){
-                float omega=32-7*rhythm[fighter.id].pause;
+                float omega=30.5f-7*rhythm[fighter.id].pause;
                 Vector3 speed=(target-headTarget)/dt;
                 Vector3 offset=headFollow-headTarget+speed*(2/omega);
                 Vector3 slope=headVelocity-speed+omega*offset;
@@ -214,9 +215,10 @@ namespace Gladiators
                 Vector3 basePoint=target-correction;
                 Vector3 stride=basePoint+headCorrection-carriedHead;
                 float distance=stride.magnitude;
-                if(distance>dt*3.2f){
-                    float excess=(distance/dt-3.2f)/1.85f;
-                    float span=dt*(3.2f+1.85f*(1-Mathf.Exp(-excess)));
+                const float onset=2.72f,band=1.62f;
+                if(distance>dt*onset){
+                    float excess=(distance/dt-onset)/band;
+                    float span=dt*(onset+band*(1-Mathf.Exp(-excess)));
                     Vector3 next=carriedHead+stride*(span/distance);
                     headCorrection=Vector3.ClampMagnitude(next-basePoint,.315f);
                 }
@@ -243,9 +245,8 @@ namespace Gladiators
             if(bone==headIndex)return skull.MultiplyPoint3x4(p);
             float torso=Ramp(.78f,1.17f,bind.y);
             if(!engaged)return Vector3.LerpUnclamped(p,upper.MultiplyPoint3x4(p),torso);
-            float arm=Ramp(1.14f,1.29f,bind.y)*Ramp(1.55f,1.43f,bind.y)*Ramp(.185f,.326f,Mathf.Abs(bind.x));
-            return LimbPoint(p,bind,bind.x<0?-arm:arm,Ramp(.56f,.71f,Mathf.Abs(bind.x))*arm,
-                Ramp(.18f,.81f,bind.y)*(1-torso),Ramp(.19f,.53f,bind.y)*Ramp(.81f,.53f,bind.y));
+            var limb=Anatomy(bind);
+            return LimbPoint(p,bind,limb.x,limb.y,limb.z,limb.w);
         }
         void ApplyBody(){
             if(!dynamicPose)return;
@@ -256,7 +257,7 @@ namespace Gladiators
                 if(engaged&&rest[i].y<.91f){
                     ref var foot=ref support[rest[i].x<0?0:1];
                     if(foot.sweeping){
-                        float weight=Ramp(.91f,.64f,rest[i].y);
+                        float weight=clip==1?Ramp(.39f,.16f,rest[i].y):Ramp(.91f,.64f,rest[i].y);
                         points[i]=Vector3.LerpUnclamped(points[i],foot.sweep.MultiplyPoint3x4(points[i]),weight);
                         normals[i]=Vector3.LerpUnclamped(normals[i],foot.sweep.MultiplyVector(normals[i]),weight);
                     }

@@ -99,6 +99,31 @@ namespace Gladiators
             return new Vector3(r.ReadSingle(), r.ReadSingle(), -r.ReadSingle());
         }
 
+        // Apply before building normals, surface constraints, hair guides
+        // and both render LODs. The registered surface uses the game's
+        // original UV topology, so no per-frame scan pass is needed.
+        internal int FittedVertices {get;private set;}
+        Vector3[] scanDelta;
+        void FitScan(){
+            scanDelta=new Vector3[rest.Length];
+            using(var r=DesktopAssets.Reader("ScanFit")){
+                if(r.ReadInt32()!=0x31544946)throw new InvalidDataException("Scan fit format");
+                r.BaseStream.Position=4+fighter.id*4;
+                int start=r.ReadInt32(),end=r.ReadInt32();
+                if(start<88||end-start!=6*rest.Length||end>r.BaseStream.Length)
+                    throw new InvalidDataException("Scan fit "+fighter.title);
+                r.BaseStream.Position=start;
+                for(int i=0;i<rest.Length;i++){
+                    var d=new Vector3(r.ReadSByte(),r.ReadSByte(),-r.ReadSByte());
+                    var n=new Vector3(r.ReadSByte(),r.ReadSByte(),-r.ReadSByte());
+                    if(d.sqrMagnitude>0)FittedVertices++;
+                    scanDelta[i]=d*(1f/8000);
+                    rest[i]+=scanDelta[i];
+                    if(n.sqrMagnitude>0)normal[i]=(normal[i]+n*(1f/192)).normalized;
+                }
+            }
+        }
+
         public FighterView(Fighter data, Transform parent)
         {
             fighter = data;
@@ -126,6 +151,7 @@ namespace Gladiators
                     triangles[i+2]=r.ReadUInt16();
                     triangles[i+1]=r.ReadUInt16();
                 }
+                FitScan();
                 PrepareSurface(triangles);
                 mesh.vertices=rest;
                 mesh.normals=normal;
@@ -161,6 +187,7 @@ namespace Gladiators
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
+            scanDelta=null;
             MapBody();
             Sample(0,0,1);
             string[] names={"Left hand","Right hand","Weapon","Shield"};
@@ -178,6 +205,7 @@ namespace Gladiators
         {
             Sample(next,phase,dt);
             PositionBody(dt);
+            SeatCarbine();
             for(int k=0;k<4;++k) {
                 var m=pose[bones+k];
                 sockets[k].localPosition=m.GetColumn(3);
@@ -231,6 +259,23 @@ namespace Gladiators
             }
             ApplyBody();
             Deform(skinDelta,skinFlash);
+            // Resolve both sleeves against the barrel in the final gun frame,
+            // before the renderer chooses a surface or welds duplicate UVs.
+            if(fighter.id==2&&!sourcePose){
+                var gun=pose[bones+2];var local=gun.inverse;
+                foreach(int i in wrists){
+                    var q=local.MultiplyPoint3x4(points[i]);
+                    if(q.z>-.166f||q.z<-.459f)continue;
+                    float depth=Ramp(-.166f,-.21f,q.z)*Ramp(-.459f,-.387f,q.z);
+                    var away=new Vector2(q.x,q.y-.084f);
+                    float distance=away.magnitude;
+                    if(distance<.048f){
+                        var outward=distance>.00001f?away/distance:Vector2.down;
+                        var delta=outward*(.048f-distance)*depth;
+                        points[i]+=gun.MultiplyVector(new Vector3(delta.x,delta.y,0));
+                    }
+                }
+            }
             if(FullSurface)ResolveSurface();
             MeasureFeet();
         }
@@ -256,6 +301,8 @@ namespace Gladiators
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
             skin.SetFloat("_Fighter",fighter.id);
+            int tile=portrait[id];
+            skin.SetVector("_PortraitTile",new Vector4((tile%2)*.5f,(tile/2)*.5f,0,0));
             skin.SetVector("_Complexion",complexion);
         }
         void Upload(){

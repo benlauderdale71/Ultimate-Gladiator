@@ -65,18 +65,25 @@ namespace Gladiators
             h+=lipMask*(.76f*philtrum+1.13f*upper+1.48f*lower+1.97f*chin+1.25f*jaw)-.92f*age*crease;
             return h;
         }
-        static short[] facialDepth;
-        static float Scan(float x,float y){
+        static short[] facialDepth,portraitDepth;
+        // Use a common region selector for the surface and its normal atlas.
+        static readonly int[] portrait={0,1,0,0,1,0,0,1,1,0,0,1,0,0,1,0,0,1,2,3};
+        float Scan(float x,float y){
             if(facialDepth==null){
                 using(var r=Read("Desktop/FacialDepth")){
+                    using(var p=Read("Desktop/PortraitDepth")){
+                        portraitDepth=new short[4*161*193];
+                        for(int i=0;i<portraitDepth.Length;i++)portraitDepth[i]=p.ReadInt16();
+                    }
                     facialDepth=new short[161*193];
                     for(int i=0;i<facialDepth.Length;i++)facialDepth[i]=r.ReadInt16();
                 }
             }
             x=Mathf.Clamp(x+80,0,159.99f);y=Mathf.Clamp(y+120,0,191.99f);
             int u=(int)x,v=(int)y,k=v*161+u;
-            var a=facialDepth;
-            return .01f*Mathf.Lerp(Mathf.Lerp(a[k],a[k+1],x-u),Mathf.Lerp(a[k+161],a[k+162],x-u),y-v);
+            float Depth(short[] a,int i)=>.01f*Mathf.Lerp(Mathf.Lerp(a[i],a[i+1],x-u),Mathf.Lerp(a[i+161],a[i+162],x-u),y-v);
+            float fitted=Depth(portraitDepth,k+portrait[fighter.id]*161*193);
+            return Mathf.Lerp(Depth(facialDepth,k),fitted,fighter.id>=18?.88f:.74f);
         }
         // Refit the front shell only. The eye openings, corners of the
         // mouth and beard boundaries stay anchored to the original UVs.
@@ -101,10 +108,11 @@ namespace Gladiators
             allow*=Ramp(3,11,Mathf.Sqrt((w-32)*(w-32)*.29f+y*y));
             allow*=1-.94f*BellCurve(x/23,(y+60)/5);
             if(fighter.id==1)allow*=Ramp(-17,-8,y);
-            if(fighter.id==3||fighter.id==4||fighter.id==5||fighter.id==8||
+            if(fighter.id==3||fighter.id==4||fighter.id==5||fighter.id==7||fighter.id==8||
                fighter.id==9||fighter.id==12||fighter.id==13||fighter.id==16)allow*=Ramp(-49,-31,y);
+            if(fighter.id==3)allow*=Ramp(9,19,w);
             float depth=CapturedDepth(x,y);
-            float fit=.57f*mask*allow*Ramp(32,13,Mathf.Abs(mm.z+depth));
+            float fit=.72f*mask*allow*Ramp(32,13,Mathf.Abs(mm.z+depth));
             h+=fit*Mathf.Clamp(depth+mm.z-h,-10,10);
             // Reorient the normal toward the tangent plane of the scan.
             float dx=(CapturedDepth(x+2,y)-CapturedDepth(x-2,y))*.25f;
@@ -267,6 +275,7 @@ namespace Gladiators
             Matrix4x4 left=pose[bones],right=pose[bones+1];
             var invLeft=left.inverse;var invRight=right.inverse;
             foreach(int i in wrists){
+                if(fighter.id==2)continue;
                 bool l=rest[i].x>0;
                 Vector3 p=(l?invLeft:invRight).MultiplyPoint3x4(points[i]);
                 float radial=Mathf.Sqrt(p.x*p.x+p.y*p.y);

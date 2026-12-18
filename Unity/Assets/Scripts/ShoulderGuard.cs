@@ -118,7 +118,7 @@ namespace Gladiators {
                 float angle=(u-.5f)*Mathf.Deg2Rad*(244-23*t);
                 float x=Mathf.Sin(angle),z=Mathf.Cos(angle);
                 float ridge=row==0||row==10?-.006f:row==9?.002f:0;
-                float r=.115f+.063f*t-.004f*k+ridge;
+                float r=.115f+.063f*t-.004f*k+ridge+.008f*Ramp(.31f,.84f,t)*Ramp(.05f,.75f,z);
                 restGuard[a]=new Vector3(x*r,1.605f-.169f*t+.009f*(1-z),z*(r+.009f+.022f*t)-.005f);
                 restAxes[a]=new Vector3(x,.37f+(row==10?-.91f:0),z).normalized;
                 uv.Add(new Vector2(u,v));bands.Add(new Vector2(k+4,0));

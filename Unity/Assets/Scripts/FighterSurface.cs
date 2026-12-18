@@ -77,6 +77,14 @@ namespace Gladiators
                         joints[4*i]=(byte)(shoulder?20:headIndex);weights[4*i]=255;
                         weights[4*i+1]=weights[4*i+2]=weights[4*i+3]=0;
                     }
+                    // Recess the old flared rim under the head-bound shikoro.
+                    // Keep the face opening, crest, shoulders and collar fixed.
+                    if(id==1&&z<.012f&&y>1.427f&&y<1.599f){
+                        float rimRadius=Mathf.Sqrt(x*x+z*z);
+                        float tuck=Ramp(.012f,-.06f,z)*Ramp(1.427f,1.473f,y)*Ramp(1.599f,1.531f,y)
+                            *Ramp(.106f,.15f,rimRadius)*Ramp(.231f,.198f,rimRadius);
+                        rest[i]-=new Vector3(p.x,0,p.z).normalized*(.017f*tuck);
+                    }
                     if(id==1)rest[i].y+=.02f*Ramp(.105f,.133f,z)*Ramp(1.54f,1.57f,y)*Ramp(1.702f,1.609f,y)*Ramp(.126f,.071f,x);
                     Vector3Int k=Vector3Int.RoundToInt(p*50000);
                     if(verts.TryGetValue(k,out int copy)){seams.Add(new Vector2Int(i,copy));remap[i]=copy;continue;}
@@ -209,6 +217,78 @@ namespace Gladiators
             skin.SetFloat("_Effort",effort);
             return true;
         }
+        // Five panels across the garment, eight rows from anchor to hem.
+        // Store only the offset from the skinned cloth, so a teleport, facing
+        // change or scene cut cannot leave a trail of world-space particles.
+        const int Columns=5,Rows=8;
+        readonly Vector3[] drape=new Vector3[Rows*Columns],drift=new Vector3[Rows*Columns];
+        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back;}
+        readonly List<ThreadPoint> fabric=new List<ThreadPoint>();
+        float priorTurn;
+        void BindFabric(){
+            int id=fighter.id;
+            bool mantle=id==0||id==5||id==6||id==12||id==18;
+            var mask=new float[rest.Length];
+            var cape=new float[rest.Length];
+            foreach(var l in legs){mask[l.i]=l.cloth;cape[l.i]=l.cape;}
+            foreach(var m in motion)mask[m.i]=Mathf.Max(mask[m.i],m.hem*.45f);
+            for(int i=0;i<rest.Length;i++){
+                var p=rest[i];
+                float back=mantle?Mathf.Max(cape[i],Ramp(.142f,.221f,p.z)*Ramp(.43f,.30f,Mathf.Abs(p.x))*Ramp(1.36f,1.14f,p.y)*Ramp(.16f,.38f,p.y)):0;
+                float skirt=mask[i]*Ramp(.98f,.68f,p.y)*Ramp(.16f,.31f,p.y);
+                float weight=Mathf.Max(back,skirt);
+                if(weight<.002f)continue;
+                float x=Mathf.Clamp01(.5f+p.x*1.32f)*(Columns-1);
+                float y=Mathf.Lerp(Ramp(.97f,.28f,p.y),Ramp(1.36f,.29f,p.y),back)*(Rows-1);
+                int c=Mathf.Min(Columns-2,(int)x),r=Mathf.Min(Rows-2,(int)y);
+                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back});
+            }
+        }
+        void RelaxFabric(float dt){
+            if(dt>.12f||dt<0){
+                Array.Clear(drape,0,drape.Length);Array.Clear(drift,0,drift.Length);
+                priorTurn=turn;
+                return;
+            }
+            if(fabric.Count==0)return;
+            float spin=Mathf.Clamp((turn-priorTurn)*.003f/Mathf.Max(.005f,dt),-1,1);
+            priorTurn=turn;
+            int ticks=Mathf.Max(1,Mathf.CeilToInt(dt*120));
+            float h=dt/ticks;
+            for(int sub=0;sub<ticks;sub++){
+                for(int r=1;r<Rows;r++)for(int c=0;c<Columns;c++){
+                    int i=r*Columns+c;
+                    float depth=r/(Rows-1f),side=(c-2)*.5f;
+                    float wave=Mathf.Sin(time*5.3f+fighter.id-depth*4+side*2.7f);
+                    float eddy=wave*(.006f+.009f*Mathf.Abs(flow));
+                    float lag=-flow*.094f-.041f*velocity+.029f*spin;
+                    var target=new Vector3(lag+eddy,.27f*Mathf.Abs(lag)+eddy*.32f,
+                        .027f*Mathf.Abs(velocity)+.036f*spin*side+eddy+side*.013f*flow);
+                    var pull=target*depth*depth-drape[i];
+                    var across=drape[c>0?i-1:i]+drape[c<Columns-1?i+1:i]-2*drape[i];
+                    drift[i]+=h*(pull*136+(drape[i-Columns]-drape[i])*224+across*92-drift[i]*16);
+                }
+                for(int i=Columns;i<drape.Length;i++){
+                    var pin=drape[i-Columns];
+                    drape[i]=pin+Vector3.ClampMagnitude(drape[i]+h*drift[i]-pin,.031f);
+                }
+            }
+            foreach(var m in fabric){
+                int k=m.cell,j=m.vertex;
+                var a=Vector3.LerpUnclamped(drape[k],drape[k+1],m.u);
+                var b=Vector3.LerpUnclamped(drape[k+Columns],drape[k+Columns+1],m.u);
+                float scale=m.weight*(.32f+.68f*m.back);
+                var d=Vector3.LerpUnclamped(a,b,m.v)*scale;
+                d.y=Mathf.Max(d.y,Mathf.Min(0,.019f-points[j].y));
+                d.z=Mathf.Max(d.z,-.014f);
+                points[j]+=d;
+                var n=normals[j];
+                var dx=Vector3.LerpUnclamped(drape[k+1]-drape[k],drape[k+Columns+1]-drape[k+Columns],m.v);
+                n.x-=scale*5.28f*Vector3.Dot(dx,n);
+                n.y+=scale*7*Vector3.Dot(b-a,n);
+                normals[j]=n.normalized;
+            }
+        }
         void Deform(float dt,int flash){
             foreach(int i in shoulderDetail){
                 // Bone 32 is the right clavicle on this rig. The binding
@@ -259,6 +339,7 @@ namespace Gladiators
                 float pull=flow*(.015f*m.hem+.009f*m.beard);
                 points[m.i]+=jaw*m.jaw+brow*m.brow+new Vector3(-pull,Mathf.Abs(pull)*.32f+breath*m.breath*.54f,-breath*m.breath-pull*m.side*.32f);
             }
+            if(!sourcePose)RelaxFabric(dt);
             for(int pass=0;pass<(ultra?2:1);pass++)foreach(var e in straps){
                 ref var a=ref points[e.i];ref var b=ref points[e.j];
                 float x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,d=x*x+y*y+z*z;

@@ -95,6 +95,26 @@ float4 fragment10(StageVertex IN):SV_Target {
 `
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
 const output=result
+ .replace('role9==7.0||role9==11.0||role9==17.0','role9==7.0||role9==10.0||role9==11.0||role9==17.0')
+ .replace('    float oil=skin',`
+    // Millimetre-scale skin from HSR0042 in bind space. Mirror inside
+    // the uninterrupted patch to exclude markings at the outer edges.
+    float bodySkin=skin*(1-head)*smoothstep(.29,.52,h);
+    if(materialMaps>.5&&bodySkin>.02){
+      float lod=clamp(log2(max(.99,frame.pixel*2000)),0.0,5.0);
+      float3 an=abs(restN);
+      float2 bind=an.x>an.z&&an.x>an.y?vLocal.zy:an.y>an.z?vLocal.xz:vLocal.xy;
+      float2 sheet=bind*float2(2.95,-2.6)+role9*float2(.371,.187);
+      float2 pos=frac(sheet)*2-1;
+      float2 tile=float2(.18,.12)+abs(pos)*float2(.64,.76);
+      float4 patchSkin=tex2Dlod(_BodyMap,float4(tile,0,max(0,lod-.35)))-.502;
+      float weight=bodySkin*(1-smoothstep(2.5,4.0,lod));
+      float2 poreSlope=clamp(patchSkin.rg,-.117,.117)*sign(pos);
+      n=normalize(n+rotate10(frame,float3(poreSlope,0))*(1.13*weight));
+      albedo*=1+weight*(clamp(patchSkin.b,-.168,.168)*.88+float3(.22,-.13,-.14)*patchSkin.a);
+      pore+=weight*clamp(patchSkin.b,-.17,.17)*.42;
+    }
+    float oil=skin`)
  .replace('    float3 normalSample=', '    float3 blurred=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,1.85)).rgb);\n    float3 normalSample=')
  .replace('#include "Portrait.cginc"','#include "Portrait.cginc"\n#include "Relief.cginc"\n#include "Dyes.cginc"\n#include "CharacterLight.cginc"')
  .replace('float shade=SHADOW_ATTENUATION(IN);','float shade=min(SHADOW_ATTENUATION(IN),proximity11(IN.screen,vPosition,l));')
@@ -162,6 +182,22 @@ const output=result
     albedo*=1.0+cloth*(.095*exposed-.18*recess)+.24*polishEdge;
     albedo=lerp(albedo,sqrt(albedo)*float3(.83,.82,.79),polishEdge*.29);
     rough+=.093*depthCut-.17*polishEdge;
+    // Stable garment coordinates in metres. Derivatives retire the weave
+    // before a thread becomes subpixel, retaining broad nap and oxide.
+    float2 bolt19=vLocal.xy+vLocal.z*float2(.52,-.71);
+    float footprint19=max(length(ddx(bolt19)),length(ddy(bolt19)));
+    float vis19=1-smoothstep(.00062,.0025,footprint19);
+    float cotton19=cloth*saturate(1-metal-skin-eye);
+    float2 twill19=bolt19*float2(2050,2630);
+    float thread19=sin(twill19.x)*sin(twill19.y)+.4*sin(.5*twill19.x+twill19.y);
+    float nap19=sin(bolt19.y*216+2*sin(bolt19.x*97)+patina*6);
+    float brushed19=sin(2740*bolt19.x+203*bolt19.y+patina*19);
+    float weave19=cotton19*(.123*thread19*vis19+.043*nap19);
+    float alloy19=metal*(1-eye)*(.085*brushed19*vis19+.15*(patina-.5));
+    albedo*=1+weave19+alloy19;
+    albedo=lerp(albedo,albedo*float3(.78,.87,.93),saturate(metal*recess*1.4));
+    rough+=.093*cotton19*recess-.48*alloy19-.36*weave19;
+    n=normalize(n+float3(weave19+alloy19,-weave19,.43*alloy19));
     // Keep cheek colour in shadow and a cooler, narrower oily highlight.
     float temple=flesh*(1.0-socketShade)*smoothstep(21.0,44.0,mx);
     albedo*=1.0+temple*float3(.075,-.038,-.062);
@@ -225,9 +261,19 @@ const output=result
     col=lerp(col,max(col,albedo*.35),eye)`)
  .replace('      facialShine=keep*fine.b;',`      float2 scanUV=(faceMM.xy+float2(96,120))/192;
       float4 imprint=tex2Dlod(_ScanRelief,float4(scanUV,0,lod));
+      float4 portrait=tex2Dlod(_PortraitMap,float4(.5*clamp(scanUV,.024,.976)+_PortraitTile.xy,0,lod));
       float exposed=keep*(1-smoothstep(53,68,mx))*smoothstep(-98,-80,my);
       if(role9==1)exposed*=smoothstep(-16,-7,my);
+      float mouthProtect=smoothstep(3,12,length(float2(mx*.36,my+66)));
+      float portraitMask=exposed*mouthProtect*(1-smoothstep(28,51,my));
+      if(role9==3||role9==4||role9==5||role9==7||role9==8||role9==9||role9==12||role9==13||role9==16)
+        portraitMask*=smoothstep(-49,-28,my);
+      if(role9==3)portraitMask*=smoothstep(8,19,mx);
       float2 relief=clamp(imprint.rg-.502,-.18,.18);
+      n=normalize(n+rotate10(frame,float3(clamp(portrait.rg-.502,-.145,.145),0))*(1.18*portraitMask));
+      float variation=clamp(portrait.b-.502,-.2,.18);
+      albedo*=1+portraitMask*(.88*variation+float3(.16,-.082,-.125)*(portrait.a-.502));
+      rough=clamp(rough-.17*variation*portraitMask,.07,1);
       n=normalize(n+rotate10(frame,float3(relief.x,relief.y,0))*(1.38*exposed));
       float tone=clamp(imprint.b-.502,-.24,.24);
       albedo*=1+exposed*(.64*tone+float3(.08,-.053,-.066)*(imprint.a-.49));

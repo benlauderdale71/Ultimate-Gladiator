@@ -65,6 +65,7 @@ namespace Gladiators
         Vector3[] bindPoints;
         internal void UseLandmarks(int[] indices,Vector3[] positions){
             landmarks=indices;bindPoints=positions;
+            for(int i=0;i<rest.Length;i++)articulation[i]=Anatomy(rest[i]);
         }
         Vector3 Joint(int index)=>pose[landmarks[index]].MultiplyPoint3x4(bindPoints[index]);
         // Never mix an incoming track into the old grip with a component-wise
@@ -93,8 +94,24 @@ namespace Gladiators
         bool engaged;
         Matrix4x4 rightArm,leftArm,rightHand,leftHand;
         Vector4[] articulation;
+        Vector4 Anatomy(Vector3 p){
+            int slot=p.x<0?12:6;
+            float x=Mathf.Abs(p.x);
+            var shoulder=bindPoints[slot];
+            float start=Mathf.Abs(shoulder.x),elbow=Mathf.Abs(bindPoints[slot+1].x);
+            float end=Mathf.Abs(bindPoints[slot+2].x);
+            float center=Mathf.Lerp(shoulder.y,bindPoints[slot+1].y,Ramp(start,elbow,x));
+            float arm=Ramp(start-.025f,Mathf.Lerp(start,elbow,.64f),x)*Ramp(.226f,.124f,Mathf.Abs(p.y-center));
+            float wrist=Ramp(elbow,end,x);
+            float hip=bindPoints[slot+3].y;
+            float knee=fighter.id==2?.478f:Mathf.Clamp(bindPoints[slot+4].y,.44f,.57f);
+            float ankle=Mathf.Clamp(bindPoints[slot+5].y,.105f,.147f);
+            float high=Ramp(knee,hip,p.y);
+            float leg=Ramp(ankle+.034f,knee,p.y)*(1-high);
+            return new Vector4(p.x<0?-arm:arm,wrist,high,leg);
+        }
         void BindMotion(){
-            LoadStrikeData();BindBodyPerformance();
+            BindBodyPerformance();
             articulation=new Vector4[rest.Length];
             for(int i=0;i<rest.Length;i++){
                 Vector3 p=rest[i];
@@ -127,7 +144,6 @@ namespace Gladiators
             engaged=true;
             linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
             linkAge=age;
-            FollowCapture(actor.attack,age,dt);
             FollowBody(actor.attack,age,dt);
             TraceStroke(actor,age,dt);
             var s=styles[fighter.id];
@@ -304,6 +320,9 @@ namespace Gladiators
         internal float floorX,floorY;
         // The source clip already contains the stride. Only cancel residual
         // travel during support. Unlock on lift and on over-extension.
+        // Vertical angle of ToeBase - Foot sampled through swing from the
+        // Meshy SEAL walking take. Reduce the excursion for a fighting shuffle.
+        static readonly float[] Roll={-3,-7,-12,-18,-20,-20,-17,-14,-9,-4,0,4,7,8,6,4,1};
         void Plant(int side,float dt){
             if(dt<=0)return;
             ref var f=ref support[side];
@@ -318,6 +337,14 @@ namespace Gladiators
             // Rotate raised kicks into the same strike zone used by the duel.
             // The hip pivot preserves shin length and the supporting boot's lock.
             f.sweeping=false;
+            if(clip==1&&lift>.01f){
+                float t=Mathf.Repeat(lastPhase+(side==0?0:.5f)-.282f,1);
+                float cursor=Mathf.Min(16,t*36);
+                int k=Mathf.Min(15,(int)cursor);
+                float angle=Mathf.Lerp(Roll[k],Roll[k+1],cursor-k)*Ramp(.011f,.072f,lift);
+                f.sweep=Around(ankle,Quaternion.AngleAxis(angle,Vector3.forward),Vector3.zero);
+                f.sweeping=true;
+            }
             if(cutLow>0&&lift>.48f){
                 Vector3 pivot=hip+shift;
                 Vector3 toe=soleCenters[side]-pivot;
@@ -377,8 +404,16 @@ namespace Gladiators
             float len=d.magnitude;
             if(len<.03f){f.knee=Vector3.zero;return;}
             Vector3 axis=d/len,pole=Vector3.ProjectOnPlane(knee-hip,ankle-hip);
-            if(pole.sqrMagnitude<.0004f)pole=Vector3.right;
-            pole=Vector3.ProjectOnPlane(pole,axis).normalized;
+            // Track the toes as the knee straightens. Suppress the sudden
+            // inward flip of the pole near full extension.
+            var forward=pose[landmarks[index+2]].MultiplyVector(Vector3.back);
+            forward.y=0;
+            if(forward.sqrMagnitude<.01f)forward=Vector3.right;
+            forward=Vector3.ProjectOnPlane(forward.normalized,axis).normalized;
+            float lean=Ramp(.19f,.035f,lift);
+            var observed=Vector3.ProjectOnPlane(pole,axis);
+            var guide=Vector3.Lerp(Vector3.ProjectOnPlane(Vector3.right,axis),forward,lean);
+            pole=Vector3.Lerp(guide,observed.normalized,Ramp(.012f,.083f,observed.magnitude)*(1-.36f*lean)).normalized;
             pole=BendDirection(pole,axis,side==0?take.knee:take.backKnee);
             float u=(hip-knee).sqrMagnitude,v=(ankle-knee).sqrMagnitude;
             float along=(len*len+u-v)/(2*len);
@@ -389,9 +424,10 @@ namespace Gladiators
             Vector3.right*(side==0?-1:1)*(measured.support+.0013f*take.hip)-take.chest*.29f;
         Vector3 LegOffset(int side,float y,float hip,float bend){
             var leg=support[side];
-            float boot=1-Ramp(.17f,.53f,y);
+            float boot=1-hip-bend;
             var pivotOffset=Pelvis(side);
-            return leg.ankle*boot+pivotOffset*hip+(leg.knee-pivotOffset*.5f)*bend;
+            // The weights form a partition of unity even on a deep lunge.
+            return leg.ankle*boot+pivotOffset*hip*(1-Ramp(.78f,1.17f,y))+leg.knee*bend;
         }
         Vector3 LimbPoint(Vector3 p,Vector3 restPoint,float arm,float hand,float pelvis,float bend){
             if(arm!=0){
@@ -399,12 +435,13 @@ namespace Gladiators
                 Vector3 v=m.MultiplyPoint3x4(p);
                 if(hand>0)v=Vector3.LerpUnclamped(v,(arm<0?rightHand:leftHand).MultiplyPoint3x4(p),hand);
                 float span=Mathf.Abs(restPoint.x);
-                v+=(arm<0?rBend:lBend)*Ramp(.21f,.465f,span)*Ramp(.69f,.465f,span);
+                int joint=arm<0?12:6;
+                v+=(arm<0?rBend:lBend)*Ramp(Mathf.Abs(bindPoints[joint].x),Mathf.Abs(bindPoints[joint+1].x),span)*(1-hand);
                 return Vector3.LerpUnclamped(upper.MultiplyPoint3x4(p),v,Mathf.Abs(arm));
             }
             var foot=support[restPoint.x<0?0:1];
             if(foot.sweeping&&restPoint.y<.91f)
-                p=Vector3.LerpUnclamped(p,foot.sweep.MultiplyPoint3x4(p),Ramp(.91f,.64f,restPoint.y));
+                p=Vector3.LerpUnclamped(p,foot.sweep.MultiplyPoint3x4(p),clip==1?Ramp(.39f,.16f,restPoint.y):Ramp(.91f,.64f,restPoint.y));
             return Vector3.LerpUnclamped(p,upper.MultiplyPoint3x4(p),Ramp(.78f,1.17f,restPoint.y))+
                 LegOffset(restPoint.x<0?0:1,restPoint.y,pelvis,bend);
         }
