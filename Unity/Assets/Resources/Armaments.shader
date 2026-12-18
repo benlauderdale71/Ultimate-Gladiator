@@ -14,6 +14,7 @@ Shader "Gladiators/Armaments" {
         #pragma target 4.0
         sampler2D _MainTex,_WeaveMap,_ArenaMap,_Dermis,_Forging,_Hide;
         half4 _Color;
+        float _Venue;
         half _Metallic,_Glossiness,_Surface,_Blood;
         struct Input {float2 uv_MainTex;float3 local;float3 viewDir;};
         void vert(inout appdata_full v,out Input o){
@@ -114,6 +115,14 @@ Shader "Gladiators/Armaments" {
                 slope+=hide.xy+float2(woven,-woven*.58);
                 polished+=hide.z*.28;
             }
+            if(_Surface==7){
+                float rub=mottling(q*186);
+                float wear=smoothstep(.56,.87,rub+.43*(stain-.5));
+                dye*=float3(.78,.88,.98)*(.84+.23*rub+.49*(stain-.5));
+                dye+=float3(.065,.073,.084)*wear;
+                polished=.34+.25*wear+.09*grain;
+                slope+=float2(rub-.5,grain)*.18;
+            }
             float blood=smoothstep(.87,1.08,stain+_Blood*.68+grain*.88)*saturate(_Blood*6);
             o.Albedo=lerp(dye*(1+grain*.89),half3(.116,.002,.001),blood);
             o.Normal=normalize(half3(slope*fine,1));
@@ -121,11 +130,17 @@ Shader "Gladiators/Armaments" {
             o.Smoothness=clamp(polished+grain*.39,.12,.81);
             half3 view=normalize(i.viewDir),reflected=reflect(-view,o.Normal);
             half3 env=tex2D(_ArenaMap,.5+reflected.xy*.456).rgb;
-            o.Emission=o.Metallic*(env*.24+dye*.069);
+            o.Emission=o.Metallic*(env*.34+dye*.063);
             float rim=pow(1-saturate(dot(view,o.Normal)),3);
             float glint=reflected.x-.38*reflected.y-.19;
             float strip=exp2(-glint*glint/(.006+.042*(1-o.Smoothness)));
             o.Emission+=o.Metallic*(.054+.43*strip+.17*rim)*half3(.72,.86,1)*(.3+sqrt(max(.001,dye)));
+            // Bands of reflected sky along honed edges and bosses. The
+            // broad warm reflection is from the ground and fire below.
+            half3 sky=(_Venue==1||_Venue==2)?half3(.30,.60,1):half3(1,.67,.29);
+            float horizon=reflected.y-.41*reflected.x+.35;
+            float ribbon=exp2(-horizon*horizon/(.018+.071*(1-o.Smoothness)));
+            o.Emission+=sky*ribbon*o.Metallic*(.073+.38*o.Smoothness)*(.52+.76*stain);
             if(_Surface==4)o.Emission+=dye*half3(.066,.028,.021);
             o.Alpha=1;
         }

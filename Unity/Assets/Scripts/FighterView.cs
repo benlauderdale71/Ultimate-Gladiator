@@ -152,6 +152,7 @@ namespace Gladiators
                     triangles[i+1]=r.ReadUInt16();
                 }
                 FitScan();
+                FitPhysique();
                 PrepareSurface(triangles);
                 mesh.vertices=rest;
                 mesh.normals=normal;
@@ -195,6 +196,7 @@ namespace Gladiators
                 sockets[k]=new GameObject(names[k]).transform;
                 sockets[k].SetParent(root,false);
             }
+            Tailor();
             gear=new Equipment(data.id,sockets[0],sockets[1]);
             gear.Bind(pose[bones+2].GetColumn(3).y>.01f?sockets[2]:null,
                       pose[bones+3].GetColumn(3).y>.01f?sockets[3]:null);
@@ -236,6 +238,7 @@ namespace Gladiators
             Upload();
         }
         void SolveMesh(){
+            var shape=sourcePose?rest:dressed;
             for(int i=0;i<rest.Length;i++){
                 // Sum influences once, then transform the entire local frame.
                 int start=i*4;
@@ -249,7 +252,7 @@ namespace Gladiators
                     m.m10+=a.m10*w;m.m11+=a.m11*w;m.m12+=a.m12*w;m.m13+=a.m13*w;
                     m.m20+=a.m20*w;m.m21+=a.m21*w;m.m22+=a.m22*w;m.m23+=a.m23*w;
                 }
-                points[i]=m.MultiplyPoint3x4(rest[i]);
+                points[i]=m.MultiplyPoint3x4(shape[i]);
                 normals[i]=m.MultiplyVector(normal[i]).normalized;
             }
             ShapeLimbs();
@@ -306,6 +309,7 @@ namespace Gladiators
             skin.SetVector("_Complexion",complexion);
         }
         void Upload(){
+            DrapeMantle();
             Comb(skinFlash);
             if(shikoro)FitNeckGuard();
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
@@ -318,6 +322,7 @@ namespace Gladiators
         public void Dispose()
         {
             ReleaseViews();
+            ReleaseMantle();
             ReleaseFibres();
             gear.Dispose();
             Object.Destroy(root.gameObject);

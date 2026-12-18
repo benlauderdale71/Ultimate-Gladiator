@@ -9,6 +9,7 @@ Shader "Gladiators/Fibres" {
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            float _Venue;
             #include "Lighting.cginc"
             sampler2D _MainTex;
             struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 hair:TEXCOORD1;float3 tangent:TEXCOORD2; };
@@ -50,6 +51,9 @@ Shader "Gladiators/Fibres" {
                 float glint=th-.12+.24*family;
                 fiber*=lerp(.68,1.26,.66*family+.34*grain);
                 fiber+=half3(.054,.046,.038)*exp2(-128*glint*glint)*root*grain;
+                half3 back=(_Venue==1||_Venue==2)?half3(.38,.66,1):half3(1,.58,.26);
+                float scatter=exp2(-36*(glint+.39)*(glint+.39));
+                fiber+=back*scatter*(.045+.091*family)*root*root;
                 return half4(fiber,1);
             }
             ENDCG

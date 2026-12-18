@@ -214,25 +214,33 @@ namespace Gladiators
             float recoil=Ramp(0,.072f,impactAge)*Ramp(.33f,.083f,impactAge)*impactScale;
             float gut=recoil*bodyHit,low=recoil*legHit;
             if(impactAge>.34f&&actor.stun==0)bodyHit=legHit=0;
-            float alpha=1-Mathf.Exp(-dt*24);
-            float poseMix=1-Mathf.Exp(-dt*41);
+            float alpha=1-Mathf.Exp(-dt*21);
+            float poseMix=1-Mathf.Exp(-dt*33);
             float combat=Ramp(0,1,blendIn)*ready;
             if(a!=null&&a.ranged)combat*=.25f;
             float rate=72-21*cadence.pause;
             drive=Settle(ref driveState,ref driveVelocity,drive,rate,dt);
             rotate=Settle(ref rotationState,ref rotationVelocity,rotate,rate*.9f,dt);
-            float dip=s.crouch*(.68f+.18f*sway+.23f*Mathf.Abs(run))+.025f*wind+.024f*follow;
-            var goal=new Vector3(.015f*sway+.012f*gait+.029f*run+.011f*toeOff+s.travel*drive-.093f*retreat,
-                -dip+.009f*toeOff,.012f*Mathf.Cos(phase)+gait*.019f+rollStep*.012f)*combat;
+            // Let the pelvis lead. The loaded leg compresses before the chest
+            // turns through the hit. Keep a quiet base when aiming or blocking.
+            float mass=Mathf.InverseLerp(.94f,1.15f,fighter.stature);
+            float transfer=Mathf.Sin(phase*.72f+.45f);
+            float settle=a==null&&!actor.blocking?1-pace:0;
+            float loadLeg=Mathf.Clamp01(wind);
+            float extend=Mathf.Clamp01(drive);
+            float bank=settle*transfer;
+            float dip=.012f*settle*(1-transfer*transfer)+.016f*loadLeg-.012f*extend+s.crouch*(.68f+.18f*sway+.23f*Mathf.Abs(run))+.025f*wind+.024f*follow;
+            var goal=new Vector3(.022f*sway+.021f*gait+.039f*run+.026f*bank+.031f*extend-.023f*loadLeg+.011f*toeOff+s.travel*drive-.116f*retreat,
+                -dip+.016f*toeOff,.020f*Mathf.Cos(phase)+gait*.029f+rollStep*.018f+.018f*bank)*combat;
             goal+=new Vector3(technique.x,technique.y,technique.z)*(.01f*motionScale);
             goal=Vector3.ClampMagnitude(goal+take.root+.38f*take.chest+.35f*measured.mass,.191f);
             goal+=new Vector3(-.082f*gut-.036f*low,-.077f*gut-.106f*low,0);
             shift=Vector3.LerpUnclamped(shift,goal,alpha);
             waist=Mathf.LerpUnclamped(waist,(bend+7*retreat-1.6f*sway-2.3f*run)*combat-18*gut-7*low,poseMix);
-            turn=Mathf.LerpUnclamped(turn,take.shoulder+take.hip+.32f*(measured.winding+measured.hip)+s.turn*rotate+technique.yaw*motionScale+combat*(3.2f*sway-5*gait+2.7f*rollStep)-11*gut,poseMix);
+            turn=Mathf.LerpUnclamped(turn,take.shoulder+take.hip+.32f*(measured.winding+measured.hip)+s.turn*rotate+technique.yaw*motionScale+combat*(4.4f*sway-7*gait+3.8f*rollStep+bank*(6-3*mass)+3*extend)-11*gut,poseMix);
             look=Mathf.LerpUnclamped(look,-waist*.67f-2.2f*combat,alpha);
-            armArc=Mathf.LerpUnclamped(armArc,arc+combat*(3.1f*sway+3*gait)-12*gut,poseMix);
-            offArc=Mathf.LerpUnclamped(offArc,guard+combat*(3.1f*Mathf.Cos(phase)-4*gait)-16*gut,poseMix);
+            armArc=Mathf.LerpUnclamped(armArc,arc+combat*(4.2f*sway+4*gait-3*bank)-12*gut,poseMix);
+            offArc=Mathf.LerpUnclamped(offArc,guard+combat*(4.7f*Mathf.Cos(phase)-6*gait+4*bank)-16*gut,poseMix);
             carve=Mathf.LerpUnclamped(carve,wrist,poseMix);
             shoulderRoll=Mathf.LerpUnclamped(shoulderRoll,roll,poseMix);
             if(dt>0){

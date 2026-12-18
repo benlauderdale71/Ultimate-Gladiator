@@ -94,6 +94,8 @@ namespace Gladiators
             venue=n;
             if(!props[n])using(var r=DesktopAssets.Reader("Prop"+n))props[n]=Keep(DesktopAssets.Geometry(r,true));
             prop.sharedMesh=props[n];
+            // The other sets have integrated architecture and braziers.
+            prop.gameObject.SetActive(n==1);
             foreach(var t in lions)t.gameObject.SetActive(n==1);
         }
         public void Tone(int hz,float duration=.095f){
@@ -148,14 +150,15 @@ namespace Gladiators
             traceClock=motionClock;
             Shader.SetGlobalFloat("_ArenaTime",clock);
             stage.gameObject.SetActive(!preview);
-            const float scale=.755f;
+            float scale=venue==1?.678f:.42f;
             stage.localScale=Vector3.one*scale;
             stage.localPosition=new Vector3(0,1.135f*scale+.15f,2.26f-5.7f*scale);
             positions.Clear();colors.Clear();indices.Clear();uv.Clear();
             if(preview)return;
-            if(venue==0){
+            if(venue==0||venue==2){
                 for(int side=-1;side<=1;side+=2){
-                    Vector3 fire=stage.TransformPoint(new Vector3(side*3.46f,-.392f,5.50f));
+                    Vector3 fire=new Vector3(side*(venue==0?2.52f:2.19f),.74f,1.35f);
+                    if(venue==2&&side>0)fire.x=2.30f;
                     Dot(fire+Vector3.up*scale*.14f,Vector2.right*scale*.46f,.44f*scale,new Color(1.4f,.26f,.013f,.57f),1);
                     for(int k=0;k<24;k++){
                         float tick=Frac(clock*(1.61f+Frac(k*.716f))+k*.247f);
@@ -171,7 +174,13 @@ namespace Gladiators
                 float px=Frac(j*.618034f+clock*.009f+Mathf.Sin(j+clock*.923f)*.011f)-.5f;
                 float py=Frac(j*.347f+clock*speed*(venue==1?-1.08f:venue==2?-.089f:.074f))-.5f;
                 var p=new Vector3(16*px,1.6f+5.8f*py,j%5==0?-.82f:1.32f);
-                if(venue==1)Dot(p,new Vector2(-.013f,.066f)*speed,r*.48f,new Color(.71f,.84f,.94f,.29f),.61f);
+                if(venue==1&&j%5==0){
+                    float spin=j+clock*speed*2.8f;
+                    p.x=7.6f*(Frac(j*.618f+clock*.04f)-.5f)+.19f*Mathf.Cos(spin*.55f);
+                    p.y=3.5f*Frac(j*.347f-clock*.115f*speed)-.55f+.06f*Mathf.Sin(spin);
+                    Dot(p,new Vector2(.013f*Mathf.Cos(spin),.009f*Mathf.Sin(spin))*speed,.006f*speed,new Color(1.25f,.43f,.61f,.8f),.3f);
+                }
+                else if(venue==1)Dot(p,new Vector2(-.013f,.066f)*speed,r*.48f,new Color(.71f,.84f,.94f,.29f),.61f);
                 else Dot(p,Vector2.right*r*2,r*2,venue==2?new Color(.86f,.95f,1,.82f):venue==0?new Color(1.6f,.54f,.08f,.88f):new Color(1,.83f,.55f,.56f),.7f);
             }
             for(int i=spray.Count-1;i>=0;i--){

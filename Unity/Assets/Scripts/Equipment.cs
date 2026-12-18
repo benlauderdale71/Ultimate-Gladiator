@@ -328,6 +328,9 @@ namespace Gladiators
             var m = new Material(shader);
             m.name = "Equipment " + tint.ToString("X6");
             m.color = new Color32((byte)(tint>>16),(byte)(tint>>8),(byte)tint,255);
+            // Dark anodized prop finish with cool highlights. Leave the glove
+            // tones independent of the bodywork.
+            if(id==2&&tint==Iron)m.color=new Color32(52,62,66,255);
             m.mainTexture = alloy ? metalGrain : leatherGrain;
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic",alloy ? .68f : tint == Obsidian ? .34f : .045f);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness",tint == Edge || tint == Obsidian ? .83f : alloy ? .57f : .29f);
@@ -335,7 +338,7 @@ namespace Gladiators
                 bool paint=id==3&&(tint==Blue||tint==0x762f27);
                 bool glove=id==1||id==2||id==3||id==5||id==12;
                 bool bare=tint==Tone[id]&&!glove;
-                int surface=paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:
+                int surface=id==2&&(tint==Iron||tint==Ink||tint==Olive)?7:paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:
                     tint==Hide||tint==Russet||tint==Tone[id]?5:tint==Obsidian?6:0;
                 m.SetFloat("_Surface",surface);
             }
@@ -1032,8 +1035,8 @@ namespace Gladiators
             for(int j=0;j<3;j++)Rod(Iron,V(0,.084f,.566f+j*.018f),V(0,.084f,.570f+j*.018f),.019f,-1,24);
             Rod(Obsidian,V(0,.084f,.611f),V(0,.084f,.612f),.010f,-1,24);
             Rod(Ink,V(0,.169f,.093f),V(0,.169f,.101f),.031f,-1,24);
-            Block(Ink,V(0,.066f,-.146f),.052f,.062f,.188f);
-            Block(Olive,V(0,.062f,-.196f),.058f,.087f,.112f,8);
+            Rod(Ink,V(0,.081f,-.193f),V(0,.081f,-.034f),.024f,-1,24);
+            Block(Olive,V(0,.082f,-.183f),.058f,.051f,.123f,4);
             Block(Ink,V(0,.043f,-.243f),.060f,.132f,.025f,7);
             Block(Ink,V(0,-.011f,-.003f),.044f,.137f,.054f,13);
             Block(Iron,V(0,.084f,.081f),.059f,.078f,.253f);
@@ -1048,6 +1051,39 @@ namespace Gladiators
             Rod(Iron,V(0,.084f,.448f),V(0,.084f,.61f),.012f);
             Rod(Ink,V(0,.084f,.564f),V(0,.084f,.611f),.018f);
             Block(Ink,V(0,.113f,.45f),.018f,.074f,.029f);
+            // Layered prop silhouette, raised ribs and contrasting recesses.
+            // Keep the same pose sockets and the support hand section clear.
+            Block(Olive,V(0,.022f,-.231f),.053f,.066f,.036f,7);
+            Rod(Olive,V(0,.007f,-.216f),V(0,.066f,-.131f),.016f,.021f,20);
+            Block(Ink,V(0,.112f,-.183f),.049f,.009f,.113f,4);
+            Block(Ink,V(0,.006f,.125f),.052f,.052f,.088f,-10);
+            Block(Olive,V(0,-.131f,.151f),.048f,.017f,.076f,-10);
+            Block(Iron,V(0,.046f,.122f),.062f,.019f,.118f);
+            for(int side=-1;side<=1;side+=2){
+                for(int j=-1;j<=1;j++)
+                    Block(Olive,V(side*.021f,-.072f,.14f+.018f*j),.005f,.095f,.007f,-10);
+                Block(Ink,V(.029f*side,.085f,-.185f),.005f,.016f,.074f,4);
+                for(int j=0;j<4;j++){
+                    float z=.355f+.029f*j;
+                    Block(Iron,V(.025f*side,.083f,z),.005f,.032f,.021f);
+                    Block(Obsidian,V(.028f*side,.083f,z),.002f,.022f,.011f);
+                }
+                for(int j=0;j<5;j++)
+                    Block(Iron,V(.028f*side,.116f,.024f*j),.005f,.007f,.013f);
+                Rod(Ink,V(side*.019f,.17f,.048f),V(side*.035f,.17f,.048f),.014f,-1,20);
+                Rod(Olive,V(side*.035f,.17f,.048f),V(side*.037f,.17f,.048f),.011f,-1,20);
+            }
+            for(int j=0;j<3;j++){
+                float z=.009f+.038f*j;
+                Rod(Ink,V(0,.169f,z),V(0,.169f,z+.009f),.033f,-1,32);
+            }
+            Rod(Obsidian,V(0,.169f,.008f),V(0,.169f,.006f),.025f,-1,32);
+            Rod(Ink,V(0,.189f,.048f),V(0,.207f,.048f),.013f,-1,24);
+            Rod(Iron,V(0,.084f,.47f),V(0,.084f,.494f),.019f,.016f,24);
+            for(int j=0;j<4;j++){
+                float z=.502f+.015f*j;
+                Rod(Ink,V(0,.084f,z),V(0,.084f,z+.007f),.014f,-1,24);
+            }
         }
 
         void Secondary()

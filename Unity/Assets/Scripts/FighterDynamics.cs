@@ -219,7 +219,7 @@ namespace Gladiators
                 Vector3 basePoint=target-correction;
                 Vector3 stride=basePoint+headCorrection-carriedHead;
                 float distance=stride.magnitude;
-                const float onset=2.08f,band=1.16f;
+                const float onset=1.70f,band=.97f;
                 if(distance>dt*onset){
                     float excess=(distance/dt-onset)/band;
                     float span=dt*(onset+band*(1-Mathf.Exp(-excess)));
@@ -230,7 +230,7 @@ namespace Gladiators
                     // fixed sphere in a single tick snaps at extreme extension.
                     Vector3 lag=next-basePoint;
                     var overflow=Vector3.ClampMagnitude(lag,.314f)-lag;
-                    headCorrection=lag+Vector3.ClampMagnitude(overflow,dt*.58f);
+                    headCorrection=lag+Vector3.ClampMagnitude(overflow,dt*.37f);
                 }
                 carriedHead=basePoint+headCorrection;
             }
