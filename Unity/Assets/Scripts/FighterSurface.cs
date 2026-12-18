@@ -23,6 +23,7 @@ namespace Gladiators
         Vector3 eyePoint;
         readonly List<Influence> motion=new List<Influence>();
         Edge[] straps;
+        readonly List<int> shoulderDetail=new List<int>();
         readonly List<(int vertex,float weight)> beardBlend=new List<(int,float)>();
         public float CrownHeight {get; private set;}
         readonly List<Vector2Int> seams=new List<Vector2Int>();
@@ -49,15 +50,21 @@ namespace Gladiators
                 for(int i=0;i<rest.Length;i++){
                     top=Mathf.Max(top,rest[i].y);
                     Vector3 p=rest[i];float x=Mathf.Abs(p.x),y=p.y,z=-p.z,eye=eyePoint.y,depth=-eyePoint.z;
+                    // Keep the rear fittings near their shoulder mount
+                    // without binding the entire piece to a turning head.
+                    if(id==7&&p.x<-.075f&&z<-.109f&&y>1.49f)shoulderDetail.Add(i);
+                    // The Agojie's shoulder ornament pivots at the clavicle.
+                    // Keep the whole raised piece clear of the neck cutoff.
+                    bool shoulder=id==19&&p.x<-.152f&&y>1.459f;
                     // The Viking's braid extends to the breastplate. A hard
                     // transition at the neck pulls the lower half sideways.
                     if(id==3&&y<=skull.y-.18f&&y>1.15f&&x<.117f&&z>.18f){
                         float w=Ramp(1.15f,skull.y-.18f,y)*Ramp(.18f,.232f,z)*Ramp(.117f,.071f,x);
                         if(w>0)beardBlend.Add((i,w));
                     }
-                    else if((y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
+                    else if(shoulder||(y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
                         (y>skull.y-.048f&&x<.108f&&z>.056f)||(beard&&z>depth-.023f&&y>skull.y-.18f&&x<.117f)){
-                        joints[4*i]=(byte)headIndex;weights[4*i]=255;
+                        joints[4*i]=(byte)(shoulder?20:headIndex);weights[4*i]=255;
                         weights[4*i+1]=weights[4*i+2]=weights[4*i+3]=0;
                     }
                     if(id==1)rest[i].y+=.02f*Ramp(.105f,.133f,z)*Ramp(1.54f,1.57f,y)*Ramp(1.702f,1.609f,y)*Ramp(.126f,.071f,x);
@@ -129,6 +136,8 @@ namespace Gladiators
                 if(old==null)old=new ClassicView(root,fighter.id);
                 old.Pose(frame,classicOffset,blood,effort);return false;
             }
+            var selected=ultra&&detailShader?detailShader:basicShader;
+            if(skin.shader!=selected){skin.shader=selected;BindSurface();}
             Stream();
             float blink=Mathf.Repeat(time*60+73*fighter.id+53,173+(fighter.id*23)%96);
             skin.SetFloat("_Blink",Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,3.8f,blink)*(1-Ramp(4.3f,10.4f,blink))));
@@ -137,6 +146,14 @@ namespace Gladiators
             return true;
         }
         void Deform(float dt,int flash){
+            foreach(int i in shoulderDetail){
+                // Bone 32 is the right clavicle on this rig. The binding
+                // flexes during a forward thrust, with up to 37 mm of play.
+                var delta=pose[32].MultiplyPoint3x4(rest[i])-points[i];
+                float w=.037f/Mathf.Sqrt(.037f*.037f+delta.sqrMagnitude);
+                points[i]+=w*delta;
+                normals[i]=Vector3.LerpUnclamped(normals[i],pose[32].MultiplyVector(normal[i]),w).normalized;
+            }
             foreach(var strand in beardBlend){
                 int i=strand.vertex;
                 // Limit the pull during an axe swing so the tip stays on the chest.

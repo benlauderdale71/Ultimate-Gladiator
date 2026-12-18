@@ -14,7 +14,8 @@ namespace Gladiators
         int socketOffset,sectionOffset,classicOffset;
         int lastTrack=-1;
         float lastPhase;
-        float[] frame,previous;
+        float[] frame,previous,rate,outgoing;
+        float blendDuration;
         public float WalkMetres {get;private set;}
         public int Ticks(int k)=>spans[k+(capture?0:Tracks)];
         static float[] Block(BinaryReader r,int stride){
@@ -39,6 +40,7 @@ namespace Gladiators
                 int width=r.ReadInt32();
                 if(width!=classicOffset+10*pieces||width>8192)throw new InvalidDataException("Performance layout");
                 frame=new float[width];previous=new float[width];
+                rate=new float[width];outgoing=new float[width];
                 ReadSections(r);
                 ReadFibres(r);
                 for(int k=0;k<tracks.Length;k++){
@@ -66,15 +68,23 @@ namespace Gladiators
         void Sample(int next,float phase,float dt){
             int k=next+(capture?0:Tracks);
             // A repeated key can restart a move without changing its clip number.
-            bool restart=next>=4&&next<=8&&phase+.04f<lastPhase;
+            bool restart=(next>=4&&next<=8||next==12||next==13)&&phase+.04f<lastPhase;
             lastPhase=phase;
             if(k!=lastTrack||restart){
                 progress=lastTrack<0?1:0;
                 Array.Copy(frame,previous,frame.Length);
+                Array.Copy(rate,outgoing,frame.Length);
+                // Recovery releases more slowly than a parry or an interruption.
+                // Keep the transition shorter than the shortest attack startup.
+                blendDuration=next==9?.031f:next==2?.046f:next==10?.049f:
+                    next==0||next==14?.119f:next==1?.081f:next==3||next==11?.069f:
+                    next==6||next==8?.064f:.052f;
                 lastTrack=k;
             }
             clip=next;
-            progress=Mathf.Min(1,progress+dt*(next>=3&&next!=14?24:11));
+            progress=Mathf.Min(1,progress+dt/blendDuration);
+            float carry=blendDuration*progress*(1-progress)*(1-progress);
+            float invDt=1/Mathf.Max(.001f,dt);
             float mix=progress*progress*(3-2*progress);
             int span=spans[k],width=frame.Length;
             float cursor=Mathf.Clamp01(phase)*span;
@@ -91,7 +101,16 @@ namespace Gladiators
                 float y=data[b+i],z=data[c+i],u=(z-data[a+i])*.5f,v=(data[d+i]-y)*.5f;
                 float h=y+t*(u+t*(3*(z-y)-2*u-v+t*(2*(y-z)+u+v)));
                 float value=Mathf.Clamp(h,Mathf.Min(y,z),Mathf.Max(y,z))/8192;
-                frame[i]=Mathf.LerpUnclamped(previous[i],value,mix);
+                float old=frame[i],result=value;
+                if(progress<1){
+                    // Cubic Hermite term retains the outgoing velocity at the
+                    // cut and reaches zero offset and velocity at the join.
+                    float cap=.004f+.24f*Mathf.Abs(value-previous[i]);
+                    float inertia=Mathf.Clamp(outgoing[i]*carry,-cap,cap);
+                    result=Mathf.LerpUnclamped(previous[i],value,mix)+inertia;
+                }
+                if(dt>0)rate[i]=dt>.1f?0:Mathf.Clamp((result-old)*invDt,-18,18);
+                frame[i]=result;
             }
             for(int i=0;i<bones;i++)pose[i]=Matrix(jointMap[i]);
             for(int i=0;i<4;i++)pose[bones+i]=Matrix(socketOffset+12*i);

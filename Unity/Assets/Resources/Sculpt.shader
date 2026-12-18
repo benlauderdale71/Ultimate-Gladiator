@@ -1,0 +1,82 @@
+Shader "Gladiators/Sculpt" {
+ Properties {
+    _MainTex ("Albedo", 2D) = "white" {}
+    _Detail ("Tangent normal", 2D) = "gray" {}
+    _Metal ("Material response", 2D) = "white" {}
+    _Impact ("Impact",Range(0,1)) = 0
+ }
+ SubShader {
+    Tags { "RenderType"="Opaque" }
+    Pass {
+      Tags {"LightMode"="ForwardBase"}
+      Cull Off
+      CGPROGRAM
+      #pragma target 4.6
+      #pragma vertex controlPoint
+      #pragma hull refine
+      #pragma domain evaluateSurface
+      #pragma fragment fragment10
+      #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
+      #include "WarriorPass.cginc"
+
+      struct Corner {
+        float4 p:INTERNALTESSPOS;
+        float3 n:NORMAL;
+        float2 uv:TEXCOORD0;
+        float3 rest:TEXCOORD1;
+        float3 bind:TEXCOORD2;
+        float4 data:COLOR;
+      };
+      Corner controlPoint(appdata_full v){
+        Corner o;
+        o.p=v.vertex;o.n=v.normal;o.uv=v.texcoord.xy;
+        o.rest=v.texcoord1.xyz;o.bind=v.texcoord2.xyz;o.data=v.color;
+        return o;
+      }
+      struct Factors { float outer[3]:SV_TessFactor; float inner:SV_InsideTessFactor; };
+      float splits(Corner a,Corner b){
+        // Evaluate the shared edge in pixels independently of triangle order.
+        float span=length(mul((float3x3)UNITY_MATRIX_MV,a.p.xyz-b.p.xyz).xy);
+        float pixels=span*_ScreenParams.y/max(.01,unity_OrthoParams.y);
+        return clamp(pixels/(_Preview>.5?7.0:10.0),1.0,_Preview>.5?5.0:3.0);
+      }
+      Factors detailLevel(InputPatch<Corner,3> patch){
+        Factors f;
+        f.outer[0]=splits(patch[1],patch[2]);
+        f.outer[1]=splits(patch[2],patch[0]);
+        f.outer[2]=splits(patch[0],patch[1]);
+        f.inner=max(f.outer[0],max(f.outer[1],f.outer[2]));
+        return f;
+      }
+      [domain("tri")]
+      [partitioning("fractional_odd")]
+      [outputtopology("triangle_cw")]
+      [outputcontrolpoints(3)]
+      [patchconstantfunc("detailLevel")]
+      [maxtessfactor(5.0)]
+      Corner refine(InputPatch<Corner,3> patch,uint i:SV_OutputControlPointID){return patch[i];}
+      float3 projectCorner(float3 p,Corner c){
+        float3 v=c.p.xyz-p;
+        return c.n*clamp(dot(v,c.n),-.004,.004)*c.data.b;
+      }
+      [domain("tri")]
+      StageVertex evaluateSurface(Factors factors,const OutputPatch<Corner,3> patch,float3 w:SV_DomainLocation){
+        Corner a=patch[0],b=patch[1],c=patch[2];
+        appdata_full v;
+        UNITY_INITIALIZE_OUTPUT(appdata_full,v);
+        float3 p=w.x*a.p.xyz+w.y*b.p.xyz+w.z*c.p.xyz;
+        float3 offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
+        // Bounded Phong projection leaves original control vertices fixed.
+        v.vertex=float4(p+.57*offset,1);
+        v.normal=w.x*a.n+w.y*b.n+w.z*c.n;
+        v.color=w.x*a.data+w.y*b.data+w.z*c.data;
+        v.texcoord.xy=w.x*a.uv+w.y*b.uv+w.z*c.uv;
+        v.texcoord1.xyz=w.x*a.rest+w.y*b.rest+w.z*c.rest;
+        v.texcoord2.xyz=w.x*a.bind+w.y*b.bind+w.z*c.bind;
+        return vertex10(v);
+      }
+      ENDCG
+    }
+    UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"
+ }
+}

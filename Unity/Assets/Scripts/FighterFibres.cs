@@ -10,7 +10,7 @@ namespace Gladiators
         Mesh strands;
         Material strandMaterial;
         float[] anchors;
-        Vector3[] locks;
+        Vector3[] locks,directions;
 
         // Each guide follows a barycentric point on the final deformed surface.
         void ReadFibres(BinaryReader r){
@@ -19,7 +19,7 @@ namespace Gladiators
             if(anchors.Length==0)return;
             int n=anchors.Length/11;
             if(tex.Length!=10*n||attr.Length!=15*n)throw new InvalidDataException("Hair guides");
-            locks=new Vector3[5*n];
+            locks=new Vector3[5*n];directions=new Vector3[5*n];
             var lookup=new Vector2[5*n];var arc=new Vector3[5*n];var indices=new int[9*n];
             int[] strip={0,1,2,1,3,2,2,3,4};
             for(int i=0;i<5*n;i++){
@@ -54,12 +54,17 @@ namespace Gladiators
                 var pos=points[a]*s+points[b]*t+points[c]*h;
                 var nn=normals[a]*s+normals[b]*t+normals[c]*h;
                 var span=side*p[i+9];
+                // A long lock trails the moving head more than a short tuft.
+                bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);
                 var mid=pos+len*(.52f*down+nn*(fur?.38f:.21f)+side*(.42f*bend+.04f*wave));
                 locks[j]=pos-span-nn*.00041f;locks[j+1]=pos+span-nn*.00041f;
                 locks[j+2]=mid-.5f*span;locks[j+3]=mid+.5f*span;
                 locks[j+4]=pos+len*(down+nn*(fur?.32f:.16f)+side*bend);
+                directions[j]=directions[j+1]=(mid-pos).normalized;
+                directions[j+2]=directions[j+3]=(locks[j+4]-pos).normalized;
+                directions[j+4]=(locks[j+4]-mid).normalized;
             }
-            strands.SetVertices(locks);
+            strands.SetVertices(locks);strands.SetUVs(2,directions);
         }
         void ReleaseFibres(){
             if(strands)Object.Destroy(strands);

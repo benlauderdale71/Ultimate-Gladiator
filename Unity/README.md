@@ -47,9 +47,28 @@ The converted content is checked in. To regenerate it from the Windows and brows
 
 Each fighter has 15 authored and 15 capture-blended tracks sampled at the simulation rate. They include dedicated dash, defeat, both combo finishers and distance stance. During rendering, cubic interpolation follows the combat clock and actual travel controls the footwork cycle. The runtime applies elbow and knee contouring, tabard gathering, facial motion and, on six fighters, individual hair or fur guides. Use **V** and **Z** twice to inspect a face, **K** to cycle stances and **R** to repeat a strike. **O** cycles graphics quality.
 
+The rig retains outgoing motion during changes of pose. Each attack has a continuous acceleration curve between its authored strike frames. Verify arena and fighters samples these curves at one eighth of a tick for the seven attack tracks in each motion set. It checks for forward progress, fixed contacts and an exact end frame.
+
+### Warrior surfaces
+
+After changing source geometry, run **Gladiators > Bake warrior surfaces** in Edit mode. The editor casts 48 visibility rays and eight thickness probes at each vertex of each detailed warrior. Keep the resulting `Anatomy*.bytes` files with their corresponding models. The two channels provide short-range occlusion, sheltered metal, and backlighting on thin skin. This calculation runs only during authoring.
+
+On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat and five in the Armory. The displacement is bounded to 2.28 mm and tapers away at UV seams. Performance uses the base geometry with the same baked surface data. The six existing grooms use strand-directed highlights.
+
+[View the 20-warrior studio render](Warriors.jpg)
+
+| Row | Left | Second | Center | Fourth | Right |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Spartan | Samurai | Navy SEAL | Viking | Mongol Archer |
+| 2 | Crusader | Roman Legionary | Zulu Warrior | Rajput | Persian Immortal |
+| 3 | Aztec Jaguar | Māori Warrior | Mamluk | Highlander | Ming Guard |
+| 4 | Janissary | Musketeer | Nubian Archer | Onna-Bugeisha | Agojie |
+
+The editor verification pass also renders a 5 by 4 contact sheet to `Unity/Logs/Warriors.jpg` in roster order. It uses the detailed models, studio lighting, and the Armory face angles with hand-held gear hidden.
+
 The stage, guardian statues, flames, precipitation volume and floor use fixed world coordinates. The combat camera stays fixed at a given aspect ratio during movement, strikes, knockouts and jumps. Fighter spacing uses the Windows projection at 197 drawing units per metre. Footwork and footfall sounds follow projected travel. Distant wings mirror the painted scenery. The player verification run checks all 1,200 fighter, motion, model and clip combinations at mid-clip, periodic endpoints, all 40 combo timelines and arena transforms through attacks, jumps and full separation.
 
-To compare the 3D fighters to the original game, run `node work/unity/BakePerformance.cjs --reference` at the repository root. This takes independent samples of the final Windows mesh under `Unity/Logs/WindowsReference`. In the Gladiators scene, choose **Gladiators → Verify arena and fighters** outside Play mode. With the reference directory present, this checks every thirteenth vertex at 11 poses per fighter. The tolerance is 10 mm RMS per pose. Check the editor log for `GLADIATORS_VERIFY_START reference=True` and `GLADIATORS_VERIFY_COMPLETE errors=0`. The same comparison runs in player verification if the reference directory is present. These samples do not assess every transition, texture, or frame.
+To compare the 3D fighters to the original game, run `node work/unity/BakePerformance.cjs --reference` at the repository root. This takes independent samples of the final Windows mesh under `Unity/Logs/WindowsReference`. In the Gladiators scene, choose **Gladiators > Verify arena and fighters** outside Play mode. With the reference directory present, this checks every thirteenth vertex at 11 poses per fighter. The tolerance is 10 mm RMS per pose. Check the editor log for `GLADIATORS_VERIFY_START reference=True` and `GLADIATORS_VERIFY_COMPLETE errors=0`. The same comparison runs in player verification if the reference directory is present. These samples do not assess every transition, texture, or frame.
 
 The fighter shader includes a generated translation of the Windows lighting, material, skin, eyelid and damage functions. Run `node work/unity/BakeSurface.cjs` to regenerate it or append `--check` to check for drift.
 

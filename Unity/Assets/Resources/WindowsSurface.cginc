@@ -281,6 +281,12 @@ float4 fragment10(StageVertex IN):SV_Target {
       d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     }
  }
+
+    // Filter the orbital shadow in the same physical coordinate space as
+    // the eyelid. Preserve eye colour and suppress the painted white glare.
+    float2 orbitalMM=float2(abs(faceMM.x)-32.0,faceMM.y);
+    float socketShade=exp(-dot(orbitalMM*float2(.047,.092),orbitalMM*float2(.047,.092)));
+    d*=1.0-face*socketShade*(.077+.087*eye);
     skin*=1.0-eye;
     float ao=contact10(geomN,IN.screen,vPosition);
     float3 l=key10();
@@ -321,6 +327,16 @@ float4 fragment10(StageVertex IN):SV_Target {
       n=normalize(n+rotate10(frame,float3(fine.r,-fine.g,0.0))*(.85*keep));
       facialShine=keep*fine.b;
     }
+
+    // Local visibility complements dynamic contact shadows. Combine them
+    // conservatively to avoid blackening recesses that both passes see.
+    float cavity=clamp(IN.surface.r,0.0,1.0);
+    float through=IN.surface.g*skin;
+    float ridge=1.0-smoothstep(.045,.32,cavity);
+    float sheltered=smoothstep(.075,.72,cavity);
+    ao=min(ao,1.0-sheltered*(.42-.12*skin))*(1.0-.083*sheltered);
+    rough+=metal*(.092*sheltered-.047*ridge)+.036*cloth*sheltered;
+    albedo*=1.0-sheltered*(.085*cloth+.106*metal);
     float oil=skin*(.25+.40*flush+.26*face+.22*patina);
     albedo*=1.0+skin*((patina-.5)*.092+float3(.077,-.079,-.053)*(.27+.47*cheek+.73*flush));
     rough=lerp(rough,.553-.188*oil-.28*pore-.18*facialShine,.69*skin);
@@ -329,7 +345,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float3 light;
     float3 thread=rotate10(frame,float3(0.0,1.0,0.0));
     float3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
-    col=lerp(col,max(col,albedo*.55),eye)+glint*float3(.92,.95,1.0)*(.38+.62*shade);
+    col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col=lerp(col,float3(1.0,.69,.32),spark*.54);
     return float4(GammaToLinearSpace(film9(col)),1);

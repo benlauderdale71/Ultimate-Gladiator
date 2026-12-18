@@ -69,15 +69,79 @@ namespace Gladiators
             if(type==LogType.Error||type==LogType.Exception||type==LogType.Assert)faults++;
         }
         void Check(bool ok,string reason){if(!ok)Debug.LogError("Gladiators verification failed: "+reason);}
+#if UNITY_EDITOR
+        // Capture the in-engine models without the HUD, in roster order.
+        const int Tile=384;
+        Texture2D proof;
+        void CaptureWarrior(int id){
+            if(!proof)proof=new Texture2D(5*Tile,4*Tile,TextureFormat.RGB24,false);
+            var old=RenderTexture.active;
+            var full=RenderTexture.GetTemporary(2*Tile,2*Tile,24,RenderTextureFormat.ARGB32);
+            var tile=RenderTexture.GetTemporary(Tile,Tile,0,RenderTextureFormat.ARGB32);
+            try{
+                hideGear=true;zoom=2;angle=ReviewAngle;studio=1;
+                LightRig();Present(Tick);
+                eye.targetTexture=full;
+                eye.aspect=1;
+                eye.orthographicSize=.337f+Mathf.Max(0,left.CrownHeight-.19f)*.56f;
+                eye.Render();
+                Graphics.Blit(full,tile);
+                RenderTexture.active=tile;
+                proof.ReadPixels(new Rect(0,0,Tile,Tile),id%5*Tile,(3-id/5)*Tile,false);
+                if(id==19){
+                    proof.Apply(false);
+                    var dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllBytes(Path.Combine(dir,"Warriors.jpg"),proof.EncodeToJPG(94));
+                    Destroy(proof);
+                }
+            }finally{
+                eye.targetTexture=null;eye.ResetAspect();
+                RenderTexture.active=old;
+                RenderTexture.ReleaseTemporary(tile);RenderTexture.ReleaseTemporary(full);
+                hideGear=false;zoom=studio=0;angle=ReviewAngle;LightRig();Present(Tick);
+            }
+        }
+#endif
+        bool ValidAttackTiming(FighterView model,int clip){
+            var f=model.fighter;
+            int span=model.Ticks(clip);
+            if(clip==8){
+                foreach(int strike in f.special.beats){
+                    if(strike>span||StrikeAge(f,clip,strike,span)!=strike)return false;
+                }
+            }else{
+                Move move;
+                if(clip>=12){
+                    var route=f.combos[clip-12].keys;
+                    move=f.normals.Get(route[route.Length-1]);
+                }else move=clip==7?f.distance:f.normals.Get("asd"[clip-4]);
+                int hit=clip>=12?Mathf.Min(8,move.hit):move.hit;
+                if(hit<=0||hit>span||StrikeAge(f,clip,hit,span)!=hit)return false;
+            }
+            float prior=0;bool varied=false;
+            for(int j=1;j<=span*8;j++){
+                float age=j*.125f;
+                float current=StrikeAge(f,clip,age,span);
+                if(!(current>prior&&current<=span))return false;
+                varied|=Mathf.Abs(age-current)>.01f;
+                prior=current;
+            }
+            return varied&&prior==span;
+        }
         IEnumerator Verify(){
             high=true;
             var references=Path.GetFullPath(Path.Combine(Application.dataPath,
                 Application.isEditor?"../Logs/WindowsReference":"../../../Logs/WindowsReference"));
             bool comparePoses=Directory.Exists(references);
             Debug.Log("GLADIATORS_VERIFY_START reference="+comparePoses);
-            foreach(var name in new[]{"Forge","Fibres","Armaments","Pigment","Guardian","WetFloor","ArenaPlate","Sparks"}){
+            foreach(var name in new[]{"Forge","Sculpt","Fibres","Armaments","Pigment","Guardian","WetFloor","ArenaPlate","Sparks"}){
+                if(name=="Sculpt"&&!SystemInfo.supportsTessellationShaders)continue;
                 var shader=Resources.Load<Shader>(name);
                 Check(shader&&shader.isSupported,name);
+#if UNITY_EDITOR
+                if(shader)Check(!UnityEditor.ShaderUtil.ShaderHasError(shader),"Shader compilation "+name);
+#endif
             }
             for(int i=0;i<20;i++){
                 armory=true;Select(i,false);
@@ -85,6 +149,11 @@ namespace Gladiators
                 float deadline=Time.realtimeSinceStartup+35;
                 while(!left.FullMaps&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
                 Check(left.FullMaps,"Full maps for "+i);
+#if UNITY_EDITOR
+                CaptureWarrior(i);
+#endif
+                Check(left.SurfaceReady,"Surface channels "+i);
+                if(SystemInfo.supportsTessellationShaders)Check(left.Curved,"Curved surface "+i);
                 if(comparePoses){
                     Check(left.CheckReference(Path.Combine(references,i+".bin"))<10,"Windows pose drift "+i);
                 }
@@ -102,6 +171,13 @@ namespace Gladiators
                 for(int mode=0;mode<4;mode++){
                     capture=mode%2==0;classic[i]=mode>=2;
                     left.capture=capture;left.classic=classic[i];left.illustrated=false;
+                    if(mode<2){
+                        foreach(int attack in new[]{4,5,6,7,8,12,13}){
+                            Check(ValidAttackTiming(left,attack),"Attack timing "+i+"/"+mode+"/"+attack);
+                            left.Animate(attack,.06f,Tick*.5f,0);
+                            Check(left.ValidPose(),"Moving transition "+i+"/"+attack);
+                        }
+                    }
                     for(int clip=0;clip<15;clip++){
                         left.Animate(clip,.5f,1,0);
                         Check(left.ValidPose(),"Rig "+i+" clip "+clip+" mode "+mode);

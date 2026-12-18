@@ -14,6 +14,34 @@ namespace Gladiators
         public readonly Fighter fighter;
         readonly Mesh mesh;
         readonly Material skin;
+        readonly Shader basicShader,detailShader;
+        readonly Vector4 complexion;
+        internal bool SurfaceReady {get;private set;}
+        internal bool Curved => skin.shader==detailShader;
+        void ReadAnatomy(){
+            using(var r=DesktopAssets.Reader("Anatomy"+fighter.id)){
+                int n=rest.Length;
+                if(r.ReadInt32()!=0x31424f41||r.ReadInt32()!=n||r.BaseStream.Length!=8+2*n)
+                    throw new InvalidDataException("Surface data for "+fighter.title);
+                var colors=new Color32[n];
+                int recessed=0,thin=0;
+                for(int i=0;i<n;i++){
+                    byte cavity=r.ReadByte(),transmission=r.ReadByte();
+                    if(cavity>38)recessed++;
+                    if(transmission>18)thin++;
+                    colors[i]=new Color32(cavity,transmission,255,255);
+                }
+                // UV island boundaries can have incompatible normals. Both
+                // copies must contribute exactly zero to the curved edge.
+                foreach(var seam in seams){
+                    var c=colors[seam.y];
+                    c.b=0;
+                    colors[seam.x]=colors[seam.y]=c;
+                }
+                mesh.colors32=colors;
+                SurfaceReady=recessed>100&&thin>50;
+            }
+        }
         readonly Texture2D[] maps = new Texture2D[3];
         readonly Transform[] sockets = new Transform[4];
         readonly Matrix4x4[] pose;
@@ -74,6 +102,7 @@ namespace Gladiators
                 mesh.SetUVs(1,rest);
                 mesh.triangles=triangles;
                 mesh.SetUVs(2,normal);
+                ReadAnatomy();
                 for (int i=0; i<3; ++i) {
                     var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
                     if (!tex.LoadImage(r.ReadBytes(r.ReadInt32()),true)) throw new InvalidDataException(data.title);
@@ -83,16 +112,20 @@ namespace Gladiators
                 }
             }
             root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-            skin=new Material(Resources.Load<Shader>("Forge"));
+            basicShader=Resources.Load<Shader>("Forge");
+            if(SystemInfo.supportsTessellationShaders){
+                var detail=Resources.Load<Shader>("Sculpt");
+                if(detail&&detail.isSupported)detailShader=detail;
+            }
+            skin=new Material(basicShader);
             skin.mainTexture=maps[0]; skin.SetTexture("_Detail",maps[1]); skin.SetTexture("_Metal",maps[2]);
             visual=root.gameObject.AddComponent<MeshRenderer>();
             visual.sharedMaterial=skin;
-            skin.SetVector("_Eyes",eyes);
-            skin.SetFloat("_OtherEye",otherEye);
-            skin.SetFloat("_Fighter",data.id);
+
             int[] atlas={0,6,1,3,6,0,0,2,7,0,7,2,0,1,6,0,1,2,5,4};
             float[] relief={.97f,.73f,.8f,1.22f,1,1.12f,.86f,.71f,.91f,1.17f,.84f,1.02f,.91f,1.14f,.89f,.98f,.82f,.59f,.53f,.68f};
-            skin.SetVector("_Complexion",new Vector4(atlas[data.id]%4,atlas[data.id]/4,relief[data.id],0));
+            complexion=new Vector4(atlas[data.id]%4,atlas[data.id]/4,relief[data.id],0);
+            BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
             Sample(0,0,1);
@@ -158,6 +191,12 @@ namespace Gladiators
             }
             ShapeLimbs();
             Deform(skinDelta,skinFlash);
+        }
+        void BindSurface(){
+            skin.SetVector("_Eyes",eyes);
+            skin.SetFloat("_OtherEye",otherEye);
+            skin.SetFloat("_Fighter",fighter.id);
+            skin.SetVector("_Complexion",complexion);
         }
         void Upload(){
             Comb(skinFlash);

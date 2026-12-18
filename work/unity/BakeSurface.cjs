@@ -18,6 +18,36 @@ let body=section(surface,'    vec3 geomN=normalize(N);','    gl_FragColor=')
  .replaceAll('relief9(frame,','relief9(restN,frame,')
  .replace('wounds10(col,','wounds10(vLocal,stains,col,')
  .replace('contact(geomN)','contact10(geomN,IN.screen,vPosition)')
+ .replace('    skin*=1.-eye;',`
+    // Filter the orbital shadow in the same physical coordinate space as
+    // the eyelid. Preserve eye colour and suppress the painted white glare.
+    vec2 orbitalMM=vec2(abs(faceMM.x)-32.,faceMM.y);
+    float socketShade=exp(-dot(orbitalMM*vec2(.047,.092),orbitalMM*vec2(.047,.092)));
+    d*=1.-face*socketShade*(.077+.087*eye);
+    skin*=1.-eye;`)
+ .replace('albedo*.55),eye)+glint','albedo*.35),eye)+.57*glint')
+ .replace('float oil=skin',`
+    // Local visibility complements dynamic contact shadows. Combine them
+    // conservatively to avoid blackening recesses that both passes see.
+    float cavity=clamp(IN.surface.r,0.,1.);
+    float through=IN.surface.g*skin;
+    float ridge=1.-smoothstep(.045,.32,cavity);
+    float sheltered=smoothstep(.075,.72,cavity);
+    ao=min(ao,1.-sheltered*(.42-.12*skin))*(1.-.083*sheltered);
+    rough+=metal*(.092*sheltered-.047*ridge)+.036*cloth*sheltered;
+    albedo*=1.-sheltered*(.085*cloth+.106*metal);
+    float oil=skin`)
+ .replace('    col=mix(col,max(col,albedo*.55)',`
+    // Forward scatter through thin tissue and a softer, grazing textile lobe.
+    float scatter=through*pow(max(0.,dot(-l,geomN)+.39),2.)*ao;
+    col+=scatter*sqrt(max(albedo,vec3(.0)))*vec3(.34,.091,.041);
+    float grazing=1.-clamp(dot(n,view10),0.,1.);
+    col+=cloth*ao*sqrt(albedo)*(.072+.12*rough)*grazing*grazing*(.36+.64*shade);
+    col*=1.-.093*face*skin-.062*face*eye;
+    float moist=skin*face*oil*(1.-sheltered)*(.5+.5*flush);
+    float sheen=pow(max(0.,dot(n,normalize(l+view10))),87.);
+    col+=moist*sheen*shade*vec3(.14,.126,.119);
+    col=mix(col,max(col,albedo*.55)`)
  .replace(/float shade=shadow.*?;/,'float shade=SHADOW_ATTENUATION(IN);')
 glsl=glsl.replace('const vec3 view10','static const vec3 view10')
  .replace('basis10(vec3 n)','basis10(vec3 n,vec3 vLocal,vec3 vPosition)')

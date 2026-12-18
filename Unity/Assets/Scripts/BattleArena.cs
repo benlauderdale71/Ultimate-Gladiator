@@ -245,7 +245,7 @@ namespace Gladiators
             Shader.SetGlobalFloat("_ContactQuality",grade==2||reduced?0:1);
             Shader.SetGlobalFloat("_Preview",armory?1:0);
             Shader.SetGlobalFloat("_StudioLight",armory?studio:0);
-            fx.Begin(clock,dt,armory,grade==2||reduced);
+            fx.Begin(clock,dt,fighterClock,armory,grade==2||reduced);
             if(!menu){fx.Clearance(left,right,poseDt);
                 fx.Trail(duel.left,left,0,projection,hitStop?0:Alpha);
                 fx.Trail(duel.right,right,1,projection,hitStop?0:Alpha);}
@@ -279,6 +279,31 @@ namespace Gladiators
             if(a.clip==1)return a.phase<.25f?1:a.phase<.5f?12:a.phase<.75f?13:0;
             return 0;
         }
+        // Remap only the time between contacts. A swing gathers speed into
+        // impact, then follows through. Every authored beat remains fixed.
+        static float StrikeAge(Fighter fighter,int clip,float age,float span){
+            if(clip<4||clip>8&&clip!=12&&clip!=13)return age;
+            bool combo=clip==12||clip==13;
+            float start=0,end=span;
+            if(clip==8){
+                foreach(int beat in fighter.special.beats){
+                    if(age<=beat){end=beat;break;}
+                    start=beat;
+                }
+            }else{
+                int hit;
+                if(combo){
+                    string route=fighter.combos[clip-12].keys;
+                    hit=Mathf.Min(8,fighter.normals.Get(route[route.Length-1]).hit);
+                }else hit=clip==7?fighter.distance.hit:fighter.normals.Get("asd"[clip-4]).hit;
+                if(age<=hit)end=hit;else start=hit;
+            }
+            if(age<=start||age>=end)return age;
+            float t=(age-start)/(end-start);
+            float weight=clip==7?.12f:clip==4?.18f:clip==5?.26f:combo?.38f:clip==8?.32f:.42f;
+            float slope=(start>0?1-t:0)-(end<span?t:0);
+            return age+weight*(end-start)*t*(1-t)*slope;
+        }
         void Show(FighterView view,Transform shadow,int side,Combatant actor,float x,float dt)
         {
             var last=side==1?priorL:priorR;
@@ -294,7 +319,7 @@ namespace Gladiators
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
             view.root.localPosition=new Vector3(x,height,0);
             view.root.localScale=new Vector3(side*scale,scale,scale);
-            view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,armory?angle:view.illustrated?0:actor==null?side*19:side*1.89f,0);
+            view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,armory?angle:view.illustrated?0:actor==null?side*Mathf.Clamp(angles[0,view.fighter.id]*Mathf.Rad2Deg,14,44):side*1.89f,0);
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
                 if(actor.hp<=0&&!practice)clip=11;
@@ -321,6 +346,10 @@ namespace Gladiators
                         phase=LinkedTime(age,a.hit,a.move.hit)/view.Ticks(clip);
                     }
                 }
+            }
+            if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
+                int span=view.Ticks(clip);
+                phase=StrikeAge(view.fighter,clip,phase*span,span)/span;
             }
             view.Animate(clip,phase,dt,actor==null?0:actor.hitFlash,overlapFighters&&!armory&&side==1);
             shadow.localPosition=new Vector3(x-side*fall*.65f,.013f,1.5f);

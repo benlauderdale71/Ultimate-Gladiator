@@ -128,8 +128,8 @@ namespace Gladiators
         }
         void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Dot((a+b)*.5f,(b-a)*.5f,r,c,softness);
         static float Frac(float n)=>n-Mathf.Floor(n);
-        public void Begin(float clock,float dt,bool preview,bool low){
-            traceClock=clock;
+        public void Begin(float clock,float dt,float motionClock,bool preview,bool low){
+            traceClock=motionClock;
             Shader.SetGlobalFloat("_ArenaTime",clock);
             stage.gameObject.SetActive(!preview);
             const float scale=.755f;
