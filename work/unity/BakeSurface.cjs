@@ -96,7 +96,7 @@ float4 fragment10(StageVertex IN):SV_Target {
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
 const output=result
  .replace('    float3 normalSample=', '    float3 blurred=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,1.85)).rgb);\n    float3 normalSample=')
- .replace('#include "Portrait.cginc"','#include "Portrait.cginc"\n#include "Relief.cginc"\n#include "Dyes.cginc"')
+ .replace('#include "Portrait.cginc"','#include "Portrait.cginc"\n#include "Relief.cginc"\n#include "Dyes.cginc"\n#include "CharacterLight.cginc"')
  .replace('float shade=SHADOW_ATTENUATION(IN);','float shade=min(SHADOW_ATTENUATION(IN),proximity11(IN.screen,vPosition,l));')
  .replace('float3(-.31,.57,.83)','float3(-.73,.54,.53)')
  .replace('float3(.61,.63,.68)','float3(.76,.56,.58)')
@@ -106,6 +106,15 @@ const output=result
  .replace('float mappedResponse=quality','float mappedResponse=1.25*quality')
  .replace('    rough=sqrt(sqrt(',`    finish11(frame,vLocal,restN,faceMM,flesh,skin,cloth,metal,eye,sheltered,albedo,n,rough);
     dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
+    // Feather compression marks in the thin nasal wings without
+    // blurring eyelids, jewellery, war paint or the nostril openings.
+    if(role9==18.0){
+        float nose=gauss11(float2(mx/17,(my+28)/16))*face;
+        float blemish=smoothstep(.024,.14,dot(blurred-d,float3(.26,.62,.12)));
+        albedo=lerp(albedo,GammaToLinearSpace(blurred),nose*.74*blemish);
+        n=normalize(lerp(n,geomN,nose*.37));
+    }
+    float shelter=material13(IN.visibility,frame,restN,l,faceMM,vLocal,skin,flesh,cloth,metal,eye,albedo,n,rough,ao,shade);
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(`)
  .replace('    float oil=skin',`    // Surface response from the signed, welded neighbourhood of this mesh.
@@ -151,6 +160,7 @@ const output=result
     col*=1-.29*wrappedShadow*(1-.33*skin);
     col*=1-sheltered*(.21+.26*cloth+.21*metal);
     col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
+    col=finish13(col,n,l,faceMM,albedo,skin,flesh,eye,metal,cloth,ao,shelter,shade,rough);
     col=lerp(col,max(col,albedo*.35),eye)`)
  .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)

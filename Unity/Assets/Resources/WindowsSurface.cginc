@@ -179,6 +179,7 @@
 #include "Portrait.cginc"
 #include "Relief.cginc"
 #include "Dyes.cginc"
+#include "CharacterLight.cginc"
 float4 fragment10(StageVertex IN):SV_Target {
     float3 vPosition=IN.view, vLocal=IN.rest, restN=IN.bindNormal, N=IN.normal;
     float2 mapped=flipUV(IN.uv);
@@ -366,6 +367,15 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     rough=clamp(rough+metal*(.165*wear-.21*grind)-.135*weave,.218,.93);
     finish11(frame,vLocal,restN,faceMM,flesh,skin,cloth,metal,eye,sheltered,albedo,n,rough);
     dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
+    // Feather compression marks in the thin nasal wings without
+    // blurring eyelids, jewellery, war paint or the nostril openings.
+    if(role9==18.0){
+        float nose=gauss11(float2(mx/17,(my+28)/16))*face;
+        float blemish=smoothstep(.024,.14,dot(blurred-d,float3(.26,.62,.12)));
+        albedo=lerp(albedo,GammaToLinearSpace(blurred),nose*.74*blemish);
+        n=normalize(lerp(n,geomN,nose*.37));
+    }
+    float shelter=material13(IN.visibility,frame,restN,l,faceMM,vLocal,skin,flesh,cloth,metal,eye,albedo,n,rough,ao,shade);
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     float3 light;
@@ -398,6 +408,7 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     col*=1-.29*wrappedShadow*(1-.33*skin);
     col*=1-sheltered*(.21+.26*cloth+.21*metal);
     col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
+    col=finish13(col,n,l,faceMM,albedo,skin,flesh,eye,metal,cloth,ao,shelter,shade,rough);
     col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);

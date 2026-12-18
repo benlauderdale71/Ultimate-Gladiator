@@ -175,16 +175,20 @@ namespace Gladiators
                 var action=demonstrator.attack;
                 int span=left.Ticks(track);
                 Check(action.LastBeat<=span,"Release timing "+id+"/"+track);
-                Vector3 previous=Vector3.zero;
+                Vector3 previous=Vector3.zero,firstTip=Vector3.zero;
+                float travel=0;
                 for(int tick=0;tick<=span;tick+=2){
                     float phase=StrikeAge(left.fighter,track,tick,span)/span;
                     left.Drive(demonstrator,tick,1f/30);
                     left.Animate(track,phase,1f/30,0);
                     var position=left.FaceCenter;
+                    if(tick==0)firstTip=left.Tip;
+                    travel=Mathf.Max(travel,Vector3.Distance(firstTip,left.Tip));
                     Check(Mathf.Abs(position.x)<10&&Mathf.Abs(left.Tip.y)<10&&
                         (tick==0||Vector3.Distance(previous,position)<.65f),"Technique continuity "+id+"/"+track+"/"+tick);
                     previous=position;
                 }
+                if(track==6||track==8)Check(travel>.015f,"Stationary weapon "+id+"/"+track);
                 Check(left.ValidPose(),"Technique reach "+id+"/"+track);
             }
             demoAge=-1;

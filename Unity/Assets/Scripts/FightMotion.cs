@@ -94,6 +94,7 @@ namespace Gladiators
             }
         }
         void ResetAction(){
+            handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
             engaged=false;
             blendIn=impactAge=bodyHit=legHit=stepBack=stepIn=cutLow=0;
             pitchOffset=Vector2.zero;stanceTime=0;shift=Vector3.zero;
@@ -111,6 +112,7 @@ namespace Gladiators
         void Choreograph(Combatant actor,float age,float dt){
             if(landmarks==null)return;
             engaged=true;
+            TraceStroke(actor,age,dt);
             var s=styles[fighter.id];
             var a=actor.attack;
             float run=Mathf.Clamp(actor.vx*actor.direction/fighter.speed,-1,1);
@@ -220,12 +222,44 @@ namespace Gladiators
                 adjustment=pitchOffset.y*aim;
             }
             var cut=Around(origin,Quaternion.AngleAxis(adjustment+(ranged?0:carve*(1-aim)),Vector3.forward),Vector3.zero);
-            rightHand=rightArm*cut;
-            leftHand=linked?rightHand:leftArm;
+            // Move both grips in the same frame for a two-handed action.
+            // A shield and the drawing hand on a bow can move independently.
+            Vector3 hand=rightArm.MultiplyPoint3x4(origin);
+            Vector3 travel=(Vector3)handPath*.001f;
+            bool bow=fighter.id==4||fighter.id==17;
+            var axis=Quaternion.Euler(0,swingPlane,ranged||bow?0:handPath.w);
+            var path=Around(hand,axis,travel);
+            rightHand=path*rightArm*cut;
+            leftHand=linked?rightHand:ranged||bow||fighter.id==2?path*leftArm:
+                Matrix4x4.Translate(new Vector3(.001f*shieldLead,.00043f*shieldLead,0))*leftArm;
+            if(bow)rightHand=Matrix4x4.Translate(new Vector3(-.047f,.014f,-.019f)*drawHand)*rightHand;
+            // Follow the wrist through a two-link elbow solve rather than
+            // stretching the last centimetres of forearm under the cuff.
+            rBend=SolveArm(12,rightArm,rightHand);
+            lBend=SolveArm(6,leftArm,leftHand);
             pose[bones]=leftHand*pose[bones];
             pose[bones+1]=rightHand*pose[bones+1];
             pose[bones+2]=(fighter.id==4||fighter.id==17?leftHand:rightHand)*pose[bones+2];
             pose[bones+3]=leftHand*pose[bones+3];
+        }
+
+        Vector3 rBend,lBend;
+        Vector3 SolveArm(int start,Matrix4x4 arm,Matrix4x4 wrist){
+            var h=arm.MultiplyPoint3x4(Joint(start));
+            var e=arm.MultiplyPoint3x4(Joint(start+1));
+            var p=arm.MultiplyPoint3x4(Joint(start+2));
+            var target=wrist.MultiplyPoint3x4(Joint(start+2));
+            var d=target-h;
+            float length=d.magnitude;
+            if(length<.05f)return Vector3.zero;
+            var axis=d/length;
+            var pole=Vector3.ProjectOnPlane(e-h,p-h);
+            float weight=Ramp(.008f,.042f,pole.magnitude);
+            pole=Vector3.ProjectOnPlane(pole,axis).normalized;
+            float upperSq=(h-e).sqrMagnitude,lowerSq=(p-e).sqrMagnitude;
+            float along=(length*length+upperSq-lowerSq)/(2*length);
+            var solved=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperSq-along*along));
+            return Vector3.ClampMagnitude(Vector3.Lerp((target-p)*.47f,solved-e,weight),.072f);
         }
 
         struct Support {
@@ -302,6 +336,8 @@ namespace Gladiators
                 Matrix4x4 m=arm<0?rightArm:leftArm;
                 Vector3 v=m.MultiplyPoint3x4(p);
                 if(hand>0)v=Vector3.LerpUnclamped(v,(arm<0?rightHand:leftHand).MultiplyPoint3x4(p),hand);
+                float span=Mathf.Abs(restPoint.x);
+                v+=(arm<0?rBend:lBend)*Ramp(.21f,.465f,span)*Ramp(.69f,.465f,span);
                 return Vector3.LerpUnclamped(upper.MultiplyPoint3x4(p),v,Mathf.Abs(arm));
             }
             var foot=support[restPoint.x<0?0:1];
