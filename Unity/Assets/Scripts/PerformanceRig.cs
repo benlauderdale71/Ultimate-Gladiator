@@ -83,6 +83,7 @@ namespace Gladiators
                 rate=new float[width];outgoing=new float[width];
                 BindCenters();
                 ReadSections(r);
+                BindFabric();
                 ReadFibres(r);
                 for(int k=0;k<tracks.Length;k++){
                     int span=spans[k]=r.ReadInt32();
@@ -245,7 +246,7 @@ namespace Gladiators
 
         struct Leg {
             public int i,row;
-            public float frac,side,weight,normal,loose,fall,cape,bias,gather;
+            public float frac,side,weight,normal,loose,fall,cloth,cape,bias,gather;
         }
         struct Sleeve {
             public int i,row;
@@ -267,7 +268,7 @@ namespace Gladiators
                 float cloth=list[j+5],cape=list[j+6],front=Ramp(-.103f,.031f,-rest[i].z),hem=Ramp(.211f,.447f,rest[i].y);
                 int k=Math.Min((int)row,31);
                 legs[j/8]=new Leg{i=i,row=k,frac=row-k,side=list[j+3],weight=list[j+4],
-                    normal=list[j+4]*(1-.44f*cloth-.37f*cape),cape=cape,gather=list[j+7],
+                    normal=list[j+4]*(1-.44f*cloth-.37f*cape),cloth=cloth,cape=cape,gather=list[j+7],
                     loose=(1-cape)*((full?.53f:.38f)*cloth+.18f*hem),fall=cloth*.065f*(1-front)+cape*.63f,
                     bias=cloth*.026f*hem*(front*2-1)};
             }
@@ -280,8 +281,17 @@ namespace Gladiators
                     float row=(p[j+2]/16+p[j+3])*.25f,s=p[j+4];
                     float edge=Mathf.Clamp01(.5f+.5f*s/.085f);
                     int k=Math.Min((int)row,7);
-                    arm[j/13]=new Sleeve{i=(int)p[j]/3,row=k,frac=row-k,s=s,weight=p[j+1],
-                        radial=Coord(p,j+5),normal=Coord(p,j+8),curve=.085f*.655f*edge*(1-edge),
+                    int vertex=(int)p[j]/3;
+                    var radial=Coord(p,j+5);
+                    // The original streamed cross section predates registration.
+                    // Transfer the measured radius without shearing the sleeve.
+                    var offset=scanDelta[vertex];
+                    if(radial.sqrMagnitude>.00001f){
+                        var axis=radial.normalized;
+                        radial+=axis*Vector3.Dot(axis,offset);
+                    }
+                    arm[j/13]=new Sleeve{i=vertex,row=k,frac=row-k,s=s,weight=p[j+1],
+                        radial=radial,normal=Vector3.Lerp(Coord(p,j+8),normal[vertex],.38f),curve=.085f*.655f*edge*(1-edge),
                         swell=p[j+11]*muscle+.025f*p[j+12]};
                 }
             }
@@ -292,9 +302,115 @@ namespace Gladiators
             a.m20+=(b.m20-a.m20)*t;a.m21+=(b.m21-a.m21)*t;a.m22+=(b.m22-a.m22)*t;a.m23+=(b.m23-a.m23)*t;
             return a;
         }
+        // Solve in the same pre-torso coordinates as the authored sleeve.
+        // Both gloved palms are attached rigidly to the actual weapon socket.
+        void SeatCarbine(){
+            if(fighter.id!=2)return;
+            var gun=pose[bones+2];
+            // The old aim clip carried the stock above the shoulder and
+            // outside the body. Seat it as the muzzle rises to the sight line.
+            var barrel=gun.MultiplyVector(Vector3.back);
+            float readiness=Ramp(.65f,.94f,barrel.x)*Ramp(-.61f,-.12f,barrel.y);
+            if(readiness>0&&!sourcePose&&bindPoints!=null){
+                var shoulder=Joint(12);
+                if(dynamicPose)shoulder=upper.MultiplyPoint3x4(shoulder);
+                var eye=FaceCenter;
+                var sight=new Vector3(1,Mathf.Clamp(barrel.y*.42f,-.14f,.085f),.075f).normalized;
+                var level=Quaternion.LookRotation(-sight,Vector3.up);
+                var butt=shoulder+new Vector3(.109f,.021f,-.075f);
+                butt.y=Mathf.Lerp(butt.y,eye.y-.129f-sight.y*.32f,.76f);
+                butt.z=Mathf.Min(butt.z,eye.z-.113f);
+                var target=butt-level*new Vector3(0,.043f,.243f);
+                var carry=Vector3.ClampMagnitude((Vector3)gun.GetColumn(3)-target,.19f);
+                var grip=Vector3.Lerp(gun.GetColumn(3),target+.13f*carry,readiness);
+                gun=Matrix4x4.TRS(grip,Quaternion.Slerp(Orientation(gun),level,readiness),Vector3.one);
+                pose[bones+2]=gun;
+            }
+            pose[bones]=gun*Matrix4x4.Translate(new Vector3(0,.084f,-.285f));
+            pose[bones+1]=gun;
+            if(!engaged)return;
+            rightArm=leftArm=rightHand=leftHand=upper;
+            rBend=lBend=Vector3.zero;
+        }
+        bool sourcePose;
+        internal float WristError {get;private set;}
+        void FitCarbineArm(int side,ref Vector3 elbow,ref Vector3 upperAxis,ref Vector3 lowerAxis){
+            var gun=dynamicPose?upper.inverse*pose[bones+2]:pose[bones+2];
+            float humerus=side==0?.225672f:.218185f, radius=side==0?.242587f:.242044f;
+            var shoulder=elbow-upperAxis*humerus;
+            var wrist=gun.MultiplyPoint3x4(side==0?new Vector3(-.024f,-.045f,.08f):new Vector3(.079f,.004f,-.236f));
+            var axis=wrist-shoulder;
+            float distance=Mathf.Max(.001f,axis.magnitude);
+            axis/=distance;
+            // Keep the elbow down, with a separate outward pole for each arm.
+            var outward=new Vector3(-.35f,-1,side==0?-.66f:.63f);
+            var pole=Vector3.ProjectOnPlane(outward,axis);
+            pole+=Vector3.ProjectOnPlane(elbow-shoulder,axis)*1.65f;
+            float a=upperAxis.magnitude*humerus,b=lowerAxis.magnitude*radius;
+            float along=Mathf.Clamp((a*a-b*b+distance*distance)/(2*distance),.28f*distance,.68f*distance);
+            float height=Mathf.Sqrt(Mathf.Max(.0016f,a*a-along*along));
+            var bend=shoulder+axis*along+pole.normalized*Mathf.Min(.31f,height);
+            var u=(bend-shoulder)/humerus;var v=(wrist-bend)/radius;
+            var q0=Quaternion.FromToRotation(upperAxis,u);var q1=Quaternion.FromToRotation(lowerAxis,v);
+            for(int i=0;i<9;i++){
+                var q=Quaternion.Slerp(q0,q1,Ramp(0,8,i));
+                rows[i]=Matrix4x4.Rotate(q)*rows[i];
+            }
+            elbow=bend;upperAxis=u;lowerAxis=v;
+            WristError=Mathf.Max(WristError,Vector3.Distance(elbow+v*radius,wrist));
+        }
+        // Restore volume lost to linear interpolation and the deep crouch.
+        // Each ring pivots about the anatomical centre, never the world origin.
+        void AlignBoot(int side){
+            int index=side==0?15:9;
+            Vector3 hip=bindPoints[index],knee=bindPoints[index+1],ankle=bindPoints[index+2];
+            knee.y=Mathf.Clamp(knee.y,.44f,.57f);
+            ankle.y=Mathf.Clamp(ankle.y,.105f,.147f);
+            if(fighter.id==2){knee.y=.478f;knee.z=.051f;}
+            int start=side*33;
+            Vector3 Ring(Vector3 p){
+                var t=p.y*32;
+                int i=Mathf.Min(31,(int)t);p.y=0;
+                return Blend(rows[start+i],rows[start+i+1],t-i).MultiplyPoint3x4(p);
+            }
+            var heel=Ring(ankle);var cap=Ring(knee);
+            float supportWeight=Ramp(.275f,.153f,heel.y);
+            float stride=knee.y-ankle.y;
+            float angle=side==0?1:-1;
+            float open=side==0?(fighter.id==2?14:8):3;
+            var toe=Quaternion.AngleAxis(angle*open*supportWeight,Vector3.up)*rows[start].MultiplyVector(Vector3.back);
+            toe.y=0;toe.Normalize();
+            var lean=cap-heel;lean.y=0;
+            var excess=Vector3.ProjectOnPlane(lean,toe);
+            var correction=-.46f*excess-toe*Mathf.Max(0,Vector3.Dot(lean,toe)-.52f*stride);
+            correction=Vector3.ClampMagnitude(correction,side==0?.059f:.039f)*supportWeight;
+            for(int i=0;i<32;i++){
+                float y=i/32f;
+                if(y>hip.y)break;
+                float above=Ramp(knee.y,hip.y,y);
+                var bind=Vector3.Lerp(ankle,knee,Mathf.InverseLerp(ankle.y,knee.y,y));
+                bind=Vector3.Lerp(bind,hip,Mathf.InverseLerp(knee.y,hip.y,y));
+                bind.y=0;
+                ref var m=ref rows[start+i];
+                var center=m.MultiplyPoint3x4(bind);
+                float boot=Ramp(ankle.y+.23f,ankle.y-.02f,y);
+                float hinge=Ramp(ankle.y+.02f,knee.y,y)*(1-above);
+                var q=Quaternion.AngleAxis(angle*open*supportWeight*boot,Vector3.up);
+                Vector3 u=m.GetColumn(0),v=m.GetColumn(2);
+                // Preserve the broad patella and the smaller transition at
+                // the Achilles tendon when the shin pitches over the foot.
+                float pad=Ramp(.151f,.018f,Mathf.Abs(y-knee.y));
+                float shape=fighter.id==2?.163f:.098f;
+                m.SetColumn(0,q*u*(1+.027f*pad));
+                m.SetColumn(2,q*v*(1+shape*pad+.026f*hinge));
+                var offset=center+correction*hinge-m.MultiplyVector(bind);
+                m.SetColumn(3,new Vector4(offset.x,offset.y,offset.z,1));
+            }
+        }
         void ShapeLimbs(){
             int k=sectionOffset;
             for(int j=0;j<66;j++,k+=12)rows[j]=Matrix(k);
+            if(bindPoints!=null&&!sourcePose){AlignBoot(0);AlignBoot(1);}
             float flex=frame[k],rise=frame[k+1];
             Vector3 origin=pose[0].MultiplyPoint3x4(pivot),direction=V(k+2)-origin;
             k+=5;
@@ -317,10 +433,16 @@ namespace Gladiators
                     points[i]+=Vector3.up*(.036f*pull)-direction*slide;
                 }
             }
+            WristError=0;
+            int armIndex=0;
             foreach(var arm in sleeves){
                 for(int j=0;j<9;j++,k+=12)rows[j]=Matrix(k);
                 Vector3 elbow=V(k),u=V(k+3),v=V(k+6),upper=u*frame[k+9],lower=v*frame[k+10];
                 flex=frame[k+11];k+=12;
+                if(fighter.id==2&&!sourcePose){
+                    FitCarbineArm(armIndex++,ref elbow,ref upper,ref lower);
+                    u=upper.normalized;v=lower.normalized;
+                }
                 foreach(var a in arm){
                     var rotation=Blend(rows[a.row],rows[a.row+1],a.frac);
                     Vector3 center=elbow+(a.s<0?upper:lower)*a.s+(v-u)*a.curve;

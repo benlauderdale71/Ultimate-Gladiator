@@ -50,6 +50,14 @@ namespace Gladiators
             imprint.SetPixelData(DesktopAssets.Bytes("FacialRelief"),0);
             imprint.wrapMode=TextureWrapMode.Clamp;imprint.Apply(true,true);
             Shader.SetGlobalTexture("_ScanRelief",imprint);
+            var portraits=Keep(new Texture2D(768,768,TextureFormat.RGBA32,true,true));
+            portraits.SetPixelData(DesktopAssets.Bytes("PortraitDetail"),0);
+            portraits.wrapMode=TextureWrapMode.Clamp;portraits.Apply(true,true);
+            Shader.SetGlobalTexture("_PortraitMap",portraits);
+            var dermis=Keep(new Texture2D(512,512,TextureFormat.RGBA32,true,true));
+            dermis.SetPixelData(DesktopAssets.Bytes("BodyDetail"),0);
+            dermis.wrapMode=TextureWrapMode.Clamp;dermis.Apply(true,true);
+            Shader.SetGlobalTexture("_BodyMap",dermis);
             scenery=Keep(new Material(Resources.Load<Shader>("Pigment")));scenery.SetFloat("_Stage",1);
             stage=new GameObject("Venue").transform;stage.SetParent(parent,false);
             prop=DesktopAssets.Part(stage,"Scenery",null,scenery).GetComponent<MeshFilter>();

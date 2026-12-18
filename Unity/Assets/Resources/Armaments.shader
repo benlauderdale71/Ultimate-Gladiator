@@ -69,6 +69,15 @@ Shader "Gladiators/Armaments" {
                 dye*=.85+.71*(stain-.5)+tooling.z*.66+.42*scratch;
                 dye=lerp(dye,float3(.064,.029,.013),smoothstep(.59,.86,stain)*.58);
                 slope+=float2(hammer-.5,grain)*.14;
+                // Secondary draw filing and the occasional transverse nick.
+                float2 file=p.xy+p.z*float2(.37,.81);
+                float lines=sin(file.x*3960+file.y*81+hammer*4);
+                float nick=smoothstep(.76,.94,mottling(float2(file.x*38,file.y*660-file.x*225)));
+                float cut=(nick-.035)*fine;
+                float honed=(1-smoothstep(.00048,.00185,width))*lines;
+                dye*=1+.36*cut+.075*honed;
+                slope+=float2(.058*honed,.2*cut);
+                polished+=.14*cut+.035*honed;
                 polished+=.16*scratch-.35*(stain-.41);
             }
             if(_Surface==3||_Surface==6){
@@ -97,7 +106,12 @@ Shader "Gladiators/Armaments" {
             if(_Surface==5){
                 float3 hide=tex2D(_Hide,q/.132).rgb-.502;
                 dye*=1+hide.z+.52*(stain-.5);
-                slope+=hide.xy;
+                float2 panel=float2(p.z+.28*p.x,p.y-.23*p.x);
+                float tooth=sin(panel.x*2560)*sin(panel.y*2250);
+                float twill=sin(dot(panel,float2(1200,1550))+tooth);
+                float woven=(1-smoothstep(.00055,.0026,width))*(.075*tooth+.062*twill);
+                dye*=1+woven;
+                slope+=hide.xy+float2(woven,-woven*.58);
                 polished+=hide.z*.28;
             }
             float blood=smoothstep(.87,1.08,stain+_Blood*.68+grain*.88)*saturate(_Blood*6);

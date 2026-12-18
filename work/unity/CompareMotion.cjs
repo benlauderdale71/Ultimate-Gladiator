@@ -1,6 +1,7 @@
 'use strict'
 // Run from the repository root with a directory containing the previous
 // Portrait-N.jpg and Profile-N-*.jpg files and the corresponding Editor.log from Verify.
+const assert=require('assert/strict')
 const fs=require('node:fs'),path=require('node:path')
 const dir='Unity/Logs/',roster=require('../../Unity/Assets/Resources/Roster.json').fighters
 const baseline=process.argv[2]
@@ -28,6 +29,30 @@ const history=fs.readFileSync(path.join(baseline,'Editor.log'),'utf8').split('GL
 const previousRoutes=[...history.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
 const routes=[...run.matchAll(/^ROUTE (\d+) (\w+) hits=(\d+) finish=(\d+) peak=([\d.]+)/gm)]
 if(topology.length!==20||routes.length!==40||previousRoutes.length!==40)throw Error('Missing surface or combo checks')
+const fitFile=fs.readFileSync('Unity/Assets/Resources/Desktop/ScanFit.bytes')
+function model(id){
+ const src=fs.readFileSync('Unity/Assets/Resources/Models/'+id+'.bytes')
+ const n=src.readInt32LE(4),offset=fitFile.readInt32LE(4+id*4)
+ const index=src.subarray(16+40*n,16+src.readInt32LE(12))
+ const b=Buffer.alloc(15*n)
+ let fit=0,max=0
+ for(let i=0;i<n;i++){
+  let d=0
+  for(let j=0;j<3;j++){
+   let k=i*3+j,x=fitFile.readInt8(offset+6*i+j)
+   b.writeInt16LE(Math.round(10000*src.readFloatLE(16+4*k)),k*2)
+   b.writeInt8(Math.round(127*src.readFloatLE(16+12*n+4*k)),6*n+k)
+   b.writeInt8(x,9*n+k)
+   b.writeInt8(fitFile.readInt8(offset+6*i+j+3),12*n+k)
+   d+=x*x
+  }
+  if(d>0)fit++
+  max=Math.max(max,Math.sqrt(d)/8)
+ }
+ assert(fit>1000&&max<=14.12)
+ assert(run.includes('REGISTERED '+id+' vertices='+fit+'\r')||run.includes('REGISTERED '+id+' vertices='+fit+'\n'))
+ return {fit,n,max,geometry:Buffer.concat([b,index]).toString('base64')}
+}
 const entries=roster.map(({id,title,combos})=>{
  const [name,...nums]=rows[id].split(',')
  if(name!==title||nums.length!==8||nums.some(v=>!Number.isFinite(+v)))throw Error(name)
@@ -41,20 +66,19 @@ const entries=roster.map(({id,title,combos})=>{
  })
  const earlier=[-1,1].map(side=>uri(path.join(baseline,'Profile-'+id+'-'+side)))
  const peaks=combos.flatMap((_,j)=>[previousRoutes,routes].map(list=>+list[id*2+j][5]))
- return {title,mesh,moves,earlier,peaks,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
+ return {...model(id),title,mesh,moves,earlier,peaks,angles:[-1,1].map(side=>uri(dir+'Profile-'+id+'-'+side)),metrics:nums.map(Number),prior:uri(path.join(baseline,'Portrait-'+id)),current:uri(dir+'Portrait-'+id)}
 })
 const peak=list=>list.map(row=>+row[5])
 const oldPeak=peak(previousRoutes),newPeak=peak(routes)
 console.log('Peak head step, 40 routes. Prior / new means',average(oldPeak.map(v=>[v]),0),average(newPeak.map(v=>[v]),0),'max',Math.max(...oldPeak),Math.max(...newPeak),'lower',newPeak.filter((v,i)=>v<oldPeak[i]).length)
-const rowsByFighter=['Warrior,Source triangles,Refined triangles,Added vertices,Facial vertices,Closed loops,First route,First hits,First peak head step (mm),Second route,Second hits,Second peak head step (mm)']
+const rowsByFighter=['Warrior,Source triangles,Refined triangles,Scan fitted vertices,Maximum displacement (mm),Added vertices,Facial vertices,Closed loops,First route,First hits,First peak head step (mm),Second route,Second hits,Second peak head step (mm)']
 for(let i=0;i<20;i++){
  const {mesh,title}=entries[i]
- rowsByFighter.push([title,mesh[2],mesh[3],mesh[1],mesh[4],mesh[5],...[routes[2*i],routes[2*i+1]].flatMap(m=>[m[2],m[3],m[5]])].join(','))
+ rowsByFighter.push([title,mesh[2],mesh[3],entries[i].fit,entries[i].max.toFixed(3),mesh[1],mesh[4],mesh[5],...[routes[2*i],routes[2*i+1]].flatMap(m=>[m[2],m[3],m[5]])].join(','))
 }
 fs.writeFileSync(dir+'Mesh-Checks.csv',rowsByFighter.join('\n')+'\n')
 const html=fs.readFileSync('work/unity/WarriorReview.html','utf8').replace('DATA14',JSON.stringify(entries));
 const script=html.split('<script>')[1].split('</script>')[0]
-const assert=require('assert/strict')
 const elements={},document={getElementById(k){return elements[k]??={add(){},style:{setProperty(k,v){this[k]=v}},getBoundingClientRect(){return {left:10,width:100}}}}}
 require('vm').runInNewContext(script,{document,Option:function(){}})
 assert.equal(elements.name.textContent,roster[1].title)
@@ -72,4 +96,4 @@ elements.prev.onclick();assert.equal(elements.name.textContent,roster[0].title)
 elements.pick.value='18';elements.pick.onchange();assert.equal(elements.name.textContent,roster[18].title)
 elements.split.value='70';elements.split.oninput();assert.equal(elements.stage.style['--p'],'70%')
 console.log('Viewer tested for',entries.length,'fighters',html.length,'bytes')
-fs.writeFileSync(dir+'Warrior-Scan-Review.html',html)
+fs.writeFileSync(dir+'BodyFit-Review.html',html)

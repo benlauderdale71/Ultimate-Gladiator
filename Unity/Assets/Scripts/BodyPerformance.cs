@@ -56,6 +56,7 @@ namespace Gladiators {
         void FollowBody(Attack action,float age,float dt){
             if(dt<=0)return;
             var next=new BodyTake();
+            float gripWeight=0;
             if(capture&&action!=null&&!action.ranged){
                 for(int i=0;i<action.Count;i++){
                     float contact=action.Beat(i);
@@ -63,17 +64,26 @@ namespace Gladiators {
                     float after=i+1==action.Count?action.total:(contact+action.Beat(i+1))*.5f;
                     if(age<before||age>after)continue;
                     int slot=action.key=='s'?1:action.key=='d'?2:0;
-                    if(action.special!=null){
-                        int pose=action.special.poses[i];
+                    if(action.special!=null||action.finisher!=null){
+                        int pose=action.special!=null?action.special.poses[i]:action.finisher.pose;
                         slot=pose==6||pose==10?2:0;
                     }
                     if(slot==2&&(fighter.id==2||fighter.id==4||fighter.id==17))slot=0;
                     float t=age<contact?Mathf.InverseLerp(before,contact,age):1+Mathf.InverseLerp(contact,after,age);
                     float weight=Ramp(0,.4f,t)*Ramp(2,1.6f,t)*(action.Chain>1?.86f:1);
+                    // Return strokes reverse the sweep around the spine without
+                    // flipping the support leg or swapping the gripping hand.
                     next=ReadTake(3*fighter.id+slot,t,weight);
+                    if(slot==2&&((i+action.Chain-1)&1)!=0){
+                        next.shoulder*=-1;next.hip*=-1;
+                        next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;
+                        next.elbow.z*=-1;next.offElbow.z*=-1;
+                    }
+                    gripWeight=Ramp(.01f,.55f,Mathf.Abs(t-1));
                     break;
                 }
             }
+            FollowCapture(next,gripWeight,dt);
             take.Blend(next,1-Mathf.Exp(-dt*37));
         }
         // Rotate the bend plane without altering the two segment lengths.
