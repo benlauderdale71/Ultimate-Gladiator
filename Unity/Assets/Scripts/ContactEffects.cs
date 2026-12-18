@@ -49,14 +49,14 @@ namespace Gladiators
         void Play(Cue cue,float x,float pitch=1,float gain=1){
             if(muted)return;
             var src=channels[channel++%channels.Length];
-            src.clip=cues[(int)cue];src.panStereo=Mathf.Clamp((x-stage.localPosition.x)*.27f,-.68f,.68f);
+            src.clip=cues[(int)cue];src.panStereo=Mathf.Clamp((x-listener.transform.position.x)*.27f,-.68f,.68f);
             src.pitch=Mathf.Clamp(pitch,.52f,1.8f);
             src.volume=.24f*gain;src.Play();
         }
         readonly Projectile[] lastShot=new Projectile[2];
         readonly Attack[] lastAction=new Attack[2];
         readonly float[] lastHeight=new float[2],nextStep=new float[2];
-        public void ActionSound(Combatant p,int i){
+        public void ActionSound(Combatant p,int i,float stride){
             Attack a=p.attack;
             if(a!=null&&a!=lastAction[i]){
                 lastAction[i]=a;
@@ -78,7 +78,7 @@ namespace Gladiators
             if(p.clip==1&&p.y==0){
                 nextStep[i]-=Mathf.Abs(p.x-p.initialX);
                 if(nextStep[i]<=0){
-                    nextStep[i]=.42f;Play(Cue.Earth,p.x,1.46f+Rand()*.29f,.164f);Dust(p,p.dash>0?7:3);
+                    nextStep[i]+=p.dash>0?.38f* p.fighter.stature:stride*.5f;Play(Cue.Earth,p.x,1.46f+Rand()*.29f,.164f);Dust(p,p.dash>0?7:3);
                 }
             }
             lastHeight[i]=p.y;

@@ -28,7 +28,15 @@ Shader "Gladiators/ArenaPlate" {
                 float radius=dot(p,p);
                 if(_Contact > .5) return half4(_Tint.rgb,_Tint.a*pow(saturate(1-radius),2));
                 if(_Sprite>.5) return tex2D(_MainTex,i.uv)*_Tint;
-                float2 uv=i.uv;
+                // Fixed world-space projection. Mirror the painted wings beyond
+                // the main set so the foreground keeps its scale at the corners.
+                float2 world=(i.uv-.5)*float2(48,24);
+                float2 uv=world/float2(8.15,4.58)+float2(.5,.247);
+                float fade=smoothstep(3.25,6.8,abs(world.x));
+                radius=dot((uv-.5)*2,(uv-.5)*2);
+                uv.x=1-abs(frac(uv.x*.5)*2-1);
+                float extra=max(0,max(uv.y-1,-uv.y));
+                uv.y=saturate(1-abs(frac(uv.y*.5)*2-1));
                 float depth=saturate((.36-uv.y)*3.0);
                 float rain=abs(_Venue-1)<.1?1:0;
                 float w=sin(uv.x*140+_ArenaTime*5)*cos(uv.y*310+_ArenaTime*3.1);
@@ -36,6 +44,7 @@ Shader "Gladiators/ArenaPlate" {
                 half3 c=tex2D(_MainTex,uv).rgb;
                 c+=depth*rain*max(w,0)*.034;
                 if(_Venue<.5)c.r*=1+.036*sin(_ArenaTime*7+uv.x*21);
+                c*=exp2(-extra*6)*(1-.46*fade);
                 return half4(c*_Tint.rgb*(1-.31*saturate(radius)),1);
             }
             ENDCG

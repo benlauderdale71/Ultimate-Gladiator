@@ -8,7 +8,7 @@ namespace Gladiators
 {
     internal sealed partial class FighterView
     {
-        public bool capture=true, classic, illustrated, high, ultra;
+        public bool capture=true, classic, illustrated, high, ultra, gearHidden;
         public int cel;
         public float blood,weaponBlood,integrity=1,velocity;
         public Vector3 FaceCenter => pose[headIndex].MultiplyPoint3x4(eyePoint);
@@ -17,13 +17,13 @@ namespace Gladiators
         MeshRenderer visual;
         ClassicView old;
         IllustratedView drawn;
-        Matrix4x4[][] authored;
         int headIndex,streamed;
         float otherEye,flow,lag,lastSpeed,time,effort;
         Vector4 eyes;
         Vector3 eyePoint;
         readonly List<Influence> motion=new List<Influence>();
-        readonly List<Edge> straps=new List<Edge>();
+        Edge[] straps;
+        public float CrownHeight {get; private set;}
         readonly List<Vector2Int> seams=new List<Vector2Int>();
         struct Influence {public int i; public float jaw,brow,breath,hem,beard,side;}
         struct Edge {public int i,j;public float limit,weight;}
@@ -43,8 +43,10 @@ namespace Gladiators
                 eyePoint=new Vector3((eyes.x+eyes.y)*.0005f,eyes.z*.001f,-(eyes.w+otherEye)*.0005f);
                 int id=fighter.id;
                 bool beard=id==3||id==5||id==9||id==12||id==13;
+                float top=0;
                 var remap=new int[rest.Length];var verts=new Dictionary<Vector3Int,int>();
                 for(int i=0;i<rest.Length;i++){
+                    top=Mathf.Max(top,rest[i].y);
                     Vector3 p=rest[i];float x=Mathf.Abs(p.x),y=p.y,z=-p.z,eye=eyePoint.y,depth=-eyePoint.z;
                     if((y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
                         (y>skull.y-.048f&&x<.108f&&z>.056f)||(beard&&z>depth-.023f&&y>skull.y-.18f&&x<.117f)){
@@ -63,6 +65,8 @@ namespace Gladiators
                         beard=beard?Ramp(.065f,.145f,eye-y)*Ramp(.379f,.235f,eye-y)*Ramp(.13f,.069f,x)*Ramp(depth-.025f,depth+.026f,z):0};
                     if(m.jaw+m.brow+m.breath+m.hem+m.beard>.001f)motion.Add(m);
                 }
+                CrownHeight=(top-eyePoint.y)*fighter.stature;
+                var edges=new List<Edge>(index.Length/2);
                 var pairs=new HashSet<long>();
                 for(int j=0;j<index.Length;j++){
                     int a=remap[index[j]],b=remap[index[j%3==2?j-2:j+1]];
@@ -71,21 +75,12 @@ namespace Gladiators
                     if(d<.00012f)continue;
                     float limit=Mathf.Abs(rest[a].x)>.30f&&rest[a].y>1.08f?1.74f:rest[a].y<.92f?1.5f:1.36f;
                     float ca=Compliance(rest[a]),cb=Compliance(rest[b]);
-                    straps.Add(new Edge{i=a,j=b,limit=d*limit+.0024f,weight=ca/(ca+cb)});
+                    edges.Add(new Edge{i=a,j=b,limit=d*limit+.0024f,weight=ca/(ca+cb)});
                 }
+                straps=edges.ToArray();
             }
         }
         float Compliance(Vector3 p)=>p.y<.135f||p.y>eyePoint.y+.047f?.015f:.4f+.48f*Ramp(.105f,.365f,Mathf.Abs(p.x))+.11f*Ramp(1.18f,.96f,p.y);
-        void ReadAuthored(){
-            authored=new Matrix4x4[10][];
-            using(var r=DesktopAssets.Reader("Authored"+fighter.id,true)){
-                if(r.ReadInt32()!=bones)throw new InvalidDataException("Motion rig");
-                for(int j=0;j<10;j++){
-                    var row=authored[j]=new Matrix4x4[r.ReadInt32()*(bones+4)];
-                    for(int k=0;k<row.Length;k++)row[k]=TransformFrame(r);
-                }
-            }
-        }
         // Keep a playable low-cost model on screen while reading the original maps.
         void Stream(){
             if(!high||missing){
@@ -111,9 +106,11 @@ namespace Gladiators
         }
         bool BeginPose(float phase,float dt,int flash){
             time+=dt;
+            gear.SetVisible(!gearHidden);
             gear.Stain(weaponBlood);
-            effort=Mathf.MoveTowards(effort,clip>=4?1:clip==2?.36f:clip==1?.19f:0,dt*8);
+            effort=Mathf.MoveTowards(effort,clip>=4&&clip!=14?1:clip==2?.36f:clip==1?.19f:0,dt*8);
             visual.enabled=!classic&&!illustrated;
+            if(hair)hair.enabled=visual.enabled&&high;
             foreach(var socket in sockets)if(socket.gameObject.activeSelf==illustrated)socket.gameObject.SetActive(!illustrated);
             if(old!=null)old.root.gameObject.SetActive(classic&&!illustrated);
             if(illustrated){
@@ -123,7 +120,7 @@ namespace Gladiators
             drawn?.Hide();
             if(classic){
                 if(old==null)old=new ClassicView(root,fighter.id);
-                old.Pose(clip,phase,capture,blood,effort);return false;
+                old.Pose(frame,classicOffset,blood,effort);return false;
             }
             Stream();
             float blink=Mathf.Repeat(time*60+73*fighter.id+53,173+(fighter.id*23)%96);
@@ -145,10 +142,12 @@ namespace Gladiators
                 points[m.i]+=jaw*m.jaw+brow*m.brow+new Vector3(-pull,Mathf.Abs(pull)*.32f+breath*m.breath*.54f,-breath*m.breath-pull*m.side*.32f);
             }
             for(int pass=0;pass<(ultra?2:1);pass++)foreach(var e in straps){
-                var delta=points[e.j]-points[e.i];float d=delta.sqrMagnitude;
+                ref var a=ref points[e.i];ref var b=ref points[e.j];
+                float x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,d=x*x+y*y+z*z;
                 if(d<=e.limit*e.limit)continue;
-                delta*=(1-e.limit/Mathf.Sqrt(d))*(pass==0?.87f:.75f);
-                points[e.i]+=delta*e.weight;points[e.j]-=delta*(1-e.weight);
+                float correction=(1-e.limit/Mathf.Sqrt(d))*(pass==0?.87f:.75f);
+                float wa=correction*e.weight,wb=correction-wa;
+                a.x+=x*wa;a.y+=y*wa;a.z+=z*wa;b.x-=x*wb;b.y-=y*wb;b.z-=z*wb;
             }
             foreach(var pair in seams)points[pair.x]=points[pair.y];
         }

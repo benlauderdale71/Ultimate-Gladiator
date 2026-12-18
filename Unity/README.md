@@ -14,6 +14,8 @@ For the full-resolution Windows textures, clone the complete repository and keep
 | Roster or Armory | Enter, T | Start a first-to-two CPU match or practice. |
 | Armory | Drag, Z or mouse wheel, N | Rotate, change zoom, cycle lighting. |
 | Armory | U, K, R | Change detailed/classic model, pose or move repeat. |
+| Armory | Y, B | Preview either full combo. The highlighted key shows the current strike. |
+| Armory | L, W | Cycle slow, quarter and full playback speed. Hide or show weapons and shields. |
 | Armory or fight | A, S, D, E, F | Preview or perform two close attacks, main weapon, distance attack and special. |
 | Fight | Left, Right, Up, Down, Space | Move, dash, guard, jump. |
 | Practice | B, L, R | Toggle guard, half speed or reset the drill. |
@@ -41,9 +43,13 @@ The runtime uses the built-in render pipeline, legacy input, fixed 60 Hz combat 
 
 ## Source and visual checks
 
-The converted content is checked in. To regenerate it from the Windows and browser sources, use `npm ci`, `npm run build` and `npm run bake:unity`. The conversion checks the motion tracks against the assembled game. `node work/unity/BakeMotion.cjs --check` compares them again without changing the files.
+The converted content is checked in. To regenerate it from the Windows and browser sources, use `npm ci`, `npm run build` and `npm run bake:unity`. The conversion checks the motion tracks against the assembled game. `node work/unity/BakePerformance.cjs --check` rebuilds and compares the packed 60 Hz performance tracks in memory. `BakeMotion.cjs` provides the shared Windows harness and the legacy reference clips.
 
-The animation system interpolates 20 samples per clip, with separate authored and capture-blended tracks. The desktop material cues are rendered from the original sound generator at 48 kHz. Original fighter texture channels stream from the packaged models. The game implements its own lighting, gear, cloth deformation, collision clearance, effects and HUD in Unity. These can differ visually from the WebGL version. The automated checks measure content loading and gameplay behavior. Inspect silhouettes, weapon contact, skinning, frame rate and effects in motion for final art review.
+Each fighter has 15 authored and 15 capture-blended tracks sampled at the simulation rate. They include dedicated dash, defeat, both combo finishers and distance stance. During rendering, cubic interpolation follows the combat clock and actual travel controls the footwork cycle. The runtime applies elbow and knee contouring, tabard gathering, facial motion and, on six fighters, individual hair or fur guides. Use **V** and **Z** twice to inspect a face, **K** to cycle stances and **R** to repeat a strike. **O** cycles graphics quality.
+
+The stage, guardian statues, flames, precipitation volume and floor use fixed world coordinates. The camera follows the fight with a horizontal dead zone and adjusts range for widely separated fighters. Distant wings mirror the painted scenery. The player verification run checks all 1,200 fighter, motion, model and clip combinations at mid-clip, periodic endpoints, all 40 combo timelines and arena transforms through attacks, jumps and full separation.
+
+The desktop material cues are rendered from the original sound generator at 48 kHz. Original fighter texture channels stream from the packaged models. The game implements its own lighting, gear, cloth deformation, collision clearance, effects and HUD in Unity. These can differ visually from the WebGL version. The automated checks measure content loading and gameplay behavior. Inspect silhouettes, weapon contact, skinning, frame rate and effects in motion for final art review.
 
 ## Credits
 

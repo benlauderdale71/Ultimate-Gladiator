@@ -1,0 +1,204 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace Gladiators
+{
+    internal sealed partial class FighterView
+    {
+        // Windows simulation ticks, with shared transforms stored once per tick.
+        const int Tracks=15;
+        readonly short[][] tracks=new short[Tracks*2][];
+        readonly int[] spans=new int[Tracks*2];
+        int[] jointMap;
+        int socketOffset,sectionOffset,classicOffset;
+        int lastTrack=-1;
+        float lastPhase;
+        float[] frame,previous;
+        public float WalkMetres {get;private set;}
+        public int Ticks(int k)=>spans[k+(capture?0:Tracks)];
+        static float[] Block(BinaryReader r,int stride){
+            int n=r.ReadInt32();
+            if(n<0||n>2000000||n%stride!=0)throw new InvalidDataException("Rig block");
+            var a=new float[n];var bytes=r.ReadBytes(n*4);
+            Buffer.BlockCopy(bytes,0,a,0,n*4);return a;
+        }
+        void LoadPerformance(){
+            using(var r=DesktopAssets.Reader("Performance"+fighter.id,true)){
+                if(r.ReadInt32()!=0x32525747||r.ReadInt32()!=bones)throw new InvalidDataException(fighter.title);
+                int pieces=r.ReadInt32();
+                var map=Block(r,1);
+                if(map.Length!=bones)throw new InvalidDataException("Joint count");
+                jointMap=new int[bones];
+                for(int i=0;i<bones;i++){
+                    jointMap[i]=12*(int)map[i];
+                    socketOffset=Math.Max(socketOffset,jointMap[i]+12);
+                }
+                sectionOffset=socketOffset+48;
+                classicOffset=sectionOffset+66*12+5+2*(9*12+12);
+                int width=r.ReadInt32();
+                if(width!=classicOffset+10*pieces||width>8192)throw new InvalidDataException("Performance layout");
+                frame=new float[width];previous=new float[width];
+                ReadSections(r);
+                ReadFibres(r);
+                for(int k=0;k<tracks.Length;k++){
+                    int span=spans[k]=r.ReadInt32();
+                    int stride=r.ReadInt32();
+                    if(k==1)WalkMetres=stride/1970000f;
+                    if(span<1||span>1000)throw new InvalidDataException("Performance length");
+                    var a=tracks[k]=new short[width*(span+1)];
+                    Buffer.BlockCopy(r.ReadBytes(a.Length*2),0,a,0,a.Length*2);
+                    for(int i=width;i<a.Length;i++)a[i]=unchecked((short)(a[i]+a[i-width]));
+                }
+                if(r.BaseStream.Position!=r.BaseStream.Length||WalkMetres<=0)throw new InvalidDataException("Performance data");
+            }
+        }
+        Vector3 V(int k)=>new Vector3(frame[k],frame[k+1],-frame[k+2]);
+        Matrix4x4 Matrix(int k){
+            // Reflect both sides of each affine transform into Unity space.
+            return new Matrix4x4{
+                m00=frame[k],m10=frame[k+1],m20=-frame[k+2],
+                m01=frame[k+3],m11=frame[k+4],m21=-frame[k+5],
+                m02=-frame[k+6],m12=-frame[k+7],m22=frame[k+8],
+                m03=frame[k+9],m13=frame[k+10],m23=-frame[k+11],m33=1
+            };
+        }
+        void Sample(int next,float phase,float dt){
+            int k=next+(capture?0:Tracks);
+            // A repeated key can restart a move without changing its clip number.
+            bool restart=next>=4&&next<=8&&phase+.04f<lastPhase;
+            lastPhase=phase;
+            if(k!=lastTrack||restart){
+                progress=lastTrack<0?1:0;
+                Array.Copy(frame,previous,frame.Length);
+                lastTrack=k;
+            }
+            clip=next;
+            progress=Mathf.Min(1,progress+dt*(next>=3&&next!=14?24:11));
+            float mix=progress*progress*(3-2*progress);
+            int span=spans[k],width=frame.Length;
+            float cursor=Mathf.Clamp01(phase)*span;
+            int tick=Mathf.Min((int)cursor,span-1);
+            float t=cursor-tick;
+            bool loop=next<3||next==14;
+            int b=tick*width,c=b+width;
+            int a=tick==0?(loop?(span-1)*width:0):b-width;
+            int d=tick==span-1?(loop?width:c):c+width;
+            var data=tracks[k];
+            for(int i=0;i<width;i++){
+                // Cubic interpolation preserves exact strike ticks. Clamp each
+                // component to prevent ringing at abrupt direction changes.
+                float y=data[b+i],z=data[c+i],u=(z-data[a+i])*.5f,v=(data[d+i]-y)*.5f;
+                float h=y+t*(u+t*(3*(z-y)-2*u-v+t*(2*(y-z)+u+v)));
+                float value=Mathf.Clamp(h,Mathf.Min(y,z),Mathf.Max(y,z))/8192;
+                frame[i]=Mathf.LerpUnclamped(previous[i],value,mix);
+            }
+            for(int i=0;i<bones;i++)pose[i]=Matrix(jointMap[i]);
+            for(int i=0;i<4;i++)pose[bones+i]=Matrix(socketOffset+12*i);
+        }
+
+        internal bool ValidLoops(){
+            for(int k=0;k<tracks.Length;k++){
+                if(k%Tracks>2&&k%Tracks!=14)continue;
+                var a=tracks[k];
+                for(int i=0;i<frame.Length;i++)if(a[i]!=a[spans[k]*frame.Length+i])return false;
+                if(a[socketOffset+10]<1024||a[socketOffset+22]<1024)return false;
+            }
+            return true;
+        }
+        internal bool ValidPose(){
+            if(!(FaceCenter.sqrMagnitude<10&&Tip.sqrMagnitude<25))return false;
+            if(classic||illustrated)return true;
+            foreach(var p in points)if(!(p.sqrMagnitude<16))return false;
+            return true;
+        }
+
+        struct Leg {
+            public int i,row;
+            public float frac,side,weight,normal,loose,fall,cape,bias,gather;
+        }
+        struct Sleeve {
+            public int i,row;
+            public float frac,weight,s,curve,swell;
+            public Vector3 radial,normal;
+        }
+        Leg[] legs;
+        readonly Sleeve[][] sleeves=new Sleeve[2][];
+        readonly Matrix4x4[] rows=new Matrix4x4[66];
+        Vector3 pivot;
+        static Vector3 Coord(float[] p,int i)=>new Vector3(p[i],p[i+1],-p[i+2]);
+        void ReadSections(BinaryReader r){
+            var list=Block(r,8);bool full=r.ReadInt32()!=0;
+            pivot=Coord(Block(r,3),0);
+            legs=new Leg[list.Length/8];
+            for(int j=0;j<list.Length;j+=8){
+                int i=(int)list[j]/3;
+                float row=(list[j+1]/16+list[j+2])*.25f;
+                float cloth=list[j+5],cape=list[j+6],front=Ramp(-.103f,.031f,-rest[i].z),hem=Ramp(.211f,.447f,rest[i].y);
+                int k=Math.Min((int)row,31);
+                legs[j/8]=new Leg{i=i,row=k,frac=row-k,side=list[j+3],weight=list[j+4],
+                    normal=list[j+4]*(1-.44f*cloth-.37f*cape),cape=cape,gather=list[j+7],
+                    loose=(1-cape)*((full?.53f:.38f)*cloth+.18f*hem),fall=cloth*.065f*(1-front)+cape*.63f,
+                    bias=cloth*.026f*hem*(front*2-1)};
+            }
+            int id=fighter.id;
+            float muscle=id==7||id==11||id==17||id==19||id==0?.093f:.033f;
+            for(int side=0;side<2;side++){
+                var p=Block(r,13);
+                var arm=sleeves[side]=new Sleeve[p.Length/13];
+                for(int j=0;j<p.Length;j+=13){
+                    float row=(p[j+2]/16+p[j+3])*.25f,s=p[j+4];
+                    float edge=Mathf.Clamp01(.5f+.5f*s/.085f);
+                    int k=Math.Min((int)row,7);
+                    arm[j/13]=new Sleeve{i=(int)p[j]/3,row=k,frac=row-k,s=s,weight=p[j+1],
+                        radial=Coord(p,j+5),normal=Coord(p,j+8),curve=.085f*.655f*edge*(1-edge),
+                        swell=p[j+11]*muscle+.025f*p[j+12]};
+                }
+            }
+        }
+        static Matrix4x4 Blend(Matrix4x4 a,Matrix4x4 b,float t){
+            a.m00+=(b.m00-a.m00)*t;a.m01+=(b.m01-a.m01)*t;a.m02+=(b.m02-a.m02)*t;a.m03+=(b.m03-a.m03)*t;
+            a.m10+=(b.m10-a.m10)*t;a.m11+=(b.m11-a.m11)*t;a.m12+=(b.m12-a.m12)*t;a.m13+=(b.m13-a.m13)*t;
+            a.m20+=(b.m20-a.m20)*t;a.m21+=(b.m21-a.m21)*t;a.m22+=(b.m22-a.m22)*t;a.m23+=(b.m23-a.m23)*t;
+            return a;
+        }
+        void ShapeLimbs(){
+            int k=sectionOffset;
+            for(int j=0;j<66;j++,k+=12)rows[j]=Matrix(k);
+            float flex=frame[k],rise=frame[k+1];
+            Vector3 origin=pose[0].MultiplyPoint3x4(pivot),direction=V(k+2)-origin;
+            k+=5;
+            foreach(var l in legs){
+                int i=l.i,j=l.row+(l.side>=1?33:0);
+                var m=Blend(rows[j],rows[j+1],l.frac);
+                if(l.side>0&&l.side<1)m=Blend(m,Blend(rows[j+33],rows[j+34],l.frac),l.side);
+                var p=rest[i];p.y=0;
+                Vector3 goal=m.MultiplyPoint3x4(p);
+                if(l.fall>0||l.loose>0){
+                    var hang=pose[0].MultiplyPoint3x4(rest[i]+Vector3.forward*(.059f*l.cape));
+                    goal=goal*(1-l.loose-l.fall)+points[i]*l.loose+hang*l.fall-(Vector3)m.GetColumn(2)*(l.bias*flex);
+                }
+                points[i]=Vector3.LerpUnclamped(points[i],goal,l.weight);
+                normals[i]=Vector3.LerpUnclamped(normals[i],m.MultiplyVector(normal[i]),l.normal);
+                if(l.gather*rise>0){
+                    float travel=Vector3.Dot(points[i]-origin,direction)/(.003f+direction.sqrMagnitude);
+                    float pull=l.gather*rise*Ramp(.023f,.68f,travel);
+                    float slide=pull*Mathf.Min(fighter.id==19?.33f:.212f,.53f*(travel-.023f));
+                    points[i]+=Vector3.up*(.036f*pull)-direction*slide;
+                }
+            }
+            foreach(var arm in sleeves){
+                for(int j=0;j<9;j++,k+=12)rows[j]=Matrix(k);
+                Vector3 elbow=V(k),u=V(k+3),v=V(k+6),upper=u*frame[k+9],lower=v*frame[k+10];
+                flex=frame[k+11];k+=12;
+                foreach(var a in arm){
+                    var rotation=Blend(rows[a.row],rows[a.row+1],a.frac);
+                    Vector3 center=elbow+(a.s<0?upper:lower)*a.s+(v-u)*a.curve;
+                    Vector3 goal=center+rotation.MultiplyVector(a.radial)*(1+a.swell*flex);
+                    points[a.i]=Vector3.LerpUnclamped(points[a.i],goal,a.weight);
+                    normals[a.i]=Vector3.LerpUnclamped(normals[a.i],rotation.MultiplyVector(a.normal),a.weight);
+                }
+            }
+        }
+    }
+}

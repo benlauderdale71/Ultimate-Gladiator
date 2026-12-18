@@ -113,8 +113,6 @@ namespace Gladiators
         readonly Transform[] pieces;
         readonly Mesh[] meshes;
         readonly Material mat;
-        struct Frame { public Vector3 p,s; public Quaternion q; }
-        readonly Frame[] frames;
         public ClassicView(Transform parent,int id){
             root=new GameObject("Classic").transform;root.SetParent(parent,false);
             mat=new Material(Resources.Load<Shader>("Pigment"));
@@ -122,21 +120,15 @@ namespace Gladiators
                 int n=r.ReadInt32();
                 pieces=new Transform[n];meshes=new Mesh[n];
                 for(int i=0;i<n;i++)pieces[i]=DesktopAssets.Part(root,"Section "+i,meshes[i]=DesktopAssets.Geometry(r,false),mat);
-                frames=new Frame[2*10*20*n];
-                for(int i=0;i<frames.Length;i++){
-                    frames[i].p=new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
-                    frames[i].q=new Quaternion(-r.ReadSingle(),-r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                    frames[i].s=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
-                }
             }
         }
-        public void Pose(int clip,float phase,bool capture,float stain,float effort){
-            float f=Mathf.Clamp01(phase)*19;int k=Mathf.Min((int)f,18);
-            int n=pieces.Length,first=(((capture?0:10)+clip)*20+k)*n;
-            for(int i=0;i<n;i++){
-                Frame a=frames[first+i],b=frames[first+i+n];var part=pieces[i];
-                part.SetLocalPositionAndRotation(Vector3.Lerp(a.p,b.p,f-k),Quaternion.Slerp(a.q,b.q,f-k));
-                part.localScale=Vector3.Lerp(a.s,b.s,f-k);
+        public void Pose(float[] p,int k,float stain,float effort){
+            if(p.Length-k!=pieces.Length*10)throw new InvalidDataException("Classic rig");
+            foreach(var part in pieces){
+                part.SetLocalPositionAndRotation(new Vector3(p[k],p[k+1],-p[k+2]),
+                    new Quaternion(-p[k+3],-p[k+4],p[k+5],p[k+6]).normalized);
+                part.localScale=new Vector3(p[k+7],p[k+8],p[k+9]);
+                k+=10;
             }
             mat.SetFloat("_Blood",stain);mat.SetFloat("_Effort",effort);
         }

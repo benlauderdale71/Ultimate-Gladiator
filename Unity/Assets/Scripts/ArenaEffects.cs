@@ -7,6 +7,8 @@ namespace Gladiators
     internal sealed partial class ArenaEffects
     {
         readonly Transform stage;
+        readonly Camera listener;
+        internal Matrix4x4 StageMatrix=>stage.localToWorldMatrix;
         readonly Material scenery,statue,sparks;
         readonly Mesh[] props=new Mesh[4];
         readonly List<Object> owned=new List<Object>();
@@ -24,12 +26,17 @@ namespace Gladiators
         struct Drop {public Vector3 p,v;public float life,radius;public bool red,stain;public Color color;}
         readonly List<Drop> spray=new List<Drop>();
         readonly System.Random random=new System.Random(827);
-        readonly Vector3[] tips=new Vector3[2];
-        readonly bool[] swinging=new bool[2];
+        // Short world-space histories follow the striking foot, shield or blade.
+        struct Trace { public Vector3 point; public float at; }
+        readonly Trace[][] traces={new Trace[22],new Trace[22]};
+        readonly int[] count=new int[2];
+        readonly Attack[] traced=new Attack[2];
+        float traceClock;
         float Rand()=>(float)random.NextDouble();
         T Keep<T>(T obj) where T:Object{owned.Add(obj);return obj;}
         Texture2D Texture(string name,bool linear=true)=>Keep(DesktopAssets.ImageMap(DesktopAssets.Bytes(name),linear));
         public ArenaEffects(Transform parent,Camera eye){
+            listener=eye;
             ReadProfiles(parent);eye.gameObject.AddComponent<AudioListener>();
             sound=eye.gameObject.AddComponent<AudioSource>();sound.playOnAwake=false; sound.spatialBlend=0;
             Shader.SetGlobalTexture("_WeaveMap",Texture("weave"));
@@ -94,7 +101,7 @@ namespace Gladiators
             }
             sound.PlayOneShot(clip);
         }
-        public void Reset(){depth=lastHeight[0]=lastHeight[1]=shake=0;spray.Clear();swinging[0]=swinging[1]=false;}
+        public void Reset(){depth=lastHeight[0]=lastHeight[1]=shake=0;spray.Clear();count[0]=count[1]=0;nextStep[0]=nextStep[1]=0;}
         public void ClearBlood(){spray.RemoveAll(d=>d.red);}
         public void Impact(Duel.ContactReport hit,int gore){
             ContactSound(hit,gore);
@@ -123,12 +130,13 @@ namespace Gladiators
         }
         void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Dot((a+b)*.5f,(b-a)*.5f,r,c,softness);
         static float Frac(float n)=>n-Mathf.Floor(n);
-        public void Begin(float clock,float dt,float x,float y,float w,float h,bool preview,bool low){
+        public void Begin(float clock,float dt,bool preview,bool low){
+            traceClock=clock;
             Shader.SetGlobalFloat("_ArenaTime",clock);
             stage.gameObject.SetActive(!preview);
-            float scale=w*.113f;
+            const float scale=.755f;
             stage.localScale=Vector3.one*scale;
-            stage.localPosition=new Vector3(x*.935f,1.135f*scale+.15f,2.26f-5.7f*scale);
+            stage.localPosition=new Vector3(0,1.135f*scale+.15f,2.26f-5.7f*scale);
             shake*=Mathf.Pow(.78f,dt*60);
             positions.Clear();colors.Clear();indices.Clear();uv.Clear();
             if(preview)return;
@@ -145,11 +153,11 @@ namespace Gladiators
                     }
                 }
             }
-            for(int j=1;j<=(low?42:venue==1?198:102);j++){
+            for(int j=1;j<=(low?90:venue==1?440:220);j++){
                 float speed=.55f+Frac(j*.733f),r=.004f*speed;
-                float px=Frac(j*.618034f+clock*.021f+Mathf.Sin(j+clock*.923f)*.011f)-.5f;
-                float py=Frac(j*.347f+clock*speed*(venue==1?-1.59f:venue==2?-.089f:.074f))-.5f;
-                var p=new Vector3(x+w*px,y+h*py,j%5==0?-.82f:1.32f);
+                float px=Frac(j*.618034f+clock*.009f+Mathf.Sin(j+clock*.923f)*.011f)-.5f;
+                float py=Frac(j*.347f+clock*speed*(venue==1?-1.08f:venue==2?-.089f:.074f))-.5f;
+                var p=new Vector3(16*px,1.6f+5.8f*py,j%5==0?-.82f:1.32f);
                 if(venue==1)Dot(p,new Vector2(-.013f,.066f)*speed,r*.48f,new Color(.71f,.84f,.94f,.29f),.61f);
                 else Dot(p,Vector2.right*r*2,r*2,venue==2?new Color(.86f,.95f,1,.82f):venue==0?new Color(1.6f,.54f,.08f,.88f):new Color(1,.83f,.55f,.56f),.7f);
             }
@@ -167,37 +175,52 @@ namespace Gladiators
         }
         public void Trail(Combatant p,FighterView model,int i){
             var a=p.attack;
-            var tip=model.Tip;
-            if(model.illustrated||(tip-model.root.position).sqrMagnitude<.18f)tip=new Vector3(p.x+p.direction*.74f,p.y+1.12f,0);
-            tip.z=-.44f;
             var style=profiles[p.fighter.id];
-            var tint=style.hot;
-            tint.a=.56f;
-            if(a!=null){
-                if(a.special!=null||a.finisher!=null||p.armored){
-                    var aura=style.cold;aura.a=.37f;
-                    Dot(new Vector3(p.x,p.y+1,.97f),Vector2.right*.89f,1.21f,aura,1);
+            var tint=style.hot;tint.a=.56f;
+            if(a!=traced[i]){traced[i]=a;count[i]=0;}
+            if(a!=null&&!a.ranged){
+                bool heavy=a.finisher!=null||a.special!=null;
+                int beat=0;
+                while(beat+1<a.Count&&a.age>(a.Beat(beat)+a.Beat(beat+1))/2)beat++;
+                float pulse=1-Mathf.SmoothStep(0,1,Mathf.Abs(a.age-a.Beat(beat))/6f);
+                var tip=model.Tip;
+                string second=p.fighter.moves[1];
+                bool kick=a.key=='s'&&a.finisher==null&&(second=="Kick"||second=="Knee"||second=="Boot");
+                if(kick){
+                    int j=second=="Knee"?10:11;
+                    var l=model.Bone(style.joint[j],style.anchor[j]);
+                    var r=model.Bone(style.joint[j+6],style.anchor[j+6]);
+                    tip=(l.x-r.x)*p.direction>0?l:r;
+                }else if(a.finisher==null&&((a.key=='a'&&p.fighter.moves[0]!="Feint")||(a.key=='s'&&second=="Bash"))&&model.Gear.HasShield)
+                    tip=model.Gear.ShieldCenter;
+                if(model.illustrated)tip=model.root.position+new Vector3(p.direction*.74f,1.12f,0);
+                tip.z=-.47f;
+                var history=traces[i];int n=count[i];
+                float life=heavy?.125f:.065f;
+                while(n>0&&traceClock-history[n-1].at>life)n--;
+                if(n>0&&(history[0].point-tip).sqrMagnitude>1.4f)n=0;
+                if(n==0||traceClock>history[0].at+.003f&&(history[0].point-tip).sqrMagnitude>.00009f){
+                    n=Mathf.Min(history.Length,n+1);
+                    for(int j=n-1;j>0;j--)history[j]=history[j-1];
+                    history[0]=new Trace{point=tip,at=traceClock};
                 }
-                if(swinging[i]&&Vector3.Distance(tip,tips[i])<1.1f){
-                    Line(tips[i],tip,.008f*style.length,tint,1);
-                    Line(tips[i],tip,.009f,style.cold,.54f);
+                count[i]=n;
+                for(int j=1;j<n;j++){
+                    float fade=Mathf.Clamp01(1-(traceClock-history[j].at)/life);
+                    Vector3 u=history[j-1].point,v=history[j].point;
+                    float speed=(u-v).magnitude/Mathf.Max(.001f,history[j-1].at-history[j].at);
+                    float strength=fade*fade*pulse*Mathf.SmoothStep(0,1,(speed-1.2f)*.23f);
+                    if(strength<.012f)continue;
+                    var glow=style.cold;glow.a=strength*(heavy?.53f:.27f);
+                    var core=style.hot;core.a=strength*.85f;
+                    Line(u,v,(heavy?.07f:.035f)*fade,glow,1);
+                    Line(u,v,.012f*fade,core,.57f);
                 }
-                if(a.special!=null){
-                    float phase=p.phase;
-                    string fx=p.fighter.fx;
-                    for(int k=0;k<24;k++){
-                        float t=phase-k*.009f;
-                        if(t<0)break;
-                        float angle=t*6.283f;
-                        float dx=fx=="line"||fx=="streak"||fx=="arrow"?t*1.85f:Mathf.Sin(angle)*.84f+.33f;
-                        float dy=fx=="rise"?t*2:fx=="fall"?2-t*2:fx=="sweep"?.43f+.24f*Mathf.Cos(angle):1.17f+Mathf.Sin(angle)*.18f;
-                        var pos=new Vector3(p.x+p.direction*dx,p.y+dy,-.47f);
-                        tint.a=.72f*(1-k/24f);
-                        Dot(pos,Vector2.right*.152f,.135f,tint,1);
-                    }
+                if(heavy&&pulse>0){
+                    var shine=style.hot;shine.a=.54f*pulse;
+                    Dot(tip,Vector2.right*.132f,.092f,shine,1);
                 }
             }
-            tips[i]=tip;swinging[i]=a!=null;
             foreach(var z in p.projectiles){
                 Projectile(z,tint);
                 if(z.age<4&&z.kind=="bullet"){

@@ -26,6 +26,8 @@ namespace Gladiators
         static readonly int[] Fire = {20,13,21,22,15,23,21,16,18,18,20,14,17,21,15,23,22,21,14,17};
         static readonly int[] Rest = {20,14,20,23,14,22,23,16,18,19,20,15,17,24,16,24,21,22,14,17};
         public Vector3 Tip => grip.TransformPoint(id==2?V(0,.078f,.603f):Y(Reach[id]));
+        internal bool HasShield => shield!=null;
+        internal Vector3 ShieldCenter => shield.position;
         bool Archer => id == 4 || id == 17;
         bool Pistol => id == 15 || id == 16;
 
@@ -43,7 +45,7 @@ namespace Gladiators
             id = fighterId;
             left = leftHand;
             right = rightHand;
-            shader = Shader.Find("Standard") ?? Shader.Find("Legacy Shaders/Diffuse");
+            shader = Resources.Load<Shader>("Armaments") ?? Shader.Find("Standard") ?? Shader.Find("Legacy Shaders/Diffuse");
             if (!shader) throw new InvalidOperationException("Include the built-in Standard shader in the player.");
             try
             {
@@ -112,6 +114,13 @@ namespace Gladiators
             if (node && node.gameObject.activeSelf != show) node.gameObject.SetActive(show);
         }
 
+        // Hide only the props in a close-up. Keep both hands and their animated sockets.
+        public void SetVisible(bool visible)
+        {
+            Show(grip,visible);
+            Show(shield,visible);
+        }
+
         internal void Samples(List<Vector4> points)
         {
             void Add(Transform space,Vector3 local,float r){
@@ -142,6 +151,7 @@ namespace Gladiators
             foreach(var entry in finishes){
                 int k=entry.Key;
                 if(k!=Steel && k!=Edge && k!=Iron && k!=Obsidian)continue;
+                if(entry.Value.HasProperty("_Blood")){entry.Value.SetFloat("_Blood",amount);continue;}
                 Color clean=new Color32((byte)(k>>16),(byte)(k>>8),(byte)k,255);
                 entry.Value.color=Color.Lerp(clean,new Color(.38f,.032f,.018f),amount*.76f);
             }
@@ -272,6 +282,10 @@ namespace Gladiators
             m.mainTexture = alloy ? metalGrain : leatherGrain;
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic",alloy ? .68f : tint == Obsidian ? .34f : .045f);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness",tint == Edge || tint == Obsidian ? .83f : alloy ? .57f : .29f);
+            if(m.HasProperty("_Surface")){
+                bool paint=id==3&&(tint==Blue||tint==0x762f27);
+                m.SetFloat("_Surface",paint?2:tint==Wood||tint==Ash?1:alloy?3:0);
+            }
             finishes.Add(tint,m);
             return m;
         }
@@ -292,6 +306,7 @@ namespace Gladiators
                 materials[k++] = Finish(face.Key);
             }
             mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             node.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             node.gameObject.AddComponent<MeshRenderer>().sharedMaterials = materials;

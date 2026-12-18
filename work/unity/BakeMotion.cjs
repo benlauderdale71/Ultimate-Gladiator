@@ -25,18 +25,18 @@ function exposePose(source){
  assert(source.includes(marker)&&source.indexOf('mats.copyWithin(i,j,j+16)')>0,'Missing fit hook')
  return source.replace(marker,'  return mats\n'+marker)
 }
-function runtime(){
+function runtime(expose=exposePose,driver=simulate){
  const qa=fs.readFileSync(path.join(work,'qa10.cjs'),'utf8')
  const end=qa.indexOf('\nfunction verify(s)')
  const hook='const game=new vm.Script(source+'
  assert(end>0&&qa.slice(0,end).includes(hook),'QA browser harness has changed')
  const head=qa.slice(0,end).replace(hook,'const game=new vm.Script(exposePose(source)+')
  const harness=new Function('require','process','__dirname','exposePose',head+'\nreturn {setup,sandbox,threeScript}')
- const {setup,sandbox,threeScript}=harness(require,{argv:['node','qa10.cjs',game,'--no-decode']},work,exposePose)
+ const {setup,sandbox,threeScript}=harness(require,{argv:['node','qa10.cjs',game,'--no-decode']},work,expose)
  const env=sandbox({console:{...console,warn:()=>{}},performance})
  new vm.Script(threeScript,{filename:'bundled-three.js'}).runInContext(env)
  const T=env.THREE,sim=setup(16)
- const api=sim.inspect('('+simulate.toString()+')()')
+ const api=sim.inspect('('+driver.toString()+')()')
  const H=api.makeForge(T)
  return {T,H,api}
 }

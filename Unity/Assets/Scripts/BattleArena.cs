@@ -19,7 +19,24 @@ namespace Gladiators
         internal bool paused, practice, dummyGuard;
         InputFrame input;
         float accumulator, clock;
+        bool overlapFighters;
         const float Tick=1f/60;
+        float pan,panSpeed,extent,zoomSpeed,tilt,tiltSpeed;
+        struct LastPose {
+            public float x,y,phase,stride;
+            public int clip,dash;
+            public Attack attack;
+            public void Save(Combatant p){
+                x=p.x;y=p.y;phase=p.phase;clip=p.clip;dash=p.dash;attack=p.attack;
+            }
+            public void Advance(Combatant p,FighterView model){
+                if(p.clip==1&&p.dash==0&&dash==0)
+                    stride=Mathf.Repeat(stride+(p.x-x)*p.direction/model.WalkMetres,1);
+            }
+        }
+        LastPose priorL,priorR;
+        float Alpha=>Mathf.Clamp01(accumulator/Tick);
+        float Location(Combatant a,LastPose last)=>Mathf.Lerp(last.x,a.x,Alpha);
 
         Transform Make(string label)
         {
@@ -48,6 +65,7 @@ namespace Gladiators
         }
         void Awake()
         {
+            overlapFighters=SystemInfo.processorCount>=4;
             roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             if (roster.fighters.Length!=20) throw new System.IO.InvalidDataException("Expected twenty fighters");
             eye=Make("Ring camera").gameObject.AddComponent<Camera>();
@@ -107,6 +125,10 @@ namespace Gladiators
             duel=new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill};
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
+            priorL=priorR=default;
+            priorL.Save(duel.left);priorR.Save(duel.right);
+            pan=(duel.left.x+duel.right.x)*.5f;
+            extent=panSpeed=zoomSpeed=tilt=tiltSpeed=0;
             if(drill)duel.left.energy=100;
             duel.OnContact+=Impact;
             left.weaponBlood=right.weaponBlood=0;
@@ -122,6 +144,11 @@ namespace Gladiators
             Readout=h.move+"    /    "+(h.parried?"PARRY":h.blocked?"GUARD":h.zone)+"    /    "+h.damage+" HP    /    "+h.absorbed+" absorbed    /    "+h.wear+" wear";
         }
         void TickDuel(){
+            priorL.Save(duel.left);priorR.Save(duel.right);
+            StepDuel();
+            priorL.Advance(duel.left,left);priorR.Advance(duel.right,right);
+        }
+        void StepDuel(){
             if(duel.finished){
                 if(result>0&&--result==0&&!Ended){round++;StartMatch(false,false);}
                 return;
@@ -141,7 +168,7 @@ namespace Gladiators
         }
         void Sound(Combatant p){
             if(duel.freeze>0)return;
-            fx.ActionSound(p,p==duel.left?0:1);
+            fx.ActionSound(p,p==duel.left?0:1,(p==duel.left?left:right).WalkMetres);
             if(p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
         }
         void OnApplicationFocus(bool focused)
@@ -152,30 +179,47 @@ namespace Gladiators
         {
             bool menu=duel==null;
             float aspect=eye.aspect;
-            float spread=menu?0:duel.right.x-duel.left.x;
-            float x=menu?0:(duel.left.x+duel.right.x)*.5f;
-            float jump=menu?0:Mathf.Max(duel.left.y,duel.right.y);
-            float halfH=menu?Mathf.Max(1.78f,2.65f/aspect):Mathf.Max(1.56f+jump*.56f,(spread*.5f+1.15f)/aspect);
-            float y=menu?.90f:.96f+jump*.4f;
+            float x=0,y=.90f,halfH=Mathf.Max(1.78f,2.65f/aspect);
+            if(!menu){
+                float a=Location(duel.left,priorL),b=Location(duel.right,priorR);
+                float middle=(a+b)*.5f,span=(b-a)*.5f;
+                float target=Mathf.Max(1.66f,(span+1.16f)/aspect);
+                if(extent==0)extent=target;
+                if(dt>0){
+                    extent=Mathf.SmoothDamp(extent,target,ref zoomSpeed,target>extent?.115f:.32f,8,dt);
+                    float zone=Mathf.Clamp(extent*aspect-span-1.04f,0,.68f);
+                    pan=Mathf.SmoothDamp(pan,Mathf.Clamp(pan,middle-zone,middle+zone),ref panSpeed,.18f,10,dt);
+                    float lift=Mathf.Max(0,Mathf.Max(duel.left.y,duel.right.y)+1.94f-1.70f*extent);
+                    tilt=Mathf.SmoothDamp(tilt,lift,ref tiltSpeed,.14f,6,dt);
+                }
+                halfH=extent=Mathf.Max(extent,(span+.74f)/aspect);
+                float room=Mathf.Max(0,halfH*aspect-span-.72f);
+                x=pan=Mathf.Clamp(pan,middle-room,middle+room);
+                y=halfH*.625f+Mathf.Min(.42f,tilt);
+            }
             float offset=halfH*aspect*.421f;
             right.root.gameObject.SetActive(!armory);
             shadowR.gameObject.SetActive(!armory);
             Show(left,shadowL,1,menu?null:duel.left,armory?0:-offset,dt);
-            if(!armory)Show(right,shadowR,-1,menu?null:duel.right,offset,dt);
+            if(!armory){
+                try{Show(right,shadowR,-1,menu?null:duel.right,offset,dt);}
+                finally{left.FinishPose();}
+            }
             if(armory){
                 Vector3 face=left.root.TransformPoint(left.FaceCenter);
-                halfH=zoom==0?1.43f:zoom==1?.81f:.385f;
+                float crest=Mathf.Max(0,left.CrownHeight-.19f);
+                halfH=zoom==0?1.43f:zoom==1?.81f:.385f+crest*.54f;
                 halfH*=Mathf.Max(1,1.45f/aspect);
                 x=zoom==0?0:face.x*(zoom==1?.6f:1);
-                y=zoom==0?1f:face.y-(zoom==1?.39f:.058f);
+                y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
             }
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x+Mathf.Sin(clock*131)*fx.shake,y+Mathf.Cos(clock*146)*fx.shake,-7);
-            float h=2.075f*halfH,w=h*aspect;
-            plate.localScale=new Vector3(w,h,1);
-            plate.localPosition=new Vector3(x,y,4);
+            // The floor line and scenery share one permanent arena coordinate system.
+            plate.localScale=new Vector3(48,24,1);
+            plate.localPosition=new Vector3(0,0,4);
             backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.43f,.43f,.46f):new Color(.78f,.78f,.83f));
-            fx.Begin(clock,dt,x,y,w,h,armory,grade==2||reduced);
+            fx.Begin(clock,dt,armory,grade==2||reduced);
             if(!menu){fx.Clearance(left,right,dt);fx.Trail(duel.left,left,0);fx.Trail(duel.right,right,1);}
             fx.End();
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
@@ -205,25 +249,48 @@ namespace Gladiators
         }
         void Show(FighterView view,Transform shadow,int side,Combatant actor,float x,float dt)
         {
-            float height=actor==null?0:actor.y;
-            if(actor!=null)x=actor.x;
+            var last=side==1?priorL:priorR;
+            float height=actor==null?0:Mathf.Lerp(last.y,actor.y,Alpha);
+            if(actor!=null)x=Location(actor,last);
             float scale=view.fighter.stature;
             view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory;
-            view.high=high;view.ultra=grade==1;view.cel=Cel(actor);
+            view.high=high||armory&&grade!=2;view.ultra=grade==1;view.cel=Cel(actor);
+            view.gearHidden=armory&&hideGear;
             view.integrity=actor==null?1:actor.armor*.01f;
             view.blood=actor==null||gore==0?0:(1-actor.hp*.01f)*(gore==1?.62f:1);
             view.velocity=actor==null?0:actor.vx*side/view.fighter.speed;
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
-            view.root.localPosition=new Vector3(x,height+fall*.26f,0);
+            view.root.localPosition=new Vector3(x,height,0);
             view.root.localScale=new Vector3(side*scale,scale,scale);
-            view.root.localRotation=Quaternion.Euler(0,armory?angle:view.illustrated?0:actor==null?side*19:side*2,side*fall*85);
+            view.root.localRotation=Quaternion.Euler(0,armory?angle:view.illustrated?0:actor==null?side*19:side*2,0);
             int clip=actor==null?0:actor.clip;
-            float phase=actor==null||clip==0?Mathf.Repeat(clock*.47f+(side<0?.31f:0),1):actor.phase;
-            if(armory){
-                clip=demoAge>=0?demoClip:pose;
-                phase=demoAge>=0?demoAge/demoTotal:pose==2?1:Mathf.Repeat(clock*(pose==1?.86f:.47f),1);
+            if(actor!=null){
+                if(actor.hp<=0&&!practice)clip=11;
+                else if(actor.dash>0&&actor.attack==null&&actor.stun==0)clip=10;
+                else if(actor.attack?.finisher!=null)clip=actor.attack.finisher==actor.fighter.combos[0]?12:13;
+                else if(clip==0&&duel.right.x-duel.left.x>2.55f)clip=14;
             }
-            view.Animate(clip,phase,dt,actor==null?0:actor.hitFlash);
+            if(armory)clip=demoAge>=0?demoClip:pose;
+            float phase=Mathf.Repeat(clock*60/view.Ticks(clip)+(side<0?.31f:0),1);
+            if(armory&&demoAge>=0)PreviewPose(out clip,out phase);
+            if(actor!=null){
+                float t=duel.freeze>0||last.clip!=actor.clip||actor.attack!=last.attack?1:Alpha;
+                if(clip==1){
+                    float travel=last.dash!=0?0:(actor.x-last.x)*side/view.WalkMetres;
+                    phase=Mathf.Repeat(last.stride-travel*(1-t),1);
+                }else if(clip==10){
+                    phase=(actor.fighter.dash-Mathf.Lerp(last.dash>0?last.dash:actor.dash,actor.dash,t)+1)/view.Ticks(10);
+                }else if(clip==11)phase=Mathf.Clamp01((105-result+Alpha)/view.Ticks(11));
+                else if(clip>=3&&clip!=14){
+                    phase=Mathf.Lerp(last.phase,actor.phase,t);
+                    var a=actor.attack;
+                    if(a!=null&&a.special==null&&a.finisher==null&&a.hit!=a.move.hit){
+                        float age=phase*a.total;
+                        phase=LinkedTime(age,a.hit,a.move.hit)/view.Ticks(clip);
+                    }
+                }
+            }
+            view.Animate(clip,phase,dt,actor==null?0:actor.hitFlash,overlapFighters&&!armory&&side==1);
             shadow.localPosition=new Vector3(x-side*fall*.65f,.013f,1.5f);
             shadow.localScale=new Vector3(1.76f+fall,.195f,1)/(1+.33f*height);
         }

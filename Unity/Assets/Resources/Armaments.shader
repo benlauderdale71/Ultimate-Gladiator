@@ -1,0 +1,87 @@
+Shader "Gladiators/Armaments" {
+    Properties {
+        _MainTex ("Grain", 2D) = "white" {}
+        _Color ("Finish", Color) = (1,1,1,1)
+        _Metallic ("Metal", Range(0,1)) = .6
+        _Glossiness ("Polish", Range(0,1)) = .5
+        _Surface ("Material", Float) = 0
+        _Blood ("Staining", Float) = 0
+    }
+    SubShader {
+        Tags {"RenderType"="Opaque"}
+        CGPROGRAM
+        #pragma surface surf Standard fullforwardshadows addshadow vertex:vert
+        #pragma target 4.0
+        sampler2D _MainTex,_WeaveMap,_ArenaMap;
+        half4 _Color;
+        half _Metallic,_Glossiness,_Surface,_Blood;
+        struct Input {float2 uv_MainTex;float3 local;float3 viewDir;};
+        void vert(inout appdata_full v,out Input o){
+            UNITY_INITIALIZE_OUTPUT(Input,o);o.local=v.vertex.xyz;
+        }
+        float noiseAt(float2 p){
+            float3 v=frac(p.xyx*float3(.1031,.103,.0973));
+            v+=dot(v,v.yzx+33.33);
+            return frac((v.x+v.y)*v.z);
+        }
+        float mottling(float2 p){
+            float2 a=floor(p),t=frac(p);t=t*t*(3-2*t);
+            return lerp(lerp(noiseAt(a),noiseAt(a+float2(1,0)),t.x),
+                        lerp(noiseAt(a+float2(0,1)),noiseAt(a+1),t.x),t.y);
+        }
+        void surf(Input i,inout SurfaceOutputStandard o){
+            float3 p=i.local;
+            float2 q=p.xy+p.z*float2(.73,.33);
+            float2 cell=(.018+.964*frac(q*6.9))/3;
+            float3 tooling=tex2D(_WeaveMap,float2(cell.x,1-cell.y)).rgb-.5;
+            float grain=tex2D(_MainTex,i.uv_MainTex).r-.84;
+            float stain=mottling(q*17)*.53+mottling(q*54)*.31+mottling(q*132)*.16;
+            float2 slope=tooling.xy*.33;
+            float3 dye=_Color.rgb;
+            float polished=_Glossiness;
+            float width=max(.00001,length(fwidth(p)));
+            float fine=1-smoothstep(.001,.006,width);
+            if(_Surface==1||_Surface==2){
+                float x=p.x+p.z*.45;
+                float fibre=x*417+sin(p.y*17+x*24)*2.8+stain*7;
+                float rings=sin(fibre)*.095+sin(fibre*2.76)*.081*fine;
+                dye*=.89+rings+.74*(stain-.5);
+                slope.x+=rings*.42;
+                if(_Surface==2){
+                    // Vertical plank seams, rubbed pigment and a braided ring beneath the rim.
+                    float seam=abs(frac((p.x+.042)*11.9)-.5)/11.9;
+                    float groove=1-smoothstep(.0005,.0015+width*.56,seam);
+                    float r=length(p.xy),a=atan2(p.y,p.x);
+                    float cord=abs(abs(r-.308)-.009*sin(32*a));
+                    float edging=min(abs(r-.287),abs(r-.329));
+                    float inlay=1-smoothstep(.0011,.0027+width*.38,min(cord,edging));
+                    dye=lerp(dye,float3(.42,.252,.074),inlay*.81);
+                    float chip=smoothstep(.661,.807,stain+grain*.57+.12*groove+.08*smoothstep(.34,.39,r));
+                    dye=lerp(dye,float3(.225,.114,.049)*(1+rings),chip);
+                    dye*=1-.69*groove;
+                    slope.x+=.21*groove*sign(frac((p.x+.042)*11.9)-.5);
+                    polished+=inlay*.21-.16*chip;
+                }
+            }
+            if(_Surface==3){
+                float hammer=mottling(q*87);
+                float scratch=smoothstep(.79,.95,mottling(float2(q.x*530+q.y*129,q.y*19)))*fine;
+                dye*=.85+.71*(stain-.5)+tooling.z*.66+.42*scratch;
+                dye=lerp(dye,float3(.064,.029,.013),smoothstep(.59,.86,stain)*.58);
+                slope+=float2(hammer-.5,grain)*.14;
+                polished+=.16*scratch-.35*(stain-.41);
+            }
+            float blood=smoothstep(.87,1.08,stain+_Blood*.68+grain*.88)*saturate(_Blood*6);
+            o.Albedo=lerp(dye*(1+grain*.89),half3(.116,.002,.001),blood);
+            o.Normal=normalize(half3(slope*fine,1));
+            o.Metallic=_Metallic*(1-.94*blood);
+            o.Smoothness=clamp(polished+grain*.39,.12,.81);
+            half3 view=normalize(i.viewDir),reflected=reflect(-view,o.Normal);
+            half3 env=tex2D(_ArenaMap,.5+reflected.xy*.456).rgb;
+            o.Emission=o.Metallic*(env*.24+dye*.069);
+            o.Alpha=1;
+        }
+        ENDCG
+    }
+    Fallback "Standard"
+}

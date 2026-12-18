@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -15,14 +16,17 @@ namespace Gladiators
         readonly Material skin;
         readonly Texture2D[] maps = new Texture2D[3];
         readonly Transform[] sockets = new Transform[4];
-        readonly Matrix4x4[][] clips = new Matrix4x4[10][];
-        readonly Matrix4x4[] pose, start;
+        readonly Matrix4x4[] pose;
         readonly Vector3[] rest, normal, points, normals;
         readonly Vector4[] tangent, tangents;
         readonly byte[] joints, weights;
         readonly int bones;
         readonly Equipment gear;
         int clip = -1;
+        Task pendingSkin;
+        readonly Action skinJob;
+        float skinDelta;
+        int skinFlash;
         float progress;
 
         static BinaryReader Read(string key)
@@ -37,21 +41,10 @@ namespace Gladiators
             return new Vector3(r.ReadSingle(), r.ReadSingle(), -r.ReadSingle());
         }
 
-        static Matrix4x4 TransformFrame(BinaryReader r)
-        {
-            // Three and Unity are both column-major. Reflect both sides of the
-            // matrix to keep world-space Z and local handedness consistent.
-            Matrix4x4 a = new Matrix4x4();
-            for (int i=0; i<16; ++i) {
-                float v = r.ReadSingle();
-                a[i] = ((i%4==2) != (i/4==2)) ? -v : v;
-            }
-            return a;
-        }
-
         public FighterView(Fighter data, Transform parent)
         {
             fighter = data;
+            skinJob=SolveMesh;
             root = new GameObject(data.title).transform;
             root.SetParent(parent, false);
             mesh = new Mesh { name=data.title };
@@ -100,52 +93,26 @@ namespace Gladiators
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
             skin.SetFloat("_Fighter",data.id);
-            int width=bones+4;
-            using (var r=Read("Motion/"+data.id)) {
-                if (r.ReadInt32()!=bones) throw new InvalidDataException("Wrong motion set for "+data.title);
-                for(int k=0;k<clips.Length;++k) {
-                    int frames=r.ReadInt32();
-                    if(frames<2 || frames>1000)throw new InvalidDataException("Motion frame count");
-                    clips[k]=new Matrix4x4[frames*width];
-                    for(int m=0;m<clips[k].Length;++m) clips[k][m]=TransformFrame(r);
-                }
-            }
-            pose=new Matrix4x4[width];
-            start=new Matrix4x4[width];
+            int[] atlas={0,6,1,3,6,0,0,2,7,0,7,2,0,1,6,0,1,2,5,4};
+            float[] relief={.97f,.73f,.8f,1.22f,1,1.12f,.86f,.71f,.91f,1.17f,.84f,1.02f,.91f,1.14f,.89f,.98f,.82f,.59f,.53f,.68f};
+            skin.SetVector("_Complexion",new Vector4(atlas[data.id]%4,atlas[data.id]/4,relief[data.id],0));
+            pose=new Matrix4x4[bones+4];
+            LoadPerformance();
+            Sample(0,0,1);
             string[] names={"Left hand","Right hand","Weapon","Shield"};
             for(int k=0;k<4;++k) {
                 sockets[k]=new GameObject(names[k]).transform;
                 sockets[k].SetParent(root,false);
             }
             gear=new Equipment(data.id,sockets[0],sockets[1]);
-            gear.Bind(clips[0][bones+2].GetColumn(3).y>.01f?sockets[2]:null,
-                      clips[0][bones+3].GetColumn(3).y>.01f?sockets[3]:null);
+            gear.Bind(pose[bones+2].GetColumn(3).y>.01f?sockets[2]:null,
+                      pose[bones+3].GetColumn(3).y>.01f?sockets[3]:null);
             Animate(0,0,1,0);
         }
 
-        static Matrix4x4 Blend(Matrix4x4 a, Matrix4x4 b, float t)
+        public void Animate(int next, float phase, float dt, int flash,bool overlap=false)
         {
-            for(int i=0;i<16;++i) a[i]+=(b[i]-a[i])*t;
-            return a;
-        }
-        public void Animate(int next, float phase, float dt, int flash)
-        {
-            if(next!=clip) {
-                progress=clip<0?1:0;
-                Array.Copy(pose,start,pose.Length);
-                clip=next;
-            }
-            progress=Mathf.Min(1,progress+dt*(next>=4?21:12));
-            float mix=Mathf.SmoothStep(0,1,progress);
-            if(!capture && authored==null)ReadAuthored();
-            Matrix4x4[] track=(capture?clips:authored)[clip];
-            int width=pose.Length, last=track.Length/width-1;
-            float cursor=Mathf.Clamp01(phase)*last;
-            int f=Mathf.Min(last-1,(int)cursor);
-            for(int k=0;k<width;++k) {
-                var frame=Blend(track[f*width+k],track[(f+1)*width+k],cursor-f);
-                pose[k]=progress<1?Blend(start[k],frame,mix):frame;
-            }
+            Sample(next,phase,dt);
             for(int k=0;k<4;++k) {
                 var m=pose[bones+k];
                 sockets[k].localPosition=m.GetColumn(3);
@@ -153,29 +120,60 @@ namespace Gladiators
                 if(forward.sqrMagnitude>.0001f && Vector3.Cross(up,forward).sqrMagnitude>.0001f)
                     sockets[k].localRotation=Quaternion.LookRotation(forward,up);
             }
-            gear.Pose(clip,phase);
-            if(!BeginPose(phase,dt,flash))return;
-            for (int i=0;i<rest.Length;++i) {
-                Vector3 v=Vector3.zero,n=Vector3.zero,t=Vector3.zero;
-                for(int j=i*4;j<i*4+4;++j) {
-                    if(weights[j]==0) continue;
-                    var m=pose[joints[j]];
-                    float w=weights[j]*(1f/255f);
-                    v+=m.MultiplyPoint3x4(rest[i])*w;
-                    n+=m.MultiplyVector(normal[i])*w;
-                    t+=m.MultiplyVector(tangent[i])*w;
-                }
-                points[i]=v; normals[i]=n.normalized;
-                t.Normalize(); tangents[i]=new Vector4(t.x,t.y,t.z,tangent[i].w);
+            int action=clip;
+            if(clip==12||clip==13){
+                var keys=fighter.combos[clip-12].keys;
+                action=4+"asdef".IndexOf(keys[keys.Length-1]);
             }
-            Deform(dt,flash);
+            gear.Pose(action,phase);
+            if(!BeginPose(phase,dt,flash))return;
+            skinDelta=dt;skinFlash=flash;
+            if(overlap){pendingSkin=Task.Run(skinJob);return;}
+            SolveMesh();
+            Upload();
+        }
+
+        // Only the two independent arrays of fighter vertices run concurrently.
+        // Finish the worker before reading its surface or beginning another pose.
+        internal void FinishPose(){
+            var job=pendingSkin;
+            if(job==null)return;
+            pendingSkin=null;
+            job.GetAwaiter().GetResult();
+            Upload();
+        }
+        void SolveMesh(){
+            for(int i=0;i<rest.Length;i++){
+                // Sum influences once, then transform the entire local frame.
+                int start=i*4;
+                Matrix4x4 m=default;
+                for(int j=start;j<start+4;j++){
+                    if(weights[j]==0)continue;
+                    ref readonly var a=ref pose[joints[j]];
+                    if(weights[j]==255){m=a;break;}
+                    float w=weights[j]*(1f/255f);
+                    m.m00+=a.m00*w;m.m01+=a.m01*w;m.m02+=a.m02*w;m.m03+=a.m03*w;
+                    m.m10+=a.m10*w;m.m11+=a.m11*w;m.m12+=a.m12*w;m.m13+=a.m13*w;
+                    m.m20+=a.m20*w;m.m21+=a.m21*w;m.m22+=a.m22*w;m.m23+=a.m23*w;
+                }
+                points[i]=m.MultiplyPoint3x4(rest[i]);
+                normals[i]=m.MultiplyVector(normal[i]).normalized;
+                var t=m.MultiplyVector(tangent[i]);
+                tangents[i]=new Vector4(t.x,t.y,t.z,tangent[i].w);
+            }
+            ShapeLimbs();
+            Deform(skinDelta,skinFlash);
+        }
+        void Upload(){
+            Comb(skinFlash);
             mesh.SetVertices(points); mesh.SetNormals(normals); mesh.SetTangents(tangents);
             mesh.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
-            skin.SetFloat("_Impact",Mathf.Clamp01(flash*.22f));
+            skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }
         public void Dispose()
         {
             ReleaseViews();
+            ReleaseFibres();
             gear.Dispose();
             Object.Destroy(root.gameObject);
             Object.Destroy(skin);

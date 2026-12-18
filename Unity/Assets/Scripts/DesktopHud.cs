@@ -69,7 +69,8 @@ namespace Gladiators
             Paint(58,top+339,284,1,Bronze);
             for(int i=0;i<2;i++){
                 var c=f.combos[i];
-                Type(c.keys.ToUpperInvariant()+"     /     "+c.name,54,top+354+i*32,292,30,17,Parchment);
+                Chip(55,top+346+i*38,290,(i==0?"Y    ":"B    ")+c.keys.ToUpperInvariant()+"  /  "+c.name,
+                        i==0?KeyCode.Y:KeyCode.B,ctx.ComboPreview&&ctx.demoClip==12+i);
             }
             body.wordWrap=true;Type(f.tip,64,top+420,272,66,17,Sand,body);body.wordWrap=false;
             Plate(right,top,324,499,RGB(26,24,25),Bronze);
@@ -86,7 +87,16 @@ namespace Gladiators
             Chip(cx-712,height-62,200,"ESC    ROSTER",KeyCode.Escape);
             Chip(cx-494,height-62,117,"<    PREV",KeyCode.LeftArrow);
             Chip(cx-369,height-62,117,"NEXT    >",KeyCode.RightArrow);
-            Type("Drag to rotate",cx-245,height-62,208,34,18,Sand);
+            Chip(cx-245,height-62,207,"L    SPEED   "+ctx.SpeedLabel,KeyCode.L);
+            Chip(right+19,top+507,286,ctx.hideGear?"W    SHOW WEAPONS":"W    HIDE WEAPONS",KeyCode.W,ctx.hideGear);
+            if(ctx.ComboPreview){
+                string keys=f.combos[ctx.demoClip-12].keys.ToUpperInvariant();
+                for(int i=0;i<keys.Length;i++){
+                    float keyX=cx+(i-keys.Length*.5f)*53;
+                    Plate(keyX,height-140,46,41,i==ctx.demoStep?RGB(111,68,29):Black,i==ctx.demoStep?Gold:Bronze);
+                    Type(keys.Substring(i,1),keyX,height-138,46,37,21,i==ctx.demoStep?Gold:Parchment);
+                }
+            }else if(ctx.zoom==0)Type("Drag to rotate",cx-150,height-134,300,35,17,Sand);
             Chip(cx-20,height-62,188,"Z    "+focus[ctx.zoom],KeyCode.Z);
             Chip(cx+194,height-62,216,"T    PRACTICE",KeyCode.T);
             Chip(cx+433,height-62,279,"ENTER    FIGHT",KeyCode.Return,true);

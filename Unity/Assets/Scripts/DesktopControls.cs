@@ -11,6 +11,11 @@ namespace Gladiators
         internal int Venue=>arena;
         internal bool Original=>classic[player];
         internal bool Previewing=>demoAge>=0;
+        internal bool hideGear;
+        internal int demoStep;
+        internal float demoSpeed=.58f;
+        internal bool ComboPreview=>Previewing&&demoClip>=12;
+        internal string SpeedLabel=>demoSpeed==1?"FULL":demoSpeed<.4f?"1/4":"SLOW";
         internal float fps;
         internal string Textures=>illustrated?"Illustrated":Original?"Classic":high&&left.FullMaps?"Full maps":high?"Streaming / optimized":"Optimized";
         readonly bool[] classic=new bool[20];
@@ -29,7 +34,7 @@ namespace Gladiators
             if(duel!=null)return;
             if(opponent){cpu=id;if(player==cpu)player=(player+1)%20;}
             else{player=(id+20)%20;if(player==cpu)cpu=(cpu+1)%20;}
-            Choose();angle=ReviewAngle;still=1.6f;fx.Tone(318+player*11);
+            Choose();demoStep=0;angle=ReviewAngle;still=1.6f;fx.Tone(318+player*11);
         }
         bool Press(KeyCode k)=>Input.GetKeyDown(k)||click==k;
         float sampleTime;
@@ -68,22 +73,53 @@ namespace Gladiators
             bool fire=armory&&studio==2||!armory&&arena==0;
             bool day=armory&&studio==1||!armory&&arena==2;
             lamps[0].color=fire?new Color(1,.54f,.31f):day?new Color(.93f,.96f,1):new Color(1,.83f,.68f);
-            lamps[0].intensity=fire?1.61f+.13f*Mathf.Sin(clock*8):1.55f;
+            lamps[0].intensity=fire?1.43f+.12f*Mathf.Sin(clock*8):1.38f;
             lamps[1].intensity=fire?.54f:day?1.18f:.76f;
-            lamps[2].intensity=fire?2.36f:day?1.36f:2.1f;
+            lamps[2].intensity=fire?1.58f:day?1.04f:1.19f;
             lamps[2].color=day?new Color(.65f,.81f,1):new Color(1,.67f,.41f);
         }
-        void Demo(int clip){
-            Fighter f=left.fighter;
-            demoClip=clip;demoAge=0;
-            if(clip==8)demoTotal=f.special.beats[f.special.beats.Length-1]+f.special.recovery;
-            else{
-                Move m=clip==7?f.distance:f.normals.Get("asd"[clip-4]);
-                demoTotal=m.hit+m.recovery;
+        // Preview the same cancel windows and accelerated links used in Duel.
+        static float LinkedTime(float age,int hit,int originalHit){
+            return age<=hit?age*originalHit/hit:age-hit+originalHit;
+        }
+        void PreviewPose(out int clip,out float phase){
+            clip=demoClip;
+            phase=demoAge/demoTotal;
+            if(clip<12)return;
+            var keys=left.fighter.combos[clip-12].keys;
+            if(demoStep==keys.Length-1)return;
+            char key=keys[demoStep];
+            clip=4+"asd".IndexOf(key);
+            int original=left.fighter.normals.Get(key).hit;
+            int hit=demoStep==0?original:Mathf.Min(6,original);
+            phase=LinkedTime(demoAge,hit,original)/left.Ticks(clip);
+        }
+        void Demo(int clip,int step=0,float carry=0){
+            if(step==0&&still<=0&&zoom==0)angle=ReviewAngle;
+            demoClip=clip;demoStep=step;demoAge=carry;
+            demoTotal=left.Ticks(clip);
+            if(clip>=12){
+                var keys=left.fighter.combos[clip-12].keys;
+                if(step<keys.Length-1){
+                    int hit=left.fighter.normals.Get(keys[step]).hit;
+                    demoTotal=(step==0?hit:Mathf.Min(hit,6))+3;
+                }
             }
             fx.Tone(clip==8?159:235,clip==8?.32f:.09f);
         }
+        void AdvanceDemo(float dt){
+            if(demoAge<0){if(repeat&&(wait-=dt)<=0)Demo(demoClip);return;}
+            demoAge+=dt*60*demoSpeed;
+            if(demoAge<demoTotal)return;
+            if(ComboPreview&&demoStep+1<left.fighter.combos[demoClip-12].keys.Length)
+                Demo(demoClip,demoStep+1,demoAge-demoTotal);
+            else{demoAge=-1;wait=.6f;}
+        }
         void Preview(float dt){
+            if(Press(KeyCode.W))hideGear=!hideGear;
+            if(Press(KeyCode.L))demoSpeed=demoSpeed==1?.58f:demoSpeed<.4f?1:.25f;
+            if(Press(KeyCode.Y))Demo(12);
+            if(Press(KeyCode.B))Demo(13);
             if(Press(KeyCode.U))classic[player]=!classic[player];
             if(Press(KeyCode.K)){pose=(pose+1)%3;repeat=false;demoAge=-1;}
             if(Press(KeyCode.N))studio=(studio+1)%3;
@@ -94,14 +130,11 @@ namespace Gladiators
             if(Press(KeyCode.R)){repeat=!repeat;if(repeat&&demoAge<0)Demo(demoClip);}
             if(Press(KeyCode.A))Demo(4);if(Press(KeyCode.S))Demo(5);if(Press(KeyCode.D))Demo(6);
             if(Press(KeyCode.E))Demo(7);if(Press(KeyCode.F))Demo(8);
-            if(demoAge>=0){
-                demoAge+=dt*60*.58f;
-                if(demoAge>=demoTotal){demoAge=-1;wait=.6f;}
-            }else if(repeat&&(wait-=dt)<=0)Demo(demoClip);
+            AdvanceDemo(dt);
             if(Input.GetMouseButtonDown(0)&&click==KeyCode.None){rotating=true;drag=Input.mousePosition.x;}
             if(!Input.GetMouseButton(0))rotating=false;
             if(rotating){angle+=(Input.mousePosition.x-drag)*360/Screen.width;drag=Input.mousePosition.x;still=3;}
-            else if((still-=dt)<0&&zoom==0)angle+=dt*18;
+            else if(!Previewing&&!repeat&&(still-=dt)<0&&zoom==0)angle+=dt*18;
         }
         void Controls(float dt){
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
@@ -119,7 +152,7 @@ namespace Gladiators
             if(duel==null){
                 if(Press(KeyCode.V)){
                     armory=!armory;illustrated=false;zoom=pose=0;angle=ReviewAngle;still=1.6f;
-                    repeat=rotating=false;demoAge=-1;
+                    hideGear=repeat=rotating=false;demoAge=-1;
                 }
                 if(Press(KeyCode.X)&&!armory)compare=!compare;
                 int change=(Press(KeyCode.RightArrow)?1:0)-(Press(KeyCode.LeftArrow)?1:0);
