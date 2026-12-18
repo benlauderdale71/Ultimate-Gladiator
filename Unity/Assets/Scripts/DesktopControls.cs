@@ -94,6 +94,22 @@ namespace Gladiators
             int hit=demoStep==0?original:Mathf.Min(6,original);
             phase=LinkedTime(demoAge,hit,original)/left.Ticks(clip);
         }
+        Combatant demonstrator;
+        void StartPreviewMotion(){
+            PreviewPose(out int track,out _);
+            Fighter f=left.fighter;
+            if(demonstrator==null||demonstrator.fighter!=f)demonstrator=new Combatant(f,1);
+            Combo end=track>=12?f.combos[track-12]:null;
+            char key=end!=null?end.keys[end.keys.Length-1]:"asdef"[track-4];
+            var move=key=='e'?f.distance:f.normals.Get(key);
+            var a=new Attack{key=key,move=move,finisher=end,special=key=='f'?f.special:null,
+                ranged=key=='e'||f.ranged&&(key=='f'||key=='d'),path=key.ToString()};
+            a.hit=a.special!=null?f.special.beats[0]:end!=null?Mathf.Min(move.hit,8):
+                demoStep==0?move.hit:Mathf.Min(move.hit,6);
+            a.total=a.LastBeat+(a.special!=null?a.special.recovery:move.recovery);
+            demonstrator.clip=track;
+            demonstrator.attack=a;
+        }
         void Demo(int clip,int step=0,float carry=0){
             if(step==0&&still<=0&&zoom==0)angle=ReviewAngle;
             demoClip=clip;demoStep=step;demoAge=carry;
@@ -105,6 +121,7 @@ namespace Gladiators
                     demoTotal=(step==0?hit:Mathf.Min(hit,6))+3;
                 }
             }
+            StartPreviewMotion();
             fx.Tone(clip==8?159:235,clip==8?.32f:.09f);
         }
         void AdvanceDemo(float dt){

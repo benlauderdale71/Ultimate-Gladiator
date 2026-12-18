@@ -95,7 +95,8 @@ float4 fragment10(StageVertex IN):SV_Target {
 `
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
 const output=result
- .replace('#include "Portrait.cginc"','#include "Portrait.cginc"\n#include "Relief.cginc"')
+ .replace('    float3 normalSample=', '    float3 blurred=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,1.85)).rgb);\n    float3 normalSample=')
+ .replace('#include "Portrait.cginc"','#include "Portrait.cginc"\n#include "Relief.cginc"\n#include "Dyes.cginc"')
  .replace('float shade=SHADOW_ATTENUATION(IN);','float shade=min(SHADOW_ATTENUATION(IN),proximity11(IN.screen,vPosition,l));')
  .replace('float3(-.31,.57,.83)','float3(-.73,.54,.53)')
  .replace('float3(.61,.63,.68)','float3(.76,.56,.58)')
@@ -104,6 +105,7 @@ const output=result
  .replace('light=ambient+direct*key*','light=ambient+direct*key*(1.32+.16*armory)*')
  .replace('float mappedResponse=quality','float mappedResponse=1.25*quality')
  .replace('    rough=sqrt(sqrt(',`    finish11(frame,vLocal,restN,faceMM,flesh,skin,cloth,metal,eye,sheltered,albedo,n,rough);
+    dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(`)
  .replace('    float oil=skin',`    // Surface response from the signed, welded neighbourhood of this mesh.
@@ -148,8 +150,7 @@ const output=result
     float wrappedShadow=1.0-smoothstep(-.25,.53,dot(n,l));
     col*=1-.29*wrappedShadow*(1-.33*skin);
     col*=1-sheltered*(.21+.26*cloth+.21*metal);
-    float luma=dot(col,float3(.2126,.7152,.0722));
-    col=lerp(luma.xxx,col,.92+.065*skin);
+    col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
     col=lerp(col,max(col,albedo*.35),eye)`)
  .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)

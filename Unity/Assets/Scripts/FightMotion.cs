@@ -116,7 +116,7 @@ namespace Gladiators
             float run=Mathf.Clamp(actor.vx*actor.direction/fighter.speed,-1,1);
             stanceTime+=dt;
             blendIn=Mathf.Min(1,blendIn+dt*6);
-            float phase=stanceTime*(3.5f+.017f*fighter.stats.agility)+fighter.id*1.137f;
+            float phase=stanceTime*rhythm[fighter.id].tempo+fighter.id*1.137f;
             float gait=actor.clip==1?Mathf.Sin(2*Mathf.PI*actor.phase):0;
             float sway=Mathf.Sin(phase)+.33f*Mathf.Sin(.59f*phase+1.8f);
             float ready=actor.y>0||actor.dash>0?0:actor.blocking?.5f:1;
@@ -166,6 +166,11 @@ namespace Gladiators
                 if(a.step<0)retreat=Ramp(0,5,age)*Ramp(a.hit,5,age);
                 if(a.step>0)drive+=.65f*Ramp(0,a.hit,age)*Ramp(a.hit+9,a.hit+1,age);
             }
+            Motion technique=Technique(actor,age,gait,phase,ready);
+            float motionScale=Ramp(0,.63f,blendIn)*(actor.stun>0?.12f:1);
+            bend+=technique.tilt;arc+=technique.lift*motionScale;
+            guard+=technique.guard*motionScale;
+            wrist+=technique.edge;roll+=technique.roll;
             impactAge+=dt;
             float recoil=Ramp(0,.072f,impactAge)*Ramp(.33f,.083f,impactAge)*impactScale;
             float gut=recoil*bodyHit,low=recoil*legHit;
@@ -177,10 +182,12 @@ namespace Gladiators
             float dip=s.crouch*(.68f+.18f*sway+.23f*Mathf.Abs(run))+.025f*wind+.024f*follow;
             var goal=new Vector3(.023f*sway+.029f*gait+.029f*run+s.travel*drive-.093f*retreat,
                 -dip,.02f*Mathf.Cos(phase)+gait*.037f)*combat;
+            goal+=new Vector3(technique.x,technique.y,technique.z)*(.01f*motionScale);
+            goal=Vector3.ClampMagnitude(goal,.191f);
             goal+=new Vector3(-.082f*gut-.036f*low,-.077f*gut-.106f*low,0);
             shift=Vector3.LerpUnclamped(shift,goal,alpha);
             waist=Mathf.LerpUnclamped(waist,(bend+7*retreat-1.6f*sway-2.3f*run)*combat-18*gut-7*low,poseMix);
-            turn=Mathf.LerpUnclamped(turn,s.turn*rotate+combat*(4.2f*sway-4*gait)-11*gut,poseMix);
+            turn=Mathf.LerpUnclamped(turn,s.turn*rotate+technique.yaw*motionScale+combat*(4.2f*sway-4*gait)-11*gut,poseMix);
             look=Mathf.LerpUnclamped(look,-waist*.67f-2.2f*combat,alpha);
             armArc=Mathf.LerpUnclamped(armArc,arc+combat*(3.1f*sway+3*gait)-12*gut,poseMix);
             offArc=Mathf.LerpUnclamped(offArc,guard+combat*(3.1f*Mathf.Cos(phase)-4*gait)-16*gut,poseMix);
@@ -199,8 +206,8 @@ namespace Gladiators
             var guard=Joint(6);
             bool linked=fighter.id==1||fighter.id==5||fighter.id==11||fighter.id==13||fighter.id==18;
             bool ranged=fighter.ranged&&(clip==6||clip==8)||clip==7;
-            if(linked)attacker=Vector3.Lerp(attacker,guard,.5f);
-            rightArm=upper*Around(attacker,Quaternion.Euler(shoulderRoll,0,ranged?0:armArc),Vector3.zero);
+            if(linked||ranged)attacker=Vector3.Lerp(attacker,guard,.5f);
+            rightArm=upper*Around(attacker,Quaternion.Euler(shoulderRoll,0,ranged?Mathf.Clamp(armArc,-8,8):armArc),Vector3.zero);
             leftArm=linked||ranged?rightArm:upper*Around(guard,Quaternion.Euler(0,0,offArc),Vector3.zero);
             var tool=pose[bones+2];
             if(tool.m13<.01f)tool=pose[bones+1];
@@ -209,7 +216,7 @@ namespace Gladiators
             if(aim>0&&!ranged&&tool.m13>.01f){
                 var raise=Around(attacker,Quaternion.AngleAxis(pitchOffset.x*aim,Vector3.forward),Vector3.zero);
                 rightArm=rightArm*raise;
-                if(linked)leftArm=rightArm;
+                if(linked||ranged)leftArm=rightArm;
                 adjustment=pitchOffset.y*aim;
             }
             var cut=Around(origin,Quaternion.AngleAxis(adjustment+(ranged?0:carve*(1-aim)),Vector3.forward),Vector3.zero);
@@ -263,7 +270,14 @@ namespace Gladiators
             float travel=f.down?Mathf.Clamp(f.anchor-world,-.104f,.104f):0;
             float raised=side==0?stepIn:stepBack;
             var goal=new Vector3(travel,Mathf.Clamp(-lift,0,.036f),0);
-            if(!f.down)goal.y+=.014f*raised*Ramp(.015f,.08f,lift)*Ramp(.19f,.11f,lift);
+            if(!f.down){
+                // Describe the side arc only in swing. Zero at lift-off and
+                // touchdown, and absent for jumps and high kicks.
+                var pace=rhythm[fighter.id];
+                float swing=Ramp(.014f,.064f,lift)*Ramp(.205f,.105f,lift)*Ramp(.055f,0,floorY);
+                goal.y+=swing*(.014f*raised+.00038f*(pace.step-16));
+                goal.z=(side==0?1:-1)*.001f*pace.step*swing;
+            }
             f.ankle=Vector3.LerpUnclamped(f.ankle,goal,1-Mathf.Exp(-dt*(f.down?94:28)));
             // Solve the knee on the intersection of the thigh and shin spheres.
             // Use the existing knee plane to preserve kicking direction.

@@ -168,6 +168,28 @@ namespace Gladiators
             }
             return varied&&prior==span;
         }
+        void VerifyTechnique(int id){
+            foreach(int track in new[]{4,5,6,7,8,12,13}){
+                left.BeginRound();
+                Demo(track,track<12?0:left.fighter.combos[track-12].keys.Length-1);
+                var action=demonstrator.attack;
+                int span=left.Ticks(track);
+                Check(action.LastBeat<=span,"Release timing "+id+"/"+track);
+                Vector3 previous=Vector3.zero;
+                for(int tick=0;tick<=span;tick+=2){
+                    float phase=StrikeAge(left.fighter,track,tick,span)/span;
+                    left.Drive(demonstrator,tick,1f/30);
+                    left.Animate(track,phase,1f/30,0);
+                    var position=left.FaceCenter;
+                    Check(Mathf.Abs(position.x)<10&&Mathf.Abs(left.Tip.y)<10&&
+                        (tick==0||Vector3.Distance(previous,position)<.65f),"Technique continuity "+id+"/"+track+"/"+tick);
+                    previous=position;
+                }
+                Check(left.ValidPose(),"Technique reach "+id+"/"+track);
+            }
+            demoAge=-1;
+            left.BeginRound();
+        }
         void VerifyReactions(int id){
             var victim=new Combatant(left.fighter,1);
             var h=new Duel.ContactReport{target=victim,damage=12,zone="HEAD"};
@@ -248,6 +270,7 @@ namespace Gladiators
                 if(comparePoses){
                     Check(left.CheckReference(Path.Combine(references,i+".bin"))<10,"Windows pose drift "+i);
                 }
+                VerifyTechnique(i);
                 VerifyReactions(i);
                 VerifyFootwork(i);
                 Check(left.ValidLoops(),"Motion loop endpoints "+i);

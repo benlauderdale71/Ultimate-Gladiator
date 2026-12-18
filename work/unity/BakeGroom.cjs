@@ -46,7 +46,7 @@ async function groom(id){
     const lip=[4,7,11,14,15,16].includes(id)&&y< -36&&y> -58&&w<32&&y< -39-.26*w&&y> -50-.37*w
     const chin=[4,7,11,14,16].includes(id)&&y< -69&&y> -102&&w<(id===7?45:19)
     const jaw=id===7&&w>33&&w<58&&y< -24&&y> -87&&w>51+.32*y
-    const locks=id===3&&depth[i]>29&&y< -84&&y> -226&&w<64+.15*y
+    const locks=id===3&&depth[i]>18&&y< -76&&y> -226&&w<70+.14*y
     const curl=id===7&&y< -81&&y> -131&&w<50
     if(!(brow||lip||chin||jaw||locks||curl))continue
     const {a,b,c,s,u,h}=hits[i]
@@ -57,7 +57,7 @@ async function groom(id){
     if(!locks&&!curl&&(!(light>14&&light<(id===15?115:id===7?63:95))||red-blue>43||blue-red>28))continue
     if(locks&&(light<26||light>162||blue>red+8))continue
     if(curl&&light>56)continue
-    if(rnd()>(locks?.245:curl?.39:brow?.5:lip?.73:.42))continue
+    if(rnd()>(locks?.50:curl?.39:brow?.5:lip?.73:.42))continue
     const buf=Buffer.alloc(12)
     buf.writeUInt16LE(a);buf.writeUInt16LE(b,2);buf.writeUInt16LE(c,4)
     buf[6]=Math.floor(s*255);buf[7]=Math.floor(u*255)

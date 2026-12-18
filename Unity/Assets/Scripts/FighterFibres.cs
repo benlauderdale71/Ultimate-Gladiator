@@ -32,7 +32,7 @@ namespace Gladiators
                     float length=r.ReadByte()*.0000625f,bend=(r.ReadByte()-128)/64f;
                     float pick=r.ReadByte()/255f;
                     int style=r.ReadByte();
-                    if(style==2)length=.016f+.037f*pick;
+                    if(style==2)length=.019f+.044f*pick;
                     if(style==3)length=.005f+.006f*pick;
                     anchors[j]=3*a;anchors[j+1]=3*b;anchors[j+2]=3*c;
                     anchors[j+3]=s;anchors[j+4]=t;anchors[j+5]=h;
@@ -108,7 +108,7 @@ namespace Gladiators
                     bool longHair=p[i+10]==-3,curled=p[i+10]==-4;
                     float tilt=p[i+7];
                     if(longHair){
-                        tilt=.84f*tilt+.061f*wave-.15f*flow+wind;
+                        tilt=.59f*tilt+.046f*wave-.15f*flow+wind;
                         // Let the chin locks clear the crest of the braid.
                         nn=Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f).normalized;
                     }

@@ -8,6 +8,7 @@ public static class CombatBatch
 {
     public static void Verify()=>Run("Verify arena and fighters");
     public static void Record()=>Run("Record motion study");
+    public static void RecordRoster()=>Run("Record all 20 techniques");
     static void Run(string item){
         if(!Application.isBatchMode)throw new System.InvalidOperationException("Batch mode only");
         EditorSceneManager.OpenScene("Assets/Scenes/Gladiators.unity");
