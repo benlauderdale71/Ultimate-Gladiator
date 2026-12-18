@@ -1,0 +1,174 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gladiators
+{
+    internal sealed partial class FighterView
+    {
+        // All corrections live in the fighter's unmirrored frame (+X forward).
+        // The exact damped oscillator solution is independent of render frequency.
+        internal struct Spring {
+            public float value,speed;
+            public void Push(float impulse){speed=Mathf.Clamp(speed+impulse,-1650,1650);}
+            public void Step(float goal,float frequency,float damping,float dt){
+                if(dt<=0)return;
+                float x=value-goal,c=Mathf.Cos(frequency*dt),s=Mathf.Sin(frequency*dt);
+                float y=(speed+damping*x)/frequency,decay=Mathf.Exp(-damping*dt);
+                value=goal+decay*(x*c+y*s);
+                speed=decay*((y*frequency-damping*x)*c-(x*frequency+damping*y)*s);
+            }
+        }
+        Spring spine,neck,sink,twist;
+        Vector3 wear;
+        Vector2 gaze;
+        internal Vector3 Wear=>wear;
+        internal float lookHeight;
+        internal void BeginRound(){
+            ResetDynamics();wear=Vector3.zero;gaze=Vector2.zero;
+        }
+        void UpdateExpression(float dt){
+            // Short eye movements with a dwell between targets. Keep the
+            // displacement in millimetres so different eye spacing is safe.
+            float cycle=(time+.171f*fighter.id)*.88f;
+            float beat=Mathf.Floor(cycle);
+            float dx=.91f*Mathf.Sin(beat*5.91f+fighter.id*1.14f);
+            float dy=.41f*Mathf.Sin(beat*2.91f+fighter.id*1.72f);
+            var aim=new Vector2(dx,Mathf.Clamp(dy+lookHeight,-1.55f,1.55f));
+            gaze=Vector2.LerpUnclamped(gaze,aim,1-Mathf.Exp(-39*dt));
+            skin.SetVector("_FocusOffset",new Vector4(gaze.x,gaze.y,0,0));
+            skin.SetVector("_WearZones",wear*(blood>0?Mathf.Min(1,blood*4):0));
+        }
+        Matrix4x4 upper,skull;
+        bool dynamicPose;
+        readonly List<int>[] soles={new List<int>(),new List<int>()};
+        readonly Vector3[] soleCenters=new Vector3[2];
+        Vector2[] influence;
+        internal Vector3 Sole(int side)=>root.TransformPoint(soleCenters[side]);
+        internal float Brace=>sink.value;
+        internal float HeadPitch=>neck.value;
+        internal float BodyPitch=>spine.value;
+
+        void MapBody(){
+            influence=new Vector2[rest.Length];
+            for(int i=0;i<rest.Length;i++){
+                var p=rest[i];
+                if(p.y<.025f)soles[p.x<0?0:1].Add(i);
+                float face=joints[i*4]==headIndex?1:0;
+                float collar=Ramp(eyePoint.y-.235f,eyePoint.y-.10f,p.y);
+                float head=Mathf.Max(face,collar*Ramp(.178f,.109f,Mathf.Abs(p.x)));
+                influence[i]=new Vector2(Ramp(.78f,1.17f,p.y),head);
+            }
+            foreach(var foot in soles)if(foot.Count<8)throw new System.IO.InvalidDataException("Sole "+fighter.title);
+        }
+        void MeasureFeet(){
+            for(int side=0;side<2;side++){
+                float low=10;
+                foreach(int i in soles[side])low=Mathf.Min(low,points[i].y);
+                float sum=0,x=0,z=0;
+                foreach(int i in soles[side]){
+                    var p=points[i];
+                    float w=Mathf.Clamp01(1-(p.y-low)/.044f);
+                    x+=w*p.x;z+=w*p.z;sum+=w;
+                }
+                soleCenters[side]=new Vector3(x/sum,low,z/sum);
+            }
+        }
+        internal void ResetDynamics(){
+            spine=neck=sink=twist=default;
+            dynamicPose=false;
+            upper=skull=Matrix4x4.identity;
+        }
+        internal void Respond(Duel.ContactReport hit,bool defending){
+            float force=Mathf.Clamp(.48f+.024f*hit.damage+.011f*hit.absorbed+
+                (hit.finisher?.25f:0),.42f,1.35f);
+            if(!defending){
+                // A parried swing recoils harder than an unopposed cut.
+                if(hit.parried||hit.blocked){
+                    spine.Push(hit.parried?118:44);twist.Push(hit.parried?-132:-57);
+                }
+                return;
+            }
+            if(!hit.blocked&&hit.damage>0){
+                int zone=hit.zone=="HEAD"?0:hit.zone=="LEGS"?2:1;
+                wear[zone]=Mathf.Clamp01(wear[zone]+hit.damage*.028f);
+            }
+            force*=Mathf.Clamp(1.14f-fighter.stats.armor*.0026f,.81f,1.12f);
+            if(hit.blocked){
+                float brace=hit.parried?.42f:.79f;
+                spine.Push(91*brace);neck.Push(-44*brace);sink.Push(485*brace);
+            }else if(hit.zone=="HEAD"){
+                neck.Push(342*force);spine.Push(112*force);twist.Push(-81*force);
+            }else if(hit.zone=="LEGS"){
+                sink.Push(1250*force);spine.Push(-91*force);neck.Push(60*force);
+            }else{
+                spine.Push(-147*force);neck.Push(87*force);sink.Push(704*force);twist.Push(87*force);
+            }
+        }
+        internal void Drive(Combatant actor,float age,float dt){
+            if(actor==null||classic||illustrated||actor.hp<=0){ResetDynamics();return;}
+            var attack=actor.attack;
+            float pulse=0,rotation=0,drop=0;
+            if(attack!=null&&!attack.ranged){
+                // Shift weight back while loading the strike, then rotate
+                // through the nearest contact. The feet remain independent.
+                for(int i=0;i<attack.Count;i++){
+                    float t=age-attack.Beat(i);
+                    float spacing=i==0?attack.Beat(0):attack.Beat(i)-attack.Beat(i-1);
+                    float windup=Mathf.Min(6,spacing*.67f);
+                    float load=Ramp(-windup-2,-windup,t)*(1-Ramp(-windup,-1,t));
+                    float drive=Ramp(-windup,-1,t)*(1-Ramp(0,5,t));
+                    pulse+=drive-.55f*load;
+                    rotation+=(i%2==0?1:-1)*(drive-.8f*load);
+                }
+                float weight=attack.finisher!=null?1.2f:attack.special!=null?1:
+                    attack.key=='a'?.48f:attack.key=='s'?.71f:.95f;
+                pulse*=weight;rotation*=weight;
+                if(attack.key=='s'&&attack.special==null&&attack.finisher==null){
+                    string move=fighter.moves[1];
+                    if(move=="Kick"||move=="Boot"||move=="Knee")pulse*=-.68f;
+                }
+                drop=7*Mathf.Abs(pulse);
+            }
+            float run=Mathf.Clamp(actor.vx*actor.direction/Mathf.Max(.1f,fighter.speed),-1,1);
+            float lean=actor.dash>0?2.5f:actor.blocking?1.4f:1.48f*run;
+            float torque=2.6f+.017f*fighter.stats.strength;
+            spine.Step(-lean-2.7f*pulse,24,24,dt);
+            neck.Step(.48f*lean+.96f*pulse,31,21,dt);
+            twist.Step(torque*rotation,25,21,dt);
+            sink.Step(drop+(actor.blocking?15:0),22,20,dt);
+            dynamicPose=Mathf.Abs(spine.value)+Mathf.Abs(neck.value)+Mathf.Abs(twist.value)+Mathf.Abs(sink.value)>.002f;
+        }
+        static Matrix4x4 Around(Vector3 point,Quaternion q,Vector3 translation){
+            return Matrix4x4.TRS(point+translation-q*point,q,Vector3.one);
+        }
+        void PositionBody(){
+            if(!dynamicPose)return;
+            var hip=pose[0].MultiplyPoint3x4(pivot);
+            var hinge=pose[headIndex].MultiplyPoint3x4(eyePoint+new Vector3(0,-.121f,.073f));
+            var chest=Quaternion.Euler(0,Mathf.Clamp(twist.value,-6,6),Mathf.Clamp(spine.value,-6,6));
+            upper=Around(hip,chest,Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
+            skull=upper*Around(hinge,Quaternion.Euler(0,-twist.value*.41f,Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
+            for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];
+        }
+        Vector3 PoseAnchor(Vector3 p,int bone,Vector3 bind){
+            if(!dynamicPose)return p;
+            if(bone==headIndex)return skull.MultiplyPoint3x4(p);
+            return Vector3.LerpUnclamped(p,upper.MultiplyPoint3x4(p),Ramp(.78f,1.17f,bind.y));
+        }
+        void ApplyBody(){
+            if(!dynamicPose)return;
+            for(int i=0;i<points.Length;i++){
+                Vector2 w=influence[i];
+                if(w.x<=0)continue;
+                var p=points[i];var n=normals[i];
+                var a=upper.MultiplyPoint3x4(p);var b=upper.MultiplyVector(n);
+                if(w.y>0){
+                    a=Vector3.LerpUnclamped(a,skull.MultiplyPoint3x4(p),w.y);
+                    b=Vector3.LerpUnclamped(b,skull.MultiplyVector(n),w.y);
+                }
+                points[i]=Vector3.LerpUnclamped(p,a,w.x);
+                normals[i]=Vector3.LerpUnclamped(n,b,w.x);
+            }
+        }
+    }
+}

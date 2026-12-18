@@ -10,6 +10,8 @@ namespace Gladiators
         FighterView left, right;
         Camera eye;
         Transform plate, shadowL, shadowR;
+        readonly Transform[] soleShadows=new Transform[4];
+        readonly System.Collections.Generic.List<Duel.ContactReport> pendingContacts=new System.Collections.Generic.List<Duel.ContactReport>(6);
         Texture2D photo;
         Material backdrop, shade;
         ArenaEffects fx;
@@ -113,6 +115,7 @@ namespace Gladiators
             plate=Primitive(PrimitiveType.Quad,transform,backdrop,"Arena artwork");
             shadowL=Primitive(PrimitiveType.Quad,transform,shade,"Left contact");
             shadowR=Primitive(PrimitiveType.Quad,transform,shade,"Right contact");
+            for(int i=0;i<4;i++)soleShadows[i]=Primitive(PrimitiveType.Quad,transform,shade,"Sole "+i);
             LoadArena();
             Choose();
             Present(0);
@@ -137,6 +140,8 @@ namespace Gladiators
             if(right==null || right.fighter.id!=cpu) {
                 right?.Dispose(); right=new FighterView(roster.fighters[cpu],transform);
             }
+            pendingContacts.Clear();
+            left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
         }
         void StartMatch(bool drill,bool first=true)
@@ -151,12 +156,16 @@ namespace Gladiators
             stopped=false;
             if(drill)duel.left.energy=100;
             duel.OnContact+=Impact;
+            pendingContacts.Clear();
+            left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
             intro=drill?28:66;result=0;
             input=default;accumulator=0;paused=false;
         }
         void Impact(Duel.ContactReport h){
-            fx.Impact(h,gore,h.target==duel.left?left.root.position:right.root.position);
+            pendingContacts.Add(h);
+            (h.target==duel.left?left:right).Respond(h,true);
+            (h.source==duel.left?left:right).Respond(h,false);
             if(!h.blocked&&gore>0){
                 var attacker=h.source==duel.left?left:right;
                 attacker.weaponBlood=Mathf.Clamp01(attacker.weaponBlood+h.damage*.032f);
@@ -245,8 +254,18 @@ namespace Gladiators
             Shader.SetGlobalFloat("_ContactQuality",grade==2||reduced?0:1);
             Shader.SetGlobalFloat("_Preview",armory?1:0);
             Shader.SetGlobalFloat("_StudioLight",armory?studio:0);
+            if(!menu){
+                fx.Clearance(left,right,poseDt);
+                foreach(var contact in pendingContacts){
+                    var target=contact.target==duel.left?left:right;
+                    fx.Impact(contact,gore,fx.ContactPoint(contact,target));
+                }
+                pendingContacts.Clear();
+            }
+            FootShadows(left,0,true);
+            FootShadows(right,2,!armory);
             fx.Begin(clock,dt,fighterClock,armory,grade==2||reduced);
-            if(!menu){fx.Clearance(left,right,poseDt);
+            if(!menu){
                 fx.Trail(duel.left,left,0,projection,hitStop?0:Alpha);
                 fx.Trail(duel.right,right,1,projection,hitStop?0:Alpha);}
             fx.End();
@@ -258,6 +277,18 @@ namespace Gladiators
             lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.63f;
             floorPass.enabled=!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
+        }
+        void FootShadows(FighterView view,int first,bool visible){
+            for(int i=0;i<2;i++){
+                var shadow=soleShadows[first+i];
+                var foot=view.Sole(i);
+                bool active=visible&&!view.illustrated&&!view.classic&&foot.y<.21f;
+                if(active!=shadow.gameObject.activeSelf)shadow.gameObject.SetActive(active);
+                if(!active)continue;
+                float weight=1-Mathf.SmoothStep(0,1,Mathf.Max(0,foot.y)/.21f);
+                shadow.localPosition=new Vector3(foot.x,-.004f,1.35f);
+                shadow.localScale=new Vector3(.49f*view.fighter.stature*weight,.058f*weight,1);
+            }
         }
         static int Cel(Combatant a){
             if(a==null)return 0;
@@ -347,6 +378,14 @@ namespace Gladiators
                     }
                 }
             }
+            float actionAge=0;
+            if(actor?.attack!=null){
+                var a=actor.attack;
+                float sub=duel.freeze>0||a!=last.attack?1:Alpha;
+                actionAge=Mathf.Lerp(last.phase*a.total,a.age,sub);
+            }
+            view.lookHeight=actor==null?0:((side==1?duel.right:duel.left).y-actor.y)*.87f;
+            view.Drive(actor,actionAge,dt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);
                 phase=StrikeAge(view.fighter,clip,phase*span,span)/span;

@@ -5,7 +5,7 @@ namespace Gladiators
 {
     internal sealed partial class FighterView
     {
-        internal Vector3 Bone(int i,Vector3 location)=>root.TransformPoint(pose[i].MultiplyPoint3x4(location));
+        internal Vector3 Bone(int i,Vector3 location)=>root.TransformPoint(PoseAnchor(pose[i].MultiplyPoint3x4(location),i,location));
         internal Equipment Gear=>gear;
     }
 
@@ -111,6 +111,24 @@ namespace Gladiators
         readonly List<Vector4> probes=new List<Vector4>(86);
         float depth;
         static readonly float[] radii={.169f,.152f,.17f,.162f,.102f,.156f,.109f,.081f,.071f,.107f,.084f,.086f};
+        internal Vector3 ContactPoint(Duel.ContactReport hit,FighterView target){
+            int facing=hit.target.direction;
+            float size=target.fighter.stature;
+            if(target.illustrated)return target.root.position+new Vector3(facing*.10f,hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f,0);
+            var p=profiles[target.fighter.id];
+            Vector3 At(int k)=>target.Bone(p.joint[k],p.anchor[k]);
+            if(hit.blocked){
+                if(target.Gear.HasShield)return target.Gear.ShieldCenter;
+                var a=At(8);var b=At(14);
+                return (a.x-b.x)*facing>0?a:b;
+            }
+            if(hit.zone=="HEAD")return target.root.TransformPoint(target.FaceCenter)+new Vector3(.029f*facing,-.032f,0)*size;
+            if(hit.zone=="LEGS"){
+                var a=At(10);var b=At(16);
+                return ((a.x-b.x)*facing>0?a:b)+Vector3.right*(.059f*facing*size);
+            }
+            return Vector3.Lerp(At(2),At(3),.54f)+Vector3.right*(.126f*facing*size);
+        }
         void Probe(FighterView attacker,FighterView defender,int sign){
             var profile=profiles[defender.fighter.id];
             capsules.Clear();probes.Clear();

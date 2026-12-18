@@ -111,7 +111,7 @@
      float3 wrap=(lerp(((float3)dot(geomN,l)),((float3)(ndl)),float3(.32,.62,.82))+diffusion)/(1.0+diffusion);
      float3 direct=lerp(((float3)max(0.0,ndl*.958+.042)),clamp(wrap,0.0,1.0),skin);
      float3 ambient=lerp(float3(.133,.124,.124),float3(.23,.291,.389),.5+.5*n.y);
-     ambient+=.035*armory+ndf*fillTint;
+     ambient*=float3(.84,.82,.81);ambient+=.016*armory+.70*ndf*fillTint;
      float3 trans=lerp(((float3)(.135)),float3(.39,.24,.19),skin);
      light=ambient+direct*key*lerp(trans,((float3)(1.0)),shade);
      float3 col=albedo*light*(1.0-.86*metal);
@@ -133,8 +133,8 @@
      float gleam=exp(-inlay*inlay/(.001+.039*r*r));
      float3 root=sqrt(max(((float3)(0.0)),albedo));
      col+=accent*(kicker*(.033+.49*root+.24*metal+.14*rim)+(.11+albedo)*metal*gleam*(1.0-r));
-     col+=root*(rim*cloth*.32+skin*float3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
-     col+=rim*fillTint*(.103+.13*ndf);
+     col+=root*(rim*cloth*.18+skin*float3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
+     col+=rim*fillTint*(.057+.083*ndf);
      return col*lerp(((float3)(ao)),lerp(float3(.26,.13,.115),((float3)(1.0)),ao),skin);
    }
    float3 film9(float3 x){
@@ -176,6 +176,7 @@
      return lerp(color,glaze,mask*min(1.0,amount*4.8));
    }
 
+#include "Portrait.cginc"
 float4 fragment10(StageVertex IN):SV_Target {
     float3 vPosition=IN.view, vLocal=IN.rest, restN=IN.bindNormal, N=IN.normal;
     float2 mapped=flipUV(IN.uv);
@@ -183,7 +184,8 @@ float4 fragment10(StageVertex IN):SV_Target {
     float4 complexion=float4(_Complexion.x+4*_Complexion.y,0,_Complexion.z,frac(_Fighter*.618033989));
     float4 skinFit10=float4((_Eyes.x+_Eyes.y)*.5,_Eyes.z,(_Eyes.w+_OtherEye)*.5,max(1,_Eyes.y-_Eyes.x));
     float4 lids10=float4(_Blink,.41*sin(_ArenaTime*2.22+_Fighter),.33*sin(_ArenaTime*2.7+2.4*_Fighter),_OtherEye);
-    float4 stains=float4(_Blood,_Blood,_Blood,complexion.w);
+    float3 strikeWear=lerp(_WearZones,float3(_WearZones.z,_WearZones.z,_WearZones.z),1-smoothstep(.61,.97,vLocal.y));
+    float4 stains=float4(min(float3(1,1,1),.23*_Blood+strikeWear),complexion.w);
     float role9=_Fighter,integrity=_Integrity,flush=_Effort,spark=_Impact;
     float3 geomN=normalize(N);
     if(geomN.z<0.0)geomN=-geomN;
@@ -278,7 +280,8 @@ float4 fragment10(StageVertex IN):SV_Target {
       float irisL=length(eL-float2(lids10.y,lids10.z));
       float2 lightL=eL-float2(lids10.y+1.45,lids10.z+1.96);
       glint=max(glint,eye*(exp(-.83*dot(lightL,lightL))+.23*exp(-.28*dot(eL+float2(2.15,1.15),eL+float2(2.15,1.15)))));
-      d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
+      cornea(eL,mapped,tuL,tvL,sxL,syL,safeL,apertureL,densityL,d,glint);
+d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     }
  }
 
@@ -337,6 +340,8 @@ float4 fragment10(StageVertex IN):SV_Target {
     ao=min(ao,1.0-sheltered*(.42-.12*skin))*(1.0-.083*sheltered);
     rough+=metal*(.092*sheltered-.047*ridge)+.036*cloth*sheltered;
     albedo*=1.0-sheltered*(.085*cloth+.106*metal);
+    skinDetail(frame,vLocal,faceMM,complexion.w,flesh,skin,flush,albedo,n,rough);
+    garmentDetail(frame,vLocal,dx,dy,cloth,metal,sheltered,albedo,rough,n);
     float oil=skin*(.25+.40*flush+.26*face+.22*patina);
     albedo*=1.0+skin*((patina-.5)*.092+float3(.077,-.079,-.053)*(.27+.47*cheek+.73*flush));
     rough=lerp(rough,.553-.188*oil-.28*pore-.18*facialShine,.69*skin);
@@ -347,6 +352,6 @@ float4 fragment10(StageVertex IN):SV_Target {
     float3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
     col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
-    col=lerp(col,float3(1.0,.69,.32),spark*.54);
+    col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
     return float4(GammaToLinearSpace(film9(col)),1);
 }

@@ -102,11 +102,10 @@ namespace Gladiators
         }
         public void Reset(){depth=lastHeight[0]=lastHeight[1]=0;spray.Clear();count[0]=count[1]=0;nextStep[0]=nextStep[1]=0;}
         public void ClearBlood(){spray.RemoveAll(d=>d.red);}
-        public void Impact(Duel.ContactReport hit,int gore,Vector3 seat){
-            ContactSound(hit,gore,seat.x);
+        public void Impact(Duel.ContactReport hit,int gore,Vector3 point){
+            ContactSound(hit,gore,point.x);
             Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
-            var target=hit.target;
-            var point=new Vector3(seat.x-target.direction*.10f,seat.y+(hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f),-.54f);
+            point.z=-.54f;
             bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
             for(int j=0;j<(bleed?gore*12+8:12);j++){
                 bool red=bleed&&j>4;

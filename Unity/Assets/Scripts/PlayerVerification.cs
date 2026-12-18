@@ -72,7 +72,32 @@ namespace Gladiators
 #if UNITY_EDITOR
         // Capture the in-engine models without the HUD, in roster order.
         const int Tile=384;
+        Texture2D actionSheet;
         Texture2D proof;
+        void CaptureAttack(int id){
+            const int w=448,h=252;
+            if(!actionSheet)actionSheet=new Texture2D(4*w,5*h,TextureFormat.RGB24,false);
+            var before=RenderTexture.active;
+            var full=RenderTexture.GetTemporary(2*w,2*h,24,RenderTextureFormat.ARGB32);
+            var tile=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32);
+            var oldAspect=eye.aspect;
+            try{
+                eye.targetTexture=full;eye.aspect=w/(float)h;
+                eye.Render();
+                Graphics.Blit(full,tile);
+                RenderTexture.active=tile;
+                actionSheet.ReadPixels(new Rect(0,0,w,h),id%4*w,(4-id/4)*h,false);
+                if(id==19){
+                    actionSheet.Apply(false);
+                    File.WriteAllBytes(Path.Combine(Application.dataPath,"../Logs/Strikes.jpg"),actionSheet.EncodeToJPG(91));
+                    Destroy(actionSheet);
+                }
+            }finally{
+                eye.targetTexture=null;eye.aspect=oldAspect;eye.ResetAspect();
+                RenderTexture.active=before;
+                RenderTexture.ReleaseTemporary(tile);RenderTexture.ReleaseTemporary(full);
+            }
+        }
         void CaptureWarrior(int id){
             if(!proof)proof=new Texture2D(5*Tile,4*Tile,TextureFormat.RGB24,false);
             var old=RenderTexture.active;
@@ -129,6 +154,32 @@ namespace Gladiators
             }
             return varied&&prior==span;
         }
+        void VerifyReactions(int id){
+            var victim=new Combatant(left.fighter,1);
+            var h=new Duel.ContactReport{target=victim,damage=12,zone="HEAD"};
+            left.BeginRound();left.Respond(h,true);left.Drive(victim,0,.05f);
+            Check(left.HeadPitch>1&&left.Wear.x>0&&left.Wear.y==0,"Head recoil "+id);
+            float neck=left.HeadPitch;
+            left.Drive(victim,0,0);
+            Check(neck==left.HeadPitch,"Stopped reaction "+id);
+            left.BeginRound();h.zone="TORSO";
+            left.Respond(h,true);left.Drive(victim,0,.05f);
+            Check(left.BodyPitch<0&&left.Wear.y>0,"Body recoil "+id);
+            float drop=left.Brace;
+            left.BeginRound();h.zone="LEGS";
+            left.Respond(h,true);left.Drive(victim,0,.05f);
+            Check(left.Brace>drop&&left.Wear.z>0,"Leg recoil "+id);
+            float low=left.Brace;
+            left.BeginRound();left.Respond(h,true);
+            for(int i=0;i<6;i++)left.Drive(victim,0,1f/120);
+            Check(Mathf.Abs(low-left.Brace)<.001f,"Frame rate dependence "+id);
+            left.BeginRound();h.blocked=true;
+            left.Respond(h,true);left.Drive(victim,0,.05f);
+            Check(left.BodyPitch>0&&left.Wear==Vector3.zero,"Guard "+id);
+            for(int i=0;i<60;i++)left.Drive(victim,0,Tick);
+            Check(Mathf.Abs(left.BodyPitch)<.001f&&Mathf.Abs(left.Brace)<.001f,"Settle "+id);
+            left.BeginRound();
+        }
         IEnumerator Verify(){
             high=true;
             var references=Path.GetFullPath(Path.Combine(Application.dataPath,
@@ -157,6 +208,7 @@ namespace Gladiators
                 if(comparePoses){
                     Check(left.CheckReference(Path.Combine(references,i+".bin"))<10,"Windows pose drift "+i);
                 }
+                VerifyReactions(i);
                 Check(left.ValidLoops(),"Motion loop endpoints "+i);
                 for(int route=0;route<2;route++){
                     Demo(12+route);
@@ -195,9 +247,19 @@ namespace Gladiators
                 var frame=eye.projectionMatrix*eye.worldToCameraMatrix;
                 var anchor=fx.StageMatrix;
                 var background=plate.localToWorldMatrix;
+                bool captured=false;
                 for(int t=0;t<106;t++){
                     input.f=t==0;TickDuel();
                     Present(Tick);
+                    if(!captured&&!string.IsNullOrEmpty(Readout)){
+                        captured=true;
+                        Check(left.ValidPose()&&right.ValidPose(),"Contact pose "+i);
+                        Check(pendingContacts.Count==0,"Unresolved impact "+i);
+                        Check(left.Sole(0).sqrMagnitude<50&&left.Sole(1).sqrMagnitude<50,"Boot positions "+i);
+#if UNITY_EDITOR
+                        CaptureAttack(i);
+#endif
+                    }
                     Check(frame==eye.projectionMatrix*eye.worldToCameraMatrix,"Camera during strike "+i);
                 }
                 Check(fx.StageMatrix==anchor&&plate.localToWorldMatrix==background,"Arena drift "+i);

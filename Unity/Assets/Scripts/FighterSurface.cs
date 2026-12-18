@@ -11,7 +11,7 @@ namespace Gladiators
         public bool capture=true, classic, illustrated, high, ultra, gearHidden;
         public int cel;
         public float blood,weaponBlood,integrity=1,velocity;
-        public Vector3 FaceCenter => pose[headIndex].MultiplyPoint3x4(eyePoint);
+        public Vector3 FaceCenter => PoseAnchor(pose[headIndex].MultiplyPoint3x4(eyePoint),headIndex,eyePoint);
         public Vector3 Tip => gear.Tip;
         public bool FullMaps => streamed==3;
         MeshRenderer visual;
@@ -56,10 +56,18 @@ namespace Gladiators
                     // The Agojie's shoulder ornament pivots at the clavicle.
                     // Keep the whole raised piece clear of the neck cutoff.
                     bool shoulder=id==19&&p.x<-.152f&&y>1.459f;
-                    // The Viking's braid extends to the breastplate. A hard
-                    // transition at the neck pulls the lower half sideways.
-                    if(id==3&&y<=skull.y-.18f&&y>1.15f&&x<.117f&&z>.18f){
-                        float w=Ramp(1.15f,skull.y-.18f,y)*Ramp(.18f,.232f,z)*Ramp(.117f,.071f,x);
+                    // Thicken the narrow stem where the ornament emerges
+                    // from the sash. Keep its flared end and the sleeve intact.
+                    if(id==19&&y>1.357f&&y<1.516f){
+                        float stemX=-.124f-.425f*(y-1.367f);
+                        float stemZ=.104f-.63f*(y-1.367f)-.33f*Mathf.Max(0,y-1.435f);
+                        if(Mathf.Abs(p.x-stemX)<.014f&&Mathf.Abs(z-stemZ)<.017f)
+                            rest[i]+=.004f*normal[i]*Ramp(1.357f,1.375f,y)*Ramp(1.516f,1.49f,y);
+                    }
+                    // Blend from the chest to the chin over the full length
+                    // of the Viking's beard, including the former neck cut.
+                    if(id==3&&y<skull.y-.025f&&y>1.15f&&x<.117f&&z>.18f){
+                        float w=Ramp(1.165f,skull.y-.045f,y)*Ramp(.18f,.219f,z)*Ramp(.117f,.083f,x);
                         if(w>0)beardBlend.Add((i,w));
                     }
                     else if(shoulder||(y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
@@ -139,6 +147,7 @@ namespace Gladiators
             var selected=ultra&&detailShader?detailShader:basicShader;
             if(skin.shader!=selected){skin.shader=selected;BindSurface();}
             Stream();
+            UpdateExpression(dt);
             float blink=Mathf.Repeat(time*60+73*fighter.id+53,173+(fighter.id*23)%96);
             skin.SetFloat("_Blink",Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,3.8f,blink)*(1-Ramp(4.3f,10.4f,blink))));
             skin.SetFloat("_Blood",blood);skin.SetFloat("_Integrity",integrity);
@@ -149,7 +158,7 @@ namespace Gladiators
             foreach(int i in shoulderDetail){
                 // Bone 32 is the right clavicle on this rig. The binding
                 // flexes during a forward thrust, with up to 37 mm of play.
-                var delta=pose[32].MultiplyPoint3x4(rest[i])-points[i];
+                var delta=PoseAnchor(pose[32].MultiplyPoint3x4(rest[i]),32,rest[i])-points[i];
                 float w=.037f/Mathf.Sqrt(.037f*.037f+delta.sqrMagnitude);
                 points[i]+=w*delta;
                 normals[i]=Vector3.LerpUnclamped(normals[i],pose[32].MultiplyVector(normal[i]),w).normalized;
@@ -157,11 +166,13 @@ namespace Gladiators
             foreach(var strand in beardBlend){
                 int i=strand.vertex;
                 // Limit the pull during an axe swing so the tip stays on the chest.
-                var delta=pose[headIndex].MultiplyPoint3x4(rest[i])-points[i];
-                float weight=strand.weight*.048f/Mathf.Sqrt(.048f*.048f+delta.sqrMagnitude);
+                var delta=PoseAnchor(pose[headIndex].MultiplyPoint3x4(rest[i]),headIndex,rest[i])-points[i];
+                float loose=1-strand.weight;
+                float weight=strand.weight*.094f/Mathf.Sqrt(.094f*.094f+loose*loose*delta.sqrMagnitude);
                 points[i]+=delta*weight;
                 normals[i]=Vector3.LerpUnclamped(normals[i],pose[headIndex].MultiplyVector(normal[i]),weight).normalized;
             }
+            if(blood<=0&&flash==0)wear=Vector3.zero;
             float speed=Mathf.Clamp(velocity,-1,1),step=Mathf.Min(2.5f,dt*60);
             lag+=(speed-lastSpeed)*.34f;lastSpeed=speed;
             lag=(lag-flow*.18f*step)*Mathf.Pow(.665f,step);

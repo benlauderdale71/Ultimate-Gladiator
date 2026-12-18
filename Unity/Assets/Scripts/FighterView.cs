@@ -128,6 +128,7 @@ namespace Gladiators
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
+            MapBody();
             Sample(0,0,1);
             string[] names={"Left hand","Right hand","Weapon","Shield"};
             for(int k=0;k<4;++k) {
@@ -143,6 +144,7 @@ namespace Gladiators
         public void Animate(int next, float phase, float dt, int flash,bool overlap=false)
         {
             Sample(next,phase,dt);
+            PositionBody();
             for(int k=0;k<4;++k) {
                 var m=pose[bones+k];
                 sockets[k].localPosition=m.GetColumn(3);
@@ -190,7 +192,9 @@ namespace Gladiators
                 normals[i]=m.MultiplyVector(normal[i]).normalized;
             }
             ShapeLimbs();
+            ApplyBody();
             Deform(skinDelta,skinFlash);
+            MeasureFeet();
         }
         void BindSurface(){
             skin.SetVector("_Eyes",eyes);
