@@ -342,6 +342,21 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     albedo*=1.0-sheltered*(.085*cloth+.106*metal);
     skinDetail(frame,vLocal,faceMM,complexion.w,flesh,skin,flush,albedo,n,rough);
     garmentDetail(frame,vLocal,dx,dy,cloth,metal,sheltered,albedo,rough,n);
+    // Surface response from the signed, welded neighbourhood of this mesh.
+    float signedCurve=IN.surface.a*2.0-1.004;
+    float recess=smoothstep(.09,.84,-signedCurve);
+    float exposed=smoothstep(.17,.94,signedCurve);
+    float edgeMetal=metal*exposed*(1.0-sheltered);
+    float polishEdge=edgeMetal*(.36+.64*smoothstep(.28,.69,patina));
+    float protection=1.0-.84*skin-.92*eye;
+    float depthCut=recess*max(.08,protection);
+    ao*=1.0-depthCut*(.17+.19*sheltered);
+    albedo*=1.0+cloth*(.095*exposed-.18*recess)+.24*polishEdge;
+    albedo=lerp(albedo,sqrt(albedo)*float3(.83,.82,.79),polishEdge*.29);
+    rough+=.093*depthCut-.17*polishEdge;
+    // Keep cheek colour in shadow and a cooler, narrower oily highlight.
+    float temple=flesh*(1.0-socketShade)*smoothstep(21.0,44.0,mx);
+    albedo*=1.0+temple*float3(.075,-.038,-.062);
     float oil=skin*(.25+.40*flush+.26*face+.22*patina);
     albedo*=1.0+skin*((patina-.5)*.092+float3(.077,-.079,-.053)*(.27+.47*cheek+.73*flush));
     rough=lerp(rough,.553-.188*oil-.28*pore-.18*facialShine,.69*skin);
@@ -350,6 +365,21 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     float3 light;
     float3 thread=rotate10(frame,float3(0.0,1.0,0.0));
     float3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
+    // Separate the fighters from the scenery with a broad side key,
+    // grazing reflections on bevels and warm light through thin tissue.
+    float3 edgeLight=normalize(float3(-.81*sign(l.x),.51,-.33));
+    float grazed=saturate(dot(n,edgeLight));
+    float skySide=saturate(dot(n,normalize(float3(.39,.79,.48))));
+    float coolStage=(_Venue==1.0||_Venue==2.0)?1.0:0.0;
+    float3 border=lerp(float3(.46,.68,1.0),float3(1.0,.50,.21),coolStage);
+    col*=lerp(.74,1.15,smoothstep(-.29,.77,dot(geomN,l)))+.055*skySide;
+    col+=border*grazed*grazed*ao*(.082+.49*sqrt(albedo)+.49*metal+.12*cloth);
+    float3 reflected=reflect(-view10,n);
+    float ribbon=reflected.y-.26+.37*reflected.x;
+    float bandLight=exp2(-ribbon*ribbon/(.005+.08*rough*rough));
+    col+=float3(.85,.92,1.0)*bandLight*(.075+.23*edgeMetal)*metal*ao;
+    col+=float3(.46,.096,.041)*through*(.19+.81*grazed)*(1.0-saturate(dot(geomN,l)));
+    col+=float3(.066,.083,.102)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
     col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);

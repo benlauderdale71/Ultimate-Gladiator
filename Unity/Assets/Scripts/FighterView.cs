@@ -24,12 +24,22 @@ namespace Gladiators
                 if(r.ReadInt32()!=0x31424f41||r.ReadInt32()!=n||r.BaseStream.Length!=8+2*n)
                     throw new InvalidDataException("Surface data for "+fighter.title);
                 var colors=new Color32[n];
+                byte[] edges;
+                using(var artist=DesktopAssets.Reader("Ridges")){
+                    if(artist.ReadInt32()!=0x31524757)throw new InvalidDataException("Ridge format");
+                    artist.BaseStream.Position=4+fighter.id*4;
+                    int start=artist.ReadInt32(),end=artist.ReadInt32();
+                    if(end-start!=n)throw new InvalidDataException("Ridge count for "+fighter.title);
+                    artist.BaseStream.Position=start;
+                    edges=artist.ReadBytes(n);
+                    if(edges.Length!=n)throw new EndOfStreamException("Ridge data");
+                }
                 int recessed=0,thin=0;
                 for(int i=0;i<n;i++){
                     byte cavity=r.ReadByte(),transmission=r.ReadByte();
                     if(cavity>38)recessed++;
                     if(transmission>18)thin++;
-                    colors[i]=new Color32(cavity,transmission,255,255);
+                    colors[i]=new Color32(cavity,transmission,255,edges[i]);
                 }
                 // UV island boundaries can have incompatible normals. Both
                 // copies must contribute exactly zero to the curved edge.
@@ -192,6 +202,10 @@ namespace Gladiators
                 normals[i]=m.MultiplyVector(normal[i]).normalized;
             }
             ShapeLimbs();
+            if(engaged){
+                MeasureFeet();
+                Plant(0,skinDelta);Plant(1,skinDelta);
+            }
             ApplyBody();
             Deform(skinDelta,skinFlash);
             MeasureFeet();

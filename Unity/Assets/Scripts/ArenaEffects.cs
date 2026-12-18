@@ -112,8 +112,8 @@ namespace Gladiators
                 var style=profiles[hit.source.fighter.id];
                 float a=(Rand()-.5f)*(2.75f+style.arc*4)-style.angle,s=.65f+Rand()*2.7f;
                 spray.Add(new Drop{p=point,v=new Vector3((Mathf.Cos(a)+.4f)*hit.source.direction,Mathf.Sin(a)+.66f,0)*s,
-                    color=red?new Color(.36f+Rand()*.36f,.008f,.005f):hit.parried?new Color(.5f,1,1):new Color(1.5f,1.05f,.49f),
-                    radius=red?.006f+Rand()*(gore==2?.023f:.008f):.008f,red=red,life=red?1.45f:.14f+Rand()*.22f});
+                    color=red?new Color(.115f+Rand()*.17f,.003f,.002f):hit.parried?new Color(.5f,1,1):new Color(1.5f,1.05f,.49f),
+                    radius=red?.0028f+Rand()*(gore==2?.011f:.005f):.0036f,red=red,life=red?1.45f:.14f+Rand()*.22f});
             }
         }
         void Dot(Vector3 p,Vector2 axis,float radius,Color c,float softness=0){
@@ -166,7 +166,7 @@ namespace Gladiators
                         d.p.y=.018f-.14f*Rand();d.stain=true;d.life=7;d.v=Vector3.zero;d.p.z=.86f;}
                 }
                 spray[i]=d;var color=d.color;color.a=d.stain?.68f*Mathf.Min(1,d.life*.6f):Mathf.Min(1,d.life*6);
-                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:.03f),d.radius*(d.stain?.44f:1),color,d.stain?.36f:0);
+                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:.03f),d.radius*(d.stain?.44f:1),color,d.stain?.69f:d.red?.33f:.48f);
             }
         }
         public void Trail(Combatant p,FighterView model,int i,System.Func<float,float> project,float subframe){
@@ -192,7 +192,7 @@ namespace Gladiators
                 if(model.illustrated)tip=model.root.position+new Vector3(p.direction*.74f,1.12f,0);
                 tip.z=-.47f;
                 var history=traces[i];int n=count[i];
-                float life=heavy?.125f:.065f;
+                float life=heavy?.078f:.049f;
                 while(n>0&&traceClock-history[n-1].at>life)n--;
                 if(n>0&&(history[0].point-tip).sqrMagnitude>1.4f)n=0;
                 if(n==0||traceClock>history[0].at+.003f&&(history[0].point-tip).sqrMagnitude>.00009f){
@@ -207,13 +207,13 @@ namespace Gladiators
                     float speed=(u-v).magnitude/Mathf.Max(.001f,history[j-1].at-history[j].at);
                     float strength=fade*fade*pulse*Mathf.SmoothStep(0,1,(speed-1.2f)*.23f);
                     if(strength<.012f)continue;
-                    var glow=style.cold;glow.a=strength*(heavy?.53f:.27f);
-                    var core=style.hot;core.a=strength*.85f;
-                    Line(u,v,(heavy?.07f:.035f)*fade,glow,1);
+                    var glow=style.cold;glow.a=strength*(heavy?.28f:.16f);
+                    var core=style.hot;core.a=strength*.41f;
+                    Line(u,v,(heavy?.043f:.021f)*fade,glow,1);
                     Line(u,v,.012f*fade,core,.57f);
                 }
                 if(heavy&&pulse>0){
-                    var shine=style.hot;shine.a=.54f*pulse;
+                    var shine=style.hot;shine.a=.21f*pulse;
                     Dot(tip,Vector2.right*.132f,.092f,shine,1);
                 }
             }

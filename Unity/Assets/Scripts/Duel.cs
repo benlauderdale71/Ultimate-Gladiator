@@ -68,6 +68,8 @@ namespace Gladiators
     public struct InputFrame
     {
         public bool left, right, dash, jump, guard, a, s, d, e, f;
+        // Direction at key-down, separate from held movement for buffered attacks.
+        public int attackAxis;
     }
 
     public sealed class Projectile
@@ -84,6 +86,7 @@ namespace Gladiators
     {
         public char key;
         public int age, hit, total, range, struck = -1;
+        public int step; // -1 pull counter, +1 driving check
         public Move move;
         public Special special;
         public Combo finisher;
@@ -100,7 +103,7 @@ namespace Gladiators
     internal struct Button
     {
         public char key;
-        public int life;
+        public int life, step;
     }
 
     public sealed class Combatant
@@ -284,14 +287,15 @@ namespace Gladiators
                 p.jumpBuffered = input.jump;
                 p.mobility = 7;
             }
-            if (input.a) Queue(p, 'a');
-            if (input.s) Queue(p, 's');
+            int axis = input.attackAxis * p.direction;
+            if (input.a) Queue(p, 'a', axis > 0 ? 1 : 0);
+            if (input.s) Queue(p, 's', axis < 0 ? -1 : 0);
             if (input.d) Queue(p, 'd');
             if (input.e) Queue(p, 'e');
             if (input.f) Queue(p, 'f');
         }
 
-        static void Queue(Combatant p, char key)
+        static void Queue(Combatant p, char key, int step = 0)
         {
             if (key == 'e')
             {
@@ -312,7 +316,7 @@ namespace Gladiators
             string prefix = p.attack != null ? p.attack.path : p.path;
             foreach (Button b in p.buttons) prefix += b.key;
             bool combo = (p.attack == null || p.attack.path.Length > 0) && Route(p.fighter, prefix + key) != null;
-            p.buttons.Add(new Button { key = key, life = combo ? 35 + 14 * p.buttons.Count : 12 });
+            p.buttons.Add(new Button { key = key, step = step, life = combo ? 35 + 14 * p.buttons.Count : 12 });
         }
 
         static void ResetRoute(Combatant p)
@@ -324,6 +328,7 @@ namespace Gladiators
         static void StartAttack(Combatant p, Combo link)
         {
             char key = p.buttons[0].key;
+            int step = p.buttons[0].step;
             p.buttons.RemoveAt(0);
             if (key == 'e' && (p.rangeCooldown > 0 || p.shots.Count != 0)) return;
             if (key == 'f' && (p.energy < 100 || p.shots.Count != 0)) return;
@@ -336,7 +341,15 @@ namespace Gladiators
             a.special = key == 'f' ? f.special : null;
             a.hit = key == 'f' ? f.special.beats[0] : link == null ? a.move.hit :
                 Math.Min(a.move.hit, a.finisher == null ? 6 : 8);
-            a.total = a.LastBeat + (key == 'f' ? f.special.recovery : a.move.recovery);
+            // Only on a grounded opener. A buffered combo always keeps its route.
+            if (link == null && p.y == 0 && p.vy == 0 && step != 0 && p.guard >= 12 && p.guardLock == 0)
+            {
+                a.step = step;
+                a.hit += step > 0 ? 3 : 6;
+                p.guard -= 12;
+                p.guardRest = Math.Max(p.guardRest, 24);
+            }
+            a.total = (a.step == 0 ? 0 : 4) + a.LastBeat + (key == 'f' ? f.special.recovery : a.move.recovery);
             a.range = key == 'f' ? f.special.reach : a.move.range + (link == null ? 0 : 23);
             a.ranged = key == 'e' || (f.ranged && (key == 'f' || key == 'd'));
             a.origin = p.x;
@@ -351,6 +364,7 @@ namespace Gladiators
             p.entry = key;
             if (link == null) p.hits = p.hitTimer = p.messageTicks = 0;
             ResetRoute(p);
+            if (a.step != 0) p.Show(a.step > 0 ? "DRIVING CHECK" : "PULL COUNTER", a.total);
             p.attack = a;
             p.vx = 0;
             p.blocking = false;
@@ -479,6 +493,20 @@ namespace Gladiators
                 if (a.age <= a.LastBeat) CloseGap(p, enemyX, f.trait == "reach" ? 164 : 133, speed);
                 if (a.age > a.hit) p.armored = false;
             }
+            // Displace the actual fighter. The pull can be caught at the wall
+            // and the check can be interrupted during its longer startup.
+            if (a.step != 0 && a.age <= a.hit)
+            {
+                if (a.step < 0 && a.age <= 5)
+                    p.x -= p.direction * (float)(32 * (Smooth(0, 5, a.age) - Smooth(0, 5, a.age - 1))) / Units;
+                else
+                {
+                    int start = a.step > 0 ? 0 : 5;
+                    float distance = a.step > 0 ? 51 : 38;
+                    float speed = distance * (float)(Smooth(start, a.hit, a.age) - Smooth(start, a.hit, a.age - 1));
+                    CloseGap(p, enemyX, a.step > 0 ? 120 : 130, speed);
+                }
+            }
             if (a.Chain > 1 && a.age <= a.hit) CloseGap(p, enemyX, 128, f.trait == "flow" ? 17 : 14);
             if (a.key == 'd' && a.age < a.hit && !f.ranged) CloseGap(p, enemyX, 136, f.approach);
             Combo link = NextLink(p);
@@ -575,6 +603,9 @@ namespace Gladiators
             public string zone;
         }
 
+        internal static bool LowSecondary(int id) { return
+            id == 0 || id == 1 || id == 3 || id == 4 || id == 7 || id == 15 || id == 18 || id == 19; }
+
         // Compute region, kinetic bonuses, armor coverage and wear at contact.
         // The same formulas apply to both players; AI never changes these rolls.
         static Strike Evaluate(Contact hit, bool far, bool parry)
@@ -591,7 +622,7 @@ namespace Gladiators
             if (special && !a.ranged && (pose == 4 || pose == 5)) type = "blunt";
             bool cut = type == "cut", blunt = type == "blunt", shot = type == "shot";
             bool high = (pose == 10 && (special || finish)) || (key == 'd' && (id == 3 || id == 5 || id == 13));
-            bool low = (key == 's' && (id == 0 || id == 1 || id == 3 || id == 4 || id == 7 || id == 15 || id == 18 || id == 19))
+            bool low = (key == 's' && LowSecondary(id))
                 || (special && pose == 9);
             float y = hit.shot != null ? 550 - (hit.shot.y - o.y) * Units :
                 (high ? 299 : low ? 447 : key == 'a' ? 359 : 376) - (p.y - o.y) * Units;
@@ -603,6 +634,7 @@ namespace Gladiators
             double form = shot ? att.skill : blunt ? .64 * att.strength + .36 * att.agility :
                 cut ? .58 * att.strength + .42 * att.skill : .27 * att.strength + .73 * att.skill;
             double factor = 1.09 + (form - 80) * .007 + (head ? .095 : 0);
+            if (a.step < 0 && o.attack != null && o.attack.age > o.attack.LastBeat) factor += .28;
             if (a.riposte && beat == 0)
             {
                 factor += .165;
@@ -688,7 +720,7 @@ namespace Gladiators
                 Halt(o, end ? 17 : special ? Math.Max(13, a.Beat(beat + 1) - a.Beat(beat)) : far ? 10 : a.move.stun);
                 o.hitFlash = 6;
                 if (result.wear > 0 && o.armor == 0) o.Show("ARMOR BROKEN", 37);
-                int push = end ? (special ? a.special.knock : a.finisher.push) : special ? 7 : a.move.push;
+                int push = end ? (special ? a.special.knock : a.finisher.push) : special ? 7 : a.move.push + (a.step > 0 ? 13 : 0);
                 o.x += p.direction * (far && !special ? Round(push * .48) : push) / Units;
                 if (end) o.vy = o.jumpSpeed = special ? a.special.lift : a.finisher.lift;
                 if (end && special && p.fighter.trait == "exit")
@@ -710,7 +742,7 @@ namespace Gladiators
             if(OnContact!=null)OnContact(new ContactReport {
                 source=p, target=o, damage=result.damage, absorbed=result.prevented, wear=result.wear,
                 zone=result.zone, blocked=guard, parried=parry, beat=beat, special=special, finisher=end,
-                move=special?p.fighter.specialName:a.finisher!=null?a.finisher.name:a.key=='e'?p.fighter.distance.name:
+                move=a.step>0?"DRIVING CHECK":a.step<0?"PULL COUNTER":special?p.fighter.specialName:a.finisher!=null?a.finisher.name:a.key=='e'?p.fighter.distance.name:
                     p.fighter.moves[a.key=='a'?0:a.key=='s'?1:2]
             });
             if (!special)

@@ -54,6 +54,11 @@ namespace Gladiators
 #endif
         void Start(){
 #if UNITY_EDITOR
+            if(UnityEditor.SessionState.GetBool(ReplayKey,false)){
+                UnityEditor.SessionState.EraseBool(ReplayKey);
+                verifying=true;Application.runInBackground=true;
+                StartCoroutine(RecordReplay());return;
+            }
             if(!UnityEditor.SessionState.GetBool(VerifyKey,false))return;
             UnityEditor.SessionState.EraseBool(VerifyKey);
 #else
@@ -180,6 +185,32 @@ namespace Gladiators
             Check(Mathf.Abs(left.BodyPitch)<.001f&&Mathf.Abs(left.Brace)<.001f,"Settle "+id);
             left.BeginRound();
         }
+        void VerifyFootwork(int id){
+            for(int side=-1;side<=1;side+=2){
+                for(int step=-1;step<=1;step+=2){
+                    var bout=new Duel(roster.fighters[id],roster.fighters[id],71);
+                    var unit=side>0?bout.left:bout.right;
+                    var rival=side>0?bout.right:bout.left;
+                    unit.x=-side*1.08f;rival.x=side*1.08f;
+                    var opener=new InputFrame{a=step>0,s=step<0,attackAxis=step*side};
+                    bout.Step(side>0?opener:default,side<0?opener:default);
+                    var move=unit.attack;
+                    Check(move!=null&&move.step==step&&unit.guard==88,"Directional startup "+id);
+                    if(move==null)continue;
+                    float start=unit.x;
+                    for(int j=1;j<=move.hit;j++){
+                        bout.Step(default,default);
+                        if(j==5)Check((unit.x-start)*side*step>0,"Step direction "+id);
+                    }
+                    Check(unit.x*side>start*side,"Return step "+id);
+                    Check(bout.left.x<bout.right.x,"Crossed feet "+id);
+                }
+            }
+            var tired=new Duel(roster.fighters[id],roster.fighters[id],73);
+            tired.left.guard=2;
+            tired.Step(new InputFrame{a=true,attackAxis=1},default);
+            Check(tired.left.attack?.step==0,"Low guard fallback "+id);
+        }
         IEnumerator Verify(){
             high=true;
             var references=Path.GetFullPath(Path.Combine(Application.dataPath,
@@ -209,6 +240,7 @@ namespace Gladiators
                     Check(left.CheckReference(Path.Combine(references,i+".bin"))<10,"Windows pose drift "+i);
                 }
                 VerifyReactions(i);
+                VerifyFootwork(i);
                 Check(left.ValidLoops(),"Motion loop endpoints "+i);
                 for(int route=0;route<2;route++){
                     Demo(12+route);
@@ -251,6 +283,7 @@ namespace Gladiators
                 for(int t=0;t<106;t++){
                     input.f=t==0;TickDuel();
                     Present(Tick);
+                    Check(left.ValidPose()&&right.ValidPose(),"Special animation "+i+" tick "+t);
                     if(!captured&&!string.IsNullOrEmpty(Readout)){
                         captured=true;
                         Check(left.ValidPose()&&right.ValidPose(),"Contact pose "+i);
@@ -306,7 +339,8 @@ namespace Gladiators
             Debug.Log("GLADIATORS_VERIFY_COMPLETE errors="+faults);
             Application.logMessageReceived-=Fault;
 #if UNITY_EDITOR
-            UnityEditor.EditorApplication.ExitPlaymode();
+            if(Application.isBatchMode)UnityEditor.EditorApplication.Exit(faults==0?0:1);
+            else UnityEditor.EditorApplication.ExitPlaymode();
 #else
             Application.Quit(faults==0?0:1);
 #endif

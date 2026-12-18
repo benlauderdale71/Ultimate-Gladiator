@@ -46,6 +46,10 @@ namespace Gladiators
                 src.playOnAwake=false;src.spatialBlend=0;
             }
         }
+        internal void BindMotion(FighterView view){
+            var profile=profiles[view.fighter.id];
+            view.UseLandmarks(profile.joint,profile.anchor);
+        }
         void Play(Cue cue,float x,float pitch=1,float gain=1){
             if(muted)return;
             var src=channels[channel++%channels.Length];
@@ -86,7 +90,7 @@ namespace Gladiators
         void Dust(float displayX,int n){
             for(int i=0;i<n;i++)spray.Add(new Drop{
                 p=new Vector3(displayX+Rand()*.45f-.225f,.02f,-.23f),v=new Vector3(Rand()*1.65f-.83f,.52f+Rand()*.84f,0),
-                radius=.029f+Rand()*.026f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.62f,.49f,.33f)});
+                radius=.008f+Rand()*.019f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.27f,.195f,.117f)});
         }
         void ContactSound(Duel.ContactReport h,int gore,float x){
             string material=h.target.fighter.stats.material.ToLowerInvariant();
@@ -111,7 +115,7 @@ namespace Gladiators
         readonly List<Vector4> probes=new List<Vector4>(86);
         float depth;
         static readonly float[] radii={.169f,.152f,.17f,.162f,.102f,.156f,.109f,.081f,.071f,.107f,.084f,.086f};
-        internal Vector3 ContactPoint(Duel.ContactReport hit,FighterView target){
+        internal Vector3 ContactPoint(Duel.ContactReport hit,FighterView target,FighterView source){
             int facing=hit.target.direction;
             float size=target.fighter.stature;
             if(target.illustrated)return target.root.position+new Vector3(facing*.10f,hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f,0);
@@ -125,6 +129,27 @@ namespace Gladiators
             if(hit.zone=="HEAD")return target.root.TransformPoint(target.FaceCenter)+new Vector3(.029f*facing,-.032f,0)*size;
             if(hit.zone=="LEGS"){
                 var a=At(10);var b=At(16);
+                if(!source.illustrated&&!hit.special&&!hit.finisher&&
+                    (hit.move=="Boot"||hit.move=="Kick"||hit.move=="PULL COUNTER")){
+                    // At very close range the boot can already have passed the
+                    // front knee at the hit tick. Follow the nearest leg surface.
+                    var l=source.Sole(0);var r=source.Sole(1);
+                    var foot=l.y>r.y?l:r;
+                    if(foot.y>source.root.position.y+.20f){
+                        foot.y+=.067f;
+                        Vector3 Closest(Vector3 knee,Vector3 hip){
+                            var thigh=hip-knee;
+                            float t=Vector2.Dot(foot-knee,thigh)/Mathf.Max(.001f,((Vector2)thigh).sqrMagnitude);
+                            return knee+thigh*Mathf.Clamp(t,0,.77f);
+                        }
+                        var u=Closest(a,At(9));var v=Closest(b,At(15));
+                        var leg=((Vector2)(foot-u)).sqrMagnitude<((Vector2)(foot-v)).sqrMagnitude?u:v;
+                        // Depth clearance can push opponents apart on Z. Only
+                        // screen-plane distance should limit the surface offset.
+                        foot.z=leg.z;
+                        return leg+Vector3.ClampMagnitude(foot-leg,.157f*size);
+                    }
+                }
                 return ((a.x-b.x)*facing>0?a:b)+Vector3.right*(.059f*facing*size);
             }
             return Vector3.Lerp(At(2),At(3),.54f)+Vector3.right*(.126f*facing*size);

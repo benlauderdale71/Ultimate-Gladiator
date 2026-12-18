@@ -16,6 +16,9 @@ namespace Gladiators
         float lastPhase;
         float[] frame,previous,rate,outgoing;
         float blendDuration;
+        readonly Quaternion[] fromGrip=new Quaternion[4];
+        readonly Quaternion[] gripRotation=new Quaternion[4];
+        readonly float[] targetGrip=new float[48];
         public float WalkMetres {get;private set;}
         public int Ticks(int k)=>spans[k+(capture?0:Tracks)];
         static float[] Block(BinaryReader r,int stride){
@@ -73,12 +76,13 @@ namespace Gladiators
             if(k!=lastTrack||restart){
                 progress=lastTrack<0?1:0;
                 Array.Copy(frame,previous,frame.Length);
+                Array.Copy(gripRotation,fromGrip,4);
                 Array.Copy(rate,outgoing,frame.Length);
                 // Recovery releases more slowly than a parry or an interruption.
                 // Keep the transition shorter than the shortest attack startup.
-                blendDuration=next==9?.031f:next==2?.046f:next==10?.049f:
-                    next==0||next==14?.119f:next==1?.081f:next==3||next==11?.069f:
-                    next==6||next==8?.064f:.052f;
+                blendDuration=next==9?.062f:next==2?.072f:next==10?.068f:
+                    next==0||next==14?.173f:next==1?.118f:next==3||next==11?.102f:
+                    next==4?.070f:next==5?.087f:next==6||next==8?.094f:.082f;
                 lastTrack=k;
             }
             clip=next;
@@ -96,11 +100,12 @@ namespace Gladiators
             int d=tick==span-1?(loop?width:c):c+width;
             var data=tracks[k];
             for(int i=0;i<width;i++){
-                // Cubic interpolation preserves exact strike ticks. Clamp each
-                // component to prevent ringing at abrupt direction changes.
-                float y=data[b+i],z=data[c+i],u=(z-data[a+i])*.5f,v=(data[d+i]-y)*.5f;
-                float h=y+t*(u+t*(3*(z-y)-2*u-v+t*(2*(y-z)+u+v)));
-                float value=Mathf.Clamp(h,Mathf.Min(y,z),Mathf.Max(y,z))/8192;
+                // Monotone Hermite tangents meet at the sample. Clamping a
+                // Catmull-Rom overshoot after evaluation introduced flat spots.
+                float y=data[b+i],z=data[c+i],s=z-y,l=y-data[a+i],r=data[d+i]-z;
+                float u=l*s>0?2*l*s/(l+s):0,v=r*s>0?2*r*s/(r+s):0;
+                float value=(y+t*(u+t*(3*s-2*u-v+t*(u+v-2*s))))/8192;
+                if(i>=socketOffset&&i<sectionOffset)targetGrip[i-socketOffset]=value;
                 float old=frame[i],result=value;
                 if(progress<1){
                     // Cubic Hermite term retains the outgoing velocity at the
@@ -113,7 +118,17 @@ namespace Gladiators
                 frame[i]=result;
             }
             for(int i=0;i<bones;i++)pose[i]=Matrix(jointMap[i]);
-            for(int i=0;i<4;i++)pose[bones+i]=Matrix(socketOffset+12*i);
+            for(int i=0;i<4;i++){
+                int index=socketOffset+12*i;
+                // Preserve the translational carry and interpolate the tool
+                // orientation independently on the shortest rotation arc.
+                Array.Copy(targetGrip,12*i,frame,index,9);
+                var m=Matrix(index);
+                var rotation=Orientation(m);
+                if(progress<1)rotation=Quaternion.SlerpUnclamped(fromGrip[i],rotation,mix);
+                gripRotation[i]=rotation;
+                pose[bones+i]=Matrix4x4.TRS(m.GetColumn(3),rotation,Vector3.one);
+            }
         }
 
         internal bool ValidLoops(){

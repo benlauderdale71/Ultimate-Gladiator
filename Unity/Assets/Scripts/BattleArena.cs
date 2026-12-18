@@ -140,6 +140,7 @@ namespace Gladiators
             if(right==null || right.fighter.id!=cpu) {
                 right?.Dispose(); right=new FighterView(roster.fighters[cpu],transform);
             }
+            fx.BindMotion(left);fx.BindMotion(right);
             pendingContacts.Clear();
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
@@ -194,9 +195,14 @@ namespace Gladiators
                 return;
             }
             if(intro>0){if(--intro==0)fx.Tone(470);return;}
-            input.left|=Input.GetKey(KeyCode.LeftArrow);
-            input.right|=Input.GetKey(KeyCode.RightArrow);
-            input.guard|=Input.GetKey(KeyCode.DownArrow);
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR
+            if(!verifying)
+#endif
+            {
+                input.left|=Input.GetKey(KeyCode.LeftArrow);
+                input.right|=Input.GetKey(KeyCode.RightArrow);
+                input.guard|=Input.GetKey(KeyCode.DownArrow);
+            }
             if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
             else duel.Step(input);
             input=default;
@@ -258,7 +264,7 @@ namespace Gladiators
                 fx.Clearance(left,right,poseDt);
                 foreach(var contact in pendingContacts){
                     var target=contact.target==duel.left?left:right;
-                    fx.Impact(contact,gore,fx.ContactPoint(contact,target));
+                    fx.Impact(contact,gore,fx.ContactPoint(contact,target,contact.source==duel.left?left:right));
                 }
                 pendingContacts.Clear();
             }
@@ -354,6 +360,7 @@ namespace Gladiators
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
                 if(actor.hp<=0&&!practice)clip=11;
+                else if(clip==9&&view.FoldOnHit&&!view.classic&&!view.illustrated)clip=0;
                 else if(actor.dash>0&&actor.attack==null&&actor.stun==0)clip=10;
                 else if(actor.attack?.finisher!=null)clip=actor.attack.finisher==actor.fighter.combos[0]?12:13;
                 else if(clip==0&&duel.right.x-duel.left.x>2.55f)clip=14;
@@ -374,7 +381,12 @@ namespace Gladiators
                     var a=actor.attack;
                     if(a!=null&&a.special==null&&a.finisher==null&&a.hit!=a.move.hit){
                         float age=phase*a.total;
-                        phase=LinkedTime(age,a.hit,a.move.hit)/view.Ticks(clip);
+                        if(a.step!=0){
+                            float current=Mathf.Max(0,age-(a.step<0?4:0));
+                            float beat=a.hit-(a.step<0?4:0);
+                            phase=current<=beat?current*a.move.hit/(beat*view.Ticks(clip)):
+                                Mathf.Lerp((float)a.move.hit/view.Ticks(clip),1,(age-a.hit)/(a.total-a.hit));
+                        }else phase=LinkedTime(age,a.hit,a.move.hit)/view.Ticks(clip);
                     }
                 }
             }
@@ -385,6 +397,7 @@ namespace Gladiators
                 actionAge=Mathf.Lerp(last.phase*a.total,a.age,sub);
             }
             view.lookHeight=actor==null?0:((side==1?duel.right:duel.left).y-actor.y)*.87f;
+            view.floorX=x*side/scale;view.floorY=height/scale;
             view.Drive(actor,actionAge,dt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);

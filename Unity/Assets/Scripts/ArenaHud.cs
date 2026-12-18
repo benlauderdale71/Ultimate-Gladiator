@@ -375,8 +375,10 @@ namespace Gladiators
                     cx - 313, y + 139, 626, 31, 21, Parchment);
                 Type("E   " + f.distance.name + "       F   " + f.specialName,
                     cx - 313, y + 178, 626, 31, 20, Gold);
+                Type("RIGHT + A   Driving check         LEFT + S   Pull counter",
+                    cx - 313, y + 207, 626, 26, 17, Parchment, body);
                 Type("Chain hits with " + f.combos[0].keys.ToUpperInvariant() + " or " + f.combos[1].keys.ToUpperInvariant(),
-                    cx - 313, y + 223, 626, 32, 18, Parchment, body);
+                    cx - 313, y + 232, 626, 26, 16, Parchment, body);
                 Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing F",
                     cx - 313, y + 257, 626, 30, 18, Sand, body);
             }

@@ -67,11 +67,18 @@ Shader "Gladiators/Sculpt" {
         float3 p=w.x*a.p.xyz+w.y*b.p.xyz+w.z*c.p.xyz;
         float3 offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
         // Bounded Phong projection leaves original control vertices fixed.
-        v.vertex=float4(p+.57*offset,1);
+        v.vertex=float4(p+.74*offset,1);
         v.normal=w.x*a.n+w.y*b.n+w.z*c.n;
         v.color=w.x*a.data+w.y*b.data+w.z*c.data;
         v.texcoord.xy=w.x*a.uv+w.y*b.uv+w.z*c.uv;
         v.texcoord1.xyz=w.x*a.rest+w.y*b.rest+w.z*c.rest;
+        // Use the same signed curvature as the material. Interpolate a
+        // displacement vector per corner so shared edges agree at all LODs.
+        float3 ridgeVector=w.x*a.n*(a.data.a-.502)*a.data.b+
+                           w.y*b.n*(b.data.a-.502)*b.data.b+
+                           w.z*c.n*(c.data.a-.502)*c.data.b;
+        float millimetres=lerp(5.2,1.65,smoothstep(1.43,1.56,v.texcoord1.y));
+        v.vertex.xyz+=ridgeVector*(millimetres*.001);
         v.texcoord2.xyz=w.x*a.bind+w.y*b.bind+w.z*c.bind;
         return vertex10(v);
       }
