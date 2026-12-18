@@ -44,6 +44,12 @@ Shader "Gladiators/ArenaPlate" {
                 half3 c=tex2D(_MainTex,uv).rgb;
                 c+=depth*rain*max(w,0)*.034;
                 if(_Venue<.5)c.r*=1+.036*sin(_ArenaTime*7+uv.x*21);
+                // Atmospheric falloff belongs to the backdrop, never a fighter.
+                float wall=smoothstep(.24,.35,uv.y);
+                float lum=dot(c,half3(.213,.715,.072));
+                c=lerp(c,lum.xxx,.14*wall);
+                c*=1-.20*wall*(1-smoothstep(.31,.68,lum));
+                c+=wall*half3(.006,.009,.015)*smoothstep(.41,.82,uv.y);
                 c*=exp2(-extra*6)*(1-.46*fade);
                 return half4(c*_Tint.rgb*(1-.31*saturate(radius)),1);
             }

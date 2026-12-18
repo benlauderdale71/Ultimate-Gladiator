@@ -340,6 +340,8 @@ namespace Gladiators
             if(age<=start||age>=end)return age;
             float t=(age-start)/(end-start);
             float weight=clip==7?.12f:clip==4?.18f:clip==5?.26f:combo?.38f:clip==8?.32f:.42f;
+            // Speed up near a contact without moving its simulation tick.
+            weight*=.5f+1.42f*FighterView.rhythm[fighter.id].pause;
             float slope=(start>0?1-t:0)-(end<span?t:0);
             return age+weight*(end-start)*t*(1-t)*slope;
         }
@@ -400,12 +402,14 @@ namespace Gladiators
             }
             view.lookHeight=actor==null?0:((side==1?duel.right:duel.left).y-actor.y)*.87f;
             view.floorX=x*side/scale;view.floorY=height/scale;
-            view.Drive(actor,actionAge,dt);
+            bool preview=armory&&Previewing&&view==left&&demonstrator?.fighter==view.fighter;
+            float motionDt=preview?dt*demoSpeed:dt;
+            view.Drive(preview?demonstrator:actor,preview?demoAge:actionAge,motionDt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);
                 phase=StrikeAge(view.fighter,clip,phase*span,span)/span;
             }
-            view.Animate(clip,phase,dt,actor==null?0:actor.hitFlash,overlapFighters&&!armory&&side==1);
+            view.Animate(clip,phase,motionDt,actor==null?0:actor.hitFlash,overlapFighters&&!armory&&side==1);
             shadow.localPosition=new Vector3(x-side*fall*.65f,.013f,1.5f);
             shadow.localScale=new Vector3(1.76f+fall,.195f,1)/(1+.33f*height);
         }

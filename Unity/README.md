@@ -30,6 +30,35 @@ Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. 
 
 ## Reviewing movement
 
+[Compare the previous and current portrait renders](Unity-Comparison.jpg) · [Inspect four frames per warrior](Warrior-Motions.jpg) · [Watch the Viking and Samurai](Combat.mp4)
+
+Choose **Gladiators > Record all 20 techniques** outside Play mode. The scene renders the left fighter’s D and F inputs in practice, changing pairings every 2.2 seconds. The silent 44-second MP4 appears in Unity/Logs. Each encoded frame advances one simulation tick. This records the animation timeline independently of real-time rendering performance. In a graphics-enabled batch editor, use CombatBatch.RecordRoster without -quit. The four columns on the frame sheet show seven ticks after D, the scheduled D strike, 22 ticks after D and the first scheduled F beat. A ranged release can precede impact.
+
+These are arcade interpretations. The detailed rigs share capture data and add individual guards, close attacks, weapon handling, movement and recovery. Specials are fictional. Use **V** on the roster, then **R** and **L** to loop a technique and change speed. Use **T** to see it against another fighter. Classic and illustrated modes omit the extra joint corrections.
+
+| Start | Left fighter | A / S / D | Motion to look for |
+| --- | --- | --- | --- |
+| 0.0 s | SPARTAN | Shield / Boot / Spear | Keep the shield up through the spear extension, then draw back behind it. |
+| 2.2 s | SAMURAI | Check / Kick / Katana | Lift the katana with both hands, cut down through center and recover high. |
+| 4.4 s | NAVY SEAL | Check / Kick / Carbine | Stay compact and let each shot move the shoulder before the sights settle. |
+| 6.6 s | VIKING | Shield / Boot / Axe | Carry the axe outside the shield, then let the head drop past the hip. |
+| 8.8 s | MONGOL ARCHER | Check / Kick / Bow | Shift off line during the draw and release several arrows in succession. |
+| 11.0 s | CRUSADER | Bump / Kick / Sword | Load the two-handed sword on a diagonal and check the return. |
+| 13.2 s | ROMAN LEGIONARY | Bash / Knee / Gladius | Advance behind the scutum and retract the gladius quickly after the thrust. |
+| 15.4 s | ZULU WARRIOR | Bash / Knee / Spear | Lead with the shield before driving the short spear upward. |
+| 17.6 s | RAJPUT | Feint / Bash / Talwar | Circle the talwar through the draw cut and lift the buckler on recovery. |
+| 19.8 s | PERSIAN IMMORTAL | Check / Kick / Spear | Extend the spear over the lead leg and retrieve it along the same line. |
+| 22.0 s | AZTEC JAGUAR | Bump / Reach / Club | Drop low under the weight of the club and follow through past contact. |
+| 24.2 s | MĀORI WARRIOR | Tap / Punch / Taiaha | Alternate the taiaha line across successive beats with both hands linked. |
+| 26.4 s | MAMLUK | Check / Punch / Saber | Bring the saber back across the body while pulling the weight away. |
+| 28.6 s | HIGHLANDER | Bump / Swing / Blade | Take a longer load and let the heavy blade rise more slowly on recovery. |
+| 30.8 s | MING GUARD | Check / Reach / Dao | Turn across the line to deflect, then redirect the dao on the return. |
+| 33.0 s | JANISSARY | Tap / Kick / Blade | Cut upward from a compact guard and carry the body forward. |
+| 35.2 s | MUSKETEER | Feint / Step / Rapier | Extend the rapier point before the torso with the free hand held back. |
+| 37.4 s | NUBIAN ARCHER | Check / Punch / Bow | Hold a steadier draw through the single heavy arrow release. |
+| 39.6 s | ONNA-BUGEISHA | Tap / Kick / Sweep | Start the naginata low and turn the shoulders through a wide return. |
+| 41.8 s | AGOJIE | Tap / Kick / Blade | Rebound into the next short cut and change the line on alternating beats. |
+
 The two directional attacks require 12 guard, a grounded fighter and a fresh attack. They take longer to start and recover. Releasing the direction after pressing the attack keeps the chosen move in the buffer. Normal combos keep their existing follow-ups. The pull counter moves through real game space, so the edge of the arena limits the retreat.
 
 [Axe swing comparison](AxeStudy.gif) shows the recorded Viking mesh on the left and an offline reconstruction of the new pitch and weight transfer on the right. Both use the original textured geometry and the same swing clock, with a pause between loops. The study uses simplified props, lighting and skinning. It omits Unity's live cloth, foot solver, spring motion, damage effects and shaders.
@@ -68,6 +97,8 @@ Detailed warriors shift their weight during anticipation and follow-through. The
 [View the first special contact for each warrior](Strikes.jpg). The editor captures these frames in roster order, four per row, during **Gladiators > Verify arena and fighters**. The check compares reaction displacement at two update rates, tests that a frozen pose stays still, and checks that the rig settles after a block. It also checks the rendered contact poses and the foot positions.
 
 ### Warrior surfaces
+
+Dyes.cginc filters by hue, anatomical region and surface type to keep costume accents off exposed skin. The material blends cool fill, ground bounce and grazing highlights. After changing facial hair guides, regenerate with `node work/unity/BakeGroom.cjs` and verify with `--check`.
 
 After changing source geometry, run **Gladiators > Bake warrior surfaces** in Edit mode. The editor casts 48 visibility rays and eight thickness probes at each vertex of each detailed warrior. Keep the resulting `Anatomy*.bytes` files with their corresponding models. The two channels provide short-range occlusion, sheltered metal, and backlighting on thin skin. This calculation runs only during authoring.
 

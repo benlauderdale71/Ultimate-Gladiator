@@ -35,7 +35,7 @@ Shader "Gladiators/Fibres" {
                 fiber+=half3(.036,.042,.057)*secondary*(.25+.75*grain)*root;
                 fiber+=half3(.064,.054,.043)*sheen*(.26+.74*i.hair.x)*diffuse;
                 fiber*=1-.34*fine;
-                if(i.hair.z>2.5)fiber=lerp(fiber,half3(.19,.133,.094)*(.41+.87*grain)*root,.63);
+                if(i.hair.z>2.5)fiber=lerp(fiber,half3(.111,.069,.042)*(.54+.93*grain)*root,.81);
                 return half4(fiber,1);
             }
             ENDCG

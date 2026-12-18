@@ -12,7 +12,7 @@ Shader "Gladiators/Armaments" {
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows addshadow vertex:vert
         #pragma target 4.0
-        sampler2D _MainTex,_WeaveMap,_ArenaMap;
+        sampler2D _MainTex,_WeaveMap,_ArenaMap,_Dermis,_Forging,_Hide;
         half4 _Color;
         half _Metallic,_Glossiness,_Surface,_Blood;
         struct Input {float2 uv_MainTex;float3 local;float3 viewDir;};
@@ -71,6 +71,27 @@ Shader "Gladiators/Armaments" {
                 slope+=float2(hammer-.5,grain)*.14;
                 polished+=.16*scratch-.35*(stain-.41);
             }
+            if(_Surface==3||_Surface==6){
+                float3 steel=tex2D(_Forging,q/.207).rgb-.502;
+                dye*=1+.81*steel.b;
+                slope+=steel.xy*.72;
+                polished+=steel.z*.33;
+                if(_Surface==6)polished=.83+.13*steel.b;
+            }
+            if(_Surface==4){
+                float3 skin=tex2D(_Dermis,q/.058).rgb-.502;
+                float joint=pow(saturate(cos(306*p.y)),5);
+                dye*=float3(1.07,.95,.91)*(1+.63*skin.z+.17*(stain-.5));
+                dye*=1+joint*float3(.085,-.035,-.028);
+                slope=skin.xy*.66;
+                polished=.41+joint*.09;
+            }
+            if(_Surface==5){
+                float3 hide=tex2D(_Hide,q/.132).rgb-.502;
+                dye*=1+hide.z+.52*(stain-.5);
+                slope+=hide.xy;
+                polished+=hide.z*.28;
+            }
             float blood=smoothstep(.87,1.08,stain+_Blood*.68+grain*.88)*saturate(_Blood*6);
             o.Albedo=lerp(dye*(1+grain*.89),half3(.116,.002,.001),blood);
             o.Normal=normalize(half3(slope*fine,1));
@@ -79,6 +100,11 @@ Shader "Gladiators/Armaments" {
             half3 view=normalize(i.viewDir),reflected=reflect(-view,o.Normal);
             half3 env=tex2D(_ArenaMap,.5+reflected.xy*.456).rgb;
             o.Emission=o.Metallic*(env*.24+dye*.069);
+            float rim=pow(1-saturate(dot(view,o.Normal)),3);
+            float glint=reflected.x-.38*reflected.y-.19;
+            float strip=exp2(-glint*glint/(.006+.042*(1-o.Smoothness)));
+            o.Emission+=o.Metallic*(.054+.43*strip+.17*rim)*half3(.72,.86,1)*(.3+sqrt(max(.001,dye)));
+            if(_Surface==4)o.Emission+=dye*half3(.21,.108,.085);
             o.Alpha=1;
         }
         ENDCG

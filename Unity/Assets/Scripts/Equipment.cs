@@ -284,7 +284,11 @@ namespace Gladiators
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness",tint == Edge || tint == Obsidian ? .83f : alloy ? .57f : .29f);
             if(m.HasProperty("_Surface")){
                 bool paint=id==3&&(tint==Blue||tint==0x762f27);
-                m.SetFloat("_Surface",paint?2:tint==Wood||tint==Ash?1:alloy?3:0);
+                bool glove=id==1||id==2||id==3||id==5||id==12;
+                bool bare=tint==Tone[id]&&!glove;
+                int surface=paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:
+                    tint==Hide||tint==Russet||tint==Tone[id]?5:tint==Obsidian?6:0;
+                m.SetFloat("_Surface",surface);
             }
             finishes.Add(tint,m);
             return m;

@@ -210,7 +210,25 @@ namespace Gladiators
             Deform(skinDelta,skinFlash);
             MeasureFeet();
         }
+        // Linear dye target with strength, then reflection tint for the metal.
+        static readonly Vector4[] pigments={
+            new Vector4(.64f,.053f,.022f,.48f),new Vector4(.68f,.039f,.035f,.48f),
+            new Vector4(.246f,.283f,.135f,.41f),new Vector4(.041f,.15f,.33f,.49f),
+            new Vector4(.48f,.045f,.057f,.39f),new Vector4(.113f,.171f,.24f,.28f),
+            new Vector4(.72f,.029f,.018f,.52f),new Vector4(.67f,.26f,.034f,.36f),
+            new Vector4(.86f,.27f,.012f,.39f),new Vector4(.039f,.38f,.39f,.46f),
+            new Vector4(.88f,.40f,.018f,.41f),new Vector4(.112f,.192f,.24f,.26f),
+            new Vector4(.036f,.25f,.36f,.45f),new Vector4(.045f,.24f,.13f,.52f),
+            new Vector4(.57f,.034f,.024f,.51f),new Vector4(.63f,.049f,.031f,.48f),
+            new Vector4(.034f,.129f,.39f,.48f),new Vector4(.63f,.371f,.076f,.34f),
+            new Vector4(.57f,.031f,.047f,.48f),new Vector4(.077f,.147f,.346f,.49f)
+        };
         void BindSurface(){
+            int id=fighter.id;
+            bool bronze=id==0||id==6||id==8||id==9||id==10;
+            skin.SetVector("_Pigment",pigments[id]);
+            skin.SetVector("_Alloy",bronze?new Vector4(1.4f,.99f,.59f,.7f):
+                id==2?new Vector4(.72f,.84f,.96f,.82f):new Vector4(.83f,.99f,1.22f,.58f));
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
             skin.SetFloat("_Fighter",fighter.id);

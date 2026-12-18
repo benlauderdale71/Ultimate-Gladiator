@@ -178,6 +178,7 @@
 
 #include "Portrait.cginc"
 #include "Relief.cginc"
+#include "Dyes.cginc"
 float4 fragment10(StageVertex IN):SV_Target {
     float3 vPosition=IN.view, vLocal=IN.rest, restN=IN.bindNormal, N=IN.normal;
     float2 mapped=flipUV(IN.uv);
@@ -193,6 +194,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     Frame10 frame=basis10(geomN,vLocal,vPosition);
     float3 dx=ddx(vPosition),dy=upDerivative(vPosition);
     float2 u=ddx(mapped),v=upDerivative(mapped);
+    float3 blurred=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,1.85)).rgb);
     float3 normalSample=tex2D(_Detail,flipUV(mapped)).xyz*2.0-1.0;
     float3 packedMR=tex2D(_Metal,flipUV(mapped)).rgb;
     float3 d=LinearToGammaSpace(tex2D(_MainTex,flipUV(mapped)).rgb);
@@ -363,6 +365,7 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     rough=lerp(rough,.553-.188*oil-.28*pore-.18*facialShine,.69*skin);
     rough=clamp(rough+metal*(.165*wear-.21*grind)-.135*weave,.218,.93);
     finish11(frame,vLocal,restN,faceMM,flesh,skin,cloth,metal,eye,sheltered,albedo,n,rough);
+    dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
     rough=clamp(rough,.19,.95);
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     float3 light;
@@ -394,8 +397,7 @@ d*=1.0-.102*eye*(1.0-smoothstep(1.2,3.3,irisL));
     float wrappedShadow=1.0-smoothstep(-.25,.53,dot(n,l));
     col*=1-.29*wrappedShadow*(1-.33*skin);
     col*=1-sheltered*(.21+.26*cloth+.21*metal);
-    float luma=dot(col,float3(.2126,.7152,.0722));
-    col=lerp(luma.xxx,col,.92+.065*skin);
+    col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
     col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
