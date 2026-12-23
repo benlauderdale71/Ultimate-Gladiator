@@ -237,10 +237,17 @@ namespace Gladiators {
             foreach(var hit in contacts){
                 var source=hit.attacker==left?l:r;
                 var target=source==l?r:l;
-                if(hit.shot==null&&source.BladeAttack(hit.attack)){
+                bool delivery=source.BladeAttack(hit.attack);
+#if JADE_HDRP
+                delivery|=source.jadeVerified;
+#endif
+                if(hit.shot==null&&delivery){
                     var a=source.surface;
                     var b=target.surface;
                     var touch=b.Trace(a.hilt,a.mid,a.tip,a.axe,hit.target.blocking);
+#if JADE_HDRP
+                    if(source.jadeVerified)touch=source.jadeTouch;
+#endif
                     if(!a.weapon||touch.gap>.048f){
                         // A short miss gets the rest of its authored window.
                         hit.attack.struck=hit.beat-1;

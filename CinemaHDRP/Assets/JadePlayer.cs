@@ -36,6 +36,7 @@ namespace Gladiators
             // The shared combat model keeps its native 60 Hz contact and root solve.
             // No projected arena, overlay or arcade lighting reaches the HDRP camera.
             StartMatch(false,true,false,true,seed);
+            ResetContacts();
             clock=fighterClock=0;traces=crossings=deepestSample=0;deepest=0;
             eye.enabled=false;eye.tag="Untagged";floorPass.enabled=false;
             foreach(var light in lamps)light.enabled=false;
@@ -54,7 +55,7 @@ namespace Gladiators
             accumulator=Tick;
             for(int i=0;i<ticks;i++){
                 TickDuel();since++;
-                if(duel.PendingFilmHit || i+1==ticks){
+                if(!jadeReference || duel.PendingFilmHit || i+1==ticks){
                     clock+=since*Tick;
                     Present(since*Tick);
                     if(intro==0 && !duel.finished){
@@ -74,6 +75,10 @@ namespace Gladiators
         int seed=BaseSeed, warm, finishFrames;
         float tickBalance, time, after;
         bool paused, running;
+#if UNITY_EDITOR
+        bool compare;
+        int probeTicks,fallen;
+#endif
         BattleArena actors;
         PrincipalLook viking, samurai;
         Camera lens;
@@ -94,6 +99,13 @@ namespace Gladiators
         void Run(BattleArena arena)
         {
             actors=arena;
+#if UNITY_EDITOR
+            string request=Path.Combine(Application.dataPath,"../Logs/Compare.once");
+            compare=File.Exists(request);
+            if(compare){File.Delete(request);actors.jadeReference=true;}
+            string test=Path.Combine(Application.dataPath,"../Logs/Test.once");
+            if(File.Exists(test)){File.Delete(test);compare=true;actors.jadeReference=false;}
+#endif
             actors.ScreenTest(seed,false);
             Application.runInBackground=true;
             QualitySettings.vSyncCount=0;
@@ -138,6 +150,23 @@ namespace Gladiators
                 warm--;
                 return;
             }
+#if UNITY_EDITOR
+            if(compare){
+                for(int k=0;k<10;k++){
+                    actors.ShootFrame(2);probeTicks+=2;
+                    if(actors.Match.finished)fallen+=2;
+                    if(probeTicks%300==0)Debug.Log($"Jade test {probeTicks} HP {actors.Match.left.hp}/{actors.Match.right.hp} "+actors.ContactSummary());
+                    if(fallen<190 && probeTicks<6000)continue;
+                    Debug.Log($"Jade result {probeTicks} winner {actors.Match.winner} "+actors.ContactSummary());
+                    bool baseline=actors.jadeReference;
+                    actors.jadeReference=false;probeTicks=fallen=0;compare=baseline;
+                    Begin(seed,false);
+                    break;
+                }
+                viking.Apply();samurai.Apply();Frame(1f/30);
+                return;
+            }
+#endif
             if(awaitingRead)ReadFrame(); if(paused || warm>0)return;
             float dt=recording?1f/FrameRate:Mathf.Min(1f/15,Time.unscaledDeltaTime);
             // Express the recording clock in ticks so frame pacing cannot affect the take.
@@ -150,7 +179,8 @@ namespace Gladiators
             viking.Apply();samurai.Apply();
             if(actors.Match.finished){
                 after+=ticks/60f;
-                if(++finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {actors.Match.JadeExchange} exchanges, seed {seed}. Traces {actors.traces}, max overlap {actors.deepest*1000:F1} mm at tick {actors.deepestSample}, shield crossings {actors.crossings}");
+                if(++finishFrames==94)Debug.Log("Jade contact "+actors.ContactSummary());
+                if(finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {actors.Match.JadeExchange} exchanges, seed {seed}. Traces {actors.traces}, max overlap {actors.deepest*1000:F1} mm at tick {actors.deepestSample}, shield crossings {actors.crossings}");
             }
             Ground();Frame(ticks/60f);
             if(recording)WriteFrame();

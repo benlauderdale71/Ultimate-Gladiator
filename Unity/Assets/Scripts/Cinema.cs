@@ -108,7 +108,10 @@ namespace Gladiators {
             float mid=(laneL+laneR)*.5f;
             markL=new Vector3(centre-distance*.5f,0,mid-offset*.5f);
             markR=new Vector3(centre+distance*.5f,0,mid+offset*.5f);
-            clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
+#if JADE_HDRP
+            if(!duel.finished || jadeReference)
+#endif
+                clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
             markL+=clearanceOffset;markR-=clearanceOffset;
         }
         // Costumes and fitted gloves can displace a weapon a final few
@@ -178,6 +181,11 @@ namespace Gladiators {
         }
         void ResolvePair(){
             left.surface.Read(left);right.surface.Read(right);
+#if JADE_HDRP
+            if(!jadeReference)ResolveJadeContact();
+            else
+#endif
+            {
             RelieveOverlap();
             if(!duel.finished){
                 left.ClearDressedGuard(right);
@@ -188,6 +196,10 @@ namespace Gladiators {
                 RelieveOverlap();
 #endif
             }
+            }
+#if JADE_HDRP
+            AuditJadePose();
+#endif
             left.hasStrikePoint=right.hasStrikePoint=false;
             if(!duel.PendingFilmHit)return;
             duel.SettleFilmHits(left,right);

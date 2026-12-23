@@ -18,6 +18,23 @@ Run `pwsh -File .\CinemaHDRP\Tests\CheckJade.ps1` for 400 deterministic logic tr
 * The duel uses 12 paired phrases, including a shield press, a feint into a low attack, an overhand bind and a broken-rhythm point invitation. Entries, counters and recoveries use different timing. The simulation checks the dressed geometry on contact. An offer can be avoided, blocked, parried or land. Motion still includes shared source clips, authored poses and procedural corrections.
 * The camera follows the action line. It delays cuts during impacts and frames the outcome after the final movement. Recording advances two 60 Hz steps per frame, resolving a pending hit before moving past it. Each take synthesizes its own footsteps, breath, cloth and weapon sounds from the combat clock, independently of PC sound output. It does not record the microphone.
 
+## Contact and playback checks
+
+Jade Gate evaluates the dressed actors at 60 Hz, including the two steps inside each 30 fps video frame. The body tests use capsules and fitted garment samples for both principals, including the Samurai's helmet ornaments, gloves and boots. The shield has a face, a rim and a raised boss. The signed clearance keeps an approaching body on the front of the board or lets it escape around its edge. Separation is retained throughout the final fall and hold.
+
+The weapon test follows the curve of the katana and samples the Viking axe from the haft across its cutting face. It checks their swept paths, the sword against the moving board and the Viking axe against the Viking shield. The grips and arms move with the prop. The final test runs after adjusting the distance between actors. A blade catch near delivery can register a parry. A shield press, elbow check or kick uses its own contact area before awarding damage.
+
+Use these checks from the repository root in PowerShell. Keep the Game view visible during recording.
+
+| Check | How to run it | What to inspect |
+| --- | --- | --- |
+| Detector | `pwsh -File .\CinemaHDRP\Tests\CheckJadeSteel.ps1` | 605 synthetic cases against the production swept detector, including fast crossings and close misses. This omits animation, cloth and hand motion. |
+| Same seed | In Edit mode with Jade Gate open, create empty files `CinemaHDRP/Logs/Compare.once` and `CinemaHDRP/Logs/Watch.once`. | The two `Jade result` lines in the Editor log record the previous and current methods. The reference samples at display rate plus pending contacts. The revision samples every tick. Compare peak values and rates. Timing and winners can change when a blow is caught. Use `Test.once` in place of `Compare.once` for the revision only. |
+| Contact report | `pwsh -File .\CinemaHDRP\Tests\CheckContacts.ps1 -Log PATH_TO_EDITOR_LOG` | Reads the latest UHD recording. Add `-Take Jade-Gate-yyyyMMdd-HHmmss` for a specific recording. Use `-Strict -LimitMm 5` to fail on unresolved contacts above that review threshold, blade crossings or body violations over 20 mm. |
+| Picture and sound | `pwsh -File .\CinemaHDRP\Tests\CheckTake.ps1 -Movie PATH_TO_MP4` | Requires FFmpeg and ffprobe on PATH or pass `-Decoder` and `-Probe`. Checks resolution, frame rate, stereo, duration and a complete decode. |
+
+Distances in the contact report are model estimates. A body that went behind the board can require a large correction to return to the front. That distance is distinct from the visible depth of mesh overlap. The sweep value measures the remaining correction along the path from the preceding tick. The step value records the largest single root correction, which can expose foot sliding. Inspect the actual frames at normal speed and in slow motion, especially during sudden reversals and the final kneel. The test does not certify every mesh triangle or collisions between layers of a fighter's own clothing.
+
 ## Production and review plan
 
 | Stage | Specific work | Evidence required before expanding |

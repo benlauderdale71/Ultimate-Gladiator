@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -18,14 +17,6 @@ namespace Gladiators
         Camera display;
         // HDRP directs the principal camera to the UHD texture. Keep a display
         // camera registered for Game view while OnGUI presents the aspect-fit master.
-        static void ClearPreview(ScriptableRenderContext ctx,HDCamera camera)
-        {
-            var commands=CommandBufferPool.Get("Jade Gate | display");
-            commands.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
-            commands.ClearRenderTarget(false,true,Color.black);
-            ctx.ExecuteCommandBuffer(commands);
-            CommandBufferPool.Release(commands);
-        }
         Texture2D pixels;
         string take;
 #if UNITY_EDITOR
@@ -60,7 +51,13 @@ namespace Gladiators
             display=new GameObject("Viewfinder").AddComponent<Camera>();
             display.cullingMask=0;display.depth=lens.depth+1;
             var data=display.GetComponent<HDAdditionalCameraData>()??display.gameObject.AddComponent<HDAdditionalCameraData>();
-            data.customRender+=ClearPreview;
+            // Leave the overlay pass on the normal HDRP path so the editor
+            // can present IMGUI after the offscreen camera has completed.
+            data.clearColorMode=HDAdditionalCameraData.ClearColorMode.Color;
+            data.backgroundColorHDR=Color.black;
+            data.volumeLayerMask=0;
+            data.antialiasing=HDAdditionalCameraData.AntialiasingMode.None;
+            display.allowHDR=false;
             lens.aspect=16f/9;
             pixels=new Texture2D(Width,Height,TextureFormat.RGBA32,false,false);
         }

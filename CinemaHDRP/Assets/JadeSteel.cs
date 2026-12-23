@@ -1,0 +1,410 @@
+#if JADE_HDRP
+using UnityEngine;
+
+namespace Gladiators
+{
+    public sealed partial class Equipment
+    {
+        // The prop's local Y is length and its cutting edge is -Z. Sampling
+        // the final socket here includes the V() reflection and costume fit.
+        internal Matrix4x4 JadeGrip=>grip.localToWorldMatrix;
+        internal Matrix4x4 JadeBoard=>shield.localToWorldMatrix;
+    }
+
+    internal sealed partial class FighterView
+    {
+        Attack jadeBindAttack;
+        int jadeBindAge;
+        FilmSurface.Touch jadeBind;
+        internal void RememberBind(Attack a,FilmSurface.Touch touch){
+            if(a==null||!BladeAttack(a)||a.age<a.hit-4||a.age>a.hit+2)return;
+            jadeBindAge=a.age;jadeBindAttack=a;jadeBind=touch;
+        }
+        internal bool JadeIntercept(Attack a,out FilmSurface.Touch touch){
+            touch=jadeBind;
+            return a!=null&&jadeBindAttack==a&&a.age>=jadeBindAge&&a.age-jadeBindAge<=3;
+        }
+
+        // Same carry correction as ClearDressedGuard, applied once after
+        // solving the entire pair. A pole and its two hands stay rigid.
+        internal void FitSteel(Quaternion rotation,Vector3 delta){
+            var q=(Quaternion.Inverse(root.rotation)*rotation*root.rotation).normalized;
+            var adjust=Around(root.InverseTransformPoint(surface.hilt),q,root.InverseTransformVector(delta));
+            if(fieldBody!=null)fieldBody.RefitGuard(this,adjust,q);
+            else{
+                MoveHilt(adjust,gear.DoubleGrip);
+                for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
+                float previous=skinDelta;
+                try{skinDelta=0;SkinFrame(false);}finally{skinDelta=previous;}
+            }
+            surface.Read(this);
+        }
+    }
+
+    // All positions are in the common, pre-StagePair frame in metres.
+    // Commit only after the other constraints have finished. In particular
+    // never fetch previous transforms from the camera-rotated stage.
+    internal sealed class JadeSteel
+    {
+        internal float SteelGap {get;private set;}=1;
+        internal float ShieldGap {get;private set;}=1;
+        internal float SteelResidual {get;private set;}
+        internal float ShieldResidual {get;private set;}
+        internal int Corrections {get;private set;}
+        internal float OwnGap {get;private set;}=1;
+        const float Margin=.002f;
+        struct Bar {
+            internal Vector3 a,b;
+            internal float r;
+            internal Bar(Vector3 a,Vector3 b,float radius){this.a=a;this.b=b;r=radius;}
+            internal Vector3 At(float u)=>a+(b-a)*u;
+            internal Bar Between(Bar end,float t)=>new Bar(
+                Vector3.LerpUnclamped(a,end.a,t),Vector3.LerpUnclamped(b,end.b,t),r);
+            internal float Travel(Bar other)=>Mathf.Max((other.a-a).magnitude,(other.b-b).magnitude);
+        }
+        sealed class Tool {
+            internal readonly Bar[] bars=new Bar[14];
+            internal int count;
+            internal Vector3 origin,grip;
+            internal Quaternion turn;
+            Matrix4x4 model;
+            float scale;
+            internal void Read(FighterView v,bool axe){
+                count=0;turn=Quaternion.identity;grip=origin=v.surface.hilt;
+                if(!v.surface.weapon)return;
+                model=v.Gear.JadeGrip;scale=model.MultiplyVector(Vector3.up).magnitude;
+                if(axe){
+                    // Full exposed haft, poll, then overlapping strips following
+                    // the forged cheek from the beard to the high corner. The
+                    // central Tip property alone misses 19 cm of cutting edge.
+                    Line(-.16f,0,.569f,0,.024f);
+                    Line(.526f,-.056f,.526f,.014f,.036f);
+                    for(int k=0;k<=10;k++){
+                        float t=k*.1f;
+                        float h=.526f+.093f*t-.049f;
+                        float edge=.335f+.282f*t;
+                        float z=.181f-.046f*(2*t-1)*(2*t-1);
+                        Line(h,0,edge,z,.0195f);
+                    }
+                }else{
+                    Line(-.18f,0,.081f,0,.021f);
+                    for(int k=0;k<6;k++){
+                        float u=k/6f,t=(k+1)/6f;
+                        Line(.081f+.759f*u,-.063f*u*u,.081f+.759f*t,-.063f*t*t,.017f-.004f*u);
+                    }
+                }
+            }
+            void Line(float y,float z,float h,float f,float radius){
+                bars[count++]=new Bar(model.MultiplyPoint3x4(new Vector3(0,y,-z)),
+                    model.MultiplyPoint3x4(new Vector3(0,h,-f)),radius*scale);
+            }
+            // Avoid a one-tick weapon flip when the fitted guard changes sides.
+            // Limit the change in the rigid handle frame, preserving the reach
+            // of a fast tip and retaining both grips.
+            internal bool Follow(Tool previous){
+                if(count==0 || count!=previous.count)return false;
+                var from=previous.model.rotation;
+                var to=model.rotation;
+                float jump=Quaternion.Angle(from,to);
+                if(jump<=19)return false;
+                turn=(Quaternion.RotateTowards(from,to,Mathf.Max(19,jump-52))*Quaternion.Inverse(to)).normalized;
+                for(int i=0;i<count;i++){
+                    var item=bars[i];
+                    bars[i]=new Bar(grip+turn*(item.a-grip),grip+turn*(item.b-grip),item.r);
+                }
+                return true;
+            }
+            internal bool Shift(Vector3 point,Vector3 push){
+                // Rotate around the actual grasp first. Translate only the
+                // unsatisfied component, bounded across all solver iterations.
+                Vector3 arm=point-grip;
+                Quaternion q=Quaternion.identity;
+                if(arm.sqrMagnitude>.0049f){
+                    Vector3 tangent=Vector3.ProjectOnPlane(push,arm);
+                    var want=Quaternion.FromToRotation(arm,arm+tangent);
+                    var total=Quaternion.RotateTowards(Quaternion.identity,want*turn,Mathf.Max(40f,Quaternion.Angle(Quaternion.identity,turn)));
+                    q=(total*Quaternion.Inverse(turn)).normalized;
+                }
+                Vector3 remainder=push-(q*arm-arm);
+                var move=Vector3.ClampMagnitude(grip-origin+Vector3.ClampMagnitude(remainder,.025f),.068f)-(grip-origin);
+                if((q*arm-arm+move).sqrMagnitude<.00000001f)return false;
+                for(int i=0;i<count;i++){
+                    var item=bars[i];
+                    bars[i]=new Bar(grip+move+q*(item.a-grip),grip+move+q*(item.b-grip),item.r);
+                }
+                grip+=move;turn=(q*turn).normalized;
+                return true;
+            }
+            internal void Apply(FighterView v){
+                if((grip-origin).sqrMagnitude>1e-10f||turn.x*turn.x+turn.y*turn.y+turn.z*turn.z>1e-10f)
+                    v.FitSteel(turn,grip-origin);
+            }
+        }
+        struct Board {
+            internal bool valid;
+            internal Vector3 center;
+            internal Quaternion rotation;
+            internal float radius,thickness,scale;
+            internal void Read(FighterView view){
+                valid=view.surface.shield;
+                if(!valid)return;
+                var m=view.Gear.JadeBoard;
+                // Centre of the 25 mm plank, plus the front crown, rim and stitching.
+                center=m.MultiplyPoint3x4(new Vector3(0,0,.009f));
+                rotation=Quaternion.LookRotation(m.MultiplyVector(Vector3.back),m.MultiplyVector(Vector3.up));
+                scale=Mathf.Max(m.MultiplyVector(Vector3.right).magnitude,m.MultiplyVector(Vector3.up).magnitude);
+                radius=.39f*scale;thickness=.021f*scale;
+            }
+            internal Bar Local(Bar line){
+                var inverse=Quaternion.Inverse(rotation);
+                return new Bar(inverse*(line.a-center),inverse*(line.b-center),line.r);
+            }
+            internal Vector3 World(Vector3 p)=>center+rotation*p;
+            internal Vector3 Disc(Vector3 p){
+                p.z=0;return Vector3.ClampMagnitude(p,radius);
+            }
+        }
+        sealed class Sample {
+            internal readonly Tool left=new Tool(),right=new Tool();
+            internal Board board;
+            internal void Read(FighterView l,FighterView r){
+                left.Read(l,true);right.Read(r,false);board.Read(l);
+            }
+        }
+        struct Constraint {
+            public bool shield;
+            public Vector3 leftPoint,rightPoint,normal;
+            public float depth,time;
+            public int l,r;
+        }
+        readonly Sample old=new Sample(),now=new Sample();
+        Duel previous;
+        int previousTick=-1;
+        bool sweep;
+
+        // Closest pair on two finite segments. Handles parallel axes and
+        // degenerate caps including the shield boss.
+        static void Pair(Bar a,Bar b,out float s,out float t){
+            Vector3 u=a.b-a.a,v=b.b-b.a,w=a.a-b.a;
+            float aa=Vector3.Dot(u,u),ab=Vector3.Dot(u,v),bb=Vector3.Dot(v,v);
+            float aw=Vector3.Dot(u,w),bw=Vector3.Dot(v,w),den=aa*bb-ab*ab;
+            s=den>1e-11f?Mathf.Clamp01((ab*bw-bb*aw)/den):0;
+            t=bb>1e-10f?Mathf.Clamp01((bw+ab*s)/bb):0;
+            s=aa>1e-10f?Mathf.Clamp01((ab*t-aw)/aa):0;
+        }
+        // Projection onto a closed disc is convex. Bisect its derivative
+        // along the blade to include oblique rim hits and parallel grazes.
+        static float ToDisc(Bar line,Board board){
+            var v=line.b-line.a;
+            if(Vector3.Dot(line.a-board.Disc(line.a),v)>=0)return 0;
+            if(Vector3.Dot(line.b-board.Disc(line.b),v)<=0)return 1;
+            float lo=0,hi=1;
+            for(int k=0;k<12;k++){
+                float t=(lo+hi)*.5f;
+                var p=line.At(t);
+                if(Vector3.Dot(p-board.Disc(p),v)>0)hi=t;else lo=t;
+            }
+            return (lo+hi)*.5f;
+        }
+        // Sweep the same two material points through the remainder of the
+        // step after first contact. Cancelling relative inward velocity, not
+        // absolute velocity, permits both actors to keep moving during a bind.
+        // For a moving board both samples are in the board's own frame.
+        void Trace(Bar a0,Bar a1,Bar b0,Bar b1,int i,int j,bool face,ref Constraint best){
+            bool shield=i<0;
+            float near=a1.r+b1.r;
+            float travel=sweep?a0.Travel(a1)+b0.Travel(b1):0;
+            var board=now.board;
+            float distance=Gap(a1,b1,out float endS,out float endT,out Vector3 end);
+            if(shield)ShieldGap=Mathf.Min(ShieldGap,distance);
+            else SteelGap=Mathf.Min(SteelGap,distance);
+            if(distance>travel+Margin)return;
+            if(travel>.0001f){
+                float t=0;
+                // Conservative advancement by the free gap; in contact bound
+                // the increment to a quarter of combined thickness. Stop at the
+                // first closing side, never resolve out through the back face.
+                for(int step=0;step<144&&t<1;step++){
+                    Bar a=a0.Between(a1,t),b=b0.Between(b1,t);
+                    float g=Gap(a,b,out float u,out float v,out Vector3 delta);
+                    if(g<=Margin&&delta.sqrMagnitude>1e-10f){
+                        Vector3 normal=delta.normalized;
+                        Vector3 point=face?board.Disc(b.At(v)):a1.At(u);
+                        float penetration=near+Margin-Vector3.Dot(point-b1.At(v),normal);
+                        if(penetration>.0001f&&penetration>Margin-g+.00005f){
+                            Offer(ref best,point,b1.At(v),normal,penetration,t,i,j);
+                            return;
+                        }
+                    }
+                    t+=Mathf.Max(g-Margin,near*.25f)/travel;
+                }
+            }
+            if(distance>=Margin)return;
+            var lp=face?board.Disc(b1.At(endT)):a1.At(endS);
+            var rp=b1.At(endT);
+            Vector3 direction=end.normalized;
+            float depth=Margin-distance;
+            if(direction.sqrMagnitude<.5f){
+                if(face){
+                    // Already spanning the plank on the very first sample.
+                    // Withdraw towards the hand side, never through the board.
+                    float side=board.Local(new Bar(now.right.grip,now.right.grip,0)).a.z>=0?1:-1;
+                    direction=-side*Vector3.forward;
+                    rp=side*b1.a.z<side*b1.b.z?b1.a:b1.b;
+                    depth=near+Margin-side*rp.z;
+                }else{
+                    direction=Vector3.Cross(a1.b-a1.a,b1.b-b1.a).normalized;
+                    if(direction.sqrMagnitude<.5f)direction=Vector3.left;
+                    if(Vector3.Dot(direction,a0.At(endS)-b0.At(endT))<0)direction=-direction;
+                }
+            }
+            Offer(ref best,lp,rp,direction,depth,1,i,j);
+
+            float Gap(Bar a,Bar b,out float s,out float u,out Vector3 diff){
+                if(face){
+                    s=0;u=ToDisc(b,board);
+                    Vector3 p=b.At(u);diff=board.Disc(p)-p;
+                }else{
+                    Pair(a,b,out s,out u);diff=a.At(s)-b.At(u);
+                }
+                return diff.magnitude-near;
+            }
+        }
+        void Offer(ref Constraint best,Vector3 lp,Vector3 rp,Vector3 n,float depth,float time,int i,int j){
+            if(i<0)ShieldResidual=Mathf.Max(ShieldResidual,depth-Margin);
+            else SteelResidual=Mathf.Max(SteelResidual,depth-Margin);
+            if(depth<=best.depth)return;
+            if(i<0){
+                lp=now.board.World(lp);rp=now.board.World(rp);
+                n=now.board.rotation*n;
+            }
+            best=new Constraint{leftPoint=lp,rightPoint=rp,normal=n,depth=depth,time=time,shield=i<0,l=i,r=j};
+        }
+
+        // Against his own shield, only the axe arm yields. A player's own
+        // rim must never be registered as an opponent's successful parry.
+        void OwnShield(ref Constraint best){
+            OwnGap=1;
+            var board=now.board;
+            if(!board.valid)return;
+            float shield=ShieldGap,residual=ShieldResidual;
+            ShieldGap=1;
+            var disc=new Bar(Vector3.zero,Vector3.zero,board.thickness);
+            for(int i=0;i<now.left.count;i++){
+                var line=board.Local(now.left.bars[i]);
+                var start=sweep && old.board.valid && old.left.count==now.left.count?
+                    old.board.Local(old.left.bars[i]):line;
+                Trace(disc,disc,start,line,-3,i,true,ref best);
+            }
+            OwnGap=ShieldGap;
+            ShieldGap=shield;ShieldResidual=residual;
+        }
+        Constraint Probe(bool self=true){
+            SteelGap=ShieldGap=1;SteelResidual=ShieldResidual=0;
+            Constraint best=default;
+            for(int j=0;j<now.right.count;j++){
+                var b=now.right.bars[j];
+                var prior=sweep&&old.right.count==now.right.count?old.right.bars[j]:b;
+                for(int i=0;i<now.left.count;i++){
+                    var a=now.left.bars[i];
+                    var priorA=sweep&&old.left.count==now.left.count?old.left.bars[i]:a;
+                    Trace(priorA,a,prior,b,i,j,false,ref best);
+                }
+                var board=now.board;
+                if(!board.valid)continue;
+                var end=board.Local(b);
+                var begin=sweep&&old.board.valid?old.board.Local(prior):end;
+                var disc=new Bar(Vector3.zero,Vector3.zero,board.thickness);
+                Trace(disc,disc,begin,end,-1,j,true,ref best);
+                // Raised steel boss. Keep the back of the plank flat.
+                if(Mathf.Max(begin.a.z,begin.b.z,end.a.z,end.b.z)>0){
+                    var boss=Vector3.forward*(.007f*board.scale);
+                    var cap=new Bar(boss,boss,.087f*board.scale);
+                    Trace(cap,cap,begin,end,-2,j,false,ref best);
+                }
+            }
+            if(self)OwnShield(ref best);
+            return best;
+        }
+        // In a jam the wrists can run out of travel. Test the remaining
+        // motion by translating the right actor relative to the left. The
+        // previous instant stays fixed, so this also tests the swept path.
+        internal void Sync(FighterView l,FighterView r)=>now.Read(l,r);
+        internal int Parts(bool viking)=>(viking?now.left:now.right).count;
+        internal void Part(bool viking,int index,out Vector3 a,out Vector3 b,out float radius){
+            var line=(viking?now.left:now.right).bars[index];
+            a=line.a;b=line.b;radius=line.r;
+        }
+        internal float PairGap(Vector3 shift){
+            for(int i=0;i<now.right.count;i++){
+                var line=now.right.bars[i];
+                now.right.bars[i]=new Bar(line.a-shift,line.b-shift,line.r);
+            }
+            Probe(false);
+            for(int i=0;i<now.right.count;i++){
+                var line=now.right.bars[i];
+                now.right.bars[i]=new Bar(line.a+shift,line.b+shift,line.r);
+            }
+            return Mathf.Min(SteelGap,ShieldGap,.003f-Mathf.Max(SteelResidual,ShieldResidual));
+        }
+        internal bool InContact(Duel d,FighterView l,FighterView r){
+            if(!Start(d,l,r))return false;
+            Probe();
+            return Mathf.Min(SteelGap,ShieldGap,OwnGap)<-.001f || Mathf.Max(SteelResidual,ShieldResidual)>.003f;
+        }
+        static void Bind(Constraint hit,Duel duel,FighterView left,FighterView right){
+            var contact=new FilmSurface.Touch{
+                part=hit.shield?20:21,kind=hit.shield?FilmSurface.Kind.Shield:FilmSurface.Kind.Steel,
+                point=(hit.leftPoint+hit.rightPoint)*.5f,gap=0
+            };
+            // Only a delivery at the edge can be caught. A crossed pommel
+            // or a shaft skimming a sleeve cannot award a guarded hit.
+            if(!hit.shield&&hit.l>=1){
+                contact.edge=hit.leftPoint;contact.normal=hit.normal;
+                left.RememberBind(duel.left.attack,contact);
+            }
+            if(hit.r>=1){
+                contact.edge=hit.rightPoint;contact.normal=-hit.normal;
+                right.RememberBind(duel.right.attack,contact);
+            }
+        }
+        bool Start(Duel d,FighterView l,FighterView r){
+            if(d.left.fighter.id!=3||d.right.fighter.id!=1||!l.surface.valid||!r.surface.valid)return false;
+            sweep=previous==d&&d.FilmFrame>=previousTick&&d.FilmFrame-previousTick<=6;
+            now.Read(l,r);return true;
+        }
+        internal void Resolve(Duel duel,FighterView left,FighterView right,bool follow=true){
+            Corrections=0;
+            if(!Start(duel,left,right))return;
+            if(sweep && follow){
+                if(now.left.Follow(old.left))Corrections++;
+                if(now.right.Follow(old.right))Corrections++;
+            }
+            for(int pass=0;pass<16;pass++){
+                var hit=Probe();
+                if(hit.depth<.00035f)break;
+                if(hit.l==-3){
+                    if(!now.left.Shift(hit.rightPoint,-hit.normal*hit.depth))break;
+                    Corrections++;continue;
+                }
+                Bind(hit,duel,left,right);
+                float share=hit.shield?0:duel.left.blocking?.22f:duel.right.blocking?.79f:.46f;
+                var push=hit.normal*hit.depth;
+                bool a=share>0&&now.left.Shift(hit.leftPoint,push*share);
+                bool b=now.right.Shift(hit.rightPoint,-push*(a?1-share:1));
+                if(!a&&!b)break;
+                Corrections++;
+            }
+            if(Corrections>0){
+                now.left.Apply(left);now.right.Apply(right);
+                now.Read(left,right);Probe();
+            }
+        }
+        internal void Commit(Duel duel,FighterView left,FighterView right){
+            if(!Start(duel,left,right)){previous=null;return;}
+            Probe();
+            old.Read(left,right);previous=duel;previousTick=duel.FilmFrame;
+        }
+    }
+}
+#endif
