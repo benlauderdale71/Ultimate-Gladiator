@@ -66,7 +66,7 @@ namespace Gladiators
                 lastAction[i]=a;
                 bool force=a.special!=null||a.finisher!=null||a.key=='d';
                 if(!a.ranged)Play(Cue.Swing,displayX,(force?.88f:1.36f)*(1+profiles[p.fighter.Rig].tone/6300f),force?1:.46f);
-                Tone(a.special!=null?145+(p.fighter.Rig*89+80)%266:99+a.hit*5+p.fighter.Rig*2,a.special!=null?.32f:.062f);
+                if(!film)Tone(a.special!=null?145+(p.fighter.Rig*89+80)%266:99+a.hit*5+p.fighter.Rig*2,a.special!=null?.32f:.062f);
             }
             if(p.projectiles.Count>0){
                 var z=p.projectiles[p.projectiles.Count-1];
@@ -83,7 +83,7 @@ namespace Gladiators
             float heft=.59f+style.land*.014f;
             if(p.y>0&&lastHeight[i]==0&&p.stun==0)Play(Cue.Cloth,displayX,1.36f/heft,.17f);
             if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,at,1.18f/heft,.34f*heft);Dust(at,Mathf.RoundToInt(9*heft),heft);}
-            if(p.clip==1&&p.y==0){
+            if((p.clip==1||film&&p.attack!=null)&&p.y==0){
                 nextStep[i]-=Mathf.Abs(distance);
                 if(nextStep[i]<=0){
                     nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,at,(1.39f+Rand()*.18f)/heft,.154f*heft);Dust(at,p.dash>0?7:Mathf.RoundToInt(1+style.lift*.106f),heft);

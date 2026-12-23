@@ -1,0 +1,198 @@
+using UnityEngine;
+
+namespace Gladiators {
+    internal sealed partial class FighterView {
+        internal float filmAxis;
+        internal readonly FilmSurface surface=new FilmSurface();
+        FilmSurface opponent;
+        Vector3 opponentStep;
+        internal void SetMeasure(Combatant actor,float age,FighterView other,Vector3 position){
+            opponent=other.surface;
+            opponentStep=position-opponent.origin;
+            var a=actor.attack;
+            if(!opponent.valid||a==null||!BladeAttack(a)){FilmContact(Vector3.zero,0);return;}
+            float offset=age-a.hit;
+            var goal=opponent.Mark(a,-actor.direction,filmOpponent.blocking,fighter.Rig)+opponentStep;
+            float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-Mathf.Min(7,a.hit*.70f),0,offset))*
+                Mathf.SmoothStep(1,0,Mathf.InverseLerp(.75f,5,offset));
+            // Do not pull a missed attack back onto an escaping opponent.
+            float gap=Mathf.Abs(actor.x-filmOpponent.x)*110;
+            weight*=1-Mathf.InverseLerp(a.range,a.range+15,gap);
+            FilmContact(goal,weight);
+        }
+
+        sealed partial class FieldBody {
+            // A fitted costume may narrow the reach or resettle a long pole
+            // after the base rig has posed. Correct the actual socket and
+            // the two grip targets together, before solving either elbow.
+            internal void CheckCarry(FighterView v){
+                if(v.filmOpponent==null||!v.surface.weapon||v.clip==11)return;
+                bool both=identity==7||identity==10||identity==24||identity==42||
+                    v.fighter.Rig==1||v.fighter.Rig==5||v.fighter.Rig==11||v.fighter.Rig==13||v.fighter.Rig==18;
+                for(int i=0;i<4;i++){
+                    var grip=v.gear.FilmGrip;
+                    var hit=v.opponent.Trace(grip,v.gear.FilmPoint(.77f),v.gear.Tip,v.gear.IsHammer,false,i>=2);
+                    if(hit.gap>=-.006f)break;
+                    var p=v.root.InverseTransformPoint(grip);
+                    var arm=v.root.InverseTransformVector(hit.edge-grip);
+                    var push=v.root.InverseTransformVector(hit.normal*(.004f-hit.gap));
+                    var turn=arm.sqrMagnitude>.02f?Quaternion.RotateTowards(Quaternion.identity,
+                        Quaternion.FromToRotation(arm,arm+Vector3.ProjectOnPlane(push,arm)),12):Quaternion.identity;
+                    var correction=Around(p,turn,Vector3.ClampMagnitude(push-(turn*arm-arm),.026f));
+                    readyMain=correction*readyMain;
+                    if(both)readyOff=correction*readyOff;
+                    if(identity==7||identity==10)heldPole=correction*heldPole;
+                    for(int k=both?0:1;k<3;k++){
+                        if(k==2&&v.pose[v.bones+2].m13<.01f)continue;
+                        var socket=v.sockets[k];
+                        socket.SetLocalPositionAndRotation(correction.MultiplyPoint3x4(socket.localPosition),turn*socket.localRotation);
+                    }
+                }
+            }
+        }
+
+        // The opponent may have driven a knee or a shield into the cut
+        // since the last sample. Fit to the *current* frame before skinning,
+        // keeping the handle, fists and both sockets on one rigid transform.
+        internal void FinalGuard(FighterView other){
+            var target=other.surface;
+            if(!surface.weapon||!engaged||clip==11||(surface.origin-target.origin).sqrMagnitude>7.84f)return;
+            var linked=fighter.Rig==1||fighter.Rig==5||fighter.Rig==11||fighter.Rig==13||fighter.Rig==18;
+            bool changed=false;
+            float budget=.108f,turn=38;
+            for(int i=0;i<7;i++){
+                var hit=target.Trace(surface.hilt,surface.mid,surface.tip,surface.axe,false,i>=4);
+                if(hit.gap>=-.003f)break;
+                Vector3 offset=hit.normal*(.004f-hit.gap);
+                Vector3 lever=root.InverseTransformVector(hit.edge-surface.hilt);
+                Vector3 push=root.InverseTransformVector(offset);
+                var q=Quaternion.identity;
+                if(lever.sqrMagnitude>.014f&&turn>.01f){
+                    var tangent=Vector3.ProjectOnPlane(push,lever);
+                    q=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(lever,lever+tangent),turn);
+                    turn-=Quaternion.Angle(Quaternion.identity,q);
+                }
+                var shift=Vector3.ClampMagnitude(push-(q*lever-lever),Mathf.Max(0,budget));
+                budget-=shift.magnitude;
+                var rotate=Around(root.InverseTransformPoint(surface.hilt),q,shift);
+                rightHand=rotate*rightHand;
+                if(linked)leftHand=rotate*leftHand;
+                for(int k=linked?0:1;k<3;k++){
+                    ref var socket=ref pose[bones+k];
+                    if(k==2&&socket.m13<.01f)continue;
+                    socket=rotate*socket;
+                    sockets[k].SetLocalPositionAndRotation(socket.GetColumn(3),socket.rotation);
+                }
+                changed=true;
+                surface.hilt=gear.FilmGrip;surface.mid=gear.FilmPoint(.77f);surface.tip=gear.Tip;
+            }
+            if(!changed)return;
+            // Recompute the wrist landmarks used for skinning and diagnostics.
+            for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
+            FilmJoints(surface.joint,true);
+        }
+
+        // Descending cuts can cross a forearm in a single frame. Sweep the
+        // blade from its last rendered pose in the moving defender's frame.
+        // Remove only the inward part of the motion, allowing a draw cut to
+        // slide along a surface. Transfer the correction to both hands on a
+        // long hilt before the elbow and the glove meshes are fitted.
+        void LimitFilmPenetration(bool linked,float dt){
+            if(filmOpponent==null||fighter.unarmed||opponent==null||!opponent.valid||!surface.weapon||
+                clip==7||dt<=0||(root.position-opponent.origin-opponentStep).sqrMagnitude>7.84f)return;
+            var tool=pose[bones+2];
+            if(tool.m13<.01f)tool=pose[bones+1];
+            var world=root.localToWorldMatrix;
+            var inverse=root.worldToLocalMatrix;
+            var edge=gear.FilmEdge(.77f);var point=gear.FilmEdge(1);
+            bool broad=gear.IsHammer;
+            bool steel=opponent.weapon;
+            float travel=.087f,bend=33;
+            for(int pass=0;pass<5;pass++){
+                var m=world*rightHand*tool;
+                Vector3 grip=m.GetColumn(3),a=grip-opponentStep;
+                Vector3 b=m.MultiplyPoint3x4(edge)-opponentStep,c=m.MultiplyPoint3x4(point)-opponentStep;
+                var hit=opponent.Trace(a,b,c,broad,steel);
+                float depth=.003f-hit.gap;
+                Vector3 push=hit.normal*depth,lever=hit.edge-a;
+                if(pass==0){
+                    float span=Mathf.Max((c-surface.tip).magnitude,(b-surface.mid).magnitude);
+                    int steps=Mathf.Clamp(Mathf.CeilToInt(span/.052f),1,14);
+                    for(int j=1;j<steps;j++){
+                        float t=j/(float)steps;
+                        var start=Vector3.Lerp(surface.hilt,a,t);
+                        var near=opponent.Trace(start,Vector3.Lerp(surface.mid,b,t),
+                            Vector3.Lerp(surface.tip,c,t),broad,steel);
+                        if(near.gap>0||near.normal.sqrMagnitude<.5f)continue;
+                        var ray=Vector3.Lerp(surface.tip,c,t)-start;
+                        float u=Mathf.Clamp01(Vector3.Dot(near.edge-start,ray)/Mathf.Max(.0001f,ray.sqrMagnitude));
+                        Vector3 next=Vector3.Lerp(a,c,u);
+                        float inward=-Vector3.Dot(next-near.edge,near.normal);
+                        if(inward<=.001f)continue;
+                        push=near.normal*(inward-near.gap);
+                        lever=next-a;depth=push.magnitude;break;
+                    }
+                }
+                if(depth<=.002f||push.sqrMagnitude<.000001f)break;
+                var radius=inverse.MultiplyVector(lever);
+                var correction=inverse.MultiplyVector(push);
+                var rot=Quaternion.identity;
+                if(radius.sqrMagnitude>.009f&&bend>0){
+                    var tangent=Vector3.ProjectOnPlane(correction,radius);
+                    rot=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(radius,radius+tangent*.88f),bend);
+                    bend-=Quaternion.Angle(Quaternion.identity,rot);
+                }
+                var shift=Vector3.ClampMagnitude(correction-(rot*radius-radius),Mathf.Max(0,travel));
+                travel-=shift.magnitude;
+                var delta=Around(inverse.MultiplyPoint3x4(grip),rot,shift);
+                rightHand=delta*rightHand;
+                if(linked)leftHand=delta*leftHand;
+            }
+        }
+    }
+
+    public sealed partial class Duel {
+        internal bool PendingFilmHit=>deferContact&&contacts.Count!=0;
+        // In the live film a range check only opens the hit window. Give
+        // both blows a chance to land before either reaction cancels a move.
+        internal void SettleFilmHits(FighterView l,FighterView r){
+            foreach(var hit in contacts){
+                var source=hit.attacker==left?l:r;
+                var target=source==l?r:l;
+                if(hit.shot==null&&source.BladeAttack(hit.attack)){
+                    var a=source.surface;
+                    var b=target.surface;
+                    var touch=b.Trace(a.hilt,a.mid,a.tip,a.axe,hit.target.blocking);
+                    if(!a.weapon||touch.gap>.048f){
+                        // A short miss gets the rest of its authored window.
+                        hit.attack.struck=hit.beat-1;
+                        continue;
+                    }
+                    source.strikePoint=touch.point;
+                    source.hasStrikePoint=true;
+                    bool held=hit.target.blocking;
+                    int guardAge=hit.target.guardAge;
+                    bool caught=touch.kind!=FilmSurface.Kind.Body;
+                    if(caught&&!held&&hit.target.guard>8){
+                        hit.target.blocking=true;
+                        hit.target.guardAge=7; // incidental catch, no perfect parry
+                    }
+                    var actual=hit;
+                    if(touch.kind==FilmSurface.Kind.Body)
+                        actual.contactZone=touch.part==0?1:touch.part>=8&&touch.part<=11?3:2;
+                    ResolveExchange(actual);
+                    if(!held){hit.target.blocking=false;hit.target.guardAge=guardAge;}
+                }else ResolveExchange(hit);
+            }
+            contacts.Clear();
+            if(left.hp>0&&right.hp>0)return;
+            finished=true;winner=System.Math.Sign(left.hp-right.hp);
+            left.blocking=right.blocking=false;
+            left.vx=right.vx=0;
+        }
+    }
+    internal sealed partial class FighterView {
+        internal Vector3 strikePoint;
+        internal bool hasStrikePoint;
+    }
+}

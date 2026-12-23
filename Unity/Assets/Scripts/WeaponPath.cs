@@ -85,6 +85,11 @@ namespace Gladiators
             cover+=arc*(previous=='a'?.85f:.48f);
         }
         void TraceStroke(Combatant actor,float age,float dt){
+            filmStrike=filmOpponent!=null?actor.attack:null;
+            if(filmOpponent!=null){
+                bool covering=actor.blocking&&actor.stun<=0&&actor.hp>0&&filmStrike==null;
+                filmCover=Mathf.MoveTowards(filmCover,covering?1:0,dt*(covering?17:10));
+            }else filmCover=0;
             if(dt<=0)return;
             int id=fighter.Rig;
             var profile=strokes[id];
@@ -124,6 +129,219 @@ namespace Gladiators
             handPath=Vector4.LerpUnclamped(handPath,path,mix);
             swingPlane=Mathf.LerpUnclamped(swingPlane,plane,mix);
             shieldLead=Mathf.LerpUnclamped(shieldLead,cover*profile.close,mix);
+        }
+
+        // The simulator uses the same clock as the duel, including its changed
+        // startup, counters and abbreviated links. A beat and a reach use the
+        // working end of the weapon. A bash, punch or kick keeps its own limb.
+        Attack filmStrike;
+        Vector3 filmStop,heldGrip,heldLine;
+        float stopWeight,filmCover,filmWeaponMix;
+        internal bool BladeAttack(Attack a){
+            if(a==null||a.ranged||fighter.unarmed)return false;
+            if(a.key=='d')return true;
+            if(a.key=='a')return fighter.moves[0]=="Tap"||fighter.moves[0]=="Feint";
+            return a.key=='s'&&(fighter.moves[1]=="Swing"||fighter.moves[1]=="Reach");
+        }
+        internal void FilmContact(Vector3 worldPoint,float weight){
+            stopWeight=Mathf.Clamp01(weight);
+            if(stopWeight>0)filmStop=root.InverseTransformPoint(worldPoint);
+        }
+
+        // Grip coordinates are measured from the shoulder girdle in metres.
+        // The second vector is the direction of the actual cutting point from
+        // that grip. Interpolating the directions on a sphere preserves length.
+        readonly struct BladePose {
+            internal readonly Vector3 grip,line;
+            internal BladePose(Vector3 grip,Vector3 line){
+                this.grip=grip;this.line=line.normalized;
+            }
+            internal static BladePose Between(BladePose a,BladePose b,float t)=>
+                new BladePose(Vector3.Lerp(a.grip,b.grip,t),Vector3.Slerp(a.line,b.line,t));
+        }
+        BladePose Chamber(int line,bool point,bool beat,bool linked){
+            bool high=line==1,reverse=line==2,low=line==3;
+            if(beat)return new BladePose(new Vector3(.27f,-.16f,-.16f),new Vector3(.66f,.42f,-.51f));
+            if(point){
+                // A high cast starts beside the ear. A low probe starts under
+                // the rim. The second thrust winds around a displaced guard.
+                float back=gear.IsSpear?.015f:linked?.21f:.145f;
+                float side=linked?-.055f:gear.ForwardHand?-.154f:gear.IsSpear?-.28f:-.211f;
+                if(high)return new BladePose(new Vector3(back,.105f,side),new Vector3(1,.19f,-.11f));
+                if(low)return new BladePose(new Vector3(back,-.30f,side),new Vector3(1,-.42f,.065f));
+                if(reverse)return new BladePose(new Vector3(back+.055f,-.21f,side+.056f),new Vector3(1,-.29f,.31f));
+                return new BladePose(new Vector3(back,-.135f,side),new Vector3(1,.26f,-.22f));
+            }
+            // Keep the rear of a long haft clear of the ribs. A head-heavy
+            // weapon goes up over the shoulder instead of leading with a point.
+            float outside=linked?-.155f:-.326f;
+            if(high)return new BladePose(new Vector3(.154f,.233f,linked?-.047f:-.214f),
+                new Vector3(gear.IsHammer?-.39f:-.14f,1,-.13f));
+            if(reverse)return new BladePose(new Vector3(.265f,-.134f,gear.HasShield?-.097f:.113f),
+                new Vector3(.37f,.33f,gear.HasShield?.39f:.93f));
+            if(low)return new BladePose(new Vector3(.108f,-.32f,outside),
+                new Vector3(.27f,gear.IsHammer?.4f:-.17f,-.87f));
+            if(gear.IsHammer)return new BladePose(new Vector3(.089f,.05f,outside),new Vector3(.04f,.71f,-.73f));
+            if(gear.IsStaff)return new BladePose(new Vector3(.203f,-.081f,-.16f),new Vector3(.53f,.28f,-.82f));
+            return new BladePose(new Vector3(.154f,-.043f,outside),new Vector3(.31f,.53f,-.81f));
+        }
+        BladePose StrokeAt(Attack a,Vector3 chest,float length,bool linked,out float mix,out Vector3 cutting){
+            bool beat=a.key=='a',reach=a.key=='s';
+            int line=beat?0:reach?2:Mathf.Max(a.line,0);
+            bool high=line==1,reverse=line==2,low=line==3;
+            bool knife=length<.38f;
+            bool point=!beat&&(!reach||fighter.moves[1]=="Reach")&&(gear.IsSpear||!gear.IsHammer&&
+                (gear.IsThrustingSword&&!low||reverse&&(linked||knife||fighter.moves[1]=="Reach"||a.riposte)));
+            bool heavy=gear.IsHammer||linked&&!point;
+            bool close=a.Chain>1||a.riposte||a.answer||beat;
+            float age=linkAge,elapsed=age-a.hit;
+            float gather=a.hit*Mathf.Clamp(Direction.gather+(heavy?.045f:point?-.085f:0),.30f,
+                heavy&&high?.48f:heavy?.56f:.65f);
+            float recover=a.total-a.hit;
+            float flight=Mathf.Clamp01(Mathf.InverseLerp(gather,a.hit,age));
+            // Shoulder and elbow lead, the edge catches up near impact.
+            float drive=Ramp(gather*.81f,a.hit,age);
+            float whip=flight*flight*(2.22f-1.22f*flight);
+            float release=Ramp(a.total, a.hit+recover*(heavy?.63f:.49f),age);
+            mix=Ramp(0,gather,age)*release;
+            var load=Chamber(line,point,beat,linked);
+            float level=(high?1.55f:low?.69f:1.146f)*filmOpponent.fighter.stature/fighter.stature;
+            float raise=Mathf.Clamp((level-chest.y)*(knife?.86f:point?.57f:.42f),-.34f,.185f);
+            float extend=beat?.323f:gear.ForwardHand?.29f:
+                linked?.44f:point||knife?.54f:.482f;
+            var hand=new Vector3(extend,raise,linked?-.037f:gear.HasShield?-.187f:-.111f);
+            var aim=new Vector3(length,level-chest.y-raise,.045f-hand.z);
+            var impact=new BladePose(hand,aim);
+            if(close)load=BladePose.Between(load,impact,beat?.13f:.235f);
+            var offered=new BladePose(Vector3.Lerp(load.grip,impact.grip,drive),
+                Vector3.Slerp(load.line,impact.line,point?Ramp(.03f,.93f,flight):whip));
+            float side=reverse?-1:1;
+            cutting=point?Vector3.zero:new Vector3(0,high?-1:low?.16f:heavy?-.65f:-.28f,high?.15f:side);
+            if(elapsed<=0)return offered;
+
+            // An intercepted edge springs back to the attacking side. A landed
+            // cut draws out along the surface. A miss expends its arc beyond
+            // the intended line, while a thrust retracts on its own axis.
+            bool bound=a.struck>=0&&!a.connected;
+            float drain=Ramp(bound?0:.55f,Mathf.Min(recover*.6f,bound?5:heavy?10:7),elapsed);
+            Vector3 pull,turn;
+            if(bound){
+                pull=new Vector3(-.161f,high?-.032f:.077f,-side*.102f);
+                turn=new Vector3(-.17f,low?.21f:.42f,-side*(point?.27f:.59f));
+            }else if(point){
+                pull=new Vector3(-.285f,low?.111f:high?-.134f:-.072f,-.076f);
+                turn=new Vector3(0,low?.42f:high?-.22f:.19f,reverse?-.37f:-.09f);
+            }else{
+                float through=a.connected?.52f:1;
+                pull=new Vector3(a.connected||beat?-.171f:-.075f,high?-.23f:low?.112f:-.119f,
+                    side*(gear.HasShield?.094f:.212f)*through);
+                turn=cutting.normalized*(beat?.44f:through*1.47f)-Vector3.right*(through*.38f);
+            }
+            var finish=new BladePose(hand+pull,AboveGround(impact.line+turn,length,chest.y+hand.y+pull.y));
+            return BladePose.Between(impact,finish,drain);
+        }
+
+        // A long missed cut runs out along the ground, never into it.
+        static Vector3 AboveGround(Vector3 direction,float length,float height){
+            var axis=direction.normalized;
+            float floor=Mathf.Clamp((.115f-height)/length,-1,0);
+            if(axis.y>=floor)return axis;
+            var across=new Vector3(axis.x,0,axis.z).normalized;
+            return across*Mathf.Sqrt(1-floor*floor)+Vector3.up*floor;
+        }
+
+        BladePose GuardLine(){
+            int line=filmOpponent.attack?.line??0;
+            if(gear.HasShield)return new BladePose(new Vector3(.114f,-.154f,-.289f),
+                gear.IsSpear?new Vector3(1,.30f,-.21f):new Vector3(.33f,.97f,-.24f));
+            if(gear.IsSpear)return new BladePose(new Vector3(.108f,-.152f,-.183f),
+                new Vector3(.74f,line==3?-.36f:line==1?.68f:.45f,.33f));
+            // Cross the opponent's line with the strong part of the weapon.
+            if(line==3)return new BladePose(new Vector3(.309f,-.235f,-.059f),new Vector3(.35f,-.71f,.61f));
+            if(line==1)return new BladePose(new Vector3(.308f,.098f,-.192f),new Vector3(.26f,.39f,.87f));
+            return new BladePose(new Vector3(.304f,-.187f,-.16f),new Vector3(.36f,.84f,.5f));
+        }
+        // Project a proposed grip back onto the arm's reach sphere. Use a
+        // common translation for both wrists on a connected handle.
+        Vector3 LimitGrip(int joint,Matrix4x4 arm,Matrix4x4 wrist,Vector3 shift){
+            Vector3 shoulder=arm.MultiplyPoint3x4(Joint(joint));
+            float span=Vector3.Distance(bindPoints[joint],bindPoints[joint+1])+
+                Vector3.Distance(bindPoints[joint+1],bindPoints[joint+2]);
+            var gap=wrist.MultiplyPoint3x4(Joint(joint+2))+shift-shoulder;
+            return shift+(Vector3.ClampMagnitude(gap,span+.021f)-gap)*filmWeaponMix;
+        }
+        void GuideFilmStroke(bool linked,float dt){
+            if(filmOpponent==null||sourcePose||fighter.unarmed||clip==7||clip==11){
+                filmWeaponMix=0;
+                return;
+            }
+            var chest=upper.MultiplyPoint3x4((Joint(12)+Joint(6))*.5f);
+            Vector3 edge=gear.MainTip;
+            bool attacking=BladeAttack(filmStrike);
+            float mix=filmCover;
+            Vector3 cutting=Vector3.zero;
+            var route=attacking?StrokeAt(filmStrike,chest,edge.magnitude,linked,out mix,out cutting):GuardLine();
+            // Ease out a broken attack instead of snapping to the interrupted
+            // donor clip. The same blend is used by expansion spear carriers.
+            if(mix<filmWeaponMix-dt*11){
+                mix=filmWeaponMix-dt*11;
+                route=new BladePose(heldGrip,heldLine);
+            }
+            filmWeaponMix=mix;
+            if(mix<=.0001f)return;
+            heldGrip=route.grip;heldLine=route.line;
+            var tool=rightHand*pose[bones+(pose[bones+2].m13>.01f?2:1)];
+            Vector3 pivot=tool.GetColumn(3);
+            Quaternion socket=Orientation(tool);
+            var from=(socket*edge).normalized;
+            var goal=chest+route.grip;
+            var line=route.line;
+            // Meet the actual guard or body surface at the beat. A target
+            // inside full extension takes bend out of the stroke at the elbow,
+            // never by scaling the prop or detaching a hand from its socket.
+            float contact=attacking?stopWeight*stopWeight:0;
+            if(contact>0){
+                var delta=filmStop-goal;
+                delta.x=Mathf.Max(.05f,delta.x);
+                var direction=delta.normalized;
+                var close=filmStop-direction*edge.magnitude;
+                close.x=Mathf.Max(chest.x+(gear.IsSpear?.015f:.128f),close.x);
+                goal+=Vector3.ClampMagnitude(close-goal,.30f)*contact;
+                line=Vector3.Slerp(line,direction,contact);
+            }
+            if(gear.IsSpear){
+                // Draw a crowded haft outside the head and shield rim. The
+                // rear of the shaft stays on the weapon side of the chest.
+                float side=gear.ForwardHand?.143f:gear.HasShield?.267f:.224f;
+                goal.z=Mathf.Min(goal.z,chest.z-side);
+                if(contact>0){
+                    var at=filmStop-goal;
+                    at.x=Mathf.Max(.15f,at.x);
+                    line=Vector3.Slerp(line,at.normalized,contact);
+                }
+                line.z=Mathf.Max(line.z,-.14f);
+            }
+            line=AboveGround(line,edge.magnitude,goal.y);
+            var swing=Quaternion.FromToRotation(from,line);
+            if(cutting.sqrMagnitude>.01f){
+                // Roll the sharpened edge into the cutting plane within the
+                // available wrist turn. The tip stays fixed under this change.
+                var bevel=Vector3.ProjectOnPlane(swing*(socket*Vector3.back),line);
+                var across=Vector3.ProjectOnPlane(cutting,line);
+                float roll=Vector3.SignedAngle(bevel,across,line);
+                swing=Quaternion.AngleAxis(Mathf.Clamp(roll,-34,34)*Ramp(178,135,Mathf.Abs(roll)),line)*swing;
+            }
+            var rotation=Quaternion.Slerp(Quaternion.identity,swing,mix);
+            var around=Around(pivot,rotation,Vector3.zero);
+            var shift=(goal-pivot)*mix;
+            if(linked){
+                shift=LimitGrip(12,rightArm,around*rightHand,shift);
+                shift=LimitGrip(6,leftArm,around*leftHand,shift);
+            }
+            shift=LimitGrip(12,rightArm,around*rightHand,shift);
+            var correction=Matrix4x4.Translate(shift)*around;
+            rightHand=correction*rightHand;
+            if(linked)leftHand=correction*leftHand;
         }
     }
 }

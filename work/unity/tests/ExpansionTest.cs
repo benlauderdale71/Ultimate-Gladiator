@@ -34,6 +34,10 @@ namespace Gladiators {
         Roster roster;
         static void Require(bool result,string reason){if(!result)throw new Exception(reason);}
         public static void Main(){new BattleArena().Run();}
+        sealed class Motion {
+            public char last;
+            public int streak,lastLine=-1;
+        }
         void Run(){
             roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             book=Bloodlines.Load(roster);
@@ -53,9 +57,26 @@ namespace Gladiators {
             int armed=0,weapon=0,kicks=0,events=0;
             var durations=new List<int>();
             int verifiedReplays=0;
-            void Count(Combatant p){
+            int repeated=0,attacks=0,longest=0,sameLine=0,travelBouts=0,still=0,moving=0,observed=0;
+            var lines=new int[4];
+            int close=0,shifting=0,duringStrike=0,stepping=0;
+            double travel=0;
+            void Count(Combatant p,Motion history){
                 if(p.attack==null||p.attack.age!=0)return;
                 var a=p.attack;
+                attacks++;
+                if(a.key==history.last){
+                    repeated++;
+                    history.streak++;
+                }else history.streak=1;
+                if(a.line>=0){
+                    Require(a.key=='d'&&!p.fighter.unarmed&&!a.ranged&&a.line<4,"Invalid weapon line");
+                    if(a.line==history.lastLine)sameLine++;
+                    history.lastLine=a.line;
+                    lines[a.line]++;
+                }
+                longest=Math.Max(longest,history.streak);
+                history.last=a.key;
                 if(a.riposte)returns++;
                 if(a.ranged)shots++;
                 if(a.key=='e'&&p.fighter.unarmed)entries++;
@@ -91,9 +112,21 @@ namespace Gladiators {
                 }
                 for(int j=0;j<i;j++){
                     var film=new Duel(f,all[book.slots[j]],i*103+j){simulation=true};
+                    film.left.x=-255/110f;film.right.x=255/110f;
+                    var leftMoves=new Motion();var rightMoves=new Motion();
                     bool sawFake=false,sawSlip=false;
+                    int pause=0,leftLoss=0,rightLoss=0;
+                    float minGap=6,maxGap=0;
                     film.OnContact+=h=>{
                         events++;
+                        if(h.target==film.left)leftLoss+=h.damage;else rightLoss+=h.damage;
+                        // A simultaneous hit can cancel the attack whose contact was already queued.
+                        var hit=h.source.attack;
+                        if(!h.ranged&&hit!=null){
+                            Require(hit.struck==0&&hit.age>=hit.hit&&hit.age<=hit.hit+2,"Outside contact beat");
+                            Require((film.right.x-film.left.x)*110<=hit.range+.001f,"Outside live reach");
+                            if(hit.line>=0)Require(h.zone==(hit.line==1?"HEAD":hit.line==3?"LEGS":"TORSO"),"Weapon target mismatch");
+                        }
                         if(h.chain>1)links++;
                         if(h.blocked)guards++;
                         if(h.ranged)ranged++;
@@ -102,26 +135,54 @@ namespace Gladiators {
                     };
                     // Replay one pairing for each fighter with its original seed.
                     var replay=j==0?new Duel(f,all[book.slots[j]],i*103+j){simulation=true}:null;
+                    if(replay!=null){replay.left.x=film.left.x;replay.right.x=film.right.x;}
                     for(int frame=0;frame<36000&&!film.finished;frame++){
+                        float leftHp=film.left.hp,rightHp=film.right.hp;
+                        leftLoss=rightLoss=0;
                         film.Watch();
                         var l=film.left;var r=film.right;
+                        Require(l.hp==Math.Max(0,leftHp-leftLoss)&&r.hp==Math.Max(0,rightHp-rightLoss),"Damage outside contact");
                         Require(l.y==0&&r.y==0&&r.x-l.x>=.979f&&r.x-l.x<=6.01f,"Footing invariant");
                         Require(film.freeze==0&&l.buttons.Count==0&&r.buttons.Count==0,"Arcade state leaked into movie");
                         Require(Math.Abs(film.Axis)<=40&&Math.Abs(film.Pivot(l))<=1&&Math.Abs(film.Pivot(r))<=1,"Pivot limits");
                         sawFake|=Math.Abs(film.Feint(l))>.5f||Math.Abs(film.Feint(r))>.5f;
                         sawSlip|=film.Slip(l)>.5f||film.Slip(r)>.5f;
-                        Count(l);Count(r);
+                        Count(l,leftMoves);Count(r,rightMoves);
+                        // Exclude walk-in. Track actual position changes, independent of camera or animation.
+                        if(film.LastContact>=0){
+                            observed++;
+                            float dx=Math.Abs(l.x-l.initialX)+Math.Abs(r.x-r.initialX);
+                            travel+=dx;
+                            if(r.x-l.x<1.9f){
+                                close++;
+                                if(dx>.009f)shifting++;
+                            }
+                            if(l.attack!=null&&!l.attack.ranged){
+                                duringStrike++;
+                                if(Math.Abs(l.x-l.initialX)>.006f)stepping++;
+                            }
+                            if(r.attack!=null&&!r.attack.ranged){
+                                duringStrike++;
+                                if(Math.Abs(r.x-r.initialX)>.006f)stepping++;
+                            }
+                            if(dx>.003f){moving++;pause=0;}
+                            else still=Math.Max(still,++pause);
+                            minGap=Math.Min(minGap,r.x-l.x);maxGap=Math.Max(maxGap,r.x-l.x);
+                        }
                         if(replay!=null){
                             replay.Watch();
                             Require(replay.left.hp==l.hp&&replay.right.hp==r.hp&&replay.left.x==l.x&&replay.right.x==r.x&&
+                                replay.left.attack?.key==l.attack?.key&&replay.right.attack?.key==r.attack?.key&&
+                                replay.left.attack?.line==l.attack?.line&&replay.right.attack?.line==r.attack?.line&&
                                 replay.Axis==film.Axis&&replay.winner==film.winner&&replay.finished==film.finished,"Replay diverged");
                         }
                     }
                     if(replay!=null)verifiedReplays++;
                     if(sawFake)feints++;
                     if(sawSlip)slips++;
+                    if(maxGap-minGap>.8f)travelBouts++;
                     durations.Add(film.FilmFrame);
-                    Require(film.finished&&(film.left.hp==0||film.right.hp==0),"Simulation "+i+"/"+j);
+                    Require(film.finished&&film.LastContact==film.FilmFrame&&(film.left.hp==0||film.right.hp==0),"Simulation "+i+"/"+j);
                     var game=new Duel(f,all[book.slots[j]],i*103+j);
                     for(int tick=0;tick<6500&&!game.finished;tick++){
                         var p=game.left;
@@ -140,6 +201,15 @@ namespace Gladiators {
                 feints,slips,events,guards,links,ranged,shots);
             Console.WriteLine("Counters {0}, unarmed entries {1}, armed melee {2}, weapon strikes {3}, kicks {4}",
                 returns,entries,armed,weapon,kicks);
+            Console.WriteLine("Consecutive repeats {0}/{1} ({2:P1}), longest run {3}, same weapon line {4}, line counts {5}",
+                repeated,attacks,repeated/(double)attacks,longest,sameLine,string.Join("/",lines));
+            Console.WriteLine("After first contact, moving {0:P1}, longest pause {1} ticks, combined travel {2:F2} units/bout, range change >0.8 in {3}/{4}",
+                moving/(double)observed,still,travel/pairs,travelBouts,pairs);
+            Console.WriteLine("Movement within 1.9 units {0:P1}, individual melee attack frames with steps {1:P1}",
+                shifting/(double)close,stepping/(double)duringStrike);
+            Require(longest<=2&&repeated*5<attacks&&sameLine==0,"Repetitive exchange");
+            Require(Array.TrueForAll(lines,n=>n>weapon/10)&&lines[0]+lines[1]+lines[2]+lines[3]==weapon,"Missing weapon line");
+            Require(shifting*4>close*3&&stepping*2>duringStrike&&travelBouts*100>pairs*95,"Stationary exchanges");
             Require(feints>0&&slips>0&&guards>0&&links>0&&ranged>0&&returns>0&&entries>0,"Missing action class");
             Require(weapon>kicks,"Generic kicks displace primary weapons");
             File.WriteAllText("Unity/Logs/RosterGuide.json",JsonUtility.ToJson(profiles));

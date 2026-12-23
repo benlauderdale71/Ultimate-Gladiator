@@ -59,7 +59,7 @@ namespace Gladiators
         }
         LastPose priorL,priorR;
         bool distant;
-        float Alpha=>Mathf.Clamp01(accumulator/Tick);
+        float Alpha=>duel!=null&&duel.PendingFilmHit?1:Mathf.Clamp01(accumulator/Tick);
         float VisualX(LastPose p)=>Mathf.Lerp(p.oldShown,p.shown,Alpha);
         float PositionX(float x)=>ScreenX(x,VisualX(priorL),VisualX(priorR),illustrated);
 
@@ -182,13 +182,13 @@ namespace Gladiators
             watched=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
             StartMatch(false,true,true);
         }
-        void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false)
+        void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false,int? filmSeed=null)
         {
             if(first){round=1;wins=losses=0;dummyGuard=slow=false;Readout="";}
             armory=false;practice=drill;fx.Reset();
             if(first&&!watch)watched=null;
             duel=watched!=null?MatchTrials.Open(roster.fighters[player],roster.fighters[cpu],watched.replaySeed+round-1):
-                new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill,simulation=simulate};
+                new Duel(roster.fighters[player],roster.fighters[cpu],filmSeed??System.Environment.TickCount){training=drill,simulation=simulate};
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
             priorL=priorR=default;distant=false;
@@ -200,7 +200,7 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
             intro=drill?28:66;result=0;
-            if(simulate)EnterFilm();else ExitFilm();
+            if(simulate){duel.deferContact=true;EnterFilm();}else ExitFilm();
             input=default;accumulator=0;paused=false;
         }
         void Impact(Duel.ContactReport h){
@@ -263,7 +263,7 @@ namespace Gladiators
             if(duel.freeze>0)return;
             var model=p==duel.left?left:right;
             fx.ActionSound(p,p==duel.left?0:1,model.WalkMetres,model.root.position.x,distance,model);
-            if(p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
+            if(!inFilm&&p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
         }
         void OnApplicationFocus(bool focused)
         {
@@ -291,6 +291,8 @@ namespace Gladiators
             bool hitStop=!menu&&!duel.finished&&stopped;
             float poseDt=hitStop?0:dt;
             fighterClock+=poseDt;
+            left.waitForPair=right.waitForPair=inFilm;
+            if(inFilm)PlanPair(poseDt);
             Show(left,shadowL,1,menu?null:duel.left,armory?0:-offset,poseDt);
             if(!armory){
                 try{Show(right,shadowR,-1,menu?null:duel.right,offset,poseDt);}
@@ -312,8 +314,15 @@ namespace Gladiators
             fx.film=inFilm;
             // Solve collisions in the fight plane before rotating both actors and
             // their depth separation into the world. Never rotate twice on pause.
-            if(!menu)fx.Clearance(left,right,poseDt);
-            if(inFilm){StagePair(dt);fx.filmAxis=axisAngle;}
+            if(!menu&&!inFilm)fx.Clearance(left,right,poseDt);
+            if(inFilm){
+                // Fit both grip frames before launching either skinning job.
+                left.surface.Read(left,true);right.surface.Read(right,true);
+                left.FinalGuard(right);right.FinalGuard(left);
+                left.SkinFrame(overlapFighters);
+                try{right.SkinFrame(false);}finally{left.FinishPose();}
+                ResolvePair();StagePair(dt);fx.filmAxis=axisAngle;
+            }
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x,y,-7);
             // The floor line and scenery share one permanent arena coordinate system.
@@ -329,7 +338,10 @@ namespace Gladiators
             if(!menu){
                 foreach(var contact in pendingContacts){
                     var target=contact.target==duel.left?left:right;
-                    fx.Impact(contact,gore,fx.ContactPoint(contact,target,contact.source==duel.left?left:right));
+                    var source=contact.source==duel.left?left:right;
+                    Vector3 point=inFilm&&source.hasStrikePoint&&!contact.ranged?
+                        Quaternion.Euler(0,axisAngle,0)*source.strikePoint:fx.ContactPoint(contact,target,source);
+                    fx.Impact(contact,gore,point);
                 }
                 pendingContacts.Clear();
             }
@@ -437,7 +449,7 @@ namespace Gladiators
             if(actor!=null&&dt==0&&stopped&&view.ShowPortrait)return;
             var last=side==1?priorL:priorR;
             float height=actor==null?0:Mathf.Lerp(last.y,actor.y,Alpha)*DrawScale;
-            if(actor!=null)x=PositionX(VisualX(last));
+            if(actor!=null)x=inFilm?(side==1?markL.x:markR.x):PositionX(VisualX(last));
             float scale=view.fighter.stature;
             view.filmOpponent=inFilm?(side==1?duel.right:duel.left):null;
             view.filmFeint=inFilm?duel.Feint(actor):0;
@@ -452,7 +464,7 @@ namespace Gladiators
             view.blood=actor==null||gore==0?0:(1-actor.hp*.01f)*(gore==1?.62f:1);
             view.velocity=actor==null?0:actor.vx*side*.16f;
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
-            view.root.localPosition=new Vector3(x,height,0);
+            view.root.localPosition=inFilm?(side==1?markL:markR):new Vector3(x,height,0);
             float girth=view.FieldModel?1:view.fighter.build>0?view.fighter.build:1;
             // A reflection swaps the sword arm and shield arm, reverses thumb
             // chirality and changes the winding of every triangle. Only flat
@@ -466,7 +478,7 @@ namespace Gladiators
                 yaw=side*PortraitYaw(view);
             }
             if(turn)yaw+=180;
-            if(inFilm)yaw+=side*(view.filmGuard*(view.fighter.unarmed?10f:4f)+view.filmPivot*3.4f);
+            if(inFilm)yaw+=pairFacing+side*(view.filmGuard*(view.fighter.unarmed?10f:4f)+view.filmPivot*3.4f);
             view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,yaw,0);
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
@@ -518,6 +530,10 @@ namespace Gladiators
             view.jumpPhase=clip==3?phase:0;
             var driver=preview?demonstrator:actor;
             if(driver==null&&clip==0)driver=view.Standby;
+            if(inFilm){
+                view.filmAxis=axisAngle;
+                view.SetMeasure(actor,actionAge,side==1?right:left,side==1?markR:markL);
+            }
             view.Drive(driver,preview?demoAge:actionAge,motionDt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);

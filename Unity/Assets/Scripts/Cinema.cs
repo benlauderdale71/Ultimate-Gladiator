@@ -62,7 +62,8 @@ namespace Gladiators {
             eye.orthographic=false;eye.nearClipPlane=.055f;eye.farClipPlane=36;
             elapsed=cutTime=axisAngle=0;impactTime=-10;take=0;cutAt=2.65f;sequence=0;
             aim=Vector3.up*1.1f;
-            intro=178;
+            intro=83;laneL=laneR=0;clearanceOffset=Vector3.zero;
+            left.surface.valid=right.surface.valid=false;
         }
         void ExitFilm(){
             if(!inFilm)return;
@@ -78,9 +79,78 @@ namespace Gladiators {
             DisposeCinemaSet();Destroy(earth);Destroy(relief);
             Destroy(vault);Destroy(ground);Destroy(panorama);Destroy(stone);Destroy(film);
         }
-        void StagePair(float dt){
+        float laneL,laneR,pairFacing;
+        Vector3 clearanceOffset;
+        Vector3 markL,markR;
+        // Step around the opponent rather than orbiting both about a fixed
+        // spot. Reorient the hips toward the opponent after a sidestep.
+        void PlanPair(float dt){
             elapsed+=dt;
             axisAngle=Mathf.LerpAngle(axisAngle,duel.Axis,1-Mathf.Exp(-6*dt));
+            float Lane(Combatant p,float lane){
+                if(duel.finished)return lane;
+                float side=duel.Pivot(p);
+                float slip=duel.Slip(p);
+                float speed=side*(.87f+slip*.38f)-lane*(p.attack==null?.78f:1.6f);
+                return Mathf.Clamp(lane+speed*dt,-.57f,.57f);
+            }
+            laneL=Lane(duel.left,laneL);laneR=Lane(duel.right,laneR);
+            float x=VisualX(priorL),y=VisualX(priorR);
+            float centre=(x+y)*.5f*DrawScale;
+            float gap=PositionX(y)-PositionX(x);
+            float offset=Mathf.Clamp(laneR-laneL,-.53f*gap,.53f*gap);
+            float distance=Mathf.Sqrt(Mathf.Max(0,gap*gap-offset*offset));
+            pairFacing=-Mathf.Atan2(offset,distance)*Mathf.Rad2Deg;
+            float mid=(laneL+laneR)*.5f;
+            markL=new Vector3(centre-distance*.5f,0,mid-offset*.5f);
+            markR=new Vector3(centre+distance*.5f,0,mid+offset*.5f);
+            clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
+            markL+=clearanceOffset;markR-=clearanceOffset;
+        }
+        // Costumes and fitted gloves can displace a weapon a final few
+        // centimetres after the grip solve. Search the floor plane for the
+        // smallest useful separation, then carry it into the next foot plant.
+        void RelieveOverlap(){
+            var l=left.surface;var r=right.surface;
+            if(duel.finished||(!l.weapon&&!r.weapon))return;
+            float Clearance(Vector3 delta){
+                float gap=1;
+                if(l.weapon)gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
+                if(r.weapon)gap=Mathf.Min(gap,l.Trace(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,false,true).gap);
+                return gap;
+            }
+            float best=Clearance(Vector3.zero);
+            if(best>-.018f)return;
+            Vector3 shift=Vector3.zero;
+            for(int i=0;i<7&&best<-.011f;i++){
+                var next=shift;
+                for(int k=-3;k<=3;k++){
+                    var step=shift+Quaternion.AngleAxis(k*39,Vector3.up)*Vector3.left*.014f;
+                    if(step.x>.018f)continue;
+                    float score=Clearance(step);
+                    if(score>best){next=step;best=score;}
+                }
+                if(next==shift)break;
+                shift=next;
+            }
+            var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,.104f);
+            var change=newOffset-clearanceOffset;
+            if(change.sqrMagnitude<.000001f)return;
+            left.root.localPosition+=change;right.root.localPosition-=change;
+            clearanceOffset=newOffset;
+            l.Read(left);r.Read(right);
+        }
+        void ResolvePair(){
+            left.surface.Read(left);right.surface.Read(right);
+            RelieveOverlap();
+            left.hasStrikePoint=right.hasStrikePoint=false;
+            if(!duel.PendingFilmHit)return;
+            duel.SettleFilmHits(left,right);
+            if(!duel.finished)return;
+            if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
+            result=105;
+        }
+        void StagePair(float dt){
             var rotation=Quaternion.Euler(0,axisAngle,0);
             for(int i=0;i<2;i++){
                 var t=i==0?left.root:right.root;

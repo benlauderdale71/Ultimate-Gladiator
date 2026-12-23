@@ -154,6 +154,7 @@ namespace Gladiators
             pitchOffset=Vector2.zero;stanceTime=0;shift=Vector3.zero;
             waist=turn=look=armArc=offArc=aim=carve=shoulderRoll=0;
             support[0]=support[1]=default;
+            steps=default;pressureSide=pressureRate=0;
             ClearFootwork();ClearGuard();
         }
         void HitAction(Duel.ContactReport hit,float scale){
@@ -167,6 +168,8 @@ namespace Gladiators
         void Choreograph(Combatant actor,float age,float dt){
             if(landmarks==null)return;
             engaged=true;
+            if(filmOpponent!=null)PlanFilmSteps(actor,age,dt);
+            else {steps=default;pressureSide=pressureRate=0;}
             linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
             linkAge=age;
             FollowBody(actor,age,dt);
@@ -183,6 +186,13 @@ namespace Gladiators
             TrackStep(actor,dt,pace);
             float rollStep=pace*Mathf.Cos(2*Mathf.PI*stridePhase);
             float toeOff=pace*Mathf.Sin(4*Mathf.PI*stridePhase-.46f);
+            if(steps.weight>0){
+                // Follow the actual supporting leg through a shuffle, even
+                // while the upper half is in an attack or block clip.
+                gait=pressureSide*.48f;
+                rollStep=pressureSide*.34f;
+                toeOff=.54f*Mathf.Abs(steps.supportSide);
+            }
             float sway=(.08f+.8f*pace)*(Mathf.Sin(phase)+.33f*Mathf.Sin(.59f*phase+1.8f));
             float ready=actor.y>0||actor.dash>0?0:actor.blocking?.5f:1;
             float retreat=0,drive=0,arc=0,guard=0,rotate=0,follow=0,bend=0,wind=0;
@@ -200,6 +210,7 @@ namespace Gladiators
                     float contact=Ramp(-Mathf.Min(6,prep),-.15f,t)*Ramp(Mathf.Min(7,release),.6f,t);
                     int action=a.special!=null?a.special.poses[i]:a.finisher!=null?a.finisher.pose:a.move.pose;
                     bool blade=a.special!=null||a.finisher!=null?action==6||action==10:a.key=='d';
+                    if(filmOpponent!=null&&fighter.unarmed)blade=false;
                     bool high=action==10&&(a.special!=null||a.finisher!=null)||
                         a.key=='d'&&(fighter.Rig==3||fighter.Rig==5||fighter.Rig==13);
                     bool kick=a.key=='s'&&a.finisher==null&&
@@ -208,6 +219,11 @@ namespace Gladiators
                         lowArc=Ramp(-8,-1,t)*Ramp(10,2,t);
                     float leverage=blade?1:kick?.53f:a.step!=0?.82f:.62f;
                     float sign=blade?1:-1;
+                    if(filmOpponent!=null){
+                        var form=Direction.form;
+                        if(a.line==2&&form!=Form.Point&&form!=Form.Staff)sign=-1;
+                        if(fighter.unarmed&&a.key!='a'&&a.key!='e')sign=1;
+                    }
                     float strength=a.finisher!=null?1.08f:1;
                     drive+=leverage*(punch-.88f*load)+.18f*carry;
                     rotate+=sign*leverage*(.92f*load-.65f*punch-.95f*carry);
@@ -276,7 +292,10 @@ namespace Gladiators
             ActGuard(ref goal,ref arc,ref guard,ref posture,ref windup,idle,dt);
             // The shoulder girdle follows the hips. A continuous velocity
             // matters most when changing direction on a single support.
-            if(filmOpponent!=null)goal=Vector3.ClampMagnitude(goal,.205f);
+            if(filmOpponent!=null){
+                goal+=new Vector3(.018f*pressureSide,-.013f*Mathf.Abs(pressureSide),.021f*pressureSide);
+                goal=Vector3.ClampMagnitude(goal,.226f);
+            }
             float response=a!=null||actor.stun>0?56:39-4*mass;
             Settle(ref shift.x,ref pelvisVelocity.x,goal.x,response,dt);
             Settle(ref shift.y,ref pelvisVelocity.y,goal.y,response*1.08f,dt);
@@ -415,6 +434,9 @@ namespace Gladiators
                 rightHand=set*rightHand;
                 leftHand=set*leftHand;
             }
+            GuideFilmStroke(linked,dt);
+            CloseStrike(linked);
+            LimitFilmPenetration(linked,dt);
             rBend=SolveArm(12,rightArm,rightHand,dt);
             lBend=SolveArm(6,leftArm,leftHand,dt);
             pose[bones]=leftHand*pose[bones];
@@ -459,8 +481,15 @@ namespace Gladiators
             float along=(reach*reach+upperSq-lowerSq)/(2*reach);
             var solved=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperSq-along*along));
             var desired=Vector3.ClampMagnitude(Vector3.Lerp((target-p)*.47f,solved-e,weight),.072f);
+            if(filmOpponent!=null){
+                // A redirected thrust or a hard stop changes the wrist
+                // target considerably. Keep both segments at their measured
+                // lengths wherever the captured elbow plane is reliable.
+                var articulated=Vector3.ClampMagnitude(solved-e,.171f);
+                desired=Vector3.Lerp(desired,articulated,weight);
+            }
             ref var previous=ref (start==12?ref priorRBend:ref priorLBend);
-            bool idle=clip==0||clip==14;
+            bool idle=(clip==0||clip==14)&&filmOpponent==null;
             var next=Vector3.Lerp(previous,desired,1-Mathf.Exp(-dt*(idle?21:63)));
             previous=idle?Vector3.MoveTowards(previous,next,dt*.28f):next;
             return previous;
@@ -470,6 +499,7 @@ namespace Gladiators
             internal bool down;
             internal float unlocking,compression,lastLift,impact,flex,flexSpeed;
             internal float anchor,releaseX,releaseZ,anchorZ;
+            internal float planted;
             internal Vector3 ankle,knee,pole;
             internal Matrix4x4 sweep;
             internal bool sweeping;
@@ -574,6 +604,28 @@ namespace Gladiators
             // below the floor. Limit the correction to the existing 36 mm budget;
             // the visual adjustment does not change actor motion or simulation.
             f.ankle.y=Mathf.Max(f.ankle.y,Mathf.Clamp(-lift,-.024f,.036f));
+            // Keep jumps and raised kicks on their recorded arcs. The
+            // loaded foot follows the arena anchor down to heel contact.
+            f.planted=steps.weight*Ramp(.27f,.112f,lift);
+            if(f.planted>0){
+                var foot=steps.Foot(side);
+                Vector3 correction=foot.target-new Vector3(ankle.x,lift,ankle.z);
+                f.ankle=Vector3.Lerp(f.ankle,correction,f.planted);
+                if(f.planted>.5f){
+                    f.down=foot.target.y<.004f;
+                    f.sweeping=false;f.unlocking=0;
+                    f.anchor=world+f.ankle.x;f.anchorZ=depth+f.ankle.z;
+                    f.compression=foot.load;
+                }
+            }
+            if(insideWeight>0&&!fighter.unarmed&&filmStrike?.key=='s'&&lift>.205f&&
+                (fighter.moves[1]=="Boot"||fighter.moves[1]=="Kick")){
+                // The boot, not the ankle, arrives at the guard. Respect
+                // the authored leg plane and cap corrections on a miss.
+                Vector3 point=ankle+Vector3.right*.16f;
+                if(f.sweeping)point=f.sweep.MultiplyPoint3x4(point);
+                f.ankle+=Vector3.ClampMagnitude(insideMark-point-f.ankle,.131f)*insideWeight*Ramp(.205f,.401f,lift);
+            }
             // Bend at the ball of the foot only during the unloaded part of
             // a low step. The weight-bearing sole remains flat.
             float toeBend=f.down?0:Ramp(.013f,.067f,lift+f.ankle.y)*Ramp(.225f,.114f,lift);
@@ -619,6 +671,7 @@ namespace Gladiators
             float along=(reach*reach+u-v)/(2*reach);
             Vector3 target=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,u-along*along));
             f.knee=Vector3.ClampMagnitude(target-knee,.137f);
+            if(f.planted>0)f.knee=Vector3.Lerp(f.knee,Vector3.ClampMagnitude(target-knee,.34f),f.planted);
         }
         // The fighter faces local +X. A planted boot's nearly vertical,
         // reversed or limb-parallel toe axis cannot reliably identify the
