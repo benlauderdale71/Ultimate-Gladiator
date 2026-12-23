@@ -165,8 +165,12 @@ namespace Gladiators
                 else if (match == null) Selection(roster, player, cpu, arena);
                 else
                 {
-                    Fight(roster, player, cpu, match, practice);
-                    RoundStatus(match);
+                    if(!match.simulation){
+                        Fight(roster, player, cpu, match, practice);
+                        RoundStatus(match);
+                    }else if(game.intro>0){
+                        Type("SIMULATION    /    TO THE DEATH",width*.5f-340,72,680,48,27,Gold,serif,TextAnchor.MiddleCenter,true);
+                    }
                     if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
                 }
                 Tools(match==null||paused);
@@ -245,12 +249,15 @@ namespace Gladiators
             Hint("Q", "Opponent", cx - 295, keyY, 31, 150);
             Hint("J", "Arena", cx - 103, keyY, 31, 120);
             Hint("T", "Practice", cx + 60, keyY, 31, 134);
-            Plate(cx + 248, keyY - 12, 337, 50, Gold, Bronze);
+            Plate(cx + 248, keyY - 12, 243, 50, Gold, Bronze);
             Key("ENTER", cx + 271, keyY, 76, Ink);
-            Type("FIGHT", cx + 358, keyY - 8, 205, 42, 26, Ink, serif);
+            Type("ARCADE", cx + 350, keyY - 8, 132, 42, 22, Ink, serif);
             Zone(cx-295,keyY-8,150,42,KeyCode.Q);Zone(cx-103,keyY-8,120,42,KeyCode.J);
             Zone(cx-136,stageY-25,272,64,KeyCode.J);Zone(cx+60,keyY-8,134,42,KeyCode.T);
-            Zone(cx+248,keyY-12,337,50,KeyCode.Return);
+            Zone(cx+248,keyY-12,243,50,KeyCode.Return);
+            Plate(cx+505,keyY-12,246,50,Crimson,Gold);
+            Type("F5   SIMULATION",cx+505,keyY-9,246,44,21,Parchment,serif);
+            Zone(cx+505,keyY-12,246,50,KeyCode.F5);
             Chip(cx-106,161,212,"V    ARMORY",KeyCode.V);
             Chip(cx-106,204,212,ctx.compare?"X    MOVE LIST":"X    COMPARE",KeyCode.X);
         }
@@ -359,15 +366,21 @@ namespace Gladiators
             Stud(cx, y, 22, Gold);
             Stud(cx, y, 14, Crimson);
             string title = done ? duel.winner == 0 ? "DRAW" : duel.winner > 0 ? "VICTORY" : "DEFEAT" : "PAUSED";
+            if(done && duel.simulation)title=duel.winner==0?"BOTH FALL":"LAST STANDING";
             Type(title, cx - 285, y + 18, 570, 69, 48, duel.winner < 0 && done ? RGB(255, 151, 121) : Gold, serif);
             if (done)
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
-                Type(result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
+                if(duel.simulation)Type(ctx.Readout,cx-320,y+138,640,30,15,Sand);
+                Type(duel.simulation?(duel.winner==0?"Mutual defeat":result):result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
             {
+                if(duel.simulation){
+                    Type("SIMULATION    /    One life each",cx-300,y+120,600,46,25,Gold);
+                    Type("F10   Request 4K on desktop",cx-300,y+180,600,42,19,Sand);
+                }else{
                 var f = roster.fighters[player];
                 Type("LEFT / RIGHT   Move      UP   Dash      DOWN   Guard      SPACE   Jump",
                     cx - 313, y + 94, 626, 35, 18, Sand);
@@ -381,6 +394,7 @@ namespace Gladiators
                     cx - 313, y + 232, 626, 26, 16, Parchment, body);
                 Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing F",
                     cx - 313, y + 257, 626, 30, 18, Sand, body);
+                }
             }
             Paint(cx - 298, y + h - 83, 596, 1, Bronze);
             if (!done) Hint("P", "Resume", cx - 260, y + h - 55, 34, 145);
