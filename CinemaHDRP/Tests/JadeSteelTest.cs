@@ -74,6 +74,67 @@ namespace Gladiators
                     "oblique shield face",i,c);
                 tested+=2;
             }
+            // A weapon already spanning the board must leave on its
+            // wielder's side, even with the two hands on opposite faces.
+            solver.sweep=false;
+            foreach(float side in new[]{-1f,1f}){
+                solver.now.left.grip=Vector3.forward*(side*.35f);
+                solver.now.right.grip=-solver.now.left.grip;
+                var shaft=new Bar(new Vector3(-.14f,.04f,.161f),new Vector3(.08f,.11f,-.217f),.023f);
+                foreach(int owner in new[]{-3,-1}){
+                    c=default;
+                    solver.Trace(plate,plate,shaft,shaft,owner,0,true,ref c);
+                    float expectedSide=owner==-3?side:-side;
+                    float expectedDepth=.046f+(expectedSide>0?.217f:.161f);
+                    Require(c.shield&&c.normal.z*expectedSide<-.999f&&Math.Abs(c.depth-expectedDepth)<.0001f,
+                        "withdraw towards owning grip",owner,c);
+                    tested++;
+                }
+            }
+            // Try a buried shaft and poll together. Test the whole prop
+            // against a tilted and translated board after the correction.
+            for(int i=0;i<120;i++){
+                float yaw=i*.07f;
+                var board=new Board{valid=true,center=new Vector3(.3f,.75f,-.02f),radius=.39f,thickness=.021f,
+                    rotation=new Quaternion(0,Mathf.Sin(yaw),0,Mathf.Cos(yaw))};
+                float side=i%2==0?1:-1;
+                Vector3 Point(float x,float y,float z)=>board.World(new Vector3(x,y,z*side));
+                var tool=new Tool{count=2,grip=Point(.08f,.02f,.083f),turn=Quaternion.identity};
+                var before=tool.grip;
+                float depth=.01f+(i%20)*.003f;
+                tool.bars[0]=new Bar(Point(-.05f,-.1f,.13f),Point(.22f,.24f,-depth),.024f);
+                tool.bars[1]=new Bar(Point(.2f,.22f,-depth),Point(.31f,.14f,-depth),.032f);
+                var first=(tool.bars[0].b-tool.bars[0].a).magnitude;
+                Require(tool.FreeBoard(board),"clear two bars",i,default);
+                Require((tool.grip-before).magnitude<=.06801f&&
+                    Mathf.Abs((tool.bars[0].b-tool.bars[0].a).magnitude-first)<.00001f,"rigid and bounded",i,default);
+                var normal=board.rotation*Vector3.forward*side;
+                for(int j=0;j<tool.count;j++){
+                    var bar=tool.bars[j];
+                    Require(Mathf.Min(Vector3.Dot(bar.a-board.center,normal),Vector3.Dot(bar.b-board.center,normal))
+                        >=board.thickness+bar.r+Margin-.00001f,"whole tool outside face",i,default);
+                }
+                tested++;
+            }
+            // A tool aligned to the rim can clear laterally even if a move
+            // beyond either face would exceed the wrist travel allowance.
+            for(int i=0;i<24;i++){
+                float a=i*Mathf.PI/12;
+                var board=new Board{valid=true,center=Vector3.zero,radius=.39f,thickness=.021f,rotation=Quaternion.identity};
+                var p=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*.408f;
+                var tool=new Tool{count=1,grip=p,turn=Quaternion.identity};
+                tool.bars[0]=new Bar(p-Vector3.forward*.26f,p+Vector3.forward*.26f,.024f);
+                Require(tool.FreeBoard(board),"free at rim",i,default);
+                var line=tool.bars[0];
+                var near=line.At(ToDisc(line,board));
+                Require((near-board.Disc(near)).magnitude>=.04699f,"rim clearance",i,default);
+                tested++;
+            }
+            var jammed=new Tool{count=1,grip=Vector3.zero,turn=Quaternion.identity};
+            jammed.bars[0]=new Bar(Vector3.forward*.5f,Vector3.back*.5f,.024f);
+            Require(!jammed.FreeBoard(new Board{valid=true,rotation=Quaternion.identity,radius=.39f,thickness=.021f})
+                &&jammed.grip==Vector3.zero&&jammed.turn.w==1,"reject unbounded correction",0,default);
+            tested++;
             Console.WriteLine($"{tested} JadeSteel swept geometry tests passed. No scene or hand pose was evaluated.");
         }
     }

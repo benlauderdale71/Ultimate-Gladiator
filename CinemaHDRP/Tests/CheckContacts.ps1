@@ -4,13 +4,32 @@ param(
     [string]$Log = (Join-Path (Split-Path $PSScriptRoot) 'Logs/Editor.log'),
     [string]$Take,
     [switch]$Strict,
-    [ValidateRange(0,1000)][double]$LimitMm = 5
+    [ValidateRange(0,1000)][double]$LimitMm = 5,
+    [switch]$Probe
 )
 $ErrorActionPreference='Stop'
+if($Probe -and $Take){throw 'Choose either a live probe or a specific recording.'}
 $reading=$false
 $start='^Jade: recording 3840 x 2160 at 30 fps to (.+)$'
-foreach($line in [IO.File]::ReadLines((Resolve-Path -LiteralPath $Log).Path)){
-    if($line -match $start){
+foreach($line in (Get-Content -LiteralPath $Log)){
+    if($Probe){
+        # A new run invalidates any earlier result, including one from a
+        # completed session followed by an incomplete editor test.
+        if($line -match '^Jade: HDRP active,'){
+            $name='Editor replay'
+            $finish=$metrics=$ticks=$traces=$null
+            $issues=0
+            $reading=$true
+        }
+        if(!$reading){continue}
+        if($line -match 'Exception:|Quaternion To Matrix conversion failed|Assertion failed|error CS\d+'){ $issues++ }
+        if($line -notmatch '^Jade result (\d+) winner (-?1) traces (\d+) shield crossings (\d+) reference=False '){continue}
+        $ticks=[int]$Matches[1]
+        $finish=[int]$Matches[2]
+        $traces=[int]$Matches[3]
+        $crossings=[int]$Matches[4]
+        $reading=$false
+    }elseif($line -match $start){
         $id=[IO.Path]::GetFileName($Matches[1].Trim())
         $reading= !$Take -or $Take -eq $id
         if($reading){
@@ -21,14 +40,14 @@ foreach($line in [IO.File]::ReadLines((Resolve-Path -LiteralPath $Log).Path)){
             $issues=0
         }
     }
-    if(!$reading){continue}
-    if($line -match 'Exception:|Quaternion To Matrix conversion failed|Assertion failed|error CS\d+'){ $issues++ }
+    if(!$reading -and !$Probe){continue}
+    if(!$Probe -and $line -match 'Exception:|Quaternion To Matrix conversion failed|Assertion failed|error CS\d+'){ $issues++ }
     if($line -match '^Jade: winner (-?1), .+? seed (-?\d+)\. .+?shield crossings (\d+)'){
         $finish=[int]$Matches[1]
         $seed=[int]$Matches[2]
         $crossings=[int]$Matches[3]
     }
-    if($line -match '^Jade contact reference=False '){
+    if($Probe -or $line -match '^Jade contact reference=False '){
         $metrics=@{}
         foreach($part in [regex]::Matches($line,'(\w+)=(\d+(?:[.,]\d+)?)')){
             $metrics[$part.Groups[1].Value]=[double]::Parse($part.Groups[2].Value.Replace(',','.'),[cultureinfo]::InvariantCulture)
@@ -40,18 +59,22 @@ foreach($line in [IO.File]::ReadLines((Resolve-Path -LiteralPath $Log).Path)){
         $reading=$false
     }
 }
-if(!$name -or !$frames){throw 'No completed recording for the requested take.'}
-if(!$finish -or !$metrics){throw 'Recording has no decisive result with a final contact report.'}
+if($Probe){
+    if(!$ticks -or !$traces -or !$metrics.holdPoses){throw 'No completed editor replay with weapon traces and a final hold.'}
+}elseif(!$name -or !$frames){throw 'No completed recording for the requested take.'}
+if(!$finish -or !$metrics){throw 'No decisive result with a final contact report.'}
 $fields=@('body','bodyShield','weaponBody','steel','weaponShield','axeOwn','sweep','hold')
-foreach($k in $fields+@('poses','hold','over20mm','boardOver30mm','step')){
+foreach($k in $fields+@('poses','over20mm','boardOver30mm','step')){
     if(!$metrics.ContainsKey($k)){throw "Missing $k in contact report"}
 }
 $flagged=@($fields | Where-Object { $metrics[$_] -gt $LimitMm })
 [pscustomobject]@{
     Take=$name
-    Seed=$seed
+    Seed=if(!$Probe){$seed}
     Winner=if($finish -eq 1){'Viking'}else{'Samurai'}
-    Frames=$frames
+    Frames=if(!$Probe){$frames}
+    ReplayTicks=if($Probe){$ticks}
+    WeaponTraces=if($Probe){$traces}
     Poses=$metrics.poses
     BodyMm=$metrics.body
     BodyShieldMm=$metrics.bodyShield

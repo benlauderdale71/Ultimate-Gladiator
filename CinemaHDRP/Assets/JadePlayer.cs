@@ -169,7 +169,7 @@ namespace Gladiators
                     if(actors.Match.finished)fallen+=2;
                     if(probeTicks%300==0)Debug.Log($"Jade test {probeTicks} HP {actors.Match.left.hp}/{actors.Match.right.hp} "+actors.ContactSummary());
                     if(fallen<190 && probeTicks<6000)continue;
-                    Debug.Log($"Jade result {probeTicks} winner {actors.Match.winner} "+actors.ContactSummary());
+                    Debug.Log($"Jade result {probeTicks} winner {actors.Match.winner} traces {actors.traces} shield crossings {actors.crossings} "+actors.ContactSummary());
                     bool baseline=actors.jadeReference;
                     actors.jadeReference=false;probeTicks=fallen=0;compare=baseline;
                     Begin(seed,false);

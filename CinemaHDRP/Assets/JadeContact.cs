@@ -155,9 +155,15 @@ namespace Gladiators
             // them again before damage, death poses and camera rotation.
             steel.Resolve(duel,left,right);
             SeparatePair(true);
-            for(int pass=0;pass<2 && steel.InContact(duel,left,right);pass++){
+            for(int pass=0;pass<5 && steel.InContact(duel,left,right);pass++){
                 steel.Resolve(duel,left,right,false);
-                SeparatePair(true,pass==1);
+                SeparatePair(true,pass>=1);
+                // Leave a subsequent swept pass to re-fit a changing bind.
+                // Clear the dressed body before searching for a shared step.
+                if((pass==1 || pass==3) && steel.InContact(duel,left,right)){
+                    steel.FreeBoard(duel,left,right);
+                    SeparatePair(true);
+                }
             }
             steel.Commit(duel,left,right);
             left.jadeVerified=right.jadeVerified=false;
@@ -189,7 +195,7 @@ namespace Gladiators
             if(board<-.03f)through++;
         }
         internal string ContactSummary(){
-            return $"reference={jadeReference} poses={contactSamples} hold={postFight} over20mm={failures} boardOver30mm={through} max mm body={1000*maxPair:F1} bodyShield={1000*maxBoard:F1} weaponBody={1000*maxBlade:F1} steel={1000*maxWeapons:F1} weaponShield={1000*maxEdge:F1} axeOwn={1000*maxOwn:F1} sweep={1000*maxSweep:F1} hold={1000*maxHold:F1} step={1000*maxStep:F1} deflections={eventCount}";
+            return $"reference={jadeReference} poses={contactSamples} holdPoses={postFight} over20mm={failures} boardOver30mm={through} max mm body={1000*maxPair:F1} bodyShield={1000*maxBoard:F1} weaponBody={1000*maxBlade:F1} steel={1000*maxWeapons:F1} weaponShield={1000*maxEdge:F1} axeOwn={1000*maxOwn:F1} sweep={1000*maxSweep:F1} hold={1000*maxHold:F1} step={1000*maxStep:F1} deflections={eventCount}";
         }
     }
 }

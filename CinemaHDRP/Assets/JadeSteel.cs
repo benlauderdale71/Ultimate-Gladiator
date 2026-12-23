@@ -135,6 +135,63 @@ namespace Gladiators
                 grip+=move;turn=(q*turn).normalized;
                 return true;
             }
+            // A contact normal can alternate between the beard and the haft
+            // when both straddle the plank. Only after the swept solve has
+            // stalled, seek a common separating plane for the entire prop.
+            // A rim plane permits the tool to stay beside the shield.
+            internal bool FreeBoard(Board board){
+                if(!board.valid || count==0)return false;
+                Vector3 center=board.center, offset=grip-center;
+                Vector3 face=board.rotation*Vector3.forward;
+                float axial=Vector3.Dot(offset,face);
+                Vector3 radial=offset-face*axial;
+                if(axial<0)face=-face;
+                Vector3 rim=radial.sqrMagnitude>.000001f?radial.normalized:board.rotation*Vector3.right;
+                float best=float.PositiveInfinity;
+                Quaternion rotation=Quaternion.identity;
+                Vector3 move=Vector3.zero;
+                for(int n=0;n<=6;n++){
+                    float angle=n*Mathf.PI/12;
+                    float side=Mathf.Sin(angle);
+                    var normal=face*Mathf.Cos(angle)+rim*side;
+                    float limit=board.thickness+Margin+board.radius*side-Vector3.Dot(offset,normal);
+                    Vector3 worst=Vector3.zero;
+                    float low=float.PositiveInfinity;
+                    for(int i=0;i<count;i++){
+                        var line=bars[i];
+                        var p=Vector3.Dot(line.a-line.b,normal)<0?line.a:line.b;
+                        float gap=Vector3.Dot(p-grip,normal)-line.r;
+                        if(gap<low){low=gap;worst=p-grip;}
+                    }
+                    var hinge=Vector3.Cross(worst,normal).normalized;
+                    for(int step=0;step<=8;step++){
+                        // Charge 6 mm of wrist travel for each four degrees.
+                        float cost=step*.006f;
+                        if(cost*cost>=best||step>0&&hinge.sqrMagnitude<.5f)break;
+                        float half=step*2*Mathf.Deg2Rad;
+                        var axis=hinge*Mathf.Sin(half);
+                        var q=new Quaternion(axis.x,axis.y,axis.z,Mathf.Cos(half));
+                        var inverse=new Quaternion(-q.x,-q.y,-q.z,q.w);
+                        var direction=inverse*normal;
+                        float shift=0;
+                        for(int i=0;i<count;i++){
+                            var line=bars[i];
+                            float nearest=Mathf.Min(Vector3.Dot(line.a-grip,direction),Vector3.Dot(line.b-grip,direction));
+                            shift=Mathf.Max(shift,limit+line.r-nearest);
+                        }
+                        float score=cost*cost+shift*shift;
+                        if(shift>.068f||score>=best)continue;
+                        best=score;rotation=q;move=normal*shift;
+                    }
+                }
+                if(!float.IsFinite(best)||best<1e-10f)return false;
+                for(int i=0;i<count;i++){
+                    var line=bars[i];
+                    bars[i]=new Bar(grip+move+rotation*(line.a-grip),grip+move+rotation*(line.b-grip),line.r);
+                }
+                grip+=move;turn=(rotation*turn).normalized;
+                return true;
+            }
             internal void Apply(FighterView v){
                 if((grip-origin).sqrMagnitude>1e-10f||turn.x*turn.x+turn.y*turn.y+turn.z*turn.z>1e-10f)
                     v.FitSteel(turn,grip-origin);
@@ -196,6 +253,12 @@ namespace Gladiators
         // along the blade to include oblique rim hits and parallel grazes.
         static float ToDisc(Bar line,Board board){
             var v=line.b-line.a;
+            // An exact plane intersection avoids a nearly zero residual
+            // picking an arbitrary face at the end of the bisection.
+            if(Mathf.Abs(v.z)>1e-7f){
+                float t=-line.a.z/v.z;
+                if(t>=0 && t<=1 && line.At(t).sqrMagnitude<=board.radius*board.radius)return t;
+            }
             if(Vector3.Dot(line.a-board.Disc(line.a),v)>=0)return 0;
             if(Vector3.Dot(line.b-board.Disc(line.b),v)<=0)return 1;
             float lo=0,hi=1;
@@ -248,7 +311,8 @@ namespace Gladiators
                 if(face){
                     // Already spanning the plank on the very first sample.
                     // Withdraw towards the hand side, never through the board.
-                    float side=board.Local(new Bar(now.right.grip,now.right.grip,0)).a.z>=0?1:-1;
+                    var hand=i==-3?now.left.grip:now.right.grip;
+                    float side=Vector3.Dot(hand-board.center,board.rotation*Vector3.forward)>=0?1:-1;
                     direction=-side*Vector3.forward;
                     rp=side*b1.a.z<side*b1.b.z?b1.a:b1.b;
                     depth=near+Margin-side*rp.z;
@@ -340,7 +404,10 @@ namespace Gladiators
                 var line=now.right.bars[i];
                 now.right.bars[i]=new Bar(line.a-shift,line.b-shift,line.r);
             }
+            var grip=now.right.grip;
+            now.right.grip=grip-shift;
             Probe(false);
+            now.right.grip=grip;
             for(int i=0;i<now.right.count;i++){
                 var line=now.right.bars[i];
                 now.right.bars[i]=new Bar(line.a+shift,line.b+shift,line.r);
@@ -398,6 +465,23 @@ namespace Gladiators
             if(Corrections>0){
                 now.left.Apply(left);now.right.Apply(right);
                 now.Read(left,right);Probe();
+            }
+        }
+        internal void FreeBoard(Duel duel,FighterView left,FighterView right){
+            if(!Start(duel,left,right)||!now.board.valid)return;
+            Probe();
+            // A shorter wrist motion can still carry the axe through a
+            // crossing sword. Reject that trial before changing the rig.
+            float limit=Mathf.Max(.002f,SteelResidual,ShieldResidual);
+            if(OwnGap<-.001f && now.left.FreeBoard(now.board)){
+                Probe(false);
+                if(SteelResidual<=limit){now.left.Apply(left);Corrections++;}
+                now.Read(left,right);
+                Probe(false);
+            }
+            if(ShieldGap<-.001f && now.right.FreeBoard(now.board)){
+                Probe(false);
+                if(SteelResidual<=limit && ShieldResidual<=limit){now.right.Apply(right);Corrections++;}
             }
         }
         internal void Commit(Duel duel,FighterView left,FighterView right){
