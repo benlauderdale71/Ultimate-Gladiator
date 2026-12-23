@@ -149,11 +149,13 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
         }
-        void StartMatch(bool drill,bool first=true)
+        float shotSize, shotCentre;
+        void StartMatch(bool drill,bool first=true,bool simulate=false)
         {
             if(first){round=1;wins=losses=0;dummyGuard=slow=false;Readout="";}
             armory=false;practice=drill;fx.Reset();
-            duel=new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill};
+            duel=new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill,simulation=simulate};
+            shotSize=shotCentre=0;
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
             priorL=priorR=default;
@@ -207,7 +209,8 @@ namespace Gladiators
                 input.right|=Input.GetKey(KeyCode.RightArrow);
                 input.guard|=Input.GetKey(KeyCode.DownArrow);
             }
-            if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
+            if(duel.simulation)duel.Watch();
+            else if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
             else duel.Step(input);
             input=default;
             if(duel.finished){
@@ -254,6 +257,18 @@ namespace Gladiators
                 halfH*=Mathf.Max(1,1.45f/aspect);
                 x=zoom==0?0:face.x*(zoom==1?.6f:1);
                 y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
+            }
+            if(!menu && duel.simulation){
+                float a=left.root.localPosition.x,b=right.root.localPosition.x;
+                float centre=(a+b)*.5f;
+                float span=Mathf.Abs(b-a)*.5f+(duel.finished?1.48f:1.05f);
+                float size=Mathf.Max(span/aspect,1.32f+Mathf.Max(duel.left.y,duel.right.y)*.5f);
+                if(intro>0)size+=.49f*intro/66f;
+                if(shotSize==0){shotSize=size;shotCentre=centre;}
+                float ease=1-Mathf.Exp(-dt*3.7f);
+                shotCentre=Mathf.Lerp(shotCentre,centre,ease);
+                shotSize=Mathf.Max(Mathf.Lerp(shotSize,size,ease),(span+Mathf.Abs(centre-shotCentre))/aspect);
+                halfH=shotSize;x=shotCentre;y=halfH*.72f;
             }
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x,y,-7);

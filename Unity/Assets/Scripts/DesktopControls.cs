@@ -6,7 +6,7 @@ namespace Gladiators
         internal int grade,gore=2,round=1,wins,losses,intro,result,zoom,pose,studio,demoClip=6;
         internal bool armory,compare,illustrated,slow,capture=true,repeat,stats,high;
         internal string Readout="";
-        internal bool Ended=>wins==2||losses==2;
+        internal bool Ended=>duel!=null&&duel.simulation?duel.finished:wins==2||losses==2;
         internal bool Muted=>fx.muted;
         internal int Venue=>arena;
         internal bool Original=>classic[player];
@@ -159,6 +159,12 @@ namespace Gladiators
         }
         void Controls(float dt){
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
+            #if UNITY_STANDALONE && !UNITY_EDITOR
+            if(Press(KeyCode.F10)){
+                grade=1;ApplyQuality();
+                Screen.SetResolution(3840,2160,FullScreenMode.FullScreenWindow);
+            }
+#endif
             if(Press(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(Press(KeyCode.I))stats=!stats;
             if(Press(KeyCode.H)){
@@ -184,18 +190,19 @@ namespace Gladiators
                 for(int i=0;i<10;i++)if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(i,false);
                 if(Press(KeyCode.Q))Select((cpu+1+(player==(cpu+1)%20?1:0))%20,true);
                 if(armory)Preview(dt);
-                if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))StartMatch(false);
+                if(!armory&&Press(KeyCode.F5))StartMatch(false,true,true);
+                else if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))StartMatch(false);
                 else if(Press(KeyCode.T))StartMatch(true);
                 return;
             }
             if(Press(KeyCode.R)||Ended&&result==0&&(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))){
                 string last=Readout;bool block=dummyGuard,half=slow;
-                StartMatch(practice);
+                StartMatch(practice,true,duel.simulation);
                 if(practice){intro=0;Readout=last;dummyGuard=block;slow=half;}
                 return;
             }
             if(Press(KeyCode.P)&&!duel.finished){paused=!paused;input=default;}
-            if(paused||duel.finished)return;
+            if(paused||duel.finished||duel.simulation)return;
             if(practice&&Press(KeyCode.B))dummyGuard=!dummyGuard;
             if(practice&&Press(KeyCode.L))slow=!slow;
             // Preserve quick presses that begin and end between simulation ticks.
@@ -225,6 +232,11 @@ namespace Gladiators
             }
             if(paused)dt=0;
             if(slow)dt*=.5f;
+            if(duel!=null&&duel.simulation){
+                if(duel.finished&&result>76)dt*=.38f;
+                else if(!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<=14 &&
+                    (duel.left.attack!=null||duel.right.attack!=null))dt*=.72f;
+            }
             if(duel!=null){
                 accumulator+=dt;
                 while(accumulator>=Tick){accumulator-=Tick;TickDuel();}
