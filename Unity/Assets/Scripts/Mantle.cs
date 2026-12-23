@@ -5,19 +5,23 @@ namespace Gladiators
 {
     internal sealed partial class FighterView
     {
-        const int pleats=33,mantleRows=29;
+        int pleats=33,mantleRows=29;
         Mesh train;
         Material wool;
         Transform pin;
-        Vector3[] folds,mantleNormals;
-        Vector4[] mantleTangents;
-        float[] swayRows,swings;
+        Vector3[] folds;
+        Vector3[] previousFold,targetFold;
+        float[] warp,weft;
         int[] anchorPoints;
         Vector3 priorAnchor;
-        bool mantleAnchorReady;
+        float priorGround,previousStep,previousFloorX;
+        float airSpeed;
+        internal float HemLag {get;private set;}
+        Vector3[] mantleNormals; Vector4[] mantleTangents;
 
         void Tailor(){
-            int id=fighter.id;
+            int id=fighter.Rig;
+            if(id==0){pleats=49;mantleRows=39;}
             if(id!=0&&id!=5&&id!=9&&id!=12&&id!=13)return;
             var anchors=new System.Collections.Generic.List<int>();
             for(int i=0;i<rest.Length;i++){
@@ -30,7 +34,8 @@ namespace Gladiators
             train=new Mesh{name="Pleated mantle"};
             train.MarkDynamic();
             folds=new Vector3[mantleRows*pleats];
-            swayRows=new float[mantleRows];swings=new float[mantleRows];
+            previousFold=new Vector3[folds.Length];targetFold=new Vector3[folds.Length];
+            warp=new float[folds.Length];weft=new float[folds.Length];
             var st=new Vector2[folds.Length];
             var triangles=new int[(mantleRows-1)*(pleats-1)*6];
             int k=0;
@@ -45,7 +50,7 @@ namespace Gladiators
             mantleNormals=new Vector3[folds.Length];
             mantleTangents=new Vector4[folds.Length];
             wool=new Material(Resources.Load<Shader>("Mantle"));
-            wool.SetFloat("_Role",id);
+            wool.SetFloat("_Role",id);BindLoom(wool);
             pin=DesktopAssets.Part(root,"Woven mantle",train,wool);
         }
         void DrapeMantle(){
@@ -54,74 +59,158 @@ namespace Gladiators
             if(pin.gameObject.activeSelf!=visible)pin.gameObject.SetActive(visible);
             if(!visible){
                 // Hidden garments do not keep a stale collar sample or velocity.
-                mantleAnchorReady=false;
+                priorAnchor=Vector3.zero;
                 return;
             }
             // Take the pin from the final deformed collar, after recoil and
             // neck correction. The lagging hem is driven by its acceleration.
             Vector3 anchor=Vector3.zero;
-            foreach(int i in anchorPoints)anchor+=points[i];
-            anchor/=anchorPoints.Length;
-            anchor+=new Vector3(-.048f,.055f,.025f);
+            if(HeroOn){
+                anchor=collarSeam[48]+plateUp*.018f+plateFront*.032f;
+            }else{
+                foreach(int i in anchorPoints)anchor+=points[i];
+                anchor/=anchorPoints.Length;
+                anchor+=new Vector3(-.048f,.055f,.025f);
+            }
+            int id=fighter.Rig;
+            float length=id==13?.805f:id==12?.94f:id==9?1.012f:id==5?1.115f:1.055f;
+            float width=id==13?.66f:id==12?.86f:id==0?.88f:1;
+            float density=id==13?1.47f:id==5?1.23f:id==9?.74f:1;
+            if(fighter.guardPose!=null)density*=Mathf.Lerp(.89f,1.13f,fighter.stats.armor*.01f);
             float dt=Mathf.Max(0,skinDelta);
-            if(!mantleAnchorReady||dt>.12f){
-                System.Array.Clear(swings,0,mantleRows);System.Array.Clear(swayRows,0,mantleRows);
-                priorAnchor=anchor;dt=0;
-                mantleAnchorReady=true;
-            }
-            int count=Mathf.Max(1,Mathf.CeilToInt(dt*120));
-            float h=dt/count;
-            float speed=Mathf.Clamp((anchor.x-priorAnchor.x)/Mathf.Max(dt,.008f)+velocity,-2,2);
-            priorAnchor=anchor;
-            for(int k=0;k<count&&h>0;k++){
-                for(int j=1;j<mantleRows;j++){
-                    float t=j/(mantleRows-1f);
-                    float wind=.078f*Mathf.Sin(time*4-t*5+fighter.id)+.031f*Mathf.Sin(time*7.2f-t*9);
-                    float force=t*(wind-.21f*speed-.098f*flow);
-                    float tension=swayRows[j-1]+swayRows[Mathf.Min(mantleRows-1,j+1)]-2*swayRows[j];
-                    swings[j]+=h*(47*(force-swayRows[j])+440*tension-9*swings[j]);
+            // Shoulder line follows the final thorax. Moving in world space
+            // imparts drag even when the animation has no local translation.
+            var across=HeroOn?plateSide:engaged?upper.MultiplyVector(Vector3.forward):Vector3.forward;
+            float travel=Mathf.Clamp((floorX-previousFloorX)/Mathf.Max(.002f,dt),-4,4);
+            previousFloorX=floorX;
+            bool contacts=engaged||HeroOn;
+            if(contacts)FitBlockers(anchor);
+            bool reset=priorAnchor==Vector3.zero||dt>.12f||(anchor-priorAnchor).sqrMagnitude>.125f;
+            Vector3 carry=anchor-priorAnchor;
+            float vertical=floorY-priorGround;
+            priorGround=floorY;priorAnchor=anchor;
+            if(reset){airSpeed=0;previousStep=0;}
+            else if(dt>0)airSpeed=Mathf.Lerp(airSpeed,travel,1-Mathf.Exp(-dt*12));
+            var crosswind=Mathf.Clamp(airSpeed*.81f+.38f*velocity,-3.2f,4.2f);
+            // The pattern is cut on a flare. The hem and the shoulder line
+            // have different rest lengths, so the gathers can open and close.
+            for(int row=0;row<mantleRows;row++){
+                float t=row/(mantleRows-1f),open=1-Mathf.Exp(-6*t);
+                for(int col=0;col<pleats;col++){
+                    int k=row*pleats+col;
+                    float u=2*col/(pleats-1f)-1;
+                    float a=(id==13?10:id==5?16:13)*u+.76f*t+.55f*Mathf.Sin(6*u+3*t)+1.7f*u*t;
+                    float gather=Mathf.Sin(u*31+t*4)*.009f*(1-t);
+                    float ease=Mathf.Sin(t*2.35f+u*3.82f)*.016f*t;
+                    float pleat=(.031f*Mathf.Sin(a)+.007f*Mathf.Sin(2*a))*(.30f+.7f*open);
+                    float spread=u*width;
+                    var local=new Vector3(-.195f*open-.126f*t+pleat+.071f*spread+gather+ease,
+                        -length*t+.084f*spread*spread*t+ease-.035f*u*u*(1-t),
+                        (.151f+.143f*open)*spread+.082f*open+.015f*Mathf.Cos(a));
+                    if(id==0){
+                        // The left corner hangs lower. A turned edge and two
+                        // bias folds carry tension diagonally from the clasp.
+                        float hem=Ramp(.87f,1,t);
+                        float bias=Mathf.Sin(9*u-8*t+1.13f*Mathf.Cos(4*t));
+                        local.x+=.017f*bias*open+.012f*hem*Mathf.Sin(a+.8f)
+                            +.0075f*Mathf.Sin(a*2.64f+t*2)*(.86f-.46f*t);
+                        local.y+=t*(.031f*u+.009f*Mathf.Cos(a+.2f)+.007f*bias)
+                            -.046f*Mathf.Sin(Mathf.PI*t)*spread;
+                        local.z+=.028f*t*bias-.027f*t*t+.015f*Mathf.Sin(3*u+2*t);
+                    }
+                    if(HeroOn){
+                            // Pin the top row inside the cowl. Let the lower
+                            // cloth fall in gravity space as the shoulders turn.
+                            int seam=Mathf.RoundToInt(48-15*u);
+                            var at=collarSeam[seam]+plateUp*.012f+plateFront*.009f;
+                            var trail=(plateFront-Vector3.right)*(.15f*open*(1-t));
+                            var free=anchor+local-trail+(across-Vector3.forward)*(.16f*spread*(1-t));
+                            targetFold[k]=Vector3.Lerp(at+plateUp*(local.y+.035f*u*u),free,Ramp(0,.165f,t));
+                        }else targetFold[k]=anchor+local+(across-Vector3.forward)*(.134f*spread*(1-t));
+                    if(row>0)warp[k]=(targetFold[k]-targetFold[k-pleats]).magnitude;
+                    if(col>0)weft[k]=(targetFold[k]-targetFold[k-1]).magnitude;
+                    if(reset)previousFold[k]=folds[k]=targetFold[k];
+                    else if(dt>0){
+                        var drift=(1-.81f*t)*carry-Vector3.up*(Mathf.Clamp(vertical,-.07f,.07f)*t*.41f);
+                        folds[k]+=drift;previousFold[k]+=drift;
+                    }
                 }
-                for(int j=1;j<mantleRows;j++){
-                    float relative=swayRows[j]+h*swings[j]-swayRows[j-1];
-                    float limited=Mathf.Clamp(relative,-.022f,.022f);
-                    swayRows[j]=swayRows[j-1]+limited;
-                    // A constrained row must not retain the outward relative
-                    // velocity that is trying to stretch it. Remove only that
-                    // component; inward release and existing damping still act.
-                    if((relative-limited)*(swings[j]-swings[j-1])>0)
-                        swings[j]=swings[j-1];
+            }
+            if(!reset&&dt>0){
+                int steps=Mathf.Max(1,Mathf.CeilToInt(dt*120));
+                float h=dt/steps;
+                for(int step=0;step<steps;step++){
+                    float phase=time-(steps-1-step)*h;
+                    float adjust=previousStep>0?Mathf.Clamp(h/previousStep,.32f,3.2f):1;
+                    previousStep=h;
+                    for(int k=0;k<pleats;k++)folds[k]=previousFold[k]=targetFold[k];
+                    for(int k=pleats;k<folds.Length;k++){
+                        float t=(k/pleats)/(mantleRows-1f),u=(k%pleats)/(pleats-1f)-.5f;
+                        Vector3 pos=folds[k];
+                        Vector3 vel=Vector3.ClampMagnitude((pos-previousFold[k])*adjust,3.7f*h)*Mathf.Exp(-h*(HeroOn?3.84f:4.55f)/density);
+                        float air=1.07f*Mathf.Sin(phase*2.24f-5*t+u*4)+.68f*Mathf.Sin(phase*4.81f-4*t-u*7);
+                        var warpAxis=pos-folds[k-pleats];
+                        var weftAxis=folds[k%pleats==pleats-1?k:k+1]-folds[k%pleats==0?k:k-1];
+                        var surface=Vector3.Cross(warpAxis,weftAxis).normalized;
+                        var relative=new Vector3(-crosswind-.72f+.57f*air,-vertical/dt,.63f*air+turnLag)-vel/h;
+                        float normalSpeed=Mathf.Clamp(Vector3.Dot(surface,relative),-4.5f,4.5f);
+                        var pressure=surface*(normalSpeed*Mathf.Abs(normalSpeed)*.72f);
+                        var curl=Vector3.zero;
+                        if(k>=2*pleats){
+                            var bend=(2*folds[k-pleats]-folds[k-2*pleats]-pos);
+                            var restBend=(2*targetFold[k-pleats]-targetFold[k-2*pleats]-targetFold[k]);
+                            curl=Vector3.ClampMagnitude(bend-restBend,.026f)*(94+65*(1-t));
+                        }
+                        if(k%pleats!=0 && k%pleats!=pleats-1){
+                            var crossBend=folds[k+1]+folds[k-1]-2*pos;
+                            var pattern=targetFold[k+1]+targetFold[k-1]-2*targetFold[k];
+                            curl+=Vector3.ClampMagnitude(crossBend-pattern,.016f)*(188-96*t)*(id==0?1:Mathf.Min(.85f,.65f*density));
+                            // Broad gusts travel down and across the fabric.
+                            float gust=Mathf.Sin(phase*3.35f-t*6+u*2.8f+.56f*Mathf.Sin(phase*1.24f));
+                            pressure+=surface*(gust*t*(.79f+.53f*Mathf.Abs(crosswind))/Mathf.Max(1,density));
+                        }
+                        float pull=Mathf.Clamp(-velocity*6-flow*3-2.3f*flight+air,-9,4);
+                        var force=new Vector3(pull,-6.7f+landingPulse*1.7f,1.35f*air+turnLag*1.8f);
+                        force+=Vector3.down*Mathf.Abs(u)*1.3f+pressure+curl;
+                        force.y+=Mathf.Abs(crosswind)*t*1.83f;
+                        previousFold[k]=pos;
+                        float pullback=HeroOn?18+86*(1-t)*(1-t):29+77*(1-t);
+                        folds[k]=pos+vel+h*h*((targetFold[k]-pos)*pullback+force*t/density);
+                    }
+                    // Gauss-Seidel distance constraints with alternating sweeps.
+                    // The shoulder row is pinned. Preserve shear at the corners.
+                    for(int pass=0;pass<4;pass++){
+                        for(int n=pleats;n<folds.Length;n++){
+                            int k=pass%2==0?n:folds.Length-1-(n-pleats);
+                            ConstrainFabric(k,k-pleats,warp[k],.96f);
+                            if(k%pleats>0){
+                                ConstrainFabric(k,k-1,weft[k],.78f);
+                                if(pass%2==0)ConstrainFabric(k,k-pleats-1,(targetFold[k]-targetFold[k-pleats-1]).magnitude,.26f);
+                                else ConstrainFabric(k-1,k-pleats,(targetFold[k-1]-targetFold[k-pleats]).magnitude,.26f);
+                            }
+                        }
+                        if(contacts&&(pass==1||pass==3))
+                            for(int k=pleats;k<folds.Length;k++)ClearMantle(k);
+                    }
                 }
             }
-            int id=fighter.id;
-            float length=id==13?.79f:id==12?.88f:id==9?.95f:1.06f;
-            float width=id==13?.69f:id==12?.84f:1;
-            for(int j=0;j<mantleRows;j++){
-                float t=j/(mantleRows-1f),open=1-Mathf.Exp(-5*t);
-                float drag=swayRows[j];
-                float billow=Mathf.Sin(t*3.14f);
-                float back=.205f*open+.19f*t+.042f*billow-drag;
-                float fall=Mathf.Min(length,Mathf.Max(.06f,anchor.y-.088f))*t;
-                float lift=Mathf.Min(.70f*fall,.102f*open+.39f*Mathf.Max(0,-drag));
-                for(int c=0;c<pleats;c++){
-                    float u=2*c/(pleats-1f)-1;
-                    float wave=u*13+1.5f*t+Mathf.Sin(time*4-t*5+u*3)*t;
-                    float seam=.044f*Mathf.Sin(wave)+.012f*Mathf.Sin(wave*2.4f);
-                    float x=-back+u*(.061f+.123f*t)*width+seam*open;
-                    float y=-fall+lift+.035f*t*u*u+.038f*Mathf.Sin(time*5+u*4)*t*t;
-                    float z=u*(.142f+.128f*open)*width+.12f*open+.055f*t*flow+.024f*Mathf.Cos(wave)*open;
-                    var v=anchor+new Vector3(x,y,z);
-                    v.y=Mathf.Max(.022f,v.y);
-                    folds[j*pleats+c]=v;
-                }
+            for(int k=0;k<folds.Length;k++){
+                float depth=(k/pleats)/(mantleRows-1f);
+                var p=folds[k];
+                p.x=Mathf.Min(p.x,anchor.x+.075f-.287f*Ramp(0,.43f,depth));
+                p.y=Mathf.Max(.026f,p.y);
+                previousFold[k]+=p-folds[k];folds[k]=p;
+                if(contacts&&reset&&k>=pleats)ClearMantle(k);
             }
+            HemLag=(folds[folds.Length-pleats/2-1]-targetFold[folds.Length-pleats/2-1]).magnitude;
             // Use the actual deformed cloth grid, not triangle-diagonal
             // weighting, for smooth lighting along the two woven axes.
             for(int j=0;j<mantleRows;j++)for(int c=0;c<pleats;c++){
                 int i=j*pleats+c;
-                var across=folds[j*pleats+Mathf.Min(pleats-1,c+1)]-folds[j*pleats+Mathf.Max(0,c-1)];
+                var gridAcross=folds[j*pleats+Mathf.Min(pleats-1,c+1)]-folds[j*pleats+Mathf.Max(0,c-1)];
                 var along=folds[Mathf.Min(mantleRows-1,j+1)*pleats+c]-folds[Mathf.Max(0,j-1)*pleats+c];
-                var n=PoseNormal(Vector3.Cross(across,along),mantleNormals[i].sqrMagnitude>0?mantleNormals[i]:Vector3.right);
-                var t=PoseNormal(Vector3.ProjectOnPlane(across,n),Vector3.Cross(along,n));
+                var n=PoseNormal(Vector3.Cross(gridAcross,along),mantleNormals[i].sqrMagnitude>0?mantleNormals[i]:Vector3.right);
+                var t=PoseNormal(Vector3.ProjectOnPlane(gridAcross,n),Vector3.Cross(along,n));
                 // If both grid derivatives collapsed, choose a perpendicular
                 // axis so the double-sided material still gets a valid frame.
                 if(Mathf.Abs(Vector3.Dot(t,n))>.001f)
@@ -130,9 +219,80 @@ namespace Gladiators
                 mantleTangents[i]=new Vector4(t.x,t.y,t.z,1);
             }
             train.SetVertices(folds);train.SetNormals(mantleNormals);train.SetTangents(mantleTangents);
+
+        }
+        // One-sided capsule contact. A cape starts on the back side of the
+        // fighter, so an advancing hip must never eject a panel through the front.
+        // Store segment data once per pose, outside the cloth iteration.
+        struct ClothCollider {
+            Vector3 a,line;
+            float radius,inverse;
+            internal ClothCollider(Vector3 p,Vector3 q,float size){
+                a=p;line=q-p;radius=size;inverse=1/Mathf.Max(.00001f,line.sqrMagnitude);
+            }
+            internal float Limit(Vector3 p){
+                float t=Mathf.Clamp01(Vector3.Dot(p-a,line)*inverse);
+                Vector3 c=a+t*line;
+                float dy=p.y-c.y,dz=p.z-c.z;
+                float square=radius*radius-dy*dy-dz*dz;
+                if(square<=0||p.x<c.x-radius||p.x>c.x+radius)return 0;
+                // A rounded transition at the sideways tangent avoids a ridge.
+                float depth=Mathf.Sqrt(square);
+                return Mathf.Min(0,c.x-depth-p.x)*Ramp(0,.041f,depth);
+            }
+        }
+        readonly ClothCollider[] blockers=new ClothCollider[14];
+        int blockerCount;
+        void FitBlockers(Vector3 anchor){
+            blockerCount=5;
+            var hips=(Joint(15)+Pelvis(0)+Joint(9)+Pelvis(1))*.5f;
+            blockers[0]=new ClothCollider(hips,anchor+Vector3.right*.058f,cut.radius*.001f+.025f);
+            for(int side=0;side<2;side++){
+                var knee=hingeKnee[side]+support[side].knee;
+                if(HeroOn){
+                    var hip=legRoots[side];
+                    var middle=Vector3.Lerp(hip,knee,.53f);
+                    blockers[1+side]=new ClothCollider(hip,middle,.009f+LegClearance(side,.31f));
+                    blockers[blockerCount++]=new ClothCollider(middle,knee,.012f+LegClearance(side,.74f));
+                    blockers[3+side]=new ClothCollider(knee,articulatedAnkle[side],.085f);
+                    blockers[blockerCount++]=new ClothCollider(wristCenter[side],hands[side].localPosition,.064f);
+                    continue;
+                }
+                blockers[1+side]=new ClothCollider(Joint(side==0?15:9)+Pelvis(side),knee,.124f);
+                blockers[3+side]=new ClothCollider(knee,hingeAnkle[side]+support[side].ankle,.087f);
+            }
+            if(!HeroOn)return;
+            for(int side=0;side<2;side++){
+                blockers[blockerCount++]=new ClothCollider(armRoots[side],elbows[side],.092f);
+                blockers[blockerCount++]=new ClothCollider(elbows[side],wristCenter[side],.063f);
+            }
+            if(gear.OpenGrip<.01f){
+                var hand=sockets[1].localPosition;
+                var shaft=GraspAxis(0);
+                blockers[blockerCount++]=new ClothCollider(hand-shaft*.71f,hand+shaft*.94f,.029f);
+            }
+        }
+        void ClearMantle(int k){
+            var p=folds[k];
+            float push=0;
+            for(int i=0;i<blockerCount;i++)push=Mathf.Min(push,blockers[i].Limit(p));
+            float edge=Ramp(0,5,k/pleats);
+            p.x+=Mathf.Max(-.044f,push)*edge;
+            p.y=Mathf.Max(.026f,p.y);
+            // Remove the impulse introduced by projection, keeping the
+            // tangential velocity of the hem along the back of the leg.
+            previousFold[k]+=p-folds[k];
+            folds[k]=p;
+        }
+        void ConstrainFabric(int a,int b,float span,float tension){
+            var d=folds[b]-folds[a];float r=d.magnitude;
+            if(r<.00001f)return;
+            var correction=d*(tension*(1-span/r));
+            if(b<pleats)folds[a]+=correction;
+            else{folds[a]+=.5f*correction;folds[b]-=.5f*correction;}
         }
         internal bool MantleReady(){
-            int id=fighter.id;
+            int id=fighter.Rig;
             if(id!=0&&id!=5&&id!=9&&id!=12&&id!=13)return !train;
             if(!train||!wool||folds.Length!=train.vertexCount)return false;
             foreach(var v in folds)if(!(v.y>=.021f&&v.sqrMagnitude<12))return false;

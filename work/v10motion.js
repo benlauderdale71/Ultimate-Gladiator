@@ -2,14 +2,14 @@
 // The animation target is computed from the actual combat beat, including hit stop.
 const stances=[
  [.34,.86,.76,.065, .016,1.16, 1.07], [.32,.835,1.06,.103,.31,1.025, .84],
- [.29,.81,.82,.196,.137,1.29,1.78], [.36,.827,.79,.157,.03,1.085,.57],
- [.315,.878,.67,.096,.37,1.25,.18], [.344,.858,1.01,.081,.33,1.07,.63],
+ [.32,.84,.91,.135,.265,1.17,.91], [.36,.827,.79,.157,.03,1.085,.57],
+ [.368,.839,.844,.137,.082,1.098,.61], [.344,.858,1.01,.081,.33,1.07,.63],
  [.276,.872,.75,.108,.04,1.08,.37], [.382,.809,.71,.21,-.08,1.27,1.22],
  [.348,.843,.87,.14,.075,1.055,.54], [.322,.881,.78,.052,.117,1.19,1.12],
  [.371,.803,1.17,.201,.13,1.12,-.18], [.383,.815,.94,.133,.064,1.08,1.13],
  [.311,.861,1.08,.12,.22,1.178,.56], [.38,.806,1.16,.118,.29,1.185,.13],
  [.295,.873,.97,.113,.16,1.07,.51], [.318,.848,1.125,.185,.177,1.09,.95],
- [.366,.842,1.34,.049,.454,1.16,1.37], [.311,.881,.72,.087,.42,1.28,.16],
+ [.366,.842,1.34,.049,.454,1.16,1.37], [.352,.852,.756,.129,.026,1.214,1.17],
  [.354,.848,.894,.105,.048,1.03,1.016], [.35,.811,1.19,.182,.208,1.159,.61]
 ]
 const mix5=(a,b,t)=>a+(b-a)*t
@@ -20,9 +20,9 @@ function smooth5(a,b,x){let z=clamp((x-a)/(b-a),0,1);return z*z*(3-2*z)}
 const footwork10=[
  [.516,.053,.65,.137, .022,.087,.864,1.226], // spear above the aspis
  [.474,.033,.24,.123, .004,.127,.645,1.298], // sliding sword step
- [.521,.046,.28,.154, .034,.042,.108,1.376], // low squared carbine
+ [.521,.046,.28,.154, .034,.042,.94,1.23], // compact knife guard
  [.561,.081,.71,.159, .031,.116,.313,1.246],
- [.596,.068,.73,.135,-.024,.053,.153,1.362],
+ [.596,.068,.69,.145,.018,.138,.393,1.287],
  [.487,.055,.68,.155, .008,.112,.461,1.268],
  [.432,.042,.49,.131, .025,.078,.717,1.084], // short thrust behind scutum
  [.659,.099,.42,.145, .036,.154,.942,1.102],
@@ -35,7 +35,7 @@ const footwork10=[
  [.508,.049,.39,.125, .007,.094,.541,1.215],
  [.569,.069,.55,.132, .019,.116,.679,1.103],
  [.616,.054,1.16,.101,-.039,.213,1.241,1.314], // fencing advance and lunge
- [.511,.051,.88,.134,-.029,.043,.124,1.413],
+ [.544,.066,.61,.14,.021,.127,.907,1.208],
  [.546,.048,.58,.141, .009,.129,.711,1.177],
  [.643,.083,.47,.161, .034,.146,.487,1.182]
 ]
@@ -43,18 +43,20 @@ function poseRawRig(H,r,p,foe){
  const V=H.T.Vector3,Q=H.T.Quaternion,xyz=(x,y,z)=>new V(x,y,z)
  const {id,waist,chest,head,cape,limbs,weapon,shield,hasShield,material}=r
  const [stance,H0,yaw,tilt,hx,hy,bearing]=stances[id]
- const [cycle,clearance,turnout,width,pressure,lunge,bind,contact]=footwork10[id]
+ const [baseCycle,clearance,turnout,width,pressure,lunge,bind,contact]=footwork10[id]
+ const profile=r.visibleRig?gaitStyles10[id]:null,cycle=baseCycle*(profile?.cycle||1)
  const kit=styles[id],a=p.atk,front=xyz(1,0,0),down=xyz(0,-1,0),up=xyz(0,1,0)
  // The same hand/socket rig receives the secondary weapon, and its own
  // contact hull replaces the primary blade's until it has left the hand.
- const cast=a?.kind==='e'&&r.auxGear?throwStyle8[id]:null
+ const rifle=id===2&&a?.kind==='e',aimWeapon=kit.ranged||rifle
+ const cast=!rifle&&a?.kind==='e'&&r.auxGear?throwStyle8[id]:null
  const sidearm=cast&&r.auxGear.kind==='bullet',under=cast&&id===11
  const flying=cast&&!sidearm&&a.age>=a.hit
- const gear=cast?r.auxGear:r.gear
- r.throwing=!!cast
+ const gear=cast||rifle?r.auxGear:r.gear
+ r.throwing=!!cast||rifle
  if(r.throwMesh){
-   r.throwMesh.visible=!!cast&&!flying
-   for(const part of r.primary)part.visible=!cast
+   r.throwMesh.visible=r.throwing&&!flying
+   for(const part of r.primary)part.visible=!r.throwing
    r.throwHull=r.throwMesh.visible?gear.hull:r.emptyHull??(r.emptyHull=[])
  }
  const identity=p.actorRef||p,next=r.lastActor!==identity
@@ -65,6 +67,14 @@ function poseRawRig(H,r,p,foe){
  r.lastTick=renderTime
  function damp(k,goal,rate=.3){
   if(m[k]===undefined)m[k]=goal
+  // Keep the source pose tracks for the offline baker. The interactive
+  // rig integrates trunk and guard velocity between display frames.
+  if(r.visibleRig&&/^(offset|lean|twist|hipTurn|height|side|roll|nod|focus|plateLift|plateTurn|plateRoll)$/.test(k)){
+   const omega=-2.08*Math.log(1-rate),decay=Math.exp(-dt*omega)
+   const key='velocity_'+k,v=m[key]||0,delta=m[k]-goal,c=v+omega*delta
+   m[key]=(v-omega*c*dt)*decay
+   return m[k]=goal+(delta+c*dt)*decay
+  }
   return m[k]=mix5(m[k],goal,1-Math.pow(1-rate,dt))
  }
  const run=damp('step',p.move&&!a&&!p.stun&&p.y===0?1:0,.26)
@@ -137,7 +147,7 @@ function poseRawRig(H,r,p,foe){
  let hipY=H0+breathing-.087*guard-.071*dash-.081*land-.046*hurt-.038*strike+.023*wind
  hipY+=travel*(-.033+.011*cos(phase*2))-.021*jump
  if(cap){
-  const direction=fist&&!gear.grip&&!kit.ranged?-1:1
+  const direction=fist&&!gear.grip&&!aimWeapon?-1:1
   const pulse=(x,n)=>clamp(x,-n,n)
   const yawCurve=pulse(cv[3]*direction*(stepAct?.92:.46),kickAct?.34:fist?.43:.79)
   const bodyCurve=pulse(cv[5]*(air?.21:blade?.67:.82),air?.17:.33)
@@ -162,6 +172,32 @@ function poseRawRig(H,r,p,foe){
  if(fencing&&doingWeapon){
    shiftTarget+=(kind==='s'?.055:.092)*planted
    hipY-=.051*planted
+ }
+ if(profile){
+  const free=damp('poise',a||hurt>.2||rest?0:1,.43)
+  const style=patterns10[id],f=free*(1-.52*travel)*(1-jump)
+  const t=(renderTime/(60*style.period)+id*.173)%1
+  const lift=smooth5(.035,.17,t)*(1-smooth5(.27,.415,t)),dip=smooth5(.505,.68,t)*(1-smooth5(.73,.93,t))
+  yawTarget+=.014*f*(style.turn+style.salute*lift)
+  tiltTarget+=.014*f*style.lean
+  hipY-=.0006*profile.land*f*dip
+  shiftTarget+=.001*f*(style.lean*2+style.salute*lift)
+  if(a){
+   const slot=kind==='e'?3:kind==='d'||pow?2:kind==='s'?1:0
+   const [reach,rise,torque]=style.actions[slot]
+   const carry=strike-.58*wind+.45*finish
+   shiftTarget+=.001*reach*carry
+   hipY+=.001*(rise*carry-9*wind)
+   yawTarget+=.012*torque*(.78*wind-.74*strike-finish)
+   slide+=.0006*torque*carry
+  }
+  const stepWave=sin(phase)*travel*free
+  const airTurn=profile.twist*jump
+  tiltTarget+=.01745*profile.lean*free+.0024*profile.land*land
+  yawTarget+=.01745*(profile.yaw*free+airTurn+.39*profile.swing*stepWave)
+  hipY+=.0008*profile.bob*travel*cos(phase*2)-.001*(profile.sink*free+profile.land*land)
+  slide+=.001*profile.sway*stepWave+.0008*airTurn
+  shiftTarget+=.0028*profile.lean*free-.00026*profile.knee*jump
  }
  // Decelerate at cancels. Every child joint inherits these root angles,
  // so an instantaneous reversal here compounds at the hands and blade.
@@ -220,6 +256,12 @@ function poseRawRig(H,r,p,foe){
   const stepping=j?advance*transfer*(sin(progress*Math.PI)**2+.65*sin(recover*Math.PI)**2):0
   let x=home+travel*(step-.063*q)+jump*(j?-.019:.116)
   let y=.081+travel*lift*(clearance+.048*dash)+jump*(j?.278:.171)+stepping*.044
+  if(profile){
+   const raised=damp('fold'+j,jump*clamp(1+(j?-1:1)*(p.v||0)*.029,.35,1.2),.42)
+   const height=j?profile.knee:profile.trail
+   x+=q*(.0005*profile.width+.001*raised*(height-12)*(j?.98:1.24))
+   y+=.001*(raised*(height+.49*(height-28))+travel*lift*profile.lift)
+  }
   if(kicking&&j){x=mix5(x,.277,knee);x=mix5(x,kit.moves[1]==='Knee'?.493:.933,kick)
     y=mix5(y,.472,knee);y=mix5(y,kit.moves[1]==='Knee'?.509:1.019,kick)}
   let ankleZ=-q*width,kneeZ=j?-.19:.23+.48*turnout
@@ -236,7 +278,7 @@ function poseRawRig(H,r,p,foe){
    ankleZ-=q*.017*liftWeight
    swivel+=q*.097*liftWeight
   }else if(kickAct&&j){
-   const kneeStrike=kit.moves[1]==='Knee',wide=cap.key==='round'
+   const kneeStrike=kit.moves[1]==='Knee',wide=cap.line==='round'
    const toe=clamp((cv[25]+.76)/(wide?1.075:1.036),0,1)
    x=mix5(x,.251+clamp(cv[24],-.145,.84)*(kneeStrike?.31:.818),blend*.45)
    y=mix5(y,.081+toe*(kneeStrike?.453:wide?1.169:1.011),blend*.48)
@@ -297,7 +339,7 @@ function poseRawRig(H,r,p,foe){
  const close=damp('measure',smooth5(303,118,measure),.24)
  // Below a weapon length, tuck the butt near the ribs and depress the
  // barrel. A connected burst keeps the stock in the shoulder pocket.
- const tightCarry=id===2?damp('lowReady',smooth5(241,151,measure)*
+ const tightCarry=rifle?damp('lowReady',smooth5(241,151,measure)*
    (ranged?1-smooth5(0,5,a.age)*(1-smooth5(4,15,a.age-a.beats.at(-1))):1),.54):0
  const tucked=({0:.639,1:.424,7:.779,9:.561,11:.633,12:.44,16:.672,18:.64})[id]
  if(tucked)angle=mix5(bearing,tucked,close)
@@ -306,6 +348,7 @@ function poseRawRig(H,r,p,foe){
  const chestShift=hipY-H0
  hand.y+=chestShift;off.y+=chestShift
  hand.x+=shift-.057*sin(phase)*run;off.x+=.041*sin(phase)*run
+ if(profile)angle+=.01745*(profile.carry*jump-.48*profile.swing*run*sin(phase))
  angle+=.027*sin(clock*.83)+run*.128*sin(phase)
  // Keep a line of threat in guard. A long point stays ahead of the
  // sternum, a cutting sword covers the head and the free fist covers ribs.
@@ -313,7 +356,7 @@ function poseRawRig(H,r,p,foe){
  layer(hand,extend,1.155+(twoSword?.115:0)+(fencing?.094:0),.25,guard)
  layer(off,.335,1.294,-.126,guard)
  at(bind,guard*.883)
- if(!kit.ranged&&!gear.grip&&!hasShield){
+ if(!aimWeapon&&!gear.grip&&!hasShield){
   const returnArm=doingWeapon?strike:0
   off.x+=.028*sin(phase)*run+.028*wind-.091*returnArm
   off.y+=.018*sin(clock+.45)-.041*returnArm
@@ -326,7 +369,7 @@ function poseRawRig(H,r,p,foe){
  at(-.67,hurt*.85)
  if(doingWeapon){
   const pointLine=clamp(contact-.137,1.027,1.236)
-  const targetThrust=thrust||id===2||gear.bow
+  const targetThrust=thrust||gear.bow
   if(targetThrust){
     layer(hand,-.081,1.164,.277,wind);at(.982,wind)
     layer(hand,gear.grip&&gear.grip[1]>0?.244:.591,1.116,.118,strike);at(1.533,strike)
@@ -345,7 +388,7 @@ function poseRawRig(H,r,p,foe){
     layer(hand,.481,1.271,.148,strike);at(1.547,strike)
     layer(hand,.349,.963,.217,finish);at(2.227,finish)
   }
-  if(!kit.ranged){
+  if(!aimWeapon){
    // Lead with the point on a thrust. For cuts, leave the edge trailing
    // until the elbow unfolds. Recover on the opposite diagonal.
    const trail=sin(windRatio*Math.PI)*active,high=a.poses[beat]===10
@@ -395,7 +438,7 @@ function poseRawRig(H,r,p,foe){
   }
  }
  let draw=0
- if(kit.ranged){
+ if(aimWeapon){
   if(gear.bow){
    const aim=ranged?active:0
    // Draw progressively to the anchor. The slack string must not jump
@@ -421,7 +464,7 @@ function poseRawRig(H,r,p,foe){
  const reachForward=(x)=>Math.max(0,x)
  const cut=doingWeapon?strike:0
  const risingLeg=Math.max(jump,smooth5(.28,.84,limbs[1].foot.position.y))
- if(!kit.ranged){
+ if(!aimWeapon){
   // A long shaft travels outside the sword arm and its butt stays behind
   // the ribs. A second hand at the pommel requires the opposite cant.
   if(pole){
@@ -483,7 +526,7 @@ function poseRawRig(H,r,p,foe){
  // Guide the active grasp with the performer's wrist in hip space. Grip
  // separation, blade clearance and bow-string contact are resolved below.
  if(cap&&blend>0){
-  const arc=cap.key==='lift'||cap.key==='arc'
+  const arc=cap.line==='lift'||cap.line==='arc'
   const forearm=clamp(cv[28],-.92,.92)
   if(blade||drive){
    const both=gear.grip&&blade
@@ -496,21 +539,21 @@ function poseRawRig(H,r,p,foe){
    hand.x=mix5(hand.x,gx,blend*(pole?.32:drive?.42:.61))
    hand.y=mix5(hand.y,gy,blend*(drive?.39:.61))
    hand.z+=clamp(rz,-.39,.44)*blend*(pole?.029:gear.grip?.061:.14)
-   if(!kit.ranged){
+   if(!aimWeapon){
     angle-=forearm*blend*(1-.85*strike)*(pole?.16:.39)
     depth+=clamp(rz,-.4,.4)*blend*(pole?.049:.26)
    }
-   if(!hasShield&&!gear.grip&&!kit.ranged){
+   if(!hasShield&&!gear.grip&&!aimWeapon){
     off.x=mix5(off.x,hip.x+cv[13],blend*.34)
     off.y=mix5(off.y,hip.y+cv[14]+.115,blend*.36)
    }
   }else if(fist){
-   const arm=gear.grip||kit.ranged||id===8&&!bash?hand:off
+   const arm=gear.grip||aimWeapon||id===8&&!bash?hand:off
    const gx=hip.x+clamp(cv[10]*(bash?1.2:1),.079,.819)
    const gy=hip.y+clamp(cv[11]+.062,.165,.711)
    arm.x=mix5(arm.x,gx,blend*(bash?.39:.56))
    arm.y=mix5(arm.y,gy,blend*(bash?.32:.49))
-   if(!hasShield&&!gear.grip&&!kit.ranged)arm.z+=blend*clamp(-cv[12]*.26,-.058,.082)
+   if(!hasShield&&!gear.grip&&!aimWeapon)arm.z+=blend*clamp(-cv[12]*.26,-.058,.082)
   }else if(act==='aim'){
    if(gear.bow){
     // The forward hand establishes the hold. Retain the recorded lift
@@ -529,14 +572,14 @@ function poseRawRig(H,r,p,foe){
    const up=stepAct?.33:air?.27:kickAct?.32:.52
    hand.x+=blend*(cv[10]-(stepAct?.08:.33))*forward
    hand.y+=blend*(cv[11]-(stepAct||air?0:kickAct?.137:.303))*up
-   if(!hasShield&&!gear.grip&&!kit.ranged){
+   if(!hasShield&&!gear.grip&&!aimWeapon){
     off.x+=blend*(cv[13]-(stepAct?.08:.33))*forward
     off.y+=blend*(cv[14]-(stepAct||air?0:kickAct?.154:.313))*up
    }
-   if(!kit.ranged)angle-=blend*forearm*.22
+   if(!aimWeapon)angle-=blend*forearm*.22
   }
  }
- if(doingWeapon&&!kit.ranged){
+ if(doingWeapon&&!aimWeapon){
    // Re-establish contact after retargeting the recorded grip. Cutting
    // edge roll follows the path across the torso without twisting the hilt.
    const striking=strike*(1-.76*finish)
@@ -614,7 +657,8 @@ function poseRawRig(H,r,p,foe){
  }
  // The position of a support hand is derived from the actual prop, not a second timeline.
  const w=weapon
- if(kit.ranged){
+ const lastCarry=id===2&&!next&&!rifle?w.quaternion.clone():null
+ if(aimWeapon){
   const aim=ranged?smooth5(.02,.87,active):0
   // A short burst retains a shoulder weld through the next beat. Only
   // the firing impulse and the fall back onto target move the muzzle.
@@ -637,14 +681,36 @@ function poseRawRig(H,r,p,foe){
   m.angle=prior+clamp(candidate-prior,-turnLimit,turnLimit)
   w.rotation.set(damp('pitch',depth,.5),damp('edge',edge,.49),-m.angle,'ZXY')
  }
+ // Coming off the carbine, lead the palm back to the knife guard
+ // on a short arc. Transport the prop and its hull before solving the hand.
+ if(lastCarry){
+  const travel=lastCarry.angleTo(w.quaternion)
+  if(travel>.58*dt)w.quaternion.copy(lastCarry.slerp(w.quaternion,.58*dt/travel))
+ }
  // Cant the bow about the line of fire. The lower limb and string travel
  // outside the raised knee without displacing the nock from the draw hand.
  if(gear.bow)w.rotateOnWorldAxis(front,(gear.bow[1]>.65?.534:.345)*jump)
  if(act==='aim'&&id===2)w.rotation.z+=blend*clamp((cv[14]-.389)*1.53,-.077,.107)
+ if(profile&&a&&!gear.grip&&!gear.bow&&!rifle){
+  const slot=kind==='e'?3:kind==='d'||pow?2:kind==='s'?1:0
+  off.y+=.001*patterns10[id].actions[slot][3]*(strike-.58*wind+.45*finish)
+ }
  for(const dim of ['x','y','z']){
   const rate=cast?(delta>=-3&&delta<=2?.815:.494):delta>=-1&&delta<=1?.664:active?.43:.31
   hand[dim]=damp('hand'+dim,hand[dim],rate)
   off[dim]=damp('off'+dim,off[dim],rate)
+ }
+ if(profile&&!a&&!p.stun&&!p.block){
+  const pose=patterns10[id],f=(1-.52*travel)*(1-jump)*(1-dead)
+  const timed=renderTime/(60*pose.period)+id*.173
+  const ease=sin(6.283*timed)
+  const rotate=(point,degrees)=>{
+   const theta=.013*f*degrees,dx=point.x-hip.x,dy=point.y-hip.y-.45
+   point.x=hip.x+dx*cos(theta)-dy*sin(theta)
+   point.y=hip.y+.45+dy*cos(theta)+dx*sin(theta)
+  }
+  rotate(hand,pose.main+.64*pose.salute*ease)
+  rotate(off,(gear.grip?pose.main:pose.off)-.45*pose.salute*ease)
  }
  // Bound the velocity of a newly acquired target. Release and contact
  // still have priority. Transport along with the animated shoulder girdle.
@@ -684,7 +750,7 @@ function poseRawRig(H,r,p,foe){
    if(dist>.641)point.lerp(joints[j],1-.641/dist)
    return point
  }
- const hull=cast?r.auxHull??(r.auxHull=gear.hull.map(()=>new V())):r.contactHull??(r.contactHull=gear.hull.map(()=>new V()))
+ const hull=r.throwing?r.auxHull??(r.auxHull=gear.hull.map(()=>new V())):r.contactHull??(r.contactHull=gear.hull.map(()=>new V()))
  hull.length=flying?0:gear.hull.length
  for(let i=0;i<hull.length;i++){
    if(!hull[i])hull[i]=new V()
@@ -815,7 +881,7 @@ function poseRawRig(H,r,p,foe){
   const pole=xyz(-.423-.26*high,-1+.59*high+.264*release+(archer?.49:0),
     -L.sign*((wrapped?.49:archer?1.36:.661)+.226*high))
   if(cap){
-   const source=fist&&!gear.grip&&!kit.ranged?1-j:j,idx=16+3*source
+   const source=fist&&!gear.grip&&!aimWeapon?1-j:j,idx=16+3*source
    pole.x+=blend*clamp(cv[idx]*.61,-.24,.31)
    pole.y+=blend*clamp((cv[idx+1]-.17)*1.37,-.23,.38)
    pole.z+=blend*clamp(cv[idx+2]*(source===j?.68:-.68),-.23,.23)
@@ -841,8 +907,14 @@ function poseRawRig(H,r,p,foe){
   const capAxis=hilt&&xyz(0,1,0).applyQuaternion(w.quaternion)
   // Long rear shafts and flared guards need more space behind the wrist.
   const wristSpace=id===12||id===15?.065:id===5?.048:id===0||id===9?.057:id===8||id===14||id===19?.055:.038
-  for(let k=0;k<=30;k++){
-   const theta=k===0?0:anchor+(k===1?0:(k%2?1:-1)*L.sign*Math.floor(k/2)*.213)
+  // The coarse elbow search used to switch between solutions about 12
+  // degrees apart. Refine both sides of the winning angle in three steps.
+  const poised=profile&&!a&&!p.stun&&travel<.15&&jump<.05
+  let center=0
+  for(let k=0;k<=(poised?42:30);k++){
+   if(k>30&&(k-31)%4===0)center=turn
+   const theta=k>30?center+[-2,2,-1,1][(k-31)%4]*.213/Math.pow(4,1+Math.floor((k-31)/4)):
+    k===0?0:anchor+(k===1?0:(k%2?1:-1)*L.sign*Math.floor(k/2)*.213)
    const e=middle.clone().addScaledVector(arc,cos(theta)).addScaledVector(cross,sin(theta))
    const travel=previous?e.distanceTo(previous):0
    const upper=testPoint.copy(e).sub(base)
@@ -891,6 +963,18 @@ function poseRawRig(H,r,p,foe){
    base.addScaledVector(slide,sweepIn)
    elbow.copy(solve(base,goal,guide,.316,.33)[0])
   }
+  if(profile&&m['bend'+j]){
+   const axis=goal.clone().sub(base).normalize()
+   const previous=m['bend'+j].clone().sub(base).projectOnPlane(axis)
+   const current=elbow.clone().sub(base).projectOnPlane(axis)
+   if(previous.lengthSq()>.0004&&current.lengthSq()>.0004){
+    previous.normalize();current.normalize()
+    const radians=Math.atan2(axis.dot(previous.clone().cross(current)),previous.dot(current))
+    const limit=(poised?.024:.27)*dt
+    const step=clamp(radians*(1-Math.exp(-(poised?.18:.91)*dt)),-limit,limit)
+    elbow.copy(solve(base,goal,previous.applyAxisAngle(axis,step),.316,.33)[0])
+   }
+  }
   m['bend'+j]=elbow
   segment(L.arm,base,elbow,.309);segment(L.lower,elbow,goal,.329)
   // Let the talwar disc and hooked sabre pommel pivot clear of the
@@ -920,6 +1004,13 @@ function poseRawRig(H,r,p,foe){
    // Transport the palm with the shaft first. Limit only wrist roll so
    // the finger channel remains concentric with the moving grip.
    const earlier=up.clone().applyQuaternion(L.hand.quaternion)
+   // Once the supporting palm releases the fore-end, it is free to
+   // rotate back toward the knife guard. Keep contact rigid while held.
+   if((profile||id===2)&&j&&!gear.grip&&!gear.bow&&!hasShield){
+    const arc=new Q().setFromUnitVectors(earlier,shaft)
+    const span=2*Math.acos(Math.min(1,Math.abs(arc.w)))
+    if(span>.54*dt)shaft.copy(earlier).applyQuaternion(new Q().slerp(arc,.54*dt/span))
+   }
    const prior=front.clone().applyQuaternion(L.hand.quaternion)
    prior.applyQuaternion(new Q().setFromUnitVectors(earlier,shaft))
    const rate=.877*dt*smooth5(.006,.084,lateral.length())

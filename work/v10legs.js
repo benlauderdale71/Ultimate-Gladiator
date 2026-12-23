@@ -1,7 +1,7 @@
 // Transport the lower body's cross sections in the anatomical frames of
 // the two legs. The combat skeleton stays unchanged. Shape data is built
 // once at costume load and never read back from the preceding animation.
-function legs10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
+function legs10({T,r,mesh,geo,pt,no,ji,wt,src,joints,n,pivot}){
  const V=T.Vector3,Q=T.Quaternion,M=T.Matrix4
  const trim=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,u)=>a+(b-a)*u
  function ease(a,b,x){const t=trim((x-a)/(b-a));return t*t*(3-2*t)}
@@ -203,15 +203,47 @@ function legs10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
   data.push(p,Math.floor(h)*16,h%1,s,influence,f,c,gather)
  }
  const list=Float32Array.from(data)
+ // Fit in bind space, then transport the offsets with the leg rings.
+ // The same rings still drive the exported motion and combat skeleton.
+ const contour=new Float32Array(pt.length)
+ const bare=[6,7,10,17,19].includes(r.id),plate=[0,12,14,15].includes(r.id)
+ const fitted=bare?.128:plate||full?.039:.074
+ const bell=(value,center,span)=>Math.exp(-(((value-center)/span)**2))
+ for(let j=0;j<list.length;j+=8){
+   const i=list[j],y=pt[i+1],s=sides[+(list[j+3]>.5)]
+   const center=linear(s,y),dx=pt[i]-center.x,dz=pt[i+2]-center.z
+   const mask=1-Math.max(list[j+5],list[j+6])
+   const calf=bell(y,.68*s.knee.y,.092),knee=bell(y,s.knee.y,.062)
+   const shin=ease(.08,.142,y)*ease(.92,.74,y)*ease(.16,.084,hyp(dx,dz))
+   const shape=fitted*(calf*(.68+.76*ease(.02,-.04,dz))+.46*knee+.39*bell(y,s.knee.y+.16,.14))
+   const ankle=bell(y,.153,.052)*(bare?.135:.048)
+   const sx=Math.sin(s.yaw),sz=Math.cos(s.yaw)
+   const along=dx*sx+dz*sz,across=dx*sz-dz*sx
+   const shoe=ease(.20,.087,y),inside=ease(-.024,.044,across*(s===side0?1:-1))
+   const arch=inside*bell(along,.043,.041),toe=bell(along,.121,.05)
+   const width=.039+.077*toe-.064*arch+(r.id===2?.046:0)
+   const longer=along*(r.id===3?.012:.052)
+   const lip=r.id===7?0:.0024*bell(y,bare?.015:.026,.006)
+   const scale=shin*(shape+ankle)+lip/Math.max(.04,hyp(dx,dz))
+   contour[i]=mask*(dx*scale+shoe*(sz*across*width+sx*longer))
+   contour[i+1]=mask*shoe*((bare?.008:.004)*arch*ease(.04,.009,y)+.006*toe*ease(.008,.055,y))
+   contour[i+2]=mask*(dz*scale+shin*fitted*(.027*knee*ease(-.02,.04,dz)-.018*calf)+shoe*(sz*longer-sx*across*width))
+ }
  const down=new V(0,-1,0),localX=new V(1,0,0),localZ=new V(0,0,1)
  const mat=new M(),qRow=new Q(),pivot3=new V(),t0=new V(),t1=new V()
- function place(s){
+ function place(s,visual){
   const {limb:L,foot:f,knee:k,upper:h,rows:pal,yaw}=s
   const turn=r.waist.quaternion
   const H=h.clone().sub(pivot).applyQuaternion(turn).add(r.waist.position).lerp(L.thigh.position,.49)
   const K=L.shin.position.clone(),F=L.foot.position.clone()
   const lift=ease(.115,.365,F.y)
   const qBoot=L.foot.quaternion.clone().multiply(new Q().setFromAxisAngle(axisY,pi*.5-.76*yaw))
+  if(visual&&r.id===2){
+   const rear=L.sign<0,load=1-lift
+   F.x+=(rear?.055:-.034)*load
+   K.x+=(rear?.042:-.02)*load
+   qBoot.slerp(new Q().setFromAxisAngle(axisY,(rear?67:94)*pi/180-yaw),load)
+  }
   // A kicking foot should turn with the shin. Only constrain the hidden
   // ankle beyond the comfortable plantar- and dorsiflexion range.
   const aim=F.clone().sub(K).normalize(),sole=localZ.clone().applyQuaternion(qBoot)
@@ -296,12 +328,72 @@ function legs10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
   return fold
  }
  const M0=side0.rows,M1=side1.rows
- return function alignLegs(){
-  const flex=Math.max(place(side0),place(side1))
+ const soleFit=footwear10(r.id,pt)
+ let shoes,coords,paint
+ if(soleFit.positions.length){
+  const g=new T.BufferGeometry(),ink=Float32Array.from(soleFit.ink,v=>v/255)
+  coords=new T.BufferAttribute(new Float32Array(soleFit.positions.length),3).setUsage(T.DynamicDrawUsage)
+  g.setAttribute('position',coords)
+  g.setAttribute('uv',new T.BufferAttribute(Float32Array.from(soleFit.pattern),2))
+  g.setAttribute('dye',new T.BufferAttribute(ink,4))
+  g.setAttribute('rest',new T.BufferAttribute(Float32Array.from(soleFit.positions),3))
+  g.setIndex(soleFit.indices)
+  paint=new T.ShaderMaterial({side:T.DoubleSide,
+   vertexShader:`attribute vec4 dye;attribute vec3 rest;
+   varying vec3 N,P;varying vec4 C;varying vec2 seam;
+   void main(){N=normalMatrix*normal;seam=uv;C=dye;P=rest;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec3 N,P;varying vec4 C;varying vec2 seam;
+   void main(){
+    vec3 n=normalize(N);
+    float light=clamp(.2+.78*dot(n,normalize(vec3(-.42,.81,.47))),0.,1.);
+    float grain=fract(sin(dot(floor(P*310.),vec3(34.,93.,11.)))*432.9)-.5;
+    float tread=(1.-smoothstep(.1,.7,C.a*255.))*smoothstep(.25,.56,sin(346.*P.z+92.*abs(P.x)));
+    float toe=(seam.y-.754)*.28+seam.x*seam.x*4.;
+    float heel=(seam.y-.261)*.28+.28*(P.y-.054);
+    float edge=min(abs(toe),abs(heel));
+    float panel=clamp(1.-abs(C.a*255.-2.),0.,1.)*(1.-smoothstep(.063,.101,P.y));
+    float seamLine=1.-smoothstep(.0005,.0023,edge);
+    float thread=(1.-smoothstep(.0003,.0017,abs(edge-.0036)))*smoothstep(-.22,.18,sin((P.y+abs(seam.x))*850.));
+    vec3 dyeOut=C.rgb*(1.-panel*(.34*seamLine+.15*step(0.,toe)))+vec3(.18,.15,.11)*thread*panel;
+    gl_FragColor=vec4(dyeOut*(vec3(.48,.53,.59)+light*vec3(.56,.49,.43))*(1.+.12*grain-.24*tread),1.);
+   }`})
+  shoes=new T.Mesh(g,paint)
+  shoes.frustumCulled=false;mesh.add(shoes)
+ }
+ function poseSoles(){
+  if(!shoes)return
+  const dst=coords.array,b=soleFit.positions,low=[10,10],target=[10,10]
+  for(let side=0;side<2;side++){
+   for(const i of sides[side].sole)target[side]=Math.min(target[side],A[i+1])
+  }
+  for(let i=0;i<b.length;i+=3){
+   const side=soleFit.side[i/3],m=side?M1:M0,row=b[i+1]*128,f=row%1
+   for(let c=0;c<3;c++){
+    const k=16*Math.floor(row)+c
+    dst[i+c]=b[i]*mix(m[k],m[k+16],f)+b[i+2]*mix(m[k+8],m[k+24],f)+mix(m[k+12],m[k+28],f)
+   }
+   if(soleFit.cut>.05){
+    const lift=target[side],fraction=soleFit.pattern[i/3*2+1]
+    dst[i+1]+=.039*ease(.013,.067,lift)*ease(.225,.114,lift)*Math.max(0,fraction-.62)*ease(.57,.78,fraction)
+   }
+   low[side]=Math.min(low[side],dst[i+1])
+  }
+  for(let i=0;i<b.length;i+=3){
+   const s=soleFit.side[i/3]
+   dst[i+1]+=trim(Math.max(floor,target[s])-low[s],-.045,.045)*ease(.15,.064,b[i+1])
+  }
+  coords.needsUpdate=true;shoes.geometry.computeVertexNormals()
+ }
+ alignLegs.dispose=()=>shoes?.geometry.dispose()
+ return alignLegs
+ function alignLegs(visual=false){
+  const flex=Math.max(place(side0,visual),place(side1,visual))
   const a=r.waist.quaternion,o=r.waist.position
   const pelvis=mat.makeRotationFromQuaternion(a).elements
   const rise=ease(.225,.98,side1.limb.foot.position.y)
   const lift=side1.limb.foot.position
+  // Export solved rings
   for(let j=0;j<list.length;j+=8){
    const i=list[j],row=list[j+1],frac=list[j+2],w=list[j+3],f=list[j+4]
    const cloth=list[j+5],cape=list[j+6],x=pt[i],z=pt[i+2],y=pt[i+1]
@@ -323,7 +415,7 @@ function legs10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
       sz+=w*(M1[k+8]+frac*(M1[k+24]-M1[k+8])-sz)
       offset+=w*(M1[k+12]+frac*(M1[k+28]-M1[k+12])-offset)
     }
-    let result=sx*x+sz*z+offset
+    let result=sx*(x+contour[i])+sy*contour[i+1]+sz*(z+contour[i+2])+offset
     if(cloth||cape){
      const hang=pelvis[c]*(x-pivot.x)+pelvis[c+4]*(y-pivot.y)+pelvis[c+8]*(z-pivot.z-.059*cape)+o.getComponent(c)
      result=result*free+A[i+c]*loose+hang*fall+bias*(front*2-1)*sz
@@ -345,5 +437,18 @@ function legs10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
     A[i+2]-=slide*dz
    }
   }
+  // Leave airborne feet alone. Raise the entire boot and taper below
+  // the calf if an edge of the sole passed through the stage.
+  for(const s of sides){
+   let low=0
+   for(const i of s.sole)if(pt[i+1]<.025)low=Math.min(low,A[i+1])
+   if(low>=0)continue
+   const lift=Math.min(-low,.042)
+   for(let j=0;j<list.length;j+=8){
+    const i=list[j]
+    if(pt[i+1]<.39&&(list[j+3]>.5)===(s===side1))A[i+1]+=lift*ease(.39,.155,pt[i+1])
+   }
+  }
+  poseSoles()
  }
 }

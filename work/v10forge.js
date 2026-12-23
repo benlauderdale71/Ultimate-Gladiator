@@ -351,7 +351,15 @@ function makeForge(T){
          float detail=0.;
          if(haveWork>.5)n=relief9(frame,vLocal,n,tile,period,strength,detail);
          if(steel||metal>.2){
-           if(steel)metal=max(.72,metal);
+           if(steel){
+             metal=max(.72,metal);
+             float visible=1.-smoothstep(.0011,.004,frame.pixel);
+             float stria=grain3(vLocal*vec3(392.,12.,336.)+complexion.w);
+             float score=smoothstep(.67,.91,stria)*visible;
+             float temper=smoothstep(.59,.78,spot)*wear;
+             rough+=.12*score+.08*temper;
+             dye*=vec3(1.,.98,.96)-vec3(.07,.16,.23)*temper-.14*score;
+           }
            rough+=.145*(spot-.5)+.216*wear;
            dye*=mix(vec3(.905,.954,1.04),vec3(1.10,1.043,.987),spot)*(1.-.34*wear);
          }
@@ -537,7 +545,7 @@ function makeForge(T){
 function warriorTheme(i){
  const [skin,hair,cloth,trim,metal,leather]=[
  ['b77348','321b13','981b19','f3ddbb','bf803d','613222'],['c9875c','130f10','192337','981a1c','434459','4a221c'],
- ['a66e4b','271812','444a39','948462','535449','3b3326'],['d79869','8d4423','233448','c48a40','818794','503326'],
+ ['a66e4b','271812','43565d','718184','435057','222d35'],['d79869','8d4423','233448','c48a40','818794','503326'],
  ['bd8057','201512','74272a','2d6c68','9b7050','61412a'],['cd8c5f','573327','ded5b6','b01c22','95969c','673727'],
  ['bf8055','34231a','961a13','ead9b3','a49a86','59311f'],['6e3723','171116','8c5332','e8d9ae','836643','472619'],
  ['ac6135','261a12','d7811d','2a3558','93633a','633422'],['ad6946','211317','4b2252','288888','bd8d43','462637'],

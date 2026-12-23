@@ -436,7 +436,7 @@ function buildRawRig(H,id){
      return [1+bulge*(.05+.047*z*sign)*unit(d/32)+.044*tendon+.022*seam+bunched,.94-.081*bulge*bell((x-.45)/.11)+.10*tendon+.076*seam+bunched*2.35]
    })
    const bracer=greaves?M:id===2?D:L
-   const wrappedArm=[3,7,10,17,19].includes(id),archer=[4,17].includes(id)
+   const wrappedArm=[3,7,10,17,19].includes(id),archer=false
    // A guard follows the forearm's taper. Its outer point covers the
    // extensor side without obstructing the folding elbow.
    const radius=u=>.039+.015*u+.01*unit((u-.46)/.48)**1.3
@@ -544,5 +544,6 @@ function buildRawRig(H,id){
   for(const x of [.018,.126,.715,.725])rod(arrow,x>.7?M:lip,[x-.004,0,0],[x+.004,0,0],.0067,.0067,12)
   pack(arrow)
  }
- return {root,id,chest,waist,head,cape,limbs,weapon,shield,gear,hasShield,material,strings,arrow,shoulders}
+ const navalKit=id===2?()=>sealEquipment(H,material):null
+ return {root,id,chest,waist,head,cape,limbs,weapon,shield,gear,hasShield,material,strings,arrow,shoulders,navalKit}
 }

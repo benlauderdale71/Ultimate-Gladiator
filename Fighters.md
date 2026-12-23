@@ -1,4 +1,8 @@
-# Gladiators: Bloodlines of War • Fighter guide
+# Gladiators: Bloodlines of War
+
+For all 114 fighters in the [expanded Unity edition](Unity/README.md), open a profile with **P** on the roster, then use **[** and **]** to change fighters.
+
+## Original browser fighter guide
 
 Each fighter has two combo strings. Tap the letters in sequence after the opening strike connects. F uses special meter. E launches the listed projectile. Use T for practice and B to toggle the training guard. Press L to slow time and R to reset.
 
@@ -8,7 +12,7 @@ Coverage numbers describe head, torso and legs in that order. Strength and skill
 |---|---|---|---|---|---|
 | SPARTAN | Shield pressure | Shield / Boot / Spear | Javelin | WRATH OF SPARTA | ASD or SDD |
 | SAMURAI | Precision counter | Check / Kick / Katana | Iron dart | HONOR OF THE FALLEN | AAD or DSA |
-| NAVY SEAL | Mobile pressure | Check / Kick / Carbine | Aimed shot | MIDNIGHT TIDE | SAA or ADA |
+| NAVY SEAL | Close assault | Check / Kick / Knife | Assault rifle | MIDNIGHT TIDE | SAA or ADA |
 | VIKING | Heavy advance | Shield / Boot / Axe | Throwing axe | NORTH SEA FURY | DSD or ASS |
 | MONGOL ARCHER | Moving volley | Check / Kick / Bow | Flight arrow | HORIZON VOLLEY | AAS or DASS |
 | CRUSADER | Armored sweep | Bump / Kick / Sword | War javelin | FALLING BANNER | DDA or ASDD |
@@ -51,7 +55,7 @@ Iron dart deals pierce damage. Release on frame 13 with a 2.1 second cooldown.
 
 ## NAVY SEAL
 
-Stay inside 300 units to keep the carbine at full power. A long dash closes space. Your special chains five rapid hits.
+Dash in and use D for a quick combat knife cut. E brings up the assault rifle for one aimed shot, then returns to the knife. Midnight Tide chains five close knife strikes.
 
 Ballistic vest with 65 / 87 / 26 coverage. Strength 70, agility 87, skill 90 and armor 77.
 

@@ -18,7 +18,7 @@ namespace Gladiators
             new Style(66, 79,17, 15,14), // Samurai
             new Style(70, 54, 7,  2, 3), // SEAL
             new Style(48, 64,14, 20,18), // Viking
-            new Style(43, 58, 8,  5, 4), // Mongol
+            new Style(54, 73,16, 13,12), // Mongol
             new Style(40, 60,12, 14,12), // Crusader
             new Style(65, 74,13,  6, 8), // Legionary
             new Style(77, 83,17,  8, 7), // Zulu
@@ -31,7 +31,7 @@ namespace Gladiators
             new Style(58, 78,18, 17,16), // Ming
             new Style(48, 71,15, 10,12), // Janissary
             new Style(61,100,12,  4, 4), // Musketeer
-            new Style(40, 54, 7,  4, 4), // Archer
+            new Style(63, 78,12,  7, 5), // Nubian
             new Style(65, 79,16,  9,11), // Onna
             new Style(76, 85,19, 14,17)  // Agojie
         };
@@ -43,7 +43,7 @@ namespace Gladiators
             new Vector2(0.87f,0.42f), // SAMURAI
             new Vector2(0f,0f), // NAVY SEAL
             new Vector2(17.86f,17f), // VIKING
-            new Vector2(0f,0f), // MONGOL ARCHER
+            new Vector2(0f,0f), // MONGOL WARRIOR
             new Vector2(12.05f,5.34f), // CRUSADER
             new Vector2(7.06f,0.7f), // ROMAN LEGIONARY
             new Vector2(5.17f,2.57f), // ZULU WARRIOR
@@ -56,7 +56,7 @@ namespace Gladiators
             new Vector2(-11.05f,-7.63f), // MING GUARD
             new Vector2(-5.45f,-3.9f), // JANISSARY
             new Vector2(-1.96f,-0.98f), // MUSKETEER
-            new Vector2(0f,0f), // NUBIAN ARCHER
+            new Vector2(0f,0f), // NUBIAN SPEARMAN
             new Vector2(-4.32f,-2.95f), // ONNA-BUGEISHA
             new Vector2(7.41f,4.6f), // AGOJIE
         };
@@ -64,7 +64,9 @@ namespace Gladiators
         int[] landmarks;
         Vector3[] bindPoints;
         internal void UseLandmarks(int[] indices,Vector3[] positions){
+            if(bindPoints!=null)return;
             landmarks=indices;bindPoints=positions;
+            FitLowerBody();FitPattern();
             for(int i=0;i<rest.Length;i++)articulation[i]=Anatomy(rest[i]);
         }
         Vector3 Joint(int index)=>pose[landmarks[index]].MultiplyPoint3x4(bindPoints[index]);
@@ -74,6 +76,7 @@ namespace Gladiators
             float aa=a.sqrMagnitude,bb=b.sqrMagnitude;
             return aa>1e-8f&&bb>1e-8f&&Vector3.Cross(a,b).sqrMagnitude>1e-6f*aa*bb;
         }
+        static Quaternion Orientation(Matrix4x4 m)=>Orientation(m,Quaternion.identity);
         static Quaternion Orientation(Matrix4x4 m,Quaternion fallback){
             Vector3 right=m.GetColumn(0),up=m.GetColumn(1),forward=m.GetColumn(2);
             // Keep the original up/forward frame whenever it is usable. If
@@ -103,6 +106,9 @@ namespace Gladiators
             return value;
         }
         float stepBack,stepIn,cutLow;
+        Vector3 pelvisVelocity;
+        float offVelocity,arcVelocity,bankVelocity,turnVelocity;
+        float footLoad,loadRate,footBias,biasRate;
         bool engaged;
         Matrix4x4 rightArm,leftArm,rightHand,leftHand;
         Vector4[] articulation;
@@ -116,10 +122,13 @@ namespace Gladiators
             float arm=Ramp(start-.025f,Mathf.Lerp(start,elbow,.64f),x)*Ramp(.226f,.124f,Mathf.Abs(p.y-center));
             float wrist=Ramp(elbow,end,x);
             float hip=bindPoints[slot+3].y;
-            float knee=fighter.id==2?.478f:Mathf.Clamp(bindPoints[slot+4].y,.44f,.57f);
+            float knee=fighter.Rig==2?.478f:Mathf.Clamp(bindPoints[slot+4].y,.44f,.57f);
             float ankle=Mathf.Clamp(bindPoints[slot+5].y,.105f,.147f);
             float high=Ramp(knee,hip,p.y);
-            float leg=Ramp(ankle+.034f,knee,p.y)*(1-high);
+            // A shin rotates about the ankle. Leave the boot rigid and
+            // avoid an S-shaped bend caused by easing the whole segment.
+            float shin=Mathf.InverseLerp(ankle+.012f,knee,p.y);
+            float leg=Mathf.Lerp(shin,shin*shin*(3-2*shin),.32f)*(1-high);
             return new Vector4(p.x<0?-arm:arm,wrist,high,leg);
         }
         void BindMotion(){
@@ -135,13 +144,17 @@ namespace Gladiators
             }
         }
         void ResetAction(){
-            measured=default;take=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=drawHand=0;
+            measured=default;take=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=0;
             engaged=false;
+            hasRotationHistory=false;
+            pelvisVelocity=Vector3.zero;
+            offVelocity=arcVelocity=bankVelocity=turnVelocity=footLoad=loadRate=footBias=biasRate=0;
             driveState=driveVelocity=rotationState=rotationVelocity=0;
             blendIn=impactAge=bodyHit=legHit=stepBack=stepIn=cutLow=0;
             pitchOffset=Vector2.zero;stanceTime=0;shift=Vector3.zero;
             waist=turn=look=armArc=offArc=aim=carve=shoulderRoll=0;
             support[0]=support[1]=default;
+            ClearFootwork();ClearGuard();
         }
         void HitAction(Duel.ContactReport hit,float scale){
             if(hit.blocked||hit.armored)return;
@@ -158,18 +171,19 @@ namespace Gladiators
             linkAge=age;
             FollowBody(actor,age,dt);
             TraceStroke(actor,age,dt);
-            var s=styles[fighter.id];
+            var s=styles[fighter.Rig];
             var a=actor.attack;
             float run=Mathf.Clamp(actor.vx*actor.direction/fighter.speed,-1,1);
             stanceTime+=dt;
             blendIn=Mathf.Min(1,blendIn+dt*6);
-            float phase=stanceTime*rhythm[fighter.id].tempo+fighter.id*1.137f;
+            float phase=stanceTime*rhythm[fighter.Rig].tempo+fighter.Rig*1.137f;
             float gait=actor.clip==1?Mathf.Sin(2*Mathf.PI*stridePhase):0;
-            var cadence=rhythm[fighter.id];
+            var cadence=rhythm[fighter.Rig];
             float pace=actor.clip==1?Mathf.Clamp01(Mathf.Abs(run)*1.47f):0;
+            TrackStep(actor,dt,pace);
             float rollStep=pace*Mathf.Cos(2*Mathf.PI*stridePhase);
             float toeOff=pace*Mathf.Sin(4*Mathf.PI*stridePhase-.46f);
-            float sway=Mathf.Sin(phase)+.33f*Mathf.Sin(.59f*phase+1.8f);
+            float sway=(.08f+.8f*pace)*(Mathf.Sin(phase)+.33f*Mathf.Sin(.59f*phase+1.8f));
             float ready=actor.y>0||actor.dash>0?0:actor.blocking?.5f:1;
             float retreat=0,drive=0,arc=0,guard=0,rotate=0,follow=0,bend=0,wind=0;
             float lowArc=0,targetWeight=0,wrist=0,roll=0;
@@ -187,10 +201,10 @@ namespace Gladiators
                     int action=a.special!=null?a.special.poses[i]:a.finisher!=null?a.finisher.pose:a.move.pose;
                     bool blade=a.special!=null||a.finisher!=null?action==6||action==10:a.key=='d';
                     bool high=action==10&&(a.special!=null||a.finisher!=null)||
-                        a.key=='d'&&(fighter.id==3||fighter.id==5||fighter.id==13);
+                        a.key=='d'&&(fighter.Rig==3||fighter.Rig==5||fighter.Rig==13);
                     bool kick=a.key=='s'&&a.finisher==null&&
                         (fighter.moves[1]=="Boot"||fighter.moves[1]=="Kick"||fighter.moves[1]=="Knee");
-                    if(kick&&Duel.LowSecondary(fighter.id)&&fighter.moves[1]!="Knee"&&actor.y<=0)
+                    if(kick&&Duel.LowSecondary(fighter.Rig)&&fighter.moves[1]!="Knee"&&actor.y<=0)
                         lowArc=Ramp(-8,-1,t)*Ramp(10,2,t);
                     float leverage=blade?1:kick?.53f:a.step!=0?.82f:.62f;
                     float sign=blade?1:-1;
@@ -206,7 +220,7 @@ namespace Gladiators
                         roll+=6*load-7*carry;
                         if(contact>targetWeight){
                             targetWeight=contact;
-                            requestedPitch=a.special==null&&a.finisher==null?cutAngles[fighter.id]:
+                            requestedPitch=a.special==null&&a.finisher==null?cutAngles[fighter.Rig]:
                                 high?new Vector2(11,8):new Vector2(2,1);
                         }
                     }else{
@@ -240,19 +254,36 @@ namespace Gladiators
             float settle=a==null&&!actor.blocking?1-pace:0;
             float loadLeg=Mathf.Clamp01(wind);
             float extend=Mathf.Clamp01(drive);
-            float bank=settle*transfer;
+            float bank=settle*transfer*.095f;
+            // Transfer the trunk toward the supporting foot, then absorb
+            // touchdown through the pelvis. Both feet use the preceding solve.
+            float lateral=(support[0].down?1:0)-(support[1].down?1:0);
+            float loading=Mathf.Max(support[0].compression,support[1].compression);
+            Settle(ref footBias,ref biasRate,lateral*ready,26-4*mass,dt);
+            Settle(ref footLoad,ref loadRate,loading*ready,45-7*mass,dt);
             float dip=.012f*settle*(1-transfer*transfer)+.016f*loadLeg-.012f*extend+s.crouch*(.68f+.18f*sway+.23f*Mathf.Abs(run))+.025f*wind+.024f*follow;
             var goal=new Vector3(.022f*sway+.021f*gait+.039f*run+.026f*bank+.031f*extend-.023f*loadLeg+.011f*toeOff+s.travel*drive-.116f*retreat,
-                -dip+.016f*toeOff,.020f*Mathf.Cos(phase)+gait*.029f+rollStep*.018f+.018f*bank)*combat;
+                -dip+.016f*toeOff,.004f*Mathf.Cos(phase)+gait*.029f+rollStep*.018f+.018f*bank)*combat;
             goal+=new Vector3(technique.x,technique.y,technique.z)*(.01f*motionScale);
             goal=Vector3.ClampMagnitude(goal+take.root+.38f*take.chest+.35f*measured.mass,.191f);
             goal+=new Vector3(-.082f*gut-.036f*low,-.077f*gut-.106f*low,0);
-            shift=Vector3.LerpUnclamped(shift,goal,alpha);
-            waist=Mathf.LerpUnclamped(waist,(bend+7*retreat-1.6f*sway-2.3f*run)*combat-18*gut-7*low,poseMix);
-            turn=Mathf.LerpUnclamped(turn,take.shoulder+take.hip+.32f*(measured.winding+measured.hip)+s.turn*rotate+technique.yaw*motionScale+combat*(4.4f*sway-7*gait+3.8f*rollStep+bank*(6-3*mass)+3*extend)-11*gut,poseMix);
-            look=Mathf.LerpUnclamped(look,-waist*.67f-2.2f*combat,alpha);
-            armArc=Mathf.LerpUnclamped(armArc,arc+combat*(4.2f*sway+4*gait-3*bank)-12*gut,poseMix);
-            offArc=Mathf.LerpUnclamped(offArc,guard+combat*(4.7f*Mathf.Cos(phase)-6*gait+4*bank)-16*gut,poseMix);
+            goal+=new Vector3(-.009f*footBias,-.013f*footLoad,.014f*footBias);
+            float easeOut=a==null?1:Ramp(a.LastBeat+1,a.total,age);
+            float idle=easeOut*ready*(actor.stun>0?0:1)*Ramp(0,.85f,blendIn);
+            float posture=0,windup=0;
+            ShapePosture(ref goal,ref arc,ref guard,ref posture,ref windup,idle,phase);
+            ActGuard(ref goal,ref arc,ref guard,ref posture,ref windup,idle,dt);
+            // The shoulder girdle follows the hips. A continuous velocity
+            // matters most when changing direction on a single support.
+            float response=a!=null||actor.stun>0?56:39-4*mass;
+            Settle(ref shift.x,ref pelvisVelocity.x,goal.x,response,dt);
+            Settle(ref shift.y,ref pelvisVelocity.y,goal.y,response*1.08f,dt);
+            Settle(ref shift.z,ref pelvisVelocity.z,goal.z,response*.89f,dt);
+            Settle(ref waist,ref bankVelocity,posture+(bend+7*retreat-1.6f*sway-2.3f*run)*combat-18*gut-7*low,1.24f*response,dt);
+            Settle(ref turn,ref turnVelocity,windup+take.shoulder+take.hip+.32f*(measured.winding+measured.hip)+s.turn*rotate+technique.yaw*motionScale+combat*(4.4f*sway-7*gait+3.8f*rollStep+bank*(6-3*mass)+3*extend)-11*gut,1.31f*response,dt);
+            look=Mathf.LerpUnclamped(look,guardHead-waist*.67f-2.2f*combat,alpha);
+            Settle(ref armArc,ref arcVelocity,arc+combat*(4.2f*sway+4*gait-3*bank)-12*gut,1.21f*response,dt);
+            Settle(ref offArc,ref offVelocity,guard+combat*(1.14f*Mathf.Cos(phase)-6*gait+4*bank)-16*gut,1.13f*response,dt);
             carve=Mathf.LerpUnclamped(carve,wrist,poseMix);
             shoulderRoll=Mathf.LerpUnclamped(shoulderRoll,roll,poseMix);
             if(dt>0){
@@ -263,14 +294,49 @@ namespace Gladiators
             stepBack=Mathf.LerpUnclamped(stepBack,retreat,poseMix);
             stepIn=Mathf.LerpUnclamped(stepIn,Mathf.Clamp01(drive),poseMix);
         }
-        void SetArms(){
+        // In a closed hand the shaft passes across the palm. A large
+        // forearm component along that shaft forces the wrist to fold.
+        // Adjust the complete prop/hand pair before solving the elbow.
+        Vector3 GuardTilt(bool main,Vector3 center){
+            var hand=main?rightHand:leftHand;
+            var elbow=main?rightArm.MultiplyPoint3x4(Joint(13))+priorRBend:
+                leftArm.MultiplyPoint3x4(Joint(7))+priorLBend;
+            var fore=(center-elbow).normalized;
+            var shaft=(hand*pose[bones+(main?1:0)]).MultiplyVector(Vector3.up).normalized;
+            var cross=Vector3.Cross(shaft,fore);
+            float slope=Mathf.Asin(Mathf.Clamp(Vector3.Dot(shaft,fore),-1,1))*Mathf.Rad2Deg;
+            float excess=Mathf.Max(0,Mathf.Abs(slope)-12);
+            return -cross.normalized*(Mathf.Sign(slope)*excess*Ramp(.015f,.23f,cross.magnitude));
+        }
+        Vector3 handleTilt;
+        void SettleHandle(bool linked,float dt){
+            var center=(Vector3)(rightHand*pose[bones+1]).GetColumn(3);
+            var other=(Vector3)(leftHand*pose[bones]).GetColumn(3);
+            var correction=GuardTilt(true,center);
+            if(linked){
+                var off=GuardTilt(false,other);
+                // Work from the more constrained hand. The other grip stays
+                // fixed to its point on the same hilt through this rotation.
+                float weight=(off.sqrMagnitude+1)/(correction.sqrMagnitude+off.sqrMagnitude+2);
+                correction=Vector3.Lerp(correction,off,weight);
+            }
+            float max=linked?18:fighter.Rig==16?24:20;
+            correction=Vector3.ClampMagnitude(correction,max)*guardBlend;
+            handleTilt=Vector3.Lerp(handleTilt,correction,1-Mathf.Exp(-dt*24));
+            var turn=Quaternion.AngleAxis(handleTilt.magnitude,handleTilt.normalized);
+            var rotate=Around(linked?(center+other)*.5f:center,turn,Vector3.zero);
+            rightHand=rotate*rightHand;
+            if(linked)leftHand=rotate*leftHand;
+        }
+        void SetArms(float dt){
             var attacker=Joint(12);
             var guard=Joint(6);
-            bool linked=fighter.id==1||fighter.id==5||fighter.id==11||fighter.id==13||fighter.id==18;
-            bool ranged=fighter.ranged&&(clip==6||clip==8)||clip==7;
-            if(linked||ranged)attacker=Vector3.Lerp(attacker,guard,.5f);
+            bool linked=!fighter.unarmed&&(fighter.Rig==1||fighter.Rig==5||fighter.Rig==11||fighter.Rig==13||fighter.Rig==18);
+            bool ranged=!fighter.unarmed&&(fighter.ranged&&(clip==6||clip==8)||clip==7);
+            bool jointAim=ranged&&fighter.Rig!=0&&fighter.Rig!=4&&fighter.Rig!=17;
+            if(linked||jointAim)attacker=Vector3.Lerp(attacker,guard,.5f);
             rightArm=upper*Around(attacker,Quaternion.Euler(shoulderRoll,0,ranged?Mathf.Clamp(armArc,-8,8):armArc),Vector3.zero);
-            leftArm=linked||ranged?rightArm:upper*Around(guard,Quaternion.Euler(0,0,offArc),Vector3.zero);
+            leftArm=linked||jointAim?rightArm:upper*Around(guard,Quaternion.Euler(0,0,offArc),Vector3.zero);
             var tool=pose[bones+2];
             if(tool.m13<.01f)tool=pose[bones+1];
             Vector3 origin=tool.GetColumn(3);
@@ -278,38 +344,87 @@ namespace Gladiators
             if(aim>0&&!ranged&&tool.m13>.01f){
                 var raise=Around(attacker,Quaternion.AngleAxis(pitchOffset.x*aim,Vector3.forward),Vector3.zero);
                 rightArm=rightArm*raise;
-                if(linked||ranged)leftArm=rightArm;
+                if(linked||jointAim)leftArm=rightArm;
                 adjustment=pitchOffset.y*aim;
             }
             var cut=Around(origin,Quaternion.AngleAxis(adjustment+(ranged?0:carve*(1-aim)),Vector3.forward),Vector3.zero);
             // Move both grips in the same frame for a two-handed action.
-            // A shield and the drawing hand on a bow can move independently.
+            // Keep the shield independent of the striking arm.
             Vector3 hand=rightArm.MultiplyPoint3x4(origin);
-            Vector3 travel=(Vector3)handPath*.001f-torsoCorrection*aim+(take.weapon+.32f*measured.grip)*(1-aim);
-            bool bow=fighter.id==4||fighter.id==17;
+            Vector3 travel=restOffset+(Vector3)handPath*.001f-torsoCorrection*aim+(take.weapon+.32f*measured.grip)*(1-aim);
             // An intercepted blade turns away at the grip. On defense, give
             // ground at the forearm before the shield springs back.
             float deflect=Mathf.Clamp(deflection.value,-4,14);
             float brace=Mathf.Clamp(braceHand.value,-12,56)*.001f;
             travel+=new Vector3(-.0021f*deflect-(gear.HasShield?0:brace),.0013f*deflect,0);
-            var axis=Quaternion.Euler(0,swingPlane+.53f*deflect,ranged||bow?0:handPath.w+deflect);
+            var axis=Quaternion.Euler(0,swingPlane+.53f*deflect,ranged?0:handPath.w+deflect);
+            if(fighter.Rig==0){
+                float held=(HeroOn?spearSet:guardBlend)*(1-aim);
+                axis=Quaternion.AngleAxis((HeroOn?-41f:-19f)*held,Vector3.forward)*axis;
+                if(HeroOn)axis=Quaternion.AngleAxis(-2f*held,Vector3.up)*axis;
+            }
             var path=Around(hand,axis,travel);
             rightHand=path*rightArm*cut;
-            leftHand=linked?rightHand:ranged||bow||fighter.id==2?path*leftArm:
-                Matrix4x4.Translate(take.guard*(gear.HasShield?.62f:1)+new Vector3(.001f*shieldLead-brace,.00043f*shieldLead-.24f*brace,.21f*brace))*leftArm;
-            if(bow)rightHand=Matrix4x4.Translate(new Vector3(-.047f,.014f,-.019f)*drawHand)*rightHand;
+            leftHand=linked?rightHand:jointAim?path*leftArm:
+                Matrix4x4.Translate(shieldShift+take.guard*(gear.HasShield?.62f:1)+new Vector3(.001f*shieldLead-brace,.00043f*shieldLead-.24f*brace,.21f*brace))*leftArm;
             // Follow the wrist through a two-link elbow solve rather than
             // stretching the last centimetres of forearm under the cuff.
-            rBend=SolveArm(12,rightArm,rightHand);
-            lBend=SolveArm(6,leftArm,leftHand);
+            rawGrip[0]=(leftHand*pose[bones]).GetColumn(3);
+            rawGrip[1]=(rightHand*pose[bones+1]).GetColumn(3);
+            bool strike=engaged&&(clip>=4&&clip<=8||clip==12||clip==13);
+            var adjust=mainGrip.Follow(rightHand*pose[bones+1],dt,aim,rightHand.MultiplyVector(wristCurve[1]),strike,linked,fighter.Rig==0,clip==4||clip==6||clip==7||clip==12||clip==13,clip==12||clip==13);
+            var other=freeGrip.Follow(leftHand*pose[bones],dt,aim,leftHand.MultiplyVector(wristCurve[0]),strike,linked,fighter.Rig==0);
+            if(strike&&(linked||jointAim)){
+                // Fit a single rigid transform to both filtered wrists. A rotation
+                // about only the weapon hand amplifies steps at the other end.
+                Vector3 a=adjust.MultiplyPoint3x4(rawGrip[1]),b=other.MultiplyPoint3x4(rawGrip[0]);
+                var gripAxis=adjust.MultiplyVector(rawGrip[0]-rawGrip[1]);
+                if(gripAxis.sqrMagnitude>.001f&&(b-a).sqrMagnitude>.001f){
+                    var q=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(gripAxis,b-a),Mathf.Lerp(20,9,aim));
+                    var translation=Vector3.ClampMagnitude((b-a-q*gripAxis)*.44f,.047f);
+                    adjust=Around(a,q,translation)*adjust;
+                }
+            }
+            if(linked)adjust=LimitHiltTravel(FollowHilt(adjust,dt),dt,strike);
+            rightHand=adjust*rightHand;
+            if(HeroOn)CarrySpear(dt,strike);
+            leftHand=(linked||jointAim?adjust:other)*leftHand;
+            if(!fighter.unarmed&&fighter.Rig!=0&&fighter.Rig!=2)SettleHandle(linked,dt);
+            if(!sourcePose&&fighter.Rig!=0&&!linked&&!jointAim){
+                // An outward shield feint may ask for more than an arm's length.
+                // Keep the boss, straps, grip and sleeve on the same reachable arc.
+                var originL=upper.MultiplyPoint3x4(guard);
+                Vector3 gripL=(leftHand*pose[bones]).GetColumn(3);
+                var reachL=gripL-originL;
+                float spanL=Vector3.Distance(bindPoints[6],bindPoints[7])+Vector3.Distance(bindPoints[7],bindPoints[8]);
+                float radius=Mathf.Clamp(spanL+.018f,.502f,.636f);
+                if(gear.HasShield)radius-=.028f;
+                leftHand=Matrix4x4.Translate(Vector3.ClampMagnitude(reachL,radius)-reachL)*leftHand;
+            }
+            if(fighter.Rig==1&&!fighter.bespoke&&!sourcePose){
+                // Move the *pair* out of the skirt. The pommel sits below the
+                // lead fist, with a second hand's breadth clear of the guard.
+                Vector3 hilt=(rightHand*pose[bones+1]).GetColumn(3);
+                var blade=(rightHand*pose[bones+1]).MultiplyVector(Vector3.up).normalized;
+                float rest=Mathf.Clamp01(guardBlend);
+                var carry=Vector3.ClampMagnitude(new Vector3(.355f-hilt.x,1.16f-hilt.y,-.043f-hilt.z),.177f)*rest;
+                var aim=Vector3.Slerp(blade,new Vector3(.77f,.628f,.12f).normalized,rest*.64f);
+                var set=Around(hilt,Quaternion.FromToRotation(blade,aim),carry);
+                rightHand=set*rightHand;
+                leftHand=set*leftHand;
+            }
+            rBend=SolveArm(12,rightArm,rightHand,dt);
+            lBend=SolveArm(6,leftArm,leftHand,dt);
             pose[bones]=leftHand*pose[bones];
             pose[bones+1]=rightHand*pose[bones+1];
-            pose[bones+2]=(fighter.id==4||fighter.id==17?leftHand:rightHand)*pose[bones+2];
+            pose[bones+2]=rightHand*pose[bones+2];
             pose[bones+3]=leftHand*pose[bones+3];
+            for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
         }
 
+        internal readonly Vector3[] rawGrip=new Vector3[2],solvedGrip=new Vector3[2];
         Vector3 rBend,lBend;
-        Vector3 SolveArm(int start,Matrix4x4 arm,Matrix4x4 wrist){
+        Vector3 SolveArm(int start,Matrix4x4 arm,Matrix4x4 wrist,float dt){
             var h=arm.MultiplyPoint3x4(Joint(start));
             var e=arm.MultiplyPoint3x4(Joint(start+1));
             var p=arm.MultiplyPoint3x4(Joint(start+2));
@@ -327,6 +442,7 @@ namespace Gladiators
             float weight=Ramp(.008f,.042f,pole.magnitude);
             pole=pole.normalized;
             pole=BendDirection(pole,axis,start==12?take.elbow:take.offElbow);
+            pole=CarryElbow(start,pole,axis,dt);
             float upperSq=(h-e).sqrMagnitude,lowerSq=(p-e).sqrMagnitude;
             float upperLength=Mathf.Sqrt(upperSq),lowerLength=Mathf.Sqrt(lowerSq);
             if(Mathf.Min(upperLength,lowerLength)<.001f||pole.sqrMagnitude<.5f)
@@ -340,14 +456,19 @@ namespace Gladiators
             float reach=Mathf.Clamp(length,minReach,maxReach);
             float along=(reach*reach+upperSq-lowerSq)/(2*reach);
             var solved=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperSq-along*along));
-            return Vector3.ClampMagnitude(Vector3.Lerp((target-p)*.47f,solved-e,weight),.072f);
+            var desired=Vector3.ClampMagnitude(Vector3.Lerp((target-p)*.47f,solved-e,weight),.072f);
+            ref var previous=ref (start==12?ref priorRBend:ref priorLBend);
+            bool idle=clip==0||clip==14;
+            var next=Vector3.Lerp(previous,desired,1-Mathf.Exp(-dt*(idle?21:63)));
+            previous=idle?Vector3.MoveTowards(previous,next,dt*.28f):next;
+            return previous;
         }
 
         struct Support {
             internal bool down;
-            internal float unlocking;
+            internal float unlocking,compression,lastLift,impact,flex,flexSpeed;
             internal float anchor,releaseX,releaseZ,anchorZ;
-            internal Vector3 ankle,knee;
+            internal Vector3 ankle,knee,pole;
             internal Matrix4x4 sweep;
             internal bool sweeping;
         }
@@ -363,12 +484,16 @@ namespace Gladiators
             ref var f=ref support[side];
             f.unlocking=Mathf.Max(0,f.unlocking-dt);
             int index=side==0?15:9;
-            Vector3 hip=Joint(index),knee=Joint(index+1),ankle=Joint(index+2);
+            Vector3 hip=Joint(index),knee=hingeKnee[side],ankle=hingeAnkle[side];
             // Use the load-bearing part of the boot. Locking the ankle makes
             // the toes skate whenever the heel rolls over the planted sole.
             float world=soleCenters[side].x+floorX;
             float depth=soleCenters[side].z;
             float lift=soleCenters[side].y+floorY;
+            float falling=Mathf.Clamp01((f.lastLift-lift)/Mathf.Max(.001f,dt)*.83f);
+            f.lastLift=lift;
+            f.compression*=Mathf.Exp(-dt*17);
+            f.impact=Mathf.Max(falling,f.impact*Mathf.Exp(-dt*24));
             // Rotate raised kicks into the same strike zone used by the duel.
             // The hip pivot preserves shin length and the supporting boot's lock.
             f.sweeping=false;
@@ -376,7 +501,10 @@ namespace Gladiators
                 float t=Mathf.Repeat(lastPhase+(side==0?0:.5f)-.282f,1);
                 float cursor=Mathf.Min(16,t*36);
                 int k=Mathf.Min(15,(int)cursor);
-                float angle=Mathf.Lerp(Roll[k],Roll[k+1],cursor-k)*Ramp(.011f,.072f,lift);
+                float q=cursor-k;
+                float a=Roll[Mathf.Max(0,k-1)],b=Roll[k],c=Roll[k+1],lastRoll=Roll[Mathf.Min(16,k+2)];
+                float curve=b+.5f*q*((c-a)+q*((2*a-5*b+4*c-lastRoll)+q*(3*(b-c)+lastRoll-a)));
+                float angle=curve*Ramp(.013f,.072f,lift)*(.65f+.013f*style.lift);
                 f.sweep=Around(ankle,Quaternion.AngleAxis(angle,Vector3.forward),Vector3.zero);
                 f.sweeping=true;
             }
@@ -399,6 +527,7 @@ namespace Gladiators
                 f.releaseX=f.anchor;f.releaseZ=f.anchorZ;
             }
             if(!f.down&&f.unlocking<=0&&lift<.024f){
+                f.compression=f.impact;
                 f.down=true;f.anchor=world+f.ankle.x;f.anchorZ=depth+f.ankle.z;
             }
             float travel=f.down?f.anchor-world:0;
@@ -411,11 +540,13 @@ namespace Gladiators
             if(!f.down){
                 // Describe the side arc only in swing. Zero at lift-off and
                 // touchdown, and absent for jumps and high kicks.
-                var pace=rhythm[fighter.id];
+                var pace=rhythm[fighter.Rig];
                 float swing=Ramp(.014f,.064f,lift)*Ramp(.205f,.105f,lift)*Ramp(.055f,0,floorY);
                 goal.y+=.037f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(f.unlocking/.15f))*Ramp(.09f,0,lift);
-                goal.y+=swing*(.014f*raised+.00038f*(pace.step-16));
-                goal.z=(side==0?1:-1)*.001f*pace.step*swing;
+                goal.y+=swing*(.014f*raised+.00038f*(pace.step-16)+.001f*style.lift*moveWeight);
+                goal+=(side==1?frontFold:rearFold)*Ramp(.026f,.133f,lift);
+                goal.x+=swing*moveWeight*.00072f*style.sway*(side==1?1:-1);
+                goal.z+=(side==0?1:-1)*.001f*pace.step*swing;
                 goal+=(side==0?take.front:take.rear)*Ramp(.06f,.19f,lift)*(1-aim);
                 goal.y=Mathf.Max(goal.y,-lift);
             }
@@ -441,6 +572,10 @@ namespace Gladiators
             // below the floor. Limit the correction to the existing 36 mm budget;
             // the visual adjustment does not change actor motion or simulation.
             f.ankle.y=Mathf.Max(f.ankle.y,Mathf.Clamp(-lift,-.024f,.036f));
+            // Bend at the ball of the foot only during the unloaded part of
+            // a low step. The weight-bearing sole remains flat.
+            float toeBend=f.down?0:Ramp(.013f,.067f,lift+f.ankle.y)*Ramp(.225f,.114f,lift);
+            Settle(ref f.flex,ref f.flexSpeed,toeBend,54,dt);
             // Solve the knee on the intersection of the thigh and shin spheres.
             // Use the existing knee plane to preserve kicking direction.
             Vector3 h=hip+Pelvis(side),d=ankle+f.ankle-h;
@@ -449,12 +584,24 @@ namespace Gladiators
             Vector3 axis=d/len,pole=Vector3.ProjectOnPlane(knee-hip,ankle-hip);
             // Track the toes as the knee straightens. Suppress the sudden
             // inward flip of the pole near full extension.
-            var forward=pose[landmarks[index+2]].MultiplyVector(Vector3.back);
+            var forward=footwear[side].heading;
+            forward.y=0;
+            if(forward.sqrMagnitude<.01f)forward=Vector3.right;
+            forward=Vector3.ProjectOnPlane(forward.normalized,axis).normalized;
             float lean=Ramp(.19f,.035f,lift);
             var observed=Vector3.ProjectOnPlane(pole,axis);
             var guide=KneeToeGuide(forward,axis,lean);
             pole=Vector3.Lerp(guide,observed.normalized,Ramp(.012f,.083f,observed.magnitude)*(1-.36f*lean)).normalized;
             pole=BendDirection(pole,axis,side==0?take.knee:take.backKnee);
+            // Transport the knee plane near full extension to avoid a flip.
+            Vector3 prior=Vector3.ProjectOnPlane(f.pole,axis);
+            if(prior.sqrMagnitude>.001f&&pole.sqrMagnitude>.01f){
+                float speed=Mathf.Lerp(16,65,Ramp(.022f,.132f,observed.magnitude));
+                float turnAngle=Mathf.Atan2(Vector3.Dot(Vector3.Cross(prior,pole),axis),Vector3.Dot(prior,pole));
+                float change=Mathf.Clamp(turnAngle*(1-Mathf.Exp(-dt*speed)),-dt*19,dt*19);
+                pole=Quaternion.AngleAxis(change*Mathf.Rad2Deg,axis)*prior.normalized;
+            }
+            f.pole=pole;
             float u=(hip-knee).sqrMagnitude,v=(ankle-knee).sqrMagnitude;
             float thighLength=Mathf.Sqrt(u),shinLength=Mathf.Sqrt(v);
             if(Mathf.Min(thighLength,shinLength)<.001f||pole.sqrMagnitude<.5f){

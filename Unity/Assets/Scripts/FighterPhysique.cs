@@ -42,7 +42,7 @@ namespace Gladiators
                 centers[j]+=rest[i]*weights[k];counts[j]+=weights[k];
             }
             for(int j=0;j<bones;j++)if(counts[j]>0)centers[j]/=counts[j];
-            var build=physique[fighter.id]*.01f;
+            var build=physique[fighter.Rig]*.01f;
             dressed=new Vector3[rest.Length];
             for(int i=0;i<rest.Length;i++){
                 var p=rest[i];

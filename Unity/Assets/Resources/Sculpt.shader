@@ -1,5 +1,7 @@
 Shader "Gladiators/Sculpt" {
  Properties {
+    _Loom("Material scans",2DArray)="" {}
+
     _MainTex ("Albedo", 2D) = "white" {}
     _Detail ("Tangent normal", 2D) = "gray" {}
     _Metal ("Material response", 2D) = "white" {}
@@ -41,7 +43,10 @@ Shader "Gladiators/Sculpt" {
         float pixels=span*_ScreenParams.y/max(.01,unity_OrthoParams.y);
         float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
         float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
-        return clamp(pixels/spanLimit,1.0,_Preview>.5?7.0:3.0);
+        float y=(a.rest.y+b.rest.y)*.5;
+        float joint=max(1-smoothstep(.10,.24,y),1-smoothstep(.05,.174,abs(y-.50)));
+        spanLimit*=1-.28*joint;
+        return clamp(pixels/spanLimit,1.0,_Preview>.5?7.0:3.0+2.0*joint);
       }
       Factors detailLevel(InputPatch<Corner,3> patch){
         Factors f;

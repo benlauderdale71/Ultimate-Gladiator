@@ -1,0 +1,88 @@
+const fs=require('fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const file=process.argv[2]||'Unity/Builds/RosterPreview/FieldGuide.html';
+const src=fs.readFileSync(file,'utf8').split('<script>')[1].split('</script>')[0];
+// Use a minimal DOM for deterministic navigation and dialog state assertions.
+class Element {
+    value='';children=[];options=[];style={};dataset={};
+    set textContent(value){this.label=value;this.children=[];}
+    get textContent(){return this.label;}
+    setAttribute(k,v){this[k]=v;}
+    appendChild(child){this.children.push(child);}
+    showModal(){this.open=true;}
+    close(){this.open=false;}
+}
+const nodes=new Map();
+const document={
+    createElement:()=>new Element(),
+    getElementById:id=>{
+        if(!nodes.has(id))nodes.set(id,new Element());
+        return nodes.get(id);
+    }
+};
+document.getElementById('group').value='-1';
+const {roster,trials,el,see}=new Function('document',src+'\nreturn {roster,trials,el,see};')(document);
+assert.equal(roster.length,114);assert.equal(trials.length,6441);
+const images=new Set(),titles=new Set();let poses=0,chapters=0;
+for(let [i,f] of roster.entries()){
+    see(i);
+    assert(el('banner').innerHTML.includes('class="still"'));
+    assert(el('banner').innerHTML.includes(f.cover));
+    assert.equal(el('chapters').value,0);
+    for(let c of f.story.chapters){
+        assert(el('reading').innerHTML.length>=c.body.length);
+        el('next').onclick();chapters++;
+    }
+    assert.equal(el('chapters').value,0);
+    el('all-pages').onclick();
+    assert(el('page-nav').hidden);
+    assert.equal((el('reading').innerHTML.match(/<section>/g)||[]).length,f.story.chapters.length);
+    if(f.group==='NATIONS'){
+        assert.equal(f.story.chapters.length,18);
+        assert(el('reading').innerHTML.includes(f.story.additional.replaceAll('&','&amp;')));
+        assert.notEqual(f.story.reference,f.story.additional);
+    }
+    el('all-pages').onclick();
+    assert(!el('page-nav').hidden);
+    el('inspect').onclick();
+    assert.equal(el('inspection').open,true);
+    assert(el('shot').src.endsWith(f.cover)&&f.cover.length>1000);
+    images.add(crypto.createHash('sha256').update(f.cover).digest('hex'));
+    titles.add(f.story.title);
+    assert.equal(el('shot-choices').children.length,f.frames.length?f.frames.length+1:0);
+    for(let [k,image] of f.frames.entries()){
+        const b=el('shot-choices').children[k+1];b.onclick();
+        assert.equal(b['aria-pressed'],'true');
+        assert(el('shot').src.endsWith(image.src)&&image.src.length>1000);poses++;
+    }
+    el('close-shot').onclick();assert.equal(el('inspection').open,false);
+}
+assert.equal(images.size,114);assert.equal(titles.size,114);
+assert.equal(poses,176);assert.equal(chapters,1540);
+el('nation-list').onclick();
+assert.equal(el('total').textContent,'15 / 114');
+assert(el('banner').innerHTML.includes('APACHE WARRIOR'));
+for(const query of ['Nimiipuu','Sioux','Blackfoot Confederacy','Apsaalooke','Apsáalooke','Kanienkehaka','Wahzhazhe']){
+    el('search').value=query;el('search').oninput();
+    assert.equal(el('total').textContent,'1 / 114',query);
+}
+el('group').value='-1';el('group').onchange();
+el('search').value='SPARTAN';el('search').oninput();assert.equal(el('total').textContent,'1 / 114');
+el('search').value='';el('search').oninput();assert.equal(el('total').textContent,'114 / 114');
+el('vs').onclick();assert.equal(el('study').hidden,false);
+el('swap').onclick();el('bio').onclick();assert.equal(el('profile').hidden,false);
+el('arenas').onclick();
+assert.equal(el('stage-nav').hidden,false);
+const stages=new Set();
+el('earlier').onclick();assert.equal(el('stage-picker').value,17);
+el('later').onclick();
+for(let i=0;i<18;i++){
+    assert.equal(el('stage-picker').value,i);
+    stages.add(crypto.createHash('sha256').update(el('shot').src).digest('hex'));
+    el('later').onclick();
+}
+assert.equal(stages.size,18);assert.equal(el('stage-picker').value,0);
+el('stage-picker').onchange({target:{value:'6'}});
+assert(el('shot-title').textContent.includes('SAMURAI CASTLE'));
+el('close-shot').onclick();el('inspect').onclick();assert.equal(el('stage-nav').hidden,true);
+console.log('Distinct arenas',stages.size);
+console.log('Field guide verified',titles.size,'profiles',chapters,'chapters',images.size,'unique portraits',poses,'attack images');

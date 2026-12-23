@@ -1,10 +1,101 @@
 // Independently rigid props. Local Y follows the blade, local Z points toward
 // the cutting edge. On a bow, Z is the line of flight and the nocks mirror in Y.
-function equipGear(H,id,weapon,shield,P){
+function sealEquipment(H,material){
+ const {group,box,rod,mat,batch,ball}=H
+ const helm=group(),vest=group(),web='#38444a',rubber='#171e24',tape='#738080'
+ const steel=mat('#424b52',.64,.36),glass=mat('#29525e',.57,.14)
+ box(helm,rubber,0,1.738,.159,.067,.063,.034)
+ box(helm,web,0,1.764,.179,.038,.081,.024).rotation.x=-.21
+ rod(helm,steel,[-.068,1.792,.15],[.068,1.792,.15],.011,.011,14)
+ for(const s of [-1,1]){
+  const p=t=>[.043*s,1.755+.078*t,.177-.055*t]
+  rod(helm,rubber,p(0),p(1),.024,.027,24)
+  for(let i=0;i<4;i++)rod(helm,web,p(.15+i*.18),p(.2+i*.18),.027,.027,24)
+  rod(helm,steel,p(.83),p(1.05),.03,.03,24)
+  rod(helm,glass,p(1.05),p(1.06),.024,.024,24)
+  rod(helm,glass,p(-.06),p(0),.019,.019,24)
+  box(helm,web,.109*s,1.713,.03,.02,.028,.135)
+  for(let i=-2;i<=2;i++)box(helm,rubber,.119*s,1.714,.032+i*.022,.006,.021,.012)
+ }
+ const boom=[[.107,1.617,.028],[.116,1.606,.071],[.095,1.567,.139],[.044,1.576,.158]]
+ for(let i=1;i<boom.length;i++)rod(helm,rubber,boom[i-1],boom[i],.005,.005,9)
+ ball(helm,rubber,.042,1.576,.158,.019,.011,.012,12)
+ for(let i=-1;i<=1;i++){
+  const x=.078*i,z=.172-.012*i*i
+  box(vest,rubber,x,1.226,z,.067,.163,.04)
+  box(vest,web,x,1.193,z+.009,.077,.126,.055)
+  for(let j=-1;j<=1;j++){
+   box(vest,rubber,x,1.194+j*.037,z+.038,.075,.023,.006)
+   box(vest,web,x,1.194+j*.037,z+.042,.043,.025,.004)
+  }
+  for(const s of [-1,1])rod(vest,rubber,[x+s*.029,1.25,z+.037],[x+s*.007,1.31,z+.017],.003,.003,8)
+  box(vest,tape,x,1.303,z+.023,.023,.015,.009)
+ }
+ box(vest,rubber,0,1.353,.157,.112,.066,.015)
+ for(let j=-3;j<=3;j++)box(vest,tape,0,1.353+.008*j,.166,.098,.0037,.002)
+ box(vest,web,.027,1.365,.168,.046,.032,.003)
+ for(let j=0;j<5;j++)for(let k=0;k<3;k++)box(vest,tape,.01+j*.008,1.357+.008*k,.17,.003,.003,.002)
+ const belt=group(),aerial=group(),pouches=[]
+ box(vest,web,0,1.29,-.168,.236,.315,.101)
+ box(vest,rubber,-.173,1.342,.102,.071,.15,.058)
+ rod(aerial,rubber,[0,0,0],[-.037,.197,-.072],.005,.003,10)
+ ball(aerial,web,-.037,.197,-.072,.004,.004,.004,10)
+ batch(aerial).material=material
+ aerial.position.set(-.19,1.393,.1)
+ for(let i=0;i<5;i++)box(vest,web,-.172,1.322+.012*i,.133,.052,.006,.004)
+ for(const s of [-1,1]){
+  rod(vest,web,[.108*s,1.28,.15],[.125*s,1.468,.077],.035,.029,16)
+  for(let i=0;i<4;i++)box(vest,rubber,.11*s,1.302+i*.029,.18-.008*i,.054,.014,.01)
+  box(vest,rubber,.098*s,1.29,-.222,.024,.309,.011)
+  const pouch=group()
+  box(pouch,web,0,-.041,0,.086,.135,.116)
+  box(pouch,rubber,0,-.014,.005,.094,.063,.121)
+  box(pouch,tape,0,-.034,.069,.026,.042,.009)
+  for(let i=-1;i<=1;i++)box(pouch,rubber,s*.044,-.061+.018*i,0,.005,.012,.103)
+  batch(pouch).material=material
+  pouch.position.set(.178*s,1.008,.041)
+  pouches.push(pouch)
+ }
+ for(let i=0;i<40;i++){
+  const at=(j,h)=>[.175*Math.cos(j*Math.PI/20),.991+h,.138*Math.sin(j*Math.PI/20)]
+  for(const h of [-.019,0,.019])rod(belt,h?rubber:web,at(i,h),at(i+1,h),.016,.016,8)
+  if(i%3===0)rod(belt,web,at(i,-.03),at(i,.03),.019,.019,8)
+ }
+ box(belt,rubber,0,.991,.153,.111,.064,.021)
+ box(belt,tape,0,.991,.167,.069,.039,.009)
+ for(const part of [helm,vest,belt]){
+  batch(part).material=material
+  part.matrixAutoUpdate=false
+ }
+ vest.add(aerial);belt.add(...pouches)
+ let past=null,owner,v=0,bend=0,rate=0
+ function follow(dt,actor){
+  const a=vest.matrix.elements
+  const x=-.19*a[0]+1.393*a[4]+.1*a[8]+a[12]
+  if(!past||owner!==actor||dt>3){
+   rate=bend=v=0
+  }else if(dt>0){
+   const next=clamp((x-past)*60/dt,-4,4)
+   const goal=clamp((next-v)*.28/dt,-.24,.24)
+   v=next
+   const n=Math.ceil(2*dt),h=dt/(60*n)
+   for(let j=0;j<n;j++){
+    rate+=((goal-bend)*364-rate*21)*h
+    bend+=rate*h
+   }
+  }
+  past=x;owner=actor
+  aerial.rotation.z=bend
+  pouches[0].rotation.z=-.052-.54*bend
+  pouches[1].rotation.z=.052-.42*bend
+ }
+ return {helm,vest,belt,follow}
+}
+function equipGear(H,id,weapon,shield,P,rifle=false){
  const {T,group,mesh,ball,box,cyl,rod,ring,form,strip,mat}=H
- const W=weapon,S=shield,L=[.91,.84,.61,.62,.61,1,.62,.72,.85,1.12,.72,1.09,.87,1.12,.86,.72,.97,.71,1.30,.60][id]
- const grip=[1,5,13].includes(id)?[0,-.139,0]:[11,18].includes(id)?[0,.36,0]:id===2?[0,.084,.285]:null
- const bow=id===4?[0,L,-.173]:id===17?[0,L,-.19]:null
+ const W=weapon,S=shield,L=[.91,.84,rifle?.61:.289,.62,.84,1,.62,.72,.85,1.12,.72,1.09,.87,1.12,.86,.72,.97,1.04,1.30,.60][id]
+ const grip=[1,5,13].includes(id)?[0,-.139,0]:[11,18].includes(id)?[0,.36,0]:rifle?[0,.084,.285]:null
+ const bow=null
  const bronze=stock(14,'#ad6c3b',.65,.39),gold=stock(14,'#d6a452',.70,.30),brass=stock(14,'#f2ce8a',.66,.26)
  // Clone the shared base material before declaring a surface so other
  // equipment using a matching tint never inherits a blade's grain.
@@ -28,9 +119,11 @@ function equipGear(H,id,weapon,shield,P){
  function bind(y,r=.026,w=.016,m=gold){cyl(W,m,0,y,0,r,r,w,12)}
  function lash(a,b,r=.023,m=wrap,n=7,cord=bronze){
   cyl(W,m,0,(a+b)/2,0,r-.0004,r-.0004,b-a,18)
+  const turns=[1,8,14,18].includes(id)?1.3:id===2?1.6:1
+  n=Math.round(n*turns)
   const pitch=(b-a)/n,rows=[],lip=[]
-  for(let k=0;k<=16*n;k++){
-   const q=k/(n*16),y=a+q*(b-a),ca=Math.cos(twopi*k/16),sa=Math.sin(twopi*k/16)
+  for(let k=0;k<=24*n;k++){
+   const q=k/(n*24),y=a+q*(b-a),ca=Math.cos(twopi*k/24),sa=Math.sin(twopi*k/24)
    const p=(f,h)=>[ca*(r+h),Math.max(a,Math.min(b,y+pitch*f)),sa*(r+h)]
    rows.push([p(-.5,-.0005),p(-.41,.001),p(.18,.0018),p(.415,.0014)])
    lip.push([p(.40,.0014),p(.465,.0016),p(.50,.0002)])
@@ -255,7 +348,7 @@ function equipGear(H,id,weapon,shield,P){
     [[0,1],[.065,.968],[.18,.915],[.327,.829],[.514,.721],[.73,.601],[.856,.467],[.952,.187],[1,.009]]
    blade(sections.map(([q,t])=>[a+b*q,-w*t,w*t,(fine?.0065:.0103)*(1-q*.47)*Math.sqrt(Math.min(1,.002+(1-q)*14))]),[iron,steel,edge],true)
   }else{
-   const [w,bend]=({1:[.018,.043],8:[.0185,.137],12:[.018,.188],14:[.0195,.091],15:[.018,.094],19:[.023,.064]})[id]
+   const [w,bend]=({1:[.018,.043],4:[.019,.096],8:[.0185,.137],12:[.018,.188],14:[.0195,.091],15:[.018,.094],19:[.023,.064]})[id]
    const rows=[]
    for(let i=0;i<=40;i++){
     const q=i/40,curl=-bend*(id===15?q*q*q*1.5-q*.50:q*q*(.69+q*.31))
@@ -455,8 +548,21 @@ function equipGear(H,id,weapon,shield,P){
   for(const d of [.056,.157])rod(W,glass,[0,.158,d-.002],[0,.158,d+.002],.019,.019,18)
   rod(W,dark,[0,.084,L-.007],[0,.084,L+.001],.013,.013,12)
  }
- if([0,7,9].includes(id))spear()
- else if(id===2)carbine()
+ if([0,7,9,17].includes(id))spear()
+ else if(rifle)carbine()
+ else if(id===2){
+  // Full tang, ribbed grip and a ground bevel on each face.
+  cyl(W,dark,0,0,0,.02,.021,.151,16)
+  for(let i=-5;i<=5;i++)bind(.012*i,.022,.004,iron)
+  bind(-.078,.023,.012,steel)
+  box(W,iron,0,.078,0,.03,.013,.084)
+  const blade=[[.084,-.021,.022,.006],[.115,-.021,.022,.006],
+    [.211,-.021,.021,.005],[.252,-.008,.016,.004],[.289,.003,.003,0]]
+  for(const sign of signs){
+   const rows=blade.map(([y,a,b,x])=>[[0,y,a],[x*sign,y,a+.15*(b-a)],[x*sign,y,b-.28*(b-a)],[0,y,b]])
+   for(let i=0;i<3;i++)patch(W,[steel,iron,edge][i],rows.map(row=>row.slice(i,i+2)),sign<0)
+  }
+ }
  else if(id===3)axe()
  else if(bow)archery()
  else if(id===10)macuahuitl()
@@ -486,8 +592,8 @@ function equipGear(H,id,weapon,shield,P){
   }
  }
  function disc(){
-  const sparta=id===0,viking=id===3,r=sparta?.41:viking?.39:.242
-  const base=sparta?bronze:viking?enamel:dark,rim=viking?steel:gold
+  const sparta=id===0,viking=id===3,r=sparta?.41:viking?.39:id===17?.31:id===4?.265:.242
+  const base=sparta?bronze:viking?enamel:id===17?wrap:id===4?wood:dark,rim=viking?steel:gold
   const slope=sparta?.059:viking?.008:.043,height=radius=>slope*(1-radius*radius/(r*r))
   const xy=(radius,a,dz=0)=>[radius*Math.cos(a),radius*Math.sin(a),height(radius)+dz]
   const cap=group(S);cap.rotation.x=Math.PI/2
@@ -726,7 +832,7 @@ function equipGear(H,id,weapon,shield,P){
   }
   shieldGrip()
  }
- if([0,3,8].includes(id))disc()
+ if([0,3,4,8,17].includes(id))disc()
  else if(id===6)scutum()
  else if(id===7)hideShield()
  // Character-local collision proxies. Each entry [x,y,z,radius] belongs to
@@ -742,7 +848,7 @@ function equipGear(H,id,weapon,shield,P){
    lineHull([0,0,0],[0,.31*s,-.035])
    lineHull([0,.31*s,-.035],[0,L*s,bow[2]])
   }
- }else if(id===2){
+ }else if(rifle){
   lineHull([0,.084,-.226],[0,.084,.44],.055)
   lineHull([0,-.01,0],[0,-.06,0],.026)
   lineHull([0,.084,.44],[0,.084,L],.022)
@@ -750,10 +856,10 @@ function equipGear(H,id,weapon,shield,P){
   lineHull([0,-.115,.142],[0,.021,.110],.041)
   tip=[0,.084,L]
  }else{
-  const bottom=({0:-.50,1:-.244,3:-.185,5:-.293,6:-.158,7:-.35,8:-.131,9:-.882,11:-.46,13:-.293,16:-.141,18:-.489})[id]??-.173
+  const bottom=({0:-.50,1:-.244,2:-.084,3:-.185,5:-.293,6:-.158,7:-.35,8:-.131,9:-.882,11:-.46,13:-.293,16:-.141,17:-.53,18:-.489})[id]??-.173
   back=[0,bottom,0]
   lineHull([0,bottom,0],[0,0,0],id===11?.06:.033)
-  const curve=({1:.047,8:.144,12:.205,14:.101,15:.095,18:.182,19:.074})[id]||0
+  const curve=({1:.047,4:.102,8:.144,12:.205,14:.101,15:.095,18:.182,19:.074})[id]||0
   const n=Math.ceil(L/.055)
   for(let i=1;i<=n;i++){
    const t=i/n,y=t*L,q=id===18?Math.max(0,(y-.826)/(L-.826)):Math.max(0,(y-.095)/(L-.095))
@@ -775,6 +881,6 @@ function equipGear(H,id,weapon,shield,P){
    lineHull([0,h,-bar],[0,h,bar],id===16?.045:.033)
   }
  }
- const shieldRadius=({0:.429,3:.41,6:.298,7:.24,8:.262})[id]||0
+ const shieldRadius=({0:.429,3:.41,6:.298,7:.24,4:.285,8:.262,17:.33})[id]||0
  return {length:L,grip,bow,hull,tip,back,shieldRadius,handle:[0,0,-.119]}
 }

@@ -24,6 +24,7 @@ async function parse(file){
  return {frames,duration:clip.duration}
 }
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),norm=a=>Math.hypot(...a)
+if(require.main===module){
 const source=process.argv[2]
 function retarget(id,frames){
  const bow=id===4||id===17,gun=id===2
@@ -110,3 +111,5 @@ async function main(){
  }else{fs.writeFileSync(file,data);fs.writeFileSync(report,csv)}
 }
 main().catch(e=>{console.error(e);process.exitCode=1})
+
+} else module.exports={parse,sub,norm}

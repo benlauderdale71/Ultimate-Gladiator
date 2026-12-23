@@ -112,7 +112,7 @@
      vec3 wrap=(mix(vec3(dot(geomN,l)),vec3(ndl),vec3(.32,.62,.82))+diffusion)/(1.+diffusion);
      vec3 direct=mix(vec3(max(0.,ndl*.958+.042)),clamp(wrap,0.,1.),skin);
      vec3 ambient=mix(vec3(.133,.124,.124),vec3(.23,.291,.389),.5+.5*n.y);
-     ambient+=.035*armory+ndf*fillTint;
+     ambient+=.016*armory+.68*ndf*fillTint;
      vec3 trans=mix(vec3(.135),vec3(.39,.24,.19),skin);
      light=ambient+direct*key*mix(trans,vec3(1.),shade);
      vec3 col=albedo*light*(1.-.86*metal);
@@ -133,9 +133,9 @@
      float line=ray.y+.13+.125*ray.x;
      float gleam=exp(-line*line/(.001+.039*r*r));
      vec3 root=sqrt(max(vec3(0.),albedo));
-     col+=accent*(kicker*(.033+.49*root+.24*metal+.14*rim)+(.11+albedo)*metal*gleam*(1.-r));
-     col+=root*(rim*cloth*.32+skin*vec3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
-     col+=rim*fillTint*(.103+.13*ndf);
+     col+=accent*(kicker*(.004+.15*root+.08*metal+.025*rim)+(.11+albedo)*metal*gleam*(1.-r));
+     col+=root*(rim*cloth*.075+skin*vec3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
+     col+=rim*fillTint*root*(.032+.05*ndf);
      return col*mix(vec3(ao),mix(vec3(.26,.13,.115),vec3(1.),ao),skin);
    }
    vec3 film9(vec3 x){

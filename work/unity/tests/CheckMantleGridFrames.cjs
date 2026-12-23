@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const source=fs.readFileSync('Unity/Assets/Scripts/Mantle.cs','utf8');
-for(const q of ['Vector3.Cross(across,along)','Vector3.ProjectOnPlane(across,n)','train.SetNormals(mantleNormals);train.SetTangents(mantleTangents)'])assert(source.includes(q));
+for(const q of ['Vector3.Cross(gridAcross,along)','Vector3.ProjectOnPlane(gridAcross,n)','train.SetNormals(mantleNormals);train.SetTangents(mantleTangents)'])assert(source.includes(q));
 const dot=(a,b)=>a.reduce((r,x,i)=>r+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const norm=(a,b=[0,1,0])=>dot(a,a)>1e-10?mul(a,1/Math.sqrt(dot(a,a))):dot(b,b)>1e-10?mul(b,1/Math.sqrt(dot(b,b))):[0,1,0];

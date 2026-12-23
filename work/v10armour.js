@@ -572,21 +572,21 @@ function equipArmour(H,id,parts,P){
    box(C,'#363832',s*.125,.389,.126,.059,.045,.025).rotation.y=s*.44
    box(C,trim,s*.125,.39,.136,.033,.026,.014).rotation.y=s*.44
   }
-  carrier(group(C,0,.316,.118),'#444733',.248,.219,.068)
-  carrier(group(C,0,.295,-.122),'#33372a',.269,.253,.09)
+  carrier(group(C,0,.316,.118),'#34424a',.248,.219,.068)
+  carrier(group(C,0,.295,-.122),'#26323b',.269,.253,.09)
   for(let i=0;i<5;i++){
    const y=.333+i*.017
-   panel(C,i%2===0?'#62634a':'#2b3022',42,3,(u,v)=>[(u-.5)*.223,y+v*.015,.148+.006*si(pi*u)+.002*si(pi*v)+.002*co(14*pi*u)])
+   panel(C,i%2===0?'#52616b':'#1e2b33',42,3,(u,v)=>[(u-.5)*.223,y+v*.015,.148+.006*si(pi*u)+.002*si(pi*v)+.002*co(14*pi*u)])
   }
   for(let s of sides){
    const sling=(u,v,e=0)=>body(s*(.52+.335*(u-.5)+.219*(1-v)),.173+.325*v,.037+.0025*co(17*v)+e)
-   panel(C,'#525741',6,18,sling,(u,v)=>.74+.37*si(pi*u))
-   for(let i=0;i<2;i++)panel(C,'#ac9b70',1,39,(u,v)=>sling(.036+.866*i+.032*u,v,.001),(u,v,i,j)=>j%3?.67:.09)
+   panel(C,'#39454e',6,18,sling,(u,v)=>.74+.37*si(pi*u))
+   for(let i=0;i<2;i++)panel(C,'#879497',1,39,(u,v)=>sling(.036+.866*i+.032*u,v,.001),(u,v,i,j)=>j%3?.67:.09)
    panel(C,welt,5,2,(u,v)=>sling(u,.624+.113*v,.003))
-   for(let b of [.63,.714])panel(C,'#6d7152',6,2,(u,v)=>sling(.089+.821*u,b+.014*v,.004))
+   for(let b of [.63,.714])panel(C,'#546569',6,2,(u,v)=>sling(.089+.821*u,b+.014*v,.004))
    for(let j=0;j<3;j++){
     const clip=(u,v)=>body(s*(.916+.871*u),.19+.061*j+.041*v,.019+.006*si(4*u*pi)**2)
-    panel(C,'#404432',24,4,clip,(u,v)=>.68+.31*si(pi*v))
+    panel(C,'#324349',24,4,clip,(u,v)=>.68+.31*si(pi*v))
    }
   }
   for(let i=-2;i<3;i++)pouch(C,i*.054,.259,.168-.005*i*i,cloth,.049,.125+.01*si(i*7),i*.173)
@@ -619,9 +619,9 @@ function equipArmour(H,id,parts,P){
    dot(pouch,brass,[0,.018,.033])
   }
   break
- case 4: // Mongol archer. Fitted leather scales, fur collar and arrow case.
+ case 4: // Mongol warrior. Fitted leather scales and fur collar.
   plates(leather,brass,6,'stud');skirt(leather,brass,.254,12,'lamellar')
-  pauldrons(metal,brass,3);quiver();sling(-1,welt,brass,.04,.029)
+  pauldrons(metal,brass,3);sling(-1,welt,brass,.04,.029)
   pelt('#966745','#5e412b','#e4b680');clasp(-1,gold,.034,.043);braid(W,trim,.061)
   break
  case 5: // Crusader. Cross surcoat over chain sleeves.
@@ -744,8 +744,8 @@ function equipArmour(H,id,parts,P){
   shawl(trim,null,.043)
   for(let j=-2;j<=2;j++)ball(C,trim,.019*j,.423-.015*co(j),.159,.014,.058,.021,8).rotation.z=.19*j
   break
- case 17: // Nubian archer. Pleated linen and broad layered gold collar.
-  shirt(cloth,.005);skirt(cloth,gold,.283,18);quiver()
+ case 17: // Nubian spearman. Pleated linen and broad layered gold collar.
+  shirt(cloth,.005);skirt(cloth,gold,.283,18)
   sling(-1,leather,brass,.061,.017);sling(1,leather,brass,.061,.031)
   disc(C,0,.293,.166,.046,gold,brass);bib([gold,brass,gold,trim],false,.05)
   braid(W,trim,.064);disc(W,0,.105,.14,.031,gold,brass)

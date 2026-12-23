@@ -79,9 +79,9 @@ namespace Gladiators {
                 if(reader.ReadInt32()!=0x314c4853||reader.BaseStream.Length!=252244)
                     throw new InvalidDataException("Scan shell");
                 var grid=new float[5*128*96];
-                if(fighter.id>=18)reader.BaseStream.Position+=2*grid.Length;
+                if(fighter.Rig>=18)reader.BaseStream.Position+=2*grid.Length;
                 for(int i=0;i<grid.Length;i++)grid[i]=reader.ReadUInt16()/128000f;
-                reader.BaseStream.Position=4+4*grid.Length+fighter.id*9*36;
+                reader.BaseStream.Position=4+4*grid.Length+fighter.Rig*9*36;
                 for(int i=0;i<9;i++)shell[i]=new ShellRegion(reader,grid,bones);
             }
             for(int i=0;i<surfacePoints.Length;i++){
@@ -101,11 +101,11 @@ namespace Gladiators {
                 // The Agojie's wide sleeves and wrapped torso sit above
                 // the body. Keep a layer of ease instead of fitting these
                 // shapes flush to the smaller scan.
-                if(fighter.id==19){
+                if(fighter.Rig==19){
                     sample.position*=.54f;
                     sample.normal*=.73f;
                 }
-                sample.core=best>.999f&&fighter.id!=19;
+                sample.core=best>.999f&&fighter.Rig!=19;
                 shell[region].samples.Add(sample);
                 Projected++;
                 if(sample.core)ScanCore++;

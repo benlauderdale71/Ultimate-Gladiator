@@ -6,11 +6,26 @@ function strain10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
  const used=new Uint8Array(n),movable=new Float32Array(n)
  for(const i of index)used[i]=1
  const [l,r0,line,d0,d1]=eyes10[r.id],eye=line*.001,depth=(d0+d1)*.0005
+ const [ridge,zygoma,bridge,mandible,chinTip,skew,orbit]=[[2.7,1.8,1.9,2.8,2,0.7,1.2],[1.5,1.1,0.8,0.8,0.4,-0.5,0.3],[2.5,1.4,2.6,4.2,2.8,-1.2,1.4],[3.1,2.4,1.2,4,2.3,0.9,1.8],[1.7,3.6,-1.8,2.7,0.6,-0.6,0.6],[2.9,-0.9,3.3,1.8,2.5,1.1,2.2],[1.6,2.2,2.9,3.5,1.6,-0.8,0.5],[2.3,3.1,-0.8,3.2,2.4,1.3,1],[2,2.8,3.7,-1.7,1.9,-1.1,1.2],[3.3,2.1,3.1,2.2,2,0.9,1.6],[1.8,1.3,0,0,0,-0.4,0.6],[3.6,2.3,0.5,4.4,2.1,-1.4,1.7],[2.5,1.1,2,2.4,2.2,0.7,1.1],[2.9,-0.4,2.5,3.2,3.5,1.4,2.1],[1.1,3.2,1.7,-1.1,0.9,-1.2,1.5],[1.7,1.7,3.7,3.2,1.3,1.4,1.8],[1.6,2.4,3.2,-2,2,-1.1,1.4],[1.8,3.4,-0.5,-1.6,0.5,0.9,0.6],[0.4,2.6,-1.5,-3.7,-0.8,-0.6,0.4],[1,3.8,-0.9,1.3,1.4,0.8,0.9]][r.id]
+ const morph=[],delta=new T.Vector3()
+ const mass=[1,1.35,.63,1.48,1.2,1.43,.92,.55,1,.87,.88,.91,1.34,1.38,1.2,.97,1.25,.69,1.14,.72][r.id]
  const chin=[1,10].includes(r.id)?0:[3,5,8,9,12,13,14].includes(r.id)?.63:1
  
  for(let i=0;i<n;i++){
    if(!used[i])continue
    const k=i*3,x=pt[k],y=pt[k+1],z=pt[k+2],w=Math.abs(x),side=x>=0?1:-1
+   if(y>eye-.16&&y<eye+.057&&z>depth-.095&&w<.122){
+    const dx=(1000*x-(l+r0)*.5)*64/(r0-l),dy=(y-eye)*1000,ax=Math.abs(dx)
+    const mask=smooth5(depth-.094,depth-.016,z)*smooth5(121,76,ax)*smooth5(-158,-98,dy)
+    const patch=(u,v,a,b)=>Math.exp(-(((ax-u)/a)**2+((dy-v)/b)**2))*mask
+    const brow=patch(29,16,25,12),socket=patch(32,0,15,9)
+    const cheek=patch(49,-25,22,25),jaw=patch(53,-76,27,33)
+    const nose=patch(0,-24,12,29),tip=patch(0,-100,31,19)
+    const bare=r.id===10?0:1
+    morph.push(k,.001*bare*(Math.tanh(dx*.06)*(zygoma*cheek+mandible*jaw)+skew*nose),
+     .001*bare*(skew*side*brow-.45*chinTip*tip),
+     .001*(bare*(ridge*brow+.66*zygoma*cheek+bridge*nose+chinTip*tip)-orbit*socket))
+   }
    const key=Math.round(x*50000)*137438953472+Math.round(y*50000)*65536+Math.round(z*50000)
    let base=seen.get(key)
    if(base===undefined){remap[i]=i;seen.set(key,i)}
@@ -47,7 +62,8 @@ function strain10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
  const join=Uint32Array.from(mated),E=Float32Array.from(edges),face=Float32Array.from(rows)
  
  const T0=new T.Vector3(),T1=new T.Vector3(),T2=new T.Vector3()
- let clock=-1,flow=0,lastStep=0,lag=0,oldActor=null
+ const drape=gaitStyles10[r.id].cloth
+ let clock=-1,flow=0,lastStep=0,lag=0,oldActor=null,vertical=0,drop=0,oldV=0
  return (now,dt,pawn)=>{
   const jaw=r.head.quaternion
   const throb=.15+.85*r.effort,hit=r.m?.hurt||0
@@ -56,22 +72,34 @@ function strain10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
   T1.set(0,-.0025*throb+.0016*hit,.001).applyQuaternion(jaw)
   const breath=(.0035+.001*r.effort)*sin(now*(.062+r.id*.0003)+r.id*.87)
   T2.set(0,breath*.54,breath).applyQuaternion(r.chest.quaternion)
-  if(oldActor!==r.secondaryActor){flow=lag=lastStep=0;oldActor=r.secondaryActor}
+  if(oldActor!==r.secondaryActor){flow=lag=lastStep=drop=vertical=oldV=0;oldActor=r.secondaryActor}
   if(now!==clock){
    const speed=clamp((pawn?.vx||0)*.16,-1,1)
    const dd=Math.min(dt,2.5)
    lag+=(speed-lastStep)*.34
    lastStep=speed
-   lag=(lag-flow*.18*dd)*Math.pow(.665,dd)
+   lag=(lag-flow*(.18/mass)*dd)*Math.pow(.665,dd/Math.sqrt(mass))
    flow=clamp(flow+lag*dd,-1.5,1.5)
+   const v=clamp((pawn?.v||0)/16,-1,1)
+   drop+=(v-oldV)*.49
+   oldV=v
+   drop=(drop-.21*vertical*dd/mass)*Math.pow(.678,dd/Math.sqrt(mass))
+   vertical=clamp(vertical+drop*dd,-1,1)
    clock=now
   }
   for(let i=0;i<face.length;i+=7){
    const k=face[i],mouth=face[i+1],brow=face[i+2],chest=face[i+3],hem=face[i+4],hair=face[i+5],side=face[i+6]
-   const pull=flow*(.015*hem+.009*hair)
+   const wave=sin(6.283185*(r.phase||0)-5*(.94-pt[k+1]))*(r.m?.step||0)
+   const pull=drape*(flow*(.015*hem+.009*hair)+hem*side*wave*.009)
+   const flutter=drape*(vertical*(hem*.017+hair*.009)+hem*side*.004*wave)
    p[k]+=mouth*T0.x+brow*T1.x+chest*T2.x-pull
-   p[k+1]+=mouth*T0.y+brow*T1.y+chest*T2.y+Math.abs(pull)*.32
+   p[k+1]+=mouth*T0.y+brow*T1.y+chest*T2.y+Math.abs(pull)*.32+flutter
    p[k+2]+=mouth*T0.z+brow*T1.z+chest*T2.z+pull*side*.32
+  }
+  for(let j=0;j<morph.length;j+=4){
+   const k=morph[j]
+   delta.fromArray(morph,j+1).applyQuaternion(jaw)
+   p[k]+=delta.x;p[k+1]+=delta.y;p[k+2]+=delta.z
   }
   // Distance constraints with compliance. Correct only the excess
   // stretch; neutral lengths, folds, and moving garment hems stay intact.

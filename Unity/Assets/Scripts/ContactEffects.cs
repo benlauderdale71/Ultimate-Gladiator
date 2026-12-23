@@ -47,7 +47,7 @@ namespace Gladiators
             }
         }
         internal void BindMotion(FighterView view){
-            var profile=profiles[view.fighter.id];
+            var profile=profiles[view.fighter.Rig];
             view.UseLandmarks(profile.joint,profile.anchor);
         }
         void Play(Cue cue,float x,float pitch=1,float gain=1){
@@ -60,44 +60,49 @@ namespace Gladiators
         readonly Projectile[] lastShot=new Projectile[2];
         readonly Attack[] lastAction=new Attack[2];
         readonly float[] lastHeight=new float[2],nextStep=new float[2];
-        public void ActionSound(Combatant p,int i,float stride,float displayX,float distance){
+        public void ActionSound(Combatant p,int i,float stride,float displayX,float distance,FighterView model){
             Attack a=p.attack;
             if(a!=null&&a!=lastAction[i]){
                 lastAction[i]=a;
                 bool force=a.special!=null||a.finisher!=null||a.key=='d';
-                if(!a.ranged)Play(Cue.Swing,displayX,(force?.88f:1.36f)*(1+profiles[p.fighter.id].tone/6300f),force?1:.46f);
-                Tone(a.special!=null?145+(p.fighter.id*89+80)%266:99+a.hit*5+p.fighter.id*2,a.special!=null?.32f:.062f);
+                if(!a.ranged)Play(Cue.Swing,displayX,(force?.88f:1.36f)*(1+profiles[p.fighter.Rig].tone/6300f),force?1:.46f);
+                Tone(a.special!=null?145+(p.fighter.Rig*89+80)%266:99+a.hit*5+p.fighter.Rig*2,a.special!=null?.32f:.062f);
             }
             if(p.projectiles.Count>0){
                 var z=p.projectiles[p.projectiles.Count-1];
                 if(z!=lastShot[i]){
                     lastShot[i]=z;
-                    if(z.kind=="bullet")Play(Cue.Report,displayX,p.fighter.id==2?1.19f:.74f);
-                    else if(z.kind=="arrow")Play(Cue.Bow,displayX,p.fighter.id==4?1.32f:.89f);
+                    if(z.kind=="bullet")Play(Cue.Report,displayX,p.fighter.Rig==2?1.19f:.74f);
+                    else if(z.kind=="arrow")Play(Cue.Bow,displayX,p.fighter.Rig==4?1.32f:.89f);
                     else Play(Cue.Swing,displayX,z.kind=="spear"?.736f:1.23f,.78f);
                 }
             }
-            if(p.y>0&&lastHeight[i]==0&&p.stun==0)Tone(275,.09f);
-            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,displayX,1.22f,.33f);Dust(displayX,9);}
+            var style=model.style;
+            var soleA=model.Sole(0);var soleB=model.Sole(1);
+            float at=model.illustrated||model.classic?displayX:(soleA.y<soleB.y?soleA.x:soleB.x);
+            float heft=.59f+style.land*.014f;
+            if(p.y>0&&lastHeight[i]==0&&p.stun==0)Play(Cue.Cloth,displayX,1.36f/heft,.17f);
+            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,at,1.18f/heft,.34f*heft);Dust(at,Mathf.RoundToInt(9*heft),heft);}
             if(p.clip==1&&p.y==0){
                 nextStep[i]-=Mathf.Abs(distance);
                 if(nextStep[i]<=0){
-                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,displayX,1.46f+Rand()*.29f,.164f);Dust(displayX,p.dash>0?7:3);
+                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,at,(1.39f+Rand()*.18f)/heft,.154f*heft);Dust(at,p.dash>0?7:Mathf.RoundToInt(1+style.lift*.106f),heft);
                 }
             }
             lastHeight[i]=p.y;
         }
-        void Dust(float displayX,int n){
+        void Dust(float displayX,int n,float heft=1){
+            bool wet=venue==1||venue==2;
             for(int i=0;i<n;i++)spray.Add(new Drop{
-                p=new Vector3(displayX+Rand()*.45f-.225f,.02f,-.23f),v=new Vector3(Rand()*1.65f-.83f,.52f+Rand()*.84f,0),
-                radius=.008f+Rand()*.019f,life=.1f+Rand()*.135f,color=venue==2?new Color(.7f,.82f,.9f):new Color(.27f,.195f,.117f)});
+                p=new Vector3(displayX+Rand()*.146f-.073f,.015f,-.23f),v=new Vector3((Rand()-.5f)*(wet?1.43f:1.12f),(.32f+Rand()*(wet?1.35f:.77f))*heft,0),
+                radius=wet?.003f+Rand()*.005f:.01f+Rand()*.018f,life=.11f+Rand()*.125f,color=wet?new Color(.51f,.67f,.74f):new Color(.27f,.195f,.117f),dust=true});
         }
         void ContactSound(Duel.ContactReport h,int gore,float x){
             string material=h.target.fighter.stats.material.ToLowerInvariant();
-            int id=h.target.fighter.id;
+            int id=h.target.fighter.Rig;
             bool hard=h.parried||h.absorbed>0||h.blocked&&(id==0||id==3||id==6||id==8);
             if(hard)Play(material.Contains("bronze")?Cue.Bronze:Cue.Steel,x,
-                (h.parried?1.27f:.86f)+profiles[h.source.fighter.id].tone/5700f,h.blocked?.98f:.64f);
+                (h.parried?1.27f:.86f)+profiles[h.source.fighter.Rig].tone/5700f,h.blocked?.98f:.64f);
             else if(h.blocked)Play(Cue.Wood,x,1,.86f);
             else Play(h.move==h.source.fighter.moves[2]?Cue.Slice:Cue.Cloth,x,1.14f);
             if(h.target.armor==0&&h.wear>0)Play(Cue.Split,x,.87f);
@@ -119,7 +124,7 @@ namespace Gladiators
             int facing=hit.target.direction;
             float size=target.fighter.stature;
             if(target.illustrated)return target.root.position+new Vector3(facing*.10f,hit.zone=="HEAD"?1.59f:hit.zone=="LEGS"?.55f:1.13f,0);
-            var p=profiles[target.fighter.id];
+            var p=profiles[target.fighter.Rig];
             Vector3 At(int k)=>target.Bone(p.joint[k],p.anchor[k]);
             if(hit.blocked){
                 if(target.Gear.HasShield)return target.Gear.ShieldCenter;
@@ -155,7 +160,7 @@ namespace Gladiators
             return Vector3.Lerp(At(2),At(3),.54f)+Vector3.right*(.126f*facing*size);
         }
         void Probe(FighterView attacker,FighterView defender,int sign){
-            var profile=profiles[defender.fighter.id];
+            var profile=profiles[defender.fighter.Rig];
             capsules.Clear();probes.Clear();
             float size=defender.fighter.stature;
             for(int i=0;i<18;i++){
@@ -168,7 +173,7 @@ namespace Gladiators
                     capsules.Add(new Vector4(middle.x,middle.y,middle.z,size*Mathf.Lerp(radii[k-1],radii[k],j/3f)));
                 }
             }
-            attacker.Gear.Samples(probes);
+            if(!attacker.fighter.unarmed)attacker.Gear.Samples(probes);
             foreach(var p in probes)foreach(var b in capsules){
                 float dx=p.x-b.x,dy=p.y-b.y,r=p.w*attacker.fighter.stature+b.w;
                 float q=r*r-dx*dx-dy*dy;if(q<=0)continue;

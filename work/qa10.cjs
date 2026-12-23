@@ -19,7 +19,7 @@ const sceneOnly=args.includes('--scene-only')||heroesOnly||lensesOnly
 assert(!(heroesOnly&&lensesOnly),'incompatible scene filters')
 assert(!((rigOnly&&sceneOnly)||((rigOnly||sceneOnly)&&(modules||args.includes('--no3d')))),'incompatible test filters')
 const file=modules?'--modules':args.find(a=>!a.startsWith('--'))||target
-const html=modules?'':read(file), sha256=modules?null:crypto.createHash('sha256').update(html).digest('hex'), images={},n=20, ranged=new Set([2,4,17]),ids=Array.from({length:n},(_,k)=>k)
+const html=modules?'':read(file), sha256=modules?null:crypto.createHash('sha256').update(html).digest('hex'), images={},n=20, ranged=new Set([4,17]),ids=Array.from({length:n},(_,k)=>k)
 const motionStart=26, motionCount=7, assetCount=motionStart+motionCount
 const motionId=i=>motionStart+Math.floor(i/3)
 const cropKey=(id,xywh)=>[id,...xywh.slice(0,4)].join(',')
@@ -476,6 +476,23 @@ test('observed movement and attack profiles differ',()=>{
 })
 if(!legacy){
  group('armor, attributes and distance attacks')
+ test('SEAL keeps the knife for D and F and fires exactly one round on E',()=>{
+  for(const key of 'dfe'){
+   const g=setup(),[p,o]=g.select(2,1)
+   p.x=200;o.x=980;o.stun=180;p.energy=100
+   const rounds=new Set()
+   g.tap(key)
+   assert.equal(p.atk.rangeCast,key==='e')
+   if(key==='d')assert.equal(p.atk.def.type,'cut')
+   if(key==='f')assert.equal(p.atk.beats.length,5)
+   for(let i=0;i<110;i++){
+    verify(g.frame())
+    for(const bolt of p.bolts){assert.equal(bolt.kind,'bullet');rounds.add(bolt)}
+   }
+   assert.equal(rounds.size,key==='e'?1:0)
+   assert.equal(o.hp<100,key==='e')
+  }
+ })
  const observed=new Set(),launch=new Set(),types=new Set()
  const logEvents=g=>g.inspect(`(()=>{
   const seen=[],original=battleEvent
@@ -1289,6 +1306,7 @@ function cpuGeometry(){
    assert(c,'missing capture object')
    assert(!off.capture||off.capture.weight===0,'disabled motion still carries weight')
    assert(typeof c.id==='string'&&takeData[c.key]?.id===c.id,'motion key and source differ')
+   if(p.atk&&takeData.strike0_0)assert(c.key.startsWith('strike'+i+'_'),'Wrong fighter attack source '+c.key)
    assert(c.phase>=0&&c.phase<=1&&c.weight>=0&&c.weight<=1,'sample out of bounds')
    assert(c.v?.length===29&&c.v.every(Number.isFinite),'invalid sample channels')
    const take=takeData[c.key],span=take.span
@@ -1514,7 +1532,7 @@ function cpuGeometry(){
      contactStats.maxWristDeg=Math.max(contactStats.maxWristDeg,Math.round(twist))
      contactStats.elbows++
      assert(movement<.401,'elbow discontinuity '+movement+' in '+p.atk?.kind+' at '+p.atk?.age)
-     assert(twist<108.01,'wrist rotation discontinuity '+twist+' in '+p.atk?.kind+' at '+p.atk?.age)
+     assert(twist<108.01,'wrist rotation discontinuity '+twist+' hand '+index+' in '+p.atk?.kind+' at '+p.atk?.age)
     }
    }
    previousCloth.set(cloth.pos);previousAngles.set(wrap.angle)
@@ -1721,7 +1739,8 @@ function cpuGeometry(){
    const signatures=new Set()
    for(const [k,q] of Object.entries(takeData)){
     const [a,b,c]=q.span
-    assert(k.length&&q.label?.length&&/^\d+_\d+$/.test(q.id)&&a<b&&b<c,'source missing on '+k)
+    const study=q.id.startsWith('study/')&&q.id==='study/'+k.slice(6).replace('_','/')&&q.rows.length===33
+    assert(k.length&&q.label?.length&&(/^\d+_\d+$/.test(q.id)||study)&&a<b&&b<c,'source missing on '+k)
     assert(q.rows.length>=5&&q.rows.every(r=>r.length===29&&r.every(Number.isFinite)),'malformed motion '+k)
     const bytes=q.rows.map(r=>r.join(','))
     assert(new Set(bytes).size>=5,'constant curve '+k)
@@ -1847,7 +1866,36 @@ function cpuGeometry(){
    // Check the fitted surface itself. Valid joint transforms alone would
    // miss an offset sleeve, empty helmet, or foot sliding high above ground.
    let maxWristGap=0
+   const boots=mesh.children.find(child=>child.geometry?.attributes?.dye)
+   assert.equal(!!boots,i!==7,'missing fitted shoe or incorrect barefoot style')
+   const suit=mesh.children.find(child=>child.geometry?.attributes?.panel)
+   assert(suit?.visible,'missing tailored clothing')
+   assert.equal(suit.material.uniforms.loom.value.image.depth,6)
    function checkFit(ground){
+    const bracer=suit.children[0]
+    assert(bracer&&bracer.geometry.attributes.position.count===1200,'missing forearm sleeves')
+    assert(bracer.geometry.attributes.position.array.every(Number.isFinite),'invalid cuff coordinates')
+    if(ground){
+     assert(bracer.visible,'hidden forearm sleeves')
+     bracer.geometry.computeBoundingBox()
+     assert(bracer.geometry.boundingBox.min.y>.14&&bracer.geometry.boundingBox.max.y<2.35,'misplaced sleeve')
+    }
+    const panels=suit.geometry
+    assert(panels.attributes.position.count>500&&panels.index.count>1000,'garment detail')
+    assert(panels.attributes.position.array.every(Number.isFinite)&&panels.attributes.normal.array.every(Number.isFinite),'bad garment deformation')
+    panels.computeBoundingBox()
+    assert(panels.boundingBox.min.y>.1&&panels.boundingBox.max.y<2.4,'garment extent '+JSON.stringify(panels.boundingBox))
+    if(boots){
+     const g=boots.geometry
+     assert(g.attributes.position.count>=800&&g.index.count>1200)
+     assert(g.attributes.position.array.every(Number.isFinite)&&g.attributes.normal.array.every(Number.isFinite))
+     g.computeBoundingBox()
+     if(ground)assert(Math.abs(g.boundingBox.min.y)<.045,'shoe contact '+g.boundingBox.min.y)
+    }
+    if(i===2&&!rig.throwing){
+     const hand=rig.limbs.find(l=>l.sign<0).hand
+     assert(Math.abs(hand.quaternion.dot(rig.weapon.quaternion))>.999,'knife roll diverged from glove')
+    }
     const a=position.array
     for(const part of [rig.head,...rig.limbs.map(l=>l.hand)]){
      const p=part.position

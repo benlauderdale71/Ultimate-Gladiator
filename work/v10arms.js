@@ -78,6 +78,7 @@ function upper10({T,r,geo,pt,no,ji,wt,src,joints,n,pivot}){
      turn.slerpQuaternions(fromShoulder,q1,t)
      matrix.makeRotationFromQuaternion(turn).toArray(rotations,16*j)
     }
+    r.fitCuff10?.(j,data,elbow,v,q1,E)
     const M=rotations,p=data
     for(let j=0;j<p.length;j+=13){
      const i=p[j],w=p[j+1],k=p[j+2],l=p[j+3],s=p[j+4],belly=p[j+11],crease=p[j+12]

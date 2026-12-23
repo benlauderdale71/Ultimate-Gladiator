@@ -21,49 +21,210 @@ dialog{border:1px solid #71654e;background:#100f0f;padding:0;max-width:96vw;max-
 <header><strong>Gladiators &nbsp; / &nbsp; Bloodlines of War</strong><small>Unity &nbsp; &middot; &nbsp; Equipment study</small></header>
 <nav><div><small id="counter"></small><h1 id="name"></h1><p id="desc"></p></div>
 <div class="control"><button id="prev" aria-label="Previous warrior">&#8592;</button><select id="pick" aria-label="Warrior"></select><button id="next" aria-label="Next warrior">&#8594;</button></div></nav>
-<p style="margin-top:18px"><button id="compare">Compare builds</button></p>
+<div class="control" style="margin-top:18px"><div class="control" id="views"></div><button id="viewFilm" hidden>Review motion &#8595;</button><button id="compare">Compare builds</button></div>
 <section id="panels"></section>
-<footer><div class="control" id="views"><button>Full stance</button><button>Portrait</button><button>Carbine grip</button><button>Aim</button></div>
+<details open id="attackData" hidden style="border-top:1px solid #665135;padding:.85rem 0;color:#d3af75">
+<summary style="cursor:pointer">Attack motion compared with the previous build</summary>
+<div id="wristNumbers" style="display:flex;gap:1.8rem;flex-wrap:wrap;margin:1rem 0"></div>
+<p>Wrist abruptness measures how much each hand’s movement changes from one frame to the next. Lower values mean fewer or smaller jolts. Peak travel is the largest distance either wrist moved in a single frame. Both measures cover seven scripted attacks at 60 fps.</p>
+</details>
+<details id="armData" hidden style="border-top:1px solid #665135;padding:.85rem 0;color:#d3af75">
+<summary style="cursor:pointer">Pre-fight arm motion at 60 frames per second</summary>
+<div id="armNumbers" style="display:flex;gap:2rem;flex-wrap:wrap;margin:1rem 0"></div>
+<p>Largest movement between consecutive frames across the close and distant guards. The first two measures compare the same elbow track before and after smoothing. The last two include weight shifts and weapon gestures.</p>
+</details>
+<div id="stage" hidden style="margin:1.8rem 0">
+<div class="control"><small id="edition">Arena footage &nbsp; / &nbsp; Updated</small>
+<div class="control">
+<select id="sequence" aria-label="Motion sequence"><option value="attack">Attacks and guard</option><option id="readyOption" value="guard">Pre-fight stances</option><option value="steps">Walk, jump and land</option></select>
+<select id="crop" aria-label="Motion framing"><option value="full">Full arena</option><option value="hands">Arms and weapons</option><option value="cloth">Hems and footwork</option></select>
+<button id="swap">View previous</button>
+<select id="speed" aria-label="Playback speed"><option value="1">Normal speed</option><option value="0.5">Half speed</option><option value="0.25">Quarter speed</option></select>
+<button id="repeat" aria-pressed="false">Loop matchup</button>
+<button id="watch">Play from this fighter</button>
+</div></div>
+<div style="margin-top:12px;background:#0a0807;border:1px solid #443a2d;overflow:hidden;aspect-ratio:16/9">
+<video id="movie" controls playsinline preload="metadata" style="display:block;width:100%"></video>
+</div>
+<div class="control" style="margin-top:10px">
+<div><small id="pairNames"></small><p id="stageNote"></p></div>
+<div class="control"><button id="toggle" hidden>Play</button><button id="tickBack" aria-label="Previous frame">&#8722;1 frame</button><button id="tickNext" aria-label="Next frame">+1 frame</button><button id="backTop">Roster &#8593;</button></div>
+</div>
+</div>
+<footer>
 <span>Select a frame to enlarge it. Use the arrow keys to change fighters.</span></footer>
-<p style="font-size:12px;margin-top:1.4rem">Body and skin surfaces adapted from <a style="color:inherit" href="https://www.digitalrealitylab.com/">Digital Reality Lab, HSRD-100</a> (CC BY 4.0). Facial relief adapted from Lee Perry-Smith by Infinite-Realities (CC BY 3.0). Meshy character rigs. Motion data from CMU Graphics Lab.</p>
+<p style="font-size:12px;margin-top:1.4rem">Wardrobe material maps adapted from <a style="color:inherit" href="https://polyhaven.com/textures">Poly Haven</a> (CC0). Body and skin surfaces adapted from <a style="color:inherit" href="https://www.digitalrealitylab.com/">Digital Reality Lab, HSRD-100</a> (CC BY 4.0). Facial relief adapted from Lee Perry-Smith by Infinite-Realities (CC BY 3.0). Meshy character rigs. Motion data from CMU Graphics Lab.</p>
 </main><dialog id="light"><img id="large" alt="Enlarged detail"></dialog>
 <script>
-const {kit,close:rifle,before}=CAPTURES19
+const {kit,close:rifle,before,hd,reel}=CAPTURES19
 const el=id=>document.getElementById(id)
-let index=2,mode=before?5:2,compare=!!before
+let index=hd?1:2,mode=hd?0:before?5:2,compare=!!before
+if(hd){
+ document.title='Gladiators | HD roster review'
+ document.querySelector('header small').textContent='Unity   /   Clothing, armor and motion'
+}
+let selectClip=()=>{}
+if(reel){
+ const movie=el('movie')
+ el('stage').hidden=false
+ let previous=false,repeat=false,rate=1,footwork=false,guards=!!reel.guards&&!kit[0].wrist,lens='full'
+ el('sequence').value=guards?'guard':'attack'
+ if(guards)el('edition').textContent='Updated pre-fight stance'
+ el('readyOption').hidden=!reel.guards
+ const duration=()=>guards?5:footwork?96/60:108/60
+ const startOf=()=>Math.round(reel.starts[index]/1.8)*duration()
+ function updateFilm(){
+  const slot=Math.min(9,Math.floor((movie.currentTime+.0001)/duration()))
+  const pair=reel.pairs[slot]
+  if(!pair)return
+  positionLens()
+  el('pairNames').textContent=pair.map(id=>kit[id].title).join('    /    ')
+  el('stageNote').textContent=guards?(previous?(kit[0].wrist?'Previous build, selection screen':'Previous build, in-fight camera'):'Selection screen, five seconds per pair. Watch the elbows through each bend.'):footwork?'Advance, leap, settle and retreat':'Approach, strike and return to guard'
+ }
+ function frameStep(delta){
+  movie.pause()
+  const hz=guards?30:60,frame=Math.floor(movie.currentTime*hz+.001)+delta
+  movie.currentTime=Math.max(0,Math.min(10*duration()-1/hz,frame/hz+.0001))
+ }
+ el('tickBack').onclick=()=>frameStep(-1)
+ el('tickNext').onclick=()=>frameStep(1)
+ const toggle=el('toggle')
+ function updateToggle(){toggle.textContent=movie.paused?'Play':'Pause'}
+ toggle.onclick=()=>movie.paused?movie.play():movie.pause()
+ movie.addEventListener('play',updateToggle)
+ movie.addEventListener('pause',updateToggle)
+ function positionLens(){
+  const currentPair=reel.pairs[Math.round(reel.starts[index]/1.8)]
+  const sign=currentPair[0]===index?-1:1
+  const close=guards&&(!previous||!!kit[0].wrist)
+  const center=50+sign*(close?34:guards?9:0)
+  movie.style.transformOrigin=center+'% '+(lens==='cloth'?'84%':'41%')
+  movie.style.transform=lens==='full'?'none':close?'scale(2.06)':lens==='cloth'?'scale(1.62)':'scale(1.8)'
+ }
+ el('crop').onchange=e=>{
+  lens=e.target.value
+  const wide=lens==='full'
+  movie.controls=toggle.hidden=wide
+  positionLens()
+  movie.onclick=wide?null:toggle.onclick
+  updateToggle()
+ }
+ movie.ontimeupdate=updateFilm
+ movie.onloadedmetadata=updateFilm
+ selectClip=()=>{movie.currentTime=startOf();updateFilm()}
+ el('viewFilm').hidden=false
+ el('viewFilm').onclick=()=>{
+  el('stage').scrollIntoView({block:'start'})
+  el('watch').onclick()
+ }
+ el('backTop').onclick=()=>window.scrollTo(0,0)
+ el('sequence').hidden=!reel.steps
+ el('sequence').onchange=e=>{
+  footwork=e.target.value==='steps';guards=e.target.value==='guard'
+  previous=false
+  movie.src=guards?reel.guards:footwork?reel.steps:reel.src
+  el('swap').hidden=footwork||(guards?!reel.oldGuards:!reel.previous)
+  el('swap').textContent='View previous'
+  el('edition').textContent=guards?'Updated pre-fight stance':footwork?'Footwork':'Arena footage   /   Updated'
+  movie.playbackRate=rate
+  el('watch').onclick()
+ }
+ movie.src=guards?reel.guards:reel.src
+ el('watch').onclick=()=>{movie.currentTime=startOf();movie.play()}
+ el('speed').onchange=e=>{rate=Number(e.target.value);movie.playbackRate=rate}
+ el('swap').hidden=guards?!reel.oldGuards:!reel.previous
+ el('swap').onclick=()=>{
+  const time=movie.currentTime,playing=!movie.paused
+  previous=!previous
+  movie.src=guards?(previous?reel.oldGuards:reel.guards):(previous?reel.previous:reel.src)
+  movie.currentTime=time
+  movie.playbackRate=rate
+  if(playing)movie.play()
+  el('swap').textContent=previous?'View updated':'View previous'
+  el('edition').textContent=guards?(previous?(kit[0].wrist?'Previous pre-fight stance':'Previous in-fight guard'):'Updated pre-fight stance'):'Arena footage   /   '+(previous?'Previous':'Updated')
+ }
+ el('repeat').onclick=()=>{
+  repeat=!repeat
+  el('repeat').setAttribute('aria-pressed',repeat)
+  if(repeat)el('watch').onclick()
+ }
+ function checkLoop(){
+  if(repeat&&!movie.seeking){
+   const start=startOf()
+   if(movie.currentTime<start-.016||movie.currentTime>=start+duration()-.009)movie.currentTime=start
+  }
+  if(!movie.paused)requestAnimationFrame(checkLoop)
+ }
+ movie.onplay=()=>requestAnimationFrame(checkLoop)
+ movie.onended=()=>{if(repeat)el('watch').onclick()}
+}
 el('compare').hidden=!before
-el('compare').onclick=()=>{compare=!compare;show(index,compare?[0,2,3,5][mode]:[0,0,1,2,2,3][mode])}
+el('compare').onclick=()=>{compare=!compare;show(index,compare?(hd&&before.rifle?[0,2,4,6]:hd?[0,2,0,0]:[0,2,3,5])[mode]:(hd?[0,0,1,0,2,2,3]:[0,0,1,2,2,3])[mode])}
 kit.forEach((w,i)=>el('pick').add(new Option(w.title,i)))
 function frame(src,caption){
  const f=document.createElement('figure'),im=new Image(),cap=document.createElement('figcaption')
  cap.textContent=caption;im.src=src;im.alt=kit[index].title+' / '+caption;im.tabIndex=0;im.setAttribute('role','button')
+ if(hd&&compare&&mode===3){
+  const crop=document.createElement('div')
+  crop.style.cssText='overflow:hidden;aspect-ratio:1'
+  im.style.transform='scale(1.97)'
+  im.style.transformOrigin='50% 94%'
+  crop.append(im);f.append(crop)
+ }
  im.onclick=()=>{el('large').src=im.src;el('large').alt=im.alt;el('light').showModal()}
  im.onkeydown=e=>{if(e.key==='Enter')im.click()}
- f.append(im,cap);el('panels').append(f)
+ if(!im.parentNode)f.append(im);f.append(cap);el('panels').append(f)
 }
 function show(i,m){
- index=(i+kit.length)%kit.length;mode=index===2?m:Math.min(compare?2:1,m)
+ const oldIndex=index
+ index=(i+kit.length)%kit.length
+ if(oldIndex!==index||!el('name').textContent)selectClip()
+ mode=index===2?m:Math.min(compare?(hd?3:2):1,m)
  const w=kit[index]
+ el('attackData').hidden=!w.wrist
+ if(w.wrist){
+  const [old,oldPeak,now,peak]=w.wrist
+  const diff=(now/old-1)*100
+  el('wristNumbers').replaceChildren()
+  for(const [label,val] of [['Previous abruptness',old.toFixed(2)+' mm'],['Current abruptness',now.toFixed(2)+' mm'],['Change',(diff>0?'+':'')+diff.toFixed(1)+'%'],['Peak travel',oldPeak.toFixed(1)+' → '+peak.toFixed(1)+' mm']]){
+   const box=document.createElement('div'),name=document.createElement('small'),result=document.createElement('div')
+   name.textContent=label;result.textContent=val
+   result.style.cssText='color:#f1e7d5;font:26px Georgia,serif'
+   box.append(name,result);el('wristNumbers').append(box)
+  }
+ }
+ el('armData').hidden=!w.ready
+ if(w.ready){
+  const [raw,loop,elbow,change,hand]=w.ready
+  el('armNumbers').replaceChildren()
+  for(const [label,value] of [['Recorded elbow',raw],['Smoothed elbow',loop],['Elbow in stance',elbow],['Hand in stance',hand]]){
+   const block=document.createElement('div'),name=document.createElement('small'),result=document.createElement('div')
+   name.textContent=label;result.textContent=value.toFixed(1)+' mm'
+   result.style.cssText='color:#f1e7d5;font:26px Georgia,serif'
+   block.append(name);block.append(result);el('armNumbers').append(block)
+  }
+ }
  el('pick').value=index;el('name').textContent=w.title
  el('counter').textContent=String(index+1).padStart(2,'0')+' / 20'
- el('desc').textContent=[w.prop,w.style,w.specialName].join('   /   ')
+ el('desc').textContent=[w.prop,w.style,w.specialName].join('   /   ')+'  ·  '+w.note
  el('panels').replaceChildren()
- const names=compare?['Front','Back','Portrait','Low ready','Raised grip','Aim']:['Full stance','Portrait','Carbine grip','Aim']
+ const names=hd&&compare?['Full stance','Reverse angle','Profile','Legs and feet','Knife cut','Rifle grip','Aim']:compare?['Front','Back','Portrait','Knife cut','Rifle grip','Aim']:['Full stance','Portrait','Knife and rifle','Aim']
  el('compare').setAttribute('aria-pressed',compare)
- el('compare').textContent=compare?'Previous and updated builds':'Updated build only'
+ el('compare').textContent=compare?'Show updated only':'Compare with previous'
  el('views').replaceChildren()
- names.slice(0,index===2?names.length:compare?3:2).forEach((label,k)=>{
+ names.slice(0,hd&&compare&&!(index===2&&before.rifle)?4:index===2?names.length:compare?3:2).forEach((label,k)=>{
    const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',k===mode)
    b.onclick=()=>show(index,k);el('views').append(b)
  })
  if(compare){
-   frame(mode<3?before.kit[index][mode]:before.rifle[mode-3],'Previous / '+names[mode])
-   frame(mode<3?w.shots[mode]:rifle[mode-3],'Updated / '+names[mode])
+   const shot=hd&&mode===3?0:hd&&mode>3?mode-1:mode
+   frame(shot<3?before.kit[index][shot]:before.rifle[shot-3],'Previous / '+names[mode])
+   frame(shot<3?w.shots[shot]:rifle[shot-3],'Updated / '+names[mode])
    return
  }
  if(mode===0){frame(w.shots[0],'Front quarter');frame(w.shots[1],'Rear quarter')}
  if(mode===1){frame(w.shots[2],'Portrait');frame(w.shots[0],'Equipment')}
- if(mode===2){frame(rifle[0],'Low ready');frame(rifle[1],'Raised grip')}
+ if(mode===2){frame(rifle[0],'Knife cut');frame(rifle[1],'Rifle grip')}
  if(mode===3){frame(rifle[1],'Support hand');frame(rifle[2],'Trigger hand')}
 }
 el('prev').onclick=()=>show(index-1,mode)

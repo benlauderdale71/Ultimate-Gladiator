@@ -61,6 +61,8 @@ function fabric9(T,r,images){
     vec3 sx=dFdx(n),sy=dFdy(n);
     float variance=clamp(.51*(1.-length(normalSample))+.116*(dot(sx,sx)+dot(sy,sy)),0.,.088);
     float h=vLocal.y,w=abs(vLocal.x),z=vLocal.z;
+    bool sandal=role9==0.||role9==6.||role9==8.||role9==9.||role9==10.||role9==11.||role9==17.||role9==19.;
+    if(role9!=7.&&h<(sandal?.009:.111))discard;
     float metal=smoothstep(.036,.94,packedMR.b);
     float rough=clamp(.027+.915*packedMR.g,.235,.91);
     vec3 faceMM=(vLocal*1000.-skinFit10.xyz)*(64./skinFit10.w);
@@ -145,7 +147,60 @@ function fabric9(T,r,images){
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     vec3 light;
     vec3 thread=rotate10(frame,vec3(0.,1.,0.));
+    if(role9==2.0){
+      // Quantize the print in bind space, keeping seams aligned across UV islands.
+      vec3 grid=floor(vLocal*vec3(79.,106.,86.));
+      float field=.56*grain3(grid*.103)+.30*grain3(grid*.29)+.14*grain3(grid*.67);
+      vec3 printColor=mix(vec3(.018,.027,.036),vec3(.063,.097,.108),smoothstep(.36,.39,field));
+      printColor=mix(printColor,vec3(.145,.19,.185),smoothstep(.50,.54,field));
+      printColor=mix(printColor,vec3(.032,.051,.066),smoothstep(.62,.66,field));
+      float vest=smoothstep(.96,1.06,h)*(1.-smoothstep(1.43,1.52,h))*(1.-smoothstep(.166,.211,w));
+      float pads=1.-smoothstep(.072,.112,abs(h-.48));
+      float textile=smoothstep(.16,.24,h)*(1.-max(vest,pads));
+      float value=dot(albedo,vec3(.23,.68,.09));
+      float exposedFace=smoothstep(1.47,1.525,h)*(1.-smoothstep(1.665,1.692,h))*(1.-smoothstep(.072,.106,w))*smoothstep(.045,.09,z);
+      float exposedNeck=smoothstep(1.42,1.515,h)*(1.-smoothstep(1.54,1.59,h))*(1.-smoothstep(.072,.107,w));
+      float cover=1.-max(exposedFace,exposedNeck);
+      vec3 gearColor=mix(vec3(.034,.046,.053),printColor,textile);
+      albedo=mix(albedo,gearColor*clamp(.24+value*6.5,.29,2.15),cover);
+      rough=mix(rough,.73+.10*textile,cover);
+    }
+    float nearHD=1.-smoothstep(.0011,.0048,frame.pixel);
+    float spanHD=1.-smoothstep(.0045,.012,frame.pixel);
+    vec2 cutHD=vLocal.xy+vec2(.61,-.31)*z;
+    float grainHD=grain3(vLocal*vec3(97.,64.,106.)+role9);
+    float loom=fract(.381966*role9+.173);
+    vec2 yarn=cutHD*vec2(1140.+310.*loom,1580.-285.*loom);
+    float overs=sin(.5*(yarn.x+yarn.y)+grainHD);
+    float napHD=mix(sin(yarn.x+.42*sin(yarn.y)),cos(yarn.y+.58*sin(yarn.x)),.46+.35*overs);
+    nearHD*=1.-smoothstep(1.45,3.1,max(fwidth(yarn.x),fwidth(yarn.y)));
+    float twillHD=cloth*(.119*nearHD*napHD+.031*spanHD*sin(dot(cutHD,vec2(283.,-411.))+3.5*grainHD));
+    albedo*=1.+twillHD+.13*cloth*(grainHD-.5);
+    n=normalize(n+rotate10(frame,vec3(twillHD*.56,twillHD*-.38,0.)));
+    float polishHD=metal*spanHD*smoothstep(.57,.83,grainHD+.17*grind);
+    albedo+=polishHD*vec3(.04,.034,.026);
+    rough=clamp(rough+.09*polishHD-.4*twillHD,.21,.94);
+    if(h<.42&&role9!=7.){
+      bool openHD=role9==0.||role9==6.||role9==8.||role9==10.||role9==11.||role9==17.||role9==19.;
+      float seamHD=(openHD?.015:.026)+.002*sin(z*32.);
+      float soleHD=1.-smoothstep(seamHD-.003,seamHD+.002,h);
+      if(role9==2.){
+        float topHD=1.-smoothstep(.201,.219,h+.005*sin(z*61.));
+        vec3 suedeHD=vec3(.073,.057,.039)*(.7+.62*grainHD);
+        float capHD=1.-smoothstep(.002,.006,abs(h-.045));
+        albedo=mix(albedo,suedeHD*(1.-.31*capHD)+.025*albedo,topHD*.96);
+        rough=mix(rough,.75,topHD);
+      }
+      albedo=mix(albedo,albedo*.32+vec3(.012,.009,.007),soleHD*.89);
+      albedo+=vec3(.068,.053,.035)*(1.-smoothstep(.001,.005,abs(h-seamHD)));
+      if(role9==3.||role9==5.||role9==13.||role9==16.){
+        float wrapHD=smoothstep(.12,.172,h)*(1.-smoothstep(.33,.39,h));
+        albedo*=1.+.142*wrapHD*cos((h+.091*w)*171.);
+      }
+    }
     vec3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
+    col*=mix(vec3(.70,.73,.78),vec3(1.,.97,.95),smoothstep(-.30,.79,dot(geomN,light)));
+    col+=skin*(1.-eye)*ao*sqrt(max(albedo,vec3(.0001)))*vec3(.065,.027,.014)*(1.-abs(dot(n,light)));
     col=mix(col,max(col,albedo*.55),eye)+glint*vec3(.92,.95,1.)*(.38+.62*shade);
     col=wounds10(col,light,n,frame,mix(stains.y,stains.x,head)*(1.-eye),face,shade);
     col=mix(col,vec3(1.,.69,.32),spark*.54);

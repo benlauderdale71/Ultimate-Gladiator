@@ -72,7 +72,8 @@ namespace Gladiators
             var tex=new Texture2D(2,2,TextureFormat.RGBA32,true,linear);
             if(!tex.LoadImage(bytes,true)){Object.Destroy(tex);throw new InvalidDataException("Texture decode");}
             tex.filterMode=FilterMode.Trilinear;
-            tex.anisoLevel=4;
+            tex.anisoLevel=12;
+            tex.mipMapBias=linear?-.18f:-.34f;
             tex.wrapMode=TextureWrapMode.Clamp;
             return tex;
         }

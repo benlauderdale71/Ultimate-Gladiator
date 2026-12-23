@@ -1,5 +1,7 @@
 Shader "Gladiators/Fighter" {
  Properties {
+    _Loom("Material scans",2DArray)="" {}
+
     _MainTex ("Albedo", 2D) = "white" {}
     _Detail ("Tangent normal", 2D) = "gray" {}
     _Metal ("Material response", 2D) = "white" {}

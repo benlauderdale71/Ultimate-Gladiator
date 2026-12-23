@@ -547,7 +547,7 @@ const battleFX=(()=>{
   const guard=e.guard||e.parry,deflect=!!guard||e.armored,zone=e.zone||'torso'
   const damage=Math.max(0,e.damage||0),stopped=e.prevented||0
   const hard=/iron|plate|steel|metal|bronze|mail|lamellar|scale|chain|brigandine|cuirass|brass/i.test(e.material||styles[o.id].stats?.material||'')
-  const shield=guard&&[0,3,6,7,8].includes(o.id)
+  const shield=guard&&[0,3,4,6,7,8,17].includes(o.id)
   const metallic=e.parry||shield&&![7].includes(o.id)||hard&&(deflect||stopped>0||e.broken)
   const wood=shield&&o.id===7||!metallic&&guard||e.broken&&!hard
   const spike=e.type==='pierce'||e.type==='shot',cut=e.type==='cut'
@@ -589,15 +589,20 @@ const battleFX=(()=>{
    if(g<2||m.hp<p.hp){m.wet=m.cuts.length=0;m.soles[0]=m.soles[1]=0}
    m.hp=p.hp
    if(g===2)seep(p,m)
-   const step=Math.floor(p.stepClock*2/styles[p.id].stride)
+   const gait=gaitStyles10[p.id],heft=.59+.014*gait.land
+   const step=Math.floor(p.stepClock*2/(styles[p.id].stride*gait.cycle))
+   const ground=['#bf9060','#9aa6af','#b1c1ca','#b49b7b'][lane()]||'#bf9d74'
    if(p.landing===4&&!p.y){
     if(g===2)touch(p,m,step)
-    cloud(p.x,floorY-4,4,13,1,'#c39764');cloud(p.x,floorY-6,4,12,-1,'#b78c66');soundAt('earth',p.x,1.22,.33)
+    const count=Math.round(heft*(lane()===1?2:4))
+    cloud(p.x+21,floorY-4,count,13*heft,1,ground)
+    cloud(p.x-21,floorY-5,count,12*heft,-1,ground)
+    soundAt('earth',p.x,1.22/heft,.33*heft)
    }
    if((p.move&&!p.y&&step!==m.foot)||p.dash&&p.dash%3===0){
     if(g===2)touch(p,m,step)
-    const d=p.move||p.dir;cloud(p.x-d*52,floorY-4,p.dash?4:2,p.dash?18:11,-d,'#d7bc90')
-    if(!p.dash)soundAt('earth',p.x,1.46+rand()*.29,.164)
+    const d=p.move||p.dir;cloud(p.x-d*52,floorY-4,p.dash?4:Math.round(1+gait.lift*.056),p.dash?18:11*heft,-d,ground)
+    if(!p.dash)soundAt('earth',p.x,(1.46+rand()*.29)/heft,.164*heft)
    }
    m.foot=step
   }

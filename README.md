@@ -1,12 +1,18 @@
-# Gladiators: Bloodlines of War · v0.10
+# Gladiators: Bloodlines of War
 
-A historical one-on-one fighting game for desktop browsers and Windows x64. Pick from 20 fighters and use each fighter’s weapons, armor, projectiles, specials and two combo routes in CPU matches or practice.
+The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build expanded roster** to create the Windows preview. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** starts an untimed simulation with the selected pair. Use **Shift+F5** for the Martial Arts group.
+
+The seven [art source packages](ArtPackages/README.md) are preserved separately from the active player assets.
+
+## Browser edition v0.10
+
+The original browser edition contains 20 fighters. Its controls and launch steps are below.
 
 **From a fresh clone**, run `node work/release10.cjs` at the repository root. Open [the generated HTML](#build-the-browser-game) locally in Chrome or Edge. The build needs Node.js and the files in this repository. It runs offline without installing npm packages.
 
 ## Unity
 
-Open the [Unity project](Unity/README.md) subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The C# game includes CPU matches, practice, the Armory, all 20 fighters in detailed, classic and illustrated views, four venues and Windows texture streaming. Choose **Gladiators > Build Windows x64** to make a native player. Keep the original models in `work/heroes9` alongside the Unity project for full-resolution maps.
+Open the [Unity project](Unity/README.md) subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The C# game includes CPU matches, practice, the Armory, 114 selectable fighters, 18 venues and Windows texture streaming. Choose **Gladiators > Build Windows x64** to make a native player. Keep the original models in `work/heroes9` alongside the Unity project for full-resolution maps.
 
 The Unity assets are checked in. To regenerate them from the original models and current gameplay code, install the optional npm dependencies and run `npm run build` followed by `npm run bake:unity`. Use `node work/unity/BakeMotion.cjs --check` to compare baked poses with a fresh simulation. On Windows, `./work/unity/tests/Run.ps1` compares the browser engine with the C# port using Node.js and the .NET Framework C# compiler.
 

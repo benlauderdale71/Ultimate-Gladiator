@@ -6,9 +6,130 @@ For the full-resolution Windows textures, clone the complete repository and keep
 
 ## Simulation
 
-Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. In the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
 
 Both controllers use the same combat rules. Skill, accumulated exertion and injury affect decision timing. Each controller weighs weapon reach, attack speed, guard condition, visible threats and armor. A simultaneous lethal exchange can kill both. The profiles are game estimates and the fight is a fictional reconstruction. The camera uses the existing arena and character assets.
+
+## Fighter selection and capture
+
+In Unity, **Gladiators > Photograph the roster** uses a studio camera to export each posed fighter without a weapon obscuring the face. Run `node work/unity/CourtAtlas.cjs` at the project root after capture to validate and pack all 114 files by publication ID. The generated portrait atlas and vector artwork are included under Resources.
+
+The Windows `-courtStill` check needs a windowed player. It captures the final interface at the window size, with the underlying scene rendered at 3840 × 2160. The `-wardrobeStudy` run writes separate guard, strike and recovery measurements to `Checks/Wardrobe`. Use `-testRoster -uhdStills` for the complete pass. The diagnostic guard camera shows full bodies. The selection camera uses individual portrait heights.
+
+## Expanded Windows roster
+
+Select **Gladiators > Build expanded roster** to write **Builds/RosterPreview/Gladiators.exe**. The roster includes the 112 main entries and keeps the Nubian Spearman and Onna-bugeisha in Bonus. The English Billman occupies the former longbow slot. Internal publication numbers keep the roster order stable. The selection screen displays all 114 portraits in six rows. Hover to see a full name and region. Gold marks the player, blue marks the opponent. Choosing the other side’s current fighter exchanges the two.
+
+Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offline. Choose **Nations** to filter the list to these 15 fighters. Select **Read full profile** for continuous reading or browse one chapter at a time. Select a fighter and choose **View poses** to see guard and attack images captured in the Windows game. The original 20 entries have **View fighter** for the standing view. Select **Match trials** to compare the results of repeated simulations. **Arenas** shows the 18 venues from the Windows run. Each uses a side-view backdrop with lights, ground treatment and atmospheric effects.
+
+| On the selection screen | Action |
+| --- | --- |
+| / or Find | Highlight a name or region across the grid. Enter selects the first match for the active side. Tab switches sides. Esc clears the search. |
+| Arrows | Move through the portrait grid |
+| Tab | Switch the arrows and search between the player and the opponent |
+| F1 through F10 (Shift+F5 for Martial Arts), or Page Up and Page Down | Jump to the first fighter of a group |
+| L or X | Show moves or compare attributes |
+| F12 | Toggle the 3840 × 2160 render target |
+| Left click or right click | Select the player or the opponent |
+| P | Read the selected fighter's profile |
+| V | Open the Armory and preview individual attacks |
+| J or comma | Next or previous arena. You can also click the arrows on the arena name. |
+| T | Practice |
+| W | Run 64 computer matches and watch a representative match |
+| Enter | Fight the selected opponent |
+
+In a profile use the bracket keys to switch fighters and the arrow keys to read chapters. O opens the main reference on supported history pages. B opens a second reference when available. In the Armory W toggles weapons. In combat P pauses.
+
+**F10** jumps to the first Nations portrait. The Apache, Comanche and Lakota entries keep their original publication IDs. Cheyenne, Kiowa, Shawnee, Mohawk, Cherokee, Chickasaw, Seminole, Blackfeet, Crow, Pawnee, Osage and Nez Perce join them. All 15 are fictional individuals fighting on foot. The profiles distinguish the historical setting from each game loadout and explain the limits of modeling mounted or group tactics in a duel. Open either reading with **O** or **B** on the history pages. In the offline guide, choose **Nations** or search for a name such as Nimiipuu or Apsáalooke.
+
+The original 20 fighters have 24 chapters each. The 15 Nations profiles have 18 each. The remaining 79 have ten chapters each, including an interpretation of judgment and experience. These shorter profiles cover less historical detail. The 1,540 chapters include game mechanics. Historical accounts and further reading are separate from the game's timing, stamina and strategy assumptions. Each matchup runs 32 seeds with the sides reversed once for each seed. Results describe the game rules. The replay runs inside the engine.
+
+### Asset and gameplay checks
+
+Run the following from the repository root. The PowerShell tests use the .NET SDK supplied with this Unity installation.
+
+- After replacing a baked expansion mesh, run **node work/unity/BakeFieldLight.cjs** to regenerate the matching per-vertex exposure, fold and curvature data in **Assets/Resources/FieldLight**.
+- **node work/unity/tests/CheckExpansionModels.cjs** checks the independent meshes, joint sequences, weights, textures, ground level and roster bindings.
+- **./work/unity/tests/CheckExpansion.ps1** tests the 114 profiles, 570 attack inputs and 6,441 pairings. Set **FIELD_TRIALS=1** in the environment to regenerate the 64-match results and verify the selected replay outcomes.
+- **node work/unity/FieldGuide.cjs** exports the offline HTML guide from those two test outputs. Supply a destination filename to override the default in outputs. To include current in-game portraits for all fighters, run the Windows executable with **-testRoster** first, then run **node work/unity/FieldGuide.cjs Unity/Builds/RosterPreview/FieldGuide.html Unity/Builds/RosterPreview/Checks**.
+- **node work/unity/tests/CheckProfileCoverage.cjs** uses the full roster run and profile export to write **ProfileCoverage.csv**. The review columns distinguish editorial follow-up from keyword checks. A matching term cannot establish historical accuracy.
+- **Gladiators > Check anatomy** renders a targeted sample of guard poses. Use the full Windows **-testRoster** for the complete set of guards, arena captures and motion checks. The tests can detect a reflected rig and extreme joint values. Examine the frames for finger contact, clothing intersections and awkward transitions.
+- **node work/unity/tests/NationsContactSheet.cjs Unity/Builds/RosterPreview** assembles the 15 Windows guard captures and equipment labels into **Nations.jpg** after the full player test.
+- **node work/unity/tests/CheckFieldGuide.cjs** checks the Windows field guide data, chapter navigation, portrait uniqueness, stills, filtering and matchup controls using a minimal DOM.
+- **Gladiators > Test replacement models** renders the independent additions in the editor. The game still checks the complete profile and matchup tables.
+- **Gladiators > Test expanded roster** runs the Unity rendering checks. Review **Logs/Expansion** for contact, motion and garment issues before shipping.
+
+The asset ledger in **work/unity/FieldModels.json** links the source GLBs and Meshy task IDs to each Unity resource. All 94 additions have separate meshes, skeleton data and material maps in **Assets/StreamingAssets/Expansion**. Keep the entire Gladiators_Data folder beside the executable. The game opens the files individually when the characters are selected. The replacement bodies still use donor animation data, with additional hand placement, footwork, strikes and cloth movement computed at runtime. The Snow Leopard fighter wears a padded training kit. The outfits are artistic reconstructions. The mesh test checks the bind pose. The roster test also checks 24 samples per action on each replacement for invalid geometry or joint transforms. These checks cannot establish visual accuracy. Inspect the rendered frames in motion as well.
+
+## Hands, feet and the Spartan profile
+
+Select **Spartan** as player one. Press **P** or click **Spartan profile** on the selection screen or in the Armory. Use the index, the arrow keys, or Page Up and Page Down to read. Escape or P closes the profile. During a match P still pauses the game. The first 18 chapters and the final arena chapter share their text with `Spartan-Profile.html`. That edition embeds Unity captures and includes the source links. Rebuild it with `node work/unity/SpartanProfile.cjs` from the repository root after filming the Spartan.
+
+The rendered hand now rolls around a held grip while its binding turns with the sleeve. A free hand can bend in two axes. The SEAL has a separate rifle pose, and the Spartan has articulated fingers. The two-handed poses move both grips as a unit. The stance table in `PerformanceRig.cs` sets loaded foot headings by fighter. `Footwear.cs` fits the toe box and heel under load. These changes apply to the 3D performance rig. Earlier artwork and legacy models use their original poses.
+
+**Gladiators > Check Hands And Feet** captures the guard, both hands and both feet for all 20 equipped fighters in `Logs/Contacts`. It adds a view with props hidden for the five shield bearers. Before changing the rig, keep the earlier run under `Logs/ContactsBefore`. Run `node work/unity/ContactReview.cjs` from the repository root for `Fighter-Review.html`. This comparison samples 30 ticks of guard after a 30-tick warmup. The angle in the project is an alignment estimate computed from the forearm and rendered hand. It cannot measure discomfort or guarantee clearance through a full fight. The player verification separately measures movement across attacks and locomotion.
+
+## Spartan character study
+
+In the current Windows build, choose the Spartan with equipment visible. The Unity version replaces the upper arms, elbow and forearm sections, exposed thighs and knees, leather shoulder caps and greaves. The new anatomy follows the resolved shoulder, elbow, palm, hip, knee and ankle. The original rig still supplies the pose. The head, helmet, some transition surfaces and sandals retain earlier geometry. Original and gear-hidden modes are useful for diagnosis and deliberately show the original surface.
+
+**Gladiators > Check Spartan** renders ten stills to Unity/Logs/Spartan. **Gladiators > Film Spartan** also records a ten-second, 600-frame silent video with the same cameras and inputs. The first five seconds show the guard. The remaining frames show a duel. The capture uses fixed simulation steps and does not measure real-time frame rate. Preserve a previous complete capture with its Windows Verify.log in Unity/Logs/BeforeRosterHands before recording an update. Run `node work/unity/SpartanReview.cjs` from the repository root to package the comparison and the updated movie. The HTML runs offline and includes both takes. The earlier all-roster reviews do not contain this study.
+
+The verification log reports SPARTAN_RIG for the rendered elbow, change in elbow displacement, cape offset from its resting pattern and hand displacement in millimetres. It samples both arms through 300 ticks after 60 warm-up ticks. READY still measures the driver. GRIP delta is the root mean square of second differences of the attack wrist positions in millimetres per frame squared at 60 Hz. GRIP peak measures the largest single-frame wrist displacement. The tests detect jumps, invalid geometry, timing and contact errors. They do not guarantee clearance between every pair of triangles.
+
+**Gladiators > Check two-handed weapons** runs a fast check of the common weapon pivot for the Samurai, Crusader, Māori Warrior, Highlander and Onna-bugeisha. The test skips per-frame skinning. Use the full packaged Windows test for final comparisons. Once that test completes, rerun the review packager to include measurements from both Windows logs. The optional roster gallery uses the Kit images from Logs/HD.
+
+For the new bakes, run these commands from the repository root with the source files described in Performance-Sources.md. Omit the final flag to regenerate the files. The game loads the baked resources directly.
+
+```text
+node work/unity/BakeSpartan.cjs Unity/Logs/Body18 --check
+node work/unity/BakeSpartanGuard.cjs Unity/Logs/Prime0.glb --check
+node work/unity/PackTailor.cjs --detail --check
+```
+
+The HD roster exporter also writes work/wardrobe10. Keep the browser's previous Spartan export until its renderer supports the Unity replacement geometry. Using the new triangle cuts without the new skin sections would create holes.
+
+## Fitted wardrobe and guards
+
+The 20 entries in `Assets/Resources/Patterns.json` index the fighters in roster order. They define cuts, panel counts, dyes and guard timing. `FieldDress.cs` fits the panels to the live body with six weighted anchors per sample. The original scan supplies the animation and the panel anchors. The dressed meshes omit triangles underneath closed linings and belts, keeping the exposed clothing, shoulder joints and seam margins. Hiding the gear restores the uncut surface for inspection. `ArmDress.cs` fits the separate cuffs to measured forearm sections. The SEAL uses his existing close-fitting sleeve for the rifle action to preserve the handguard clearance. `GuardPerformance.cs` drives individual guard gestures, elbow direction and grip tracking. `Mantle.cs` simulates five capes with pinned shoulders, warp, weft and diagonal constraints. Its contact solver projects cloth away from the back, thighs, shins and ground. The HD renderer also omits covered faces below the new footwear, under the cuffs and behind the continuous upper sections of the skirt. It keeps the source vertices as controls for skinning and for undressed inspection.
+
+The pre-fight solver filters the entire repeating pose, including sleeve sections, around the loop seam. The original tracks remain available for reference checks. `READY` in the verification log reports the largest elbow displacement between consecutive 60 Hz samples before and after filtering, followed by the elbow, change in displacement and hand readings with guard gestures active. These tests cover both sides of the body and both idle distances. The selection screen recording uses the standby actor, including the second fighter’s phase offset.
+
+`StrikePerformance.cs` defines individual body movements for checks, secondary attacks, weapon attacks and releases. Each attack starts from the constraint-only tracks. The old shared attack capture is bypassed during play. Independent recordings supply the body and step motion, with weapon studies and individually authored trajectories controlling releases. Finishers and specials can still draw on their own fighter’s normal moves. After editing the arm cuts or attack keys, rebuild the browser release so the browser uses the same numbers.
+
+The Windows game uses six Poly Haven CC0 texture sets. [Rough Linen](https://polyhaven.com/a/rough_linen), [Poly Wool Herringbone](https://polyhaven.com/a/poly_wool_herringbone), [Cotton Jersey](https://polyhaven.com/a/cotton_jersey) and [Quatrefoil Jacquard Fabric](https://polyhaven.com/a/quatrefoil_jacquard_fabric) are by colormass and Rico Cilliers. [Brown Leather](https://polyhaven.com/a/brown_leather) is by Rob Tuytel. [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) by Amal Kumar supplies relief and surface wear. The palette is authored separately. See the [asset license](https://polyhaven.com/license).
+
+Build the texture array with `node work/unity/PackTailor.cjs` from the repo root. Use `--check` to verify the packed bytes. **Gladiators > Compare stage matchups** exports the fitted patterns to `work/wardrobe10` for the browser game before recording. Run `node work/release10.cjs` after changing the patterns and re-exporting. The browser uses smaller maps and a lighter garment solver. The guard film contains five seconds per pair at 30 fps. The attack and footwork films run at 60 fps. After an attack-only change, use **Gladiators > Retake strikes** in the same review session. This retains the last completed guard and footwork recordings. The review supports close-ups, slow motion and individual frame stepping.
+
+To compare two Windows verification runs, save the first player log before rerunning verification, then run `node work/unity/CompareMovement.cjs first.log second.log`. The wrist column uses the RMS change in the two hand sockets’ frame-to-frame displacements in millimeters. The peak is the largest single displacement. Both are sampled at 60 Hz during seven scripted actions per fighter before the final SEAL weapon-specific adjustments. Use the figures alongside the footage. Fast intentional cuts can also give high readings. The script reports wrist changes only when both logs contain wrist measurements and checks the source motion for consistency. For tests of deliberately retimed sequences add `--retimed`. This compares both the timing and the grip solver together.
+
+## HD roster review
+
+Press **F12** on the roster or during a match to switch between 4K UHD and Auto. **O** cycles Auto, Ultra, 4K UHD and Performance. **I** shows the render size. **F11** switches to fullscreen. Use **V** for the Armory and **Z** to cycle the camera.
+
+4K UHD renders the 3D scene into a 3840 × 2160 target with up to four MSAA samples per pixel and a 4096 shadow map. The desktop or Game tab determines how many pixels you see. A smaller window gets a downsampled scene and the interface stays at display resolution. The renderer uses the existing artist maps. It computes fine weave, skin grain, metal polish and contact shading at render time. The arena plates still have less than 4K source resolution. If the GPU cannot allocate the render target, the game selects Ultra.
+
+Each fighter has an individual face profile scaled around the eyes. Brow, cheek, nose, jaw and chin adjustments follow the head through animation. The Jaguar mask keeps its original silhouette. Visible hair and fur use groups of spring-driven strands. Cloth follows a grid with different weights per outfit, plus collision constraints near the legs.
+
+Nineteen fighters wear replacement boots, split-toe shoes or sandals. The Zulu fighter retains bare feet. The 3D fighters fit a separate heel, forefoot and arch to each foot. Boot fronts flex during low steps. Foot contact drives weight shifts and touchdown compression, while the trunk and arms use damped motion. Clip transitions carry the outgoing rotation of the bones, hands and weapon sockets, then decay to the incoming performance. Combat still runs at 60 simulation ticks per second. The solver follows the toe direction as the knee bends and fades small ground corrections out below the calf. Woven cloth, cuffs, metal wear, boot welts and sandal edges use the model's rest coordinates so they stay on the outfit during attacks. The illustrated poses are unchanged.
+
+After a change to `work/v10lasts.js` or the bind meshes, run `node work/unity/BakeFootwear.cjs` at the repository root. Use `--check` to verify the generated data against `Lasts.bytes`. Refresh the assets in Unity before building.
+
+Use **Gladiators > Review HD roster** in the Unity editor to capture all fighters under `Logs/HD` and measure garment motion, projected foot width and floor penetration in six animation tracks. For comparison, save a prior run's Kit, Profile and Carbine JPEGs in `Unity/Logs/BeforeHD` before capturing again. From the repository root run `node work/unity/ReviewKit.cjs --hd Unity/Logs/BeforeHD` after the review completes. Open `Unity/Warrior-HD-Review.html` for the full figure, reverse angle, profile and lower-body comparisons. The standalone review uses embedded Unity renders. To include the match footage, also run **Gladiators > Compare stage matchups** after the HD review and append `--arena` to the review command. The playback button jumps to the selected fighter's matchup. Use **Loop matchup** and the playback speed selector to examine weight shifts and recovery. The editor writes a timestamped `StageStudy-YYYYMMDD-HHMMSS.mp4` to Logs. To switch between recordings at the same point in a matchup, save the prior video as `StageStudy.mp4` in the comparison folder with its stills.
+
+### Fighter movement and cloth
+
+`Assets/Resources/MovementStyles.json` supplies one profile per roster ID to Unity and the browser release. The profile changes stance, weight transfer, foot clearance, shoulder rotation, airborne leg positions and recovery. The attack clock and damage rules remain in the combat simulation. Movement is an interpretation of the [equipment references](Weapon-References.md) using [shared performance sources](Performance-Sources.md). The Unity garment solver uses separate front and rear grids with pinned waist rows. The browser uses lighter spring and edge constraints.
+
+The HD check also steps each fighter through a moving start, jump and landing and checks the pose and garment constraints on every tick. The stage recorder writes a second 60 fps movie named `Footwork-StageStudy-YYYYMMDD-HHMMSS.mp4`. Choose **Walk, jump and land** in the review to see both fighters move. Use **Attacks and guard** to compare with the previous reel. Each clip has single-frame controls. The original pose comparison in the packaged player clears the live guard before sampling its unmodified reference track.
+
+### Checking motion continuity
+
+To add per-fighter measurements to the HD viewer, save the preceding Windows log as `Verify.log` in the comparison folder. Add `--measure` after verifying the new Windows player. The wrist readings combine both hands over all seven sampled actions. Use `--retimed` with CompareMovement when the source solver or sampling changed.
+
+Keep the completed `GladiatorsVerification.log` from one Windows build before running the next player check. From the repository root, run `node work/unity/CompareMovement.cjs path/to/prior.log` to compare both builds across the same seven attack tracks. The head metric is the root mean square of the second position difference in millimetres at 60 Hz. Lower values indicate fewer sharp changes in head movement, although intentional changes in speed contribute too. Slide measures average horizontal foot travel in millimetres per sampled interval with the foot near the ground. Neither metric measures frame rate.
+
+For the attack and wardrobe refit, compare against the immediate pre-refit log with `node work/unity/CompareMovement.cjs Unity/Logs/BeforeRefit/Verify.log --retimed --check-refit`. The timing flag allows different input poses for the same seven actions. The refit check requires all 20 fighters to show lower wrist and head second differences, a smaller largest single-frame wrist movement, unchanged pre-fight guard samples and more covered triangles omitted from the dressed mesh. The triangle counts measure hidden geometry. Check the rendered movements for visible intersections and gaps.
 
 ## Controls
 
@@ -28,7 +149,7 @@ Both controllers use the same combat rules. Skill, accumulated exertion and inju
 | Fight | Left + S | Pull counter. Retreat briefly and return with the second attack. Hits during recovery get a damage bonus. |
 | Practice | B, L, R | Toggle guard, half speed or reset the drill. |
 | Match | P, Esc, R | Pause, return to selection, restart. Enter also rematches after the final result. |
-| Roster, paused match or practice | J | Cycle the four venues. |
+| Roster, paused match or practice | J or comma | Cycle the 18 venues in either direction. |
 | Display | G, C, O, I | Switch 3D/illustrated, toggle capture blending, choose quality or show frame and texture information. |
 | General | H, M, F11 | Cycle gore/blood/clean, toggle audio, change full screen in the player. |
 
@@ -49,11 +170,19 @@ node work/unity/CompareStages.cjs Unity/Logs/Before21
 
 Open **Bloodlines-Comparison.html** to select a pair and compare the previous and updated views at the same tick. **Bloodlines-Arenas.jpg** shows the first four pairs side by side. **StageStudy.mp4** shows all ten. The comparison includes changes to camera framing and fighter scale. It cannot isolate those effects from changes to the mesh.
 
+## Navy SEAL
+
+The default 3D model wears coastal camouflage, helmet optics, a plate carrier with retention straps, a radio, a field pack and a utility belt. The belt tracks the hips separately from the carrier. The antenna and pouches react to changes in torso speed with damped secondary motion. The knife and right glove share a grip aligned with the forearm. The stance narrows under load and the toe angle follows the foot during a kick. Press **D** for a knife cut, **E** to fire a single round, or **F** for five close strikes. The rifle stays in both hands through recoil. The fighter returns to his knife after recovery. The illustrated sprites are from the earlier release.
+
+| Knife guard | Rifle shot |
+| --- | --- |
+| ![SEAL in guard](SEAL-Guard.jpg) | ![SEAL at the release frame](SEAL-Rifle.jpg) |
+
 ## Equipment and clothing review
 
-Use **Gladiators > Verify arena and fighters** in the editor and run `node work/unity/ReviewKit.cjs` at the repository root after a clean run. Open `Unity/Logs/Warrior-Equipment-Review.html`. With an optional directory of previous captures, e.g. `node work/unity/ReviewKit.cjs Unity/Logs/Before21`, the viewer opens on the SEAL's aim with both builds side by side. Click the comparison button to switch between paired views and the current build. Without a comparison folder it starts with the SEAL at low ready and raising the carbine. **Aim** shows both hands. Use **Full stance** for the feet and equipment, or **Portrait** for the face. Click a frame to enlarge it.
+Use **Gladiators > Verify arena and fighters** in the editor and run `node work/unity/ReviewKit.cjs` at the repository root after a clean run. Open `Unity/Logs/Warrior-Equipment-Review.html`. With an optional directory of previous captures, e.g. `node work/unity/ReviewKit.cjs Unity/Logs/Before21`, the viewer opens on the SEAL's aim with both builds side by side. Click the comparison button to switch between paired views and the current build. Without a comparison folder it starts with the SEAL making a knife cut and shouldering the rifle. **Aim** shows both hands. Use **Full stance** for the feet and equipment, or **Portrait** for the face. Click a frame to enlarge it.
 
-Verification checks the SEAL's wrist targets and tests rendered wrist vertices against the handguard during seven attack tracks. It exercises a step, reversal and stop on all 20 fighters and measures the stability of the cloth grid and its pinned edge. The solver deforms the existing garment surface. Thin layers, rigid armor and moving weapons can still intersect outside the tested contacts.
+**Gladiators > Verify SEAL loadout** checks the weapon swap across seven attack tracks and checks the wrist targets and sleeve clearance during rifle fire. The full roster test exercises a step, reversal and stop on all 20 fighters and measures the stability of the cloth grid and its pinned edge. The solver deforms the existing garment surface. Thin layers, rigid armor and moving weapons can still intersect outside the tested contacts.
 
 ## Reviewing movement
 
@@ -95,7 +224,7 @@ These are arcade interpretations. The detailed rigs share capture data and add i
 | --- | --- | --- | --- |
 | 0.0 s | SPARTAN | Shield / Boot / Spear | Keep the shield up through the spear extension, then draw back behind it. |
 | 2.2 s | SAMURAI | Check / Kick / Katana | Lift the katana with both hands, cut down through center and recover high. |
-| 4.4 s | NAVY SEAL | Check / Kick / Carbine | Stay compact and let each shot move the shoulder before the sights settle. |
+| 4.4 s | NAVY SEAL | Check / Kick / Knife | D cuts at close range. E shoulders the assault rifle for one shot. F chains five cuts. |
 | 6.6 s | VIKING | Shield / Boot / Axe | Carry the axe outside the shield, then let the head drop past the hip. |
 | 8.8 s | MONGOL ARCHER | Check / Kick / Bow | Shift off line during the draw and release several arrows in succession. |
 | 11.0 s | CRUSADER | Bump / Kick / Sword | Load the two-handed sword on a diagonal and check the return. |
@@ -148,6 +277,16 @@ Each fighter has 15 authored and 15 capture-blended tracks sampled at the simula
 
 The rig retains outgoing motion during changes of pose. Each attack has a continuous acceleration curve between its authored strike frames. Verify arena and fighters samples these curves at one eighth of a tick for the seven attack tracks in each motion set. It checks for forward progress, fixed contacts and an exact end frame.
 
+### Weapon grip checks
+
+Open `GripReview.html` beside `Gladiators.exe` for 19 fighters, including Sumo and Taekwondo. Use the arrows to change fighters. Compare **Earlier guard** and **Updated guard** at the same output size, then choose **4K guard** and **Detail** for a close view. **Actual pixels** maps each source pixel to a display pixel. Drag to pan. Keep the viewer beside its `Checks` directory. The earlier frames show the previous Windows guards, including the two martial artists before the garment repairs. The attack and distance frames are samples from the Armory camera.
+
+- Run the Windows player with `-batchmode -screen-width 1440 -screen-height 810 -testRoster -uhdStills` for the full sweep. Keep graphics enabled. Use `-gripStudy` by itself for the smaller diagnostic set in `Checks/GripStudy`.
+- Run `node work/unity/tests/CheckWeaponFit.cjs Unity/Builds/RosterPreview --uhd` from the repository root. This checks all 114 menu files, rejects missing samples from any armed fighter, and checks 17 full-resolution scene renders for size, blank frames and missing shaders.
+- To regenerate this comparison after a run, keep the earlier menu images in `Checks/Earlier`. Run `node work/unity/GripReview.cjs` and `node work/unity/tests/CheckGripReview.cjs` from the repository root.
+- `Checks/Contact.csv` records each fighter's number, occupied hand samples, tested hand vertices, deepest hand and arm intersections in millimetres, corresponding clips and largest nearest-pad gap. Distance uses the finite handle in fighter space. The hand check includes trigger and support positions. Clips 4–7 cover A, S, D and E. Clips 8, 12 and 13 cover the remaining poses. An unarmed row has no held weapon samples.
+- The check uses posed vertices and a handle model. It cannot certify every surface between vertices or between sampled times. Crossguards, blade edges, costume layers and contact with an opponent still need visual inspection.
+
 ### Movement and contact
 
 The detailed rig blends orientation separately from stretch around each bone’s weighted centre. Combo links accelerate between fixed hit ticks. The incoming hand path depends on the previous cut, check or repeated attack. A blocked projectile leaves the shooter’s wrist alone. The direction of a cut, hit location, armor and shield change how the defender turns or folds. Capture mode also blends movement from performed strikes into these tracks. During chained attacks the next clip picks up partway through its preparation and rejoins the authored trajectory at first contact. The foot solver stores a world-space plant along both floor axes and uses a short raised step when it runs out of reach.
@@ -176,7 +315,7 @@ After changing source geometry, run **Gladiators > Bake warrior surfaces** in Ed
 
 Ultra and full-quality Auto subdivide the entire visible mesh. Together the 20 characters use 2,087,548 triangles before GPU tessellation, including seven patched boundary loops. The original 521,874 triangles serve as the animation cage and fallback. The new mesh uses two HSRD body scans with separate registration for each fighter. The shoulder, elbow, knee, ankle and chest fits fade into the garments and around joint ends. The refined surface adds relief to exposed facial areas, attaches the hair roots to the corrected surface and tucks the sleeve into the cuff. At sustained low frame rates Auto can drop to the base mesh during a match. Press **O** to choose Ultra for inspection. The rear view still shows uneven edges on the Samurai's shoulder plate. The Onna-Bugeisha has a light seam under the chin. The revised cuff covers the sleeve intrusion in her studio pose, but the extreme wrist angles still need visual checks.
 
-On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat and seven in the Armory. Eye spacing sets the scale of the brow ridge, lids, cheek and nasal relief on the animated mesh. The Jaguar mask keeps its original contours. Seam vertices stay fixed. Performance uses the base geometry and omits the additional near-field shadows and fine texture samples.
+On compatible GPUs, Ultra and full-quality Auto use screen-space adaptive tessellation. Subdivision follows the projected edge length, up to three segments in combat, five around the knees and feet, and seven in the Armory. Eye spacing sets the scale of the brow ridge, lids, cheek and nasal relief on the animated mesh. The Jaguar mask keeps its original contours. Seam vertices stay fixed. Performance uses the base geometry and omits the additional near-field shadows and fine texture samples.
 
 Four 768 × 768 seamless maps encode surface slopes in red and green, pigment in blue and roughness in alpha. The fabric map uses different scales for fine weaves, heavy wool and common cloth. The metal map includes abrasion, hammer strikes and local polish. The renderer projects each map in the rig’s rest coordinates so the surface follows a moving fighter. Leather selection uses the source colour and material properties, so some warm brown fabrics can also show grain. The hair bake samples facial regions in the original UV layout and distributes scalp guides by triangle area. It adds 80,957 tapered guides across 16 warriors alongside the six original hair and fur sets. Some fighters use both. Painted features and the original GLBs remain part of the result.
 

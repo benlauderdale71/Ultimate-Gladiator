@@ -22,7 +22,7 @@ namespace Gladiators
         readonly Dictionary<int,AudioClip> clips=new Dictionary<int,AudioClip>();
         int venue;
         public bool muted;
-        struct Drop {public Vector3 p,v;public float life,radius;public bool red,stain;public Color color;}
+        struct Drop {public Vector3 p,v;public float life,radius;public bool red,stain,dust;public Color color;}
         readonly List<Drop> spray=new List<Drop>();
         readonly System.Random random=new System.Random(827);
         // Short world-space histories follow the striking foot, shield or blade.
@@ -92,8 +92,8 @@ namespace Gladiators
         public void Venue(int n,Texture2D background){
             Shader.SetGlobalTexture("_ArenaMap",background);Shader.SetGlobalFloat("_Venue",n);
             venue=n;
-            if(!props[n])using(var r=DesktopAssets.Reader("Prop"+n))props[n]=Keep(DesktopAssets.Geometry(r,true));
-            prop.sharedMesh=props[n];
+            if(n==1&&props[n]==null)using(var r=DesktopAssets.Reader("Prop"+n))props[n]=Keep(DesktopAssets.Geometry(r,true));
+            prop.sharedMesh=n==1?props[n]:null;
             // The other sets have integrated architecture and braziers.
             prop.gameObject.SetActive(n==1);
             foreach(var t in lions)t.gameObject.SetActive(n==1);
@@ -126,12 +126,17 @@ namespace Gladiators
             Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
             point.z=-.54f;
             bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
-            for(int j=0;j<(bleed?gore*12+8:12);j++){
+            string hitSurface=hit.target.fighter.stats.material.ToLowerInvariant();
+            bool hard=hit.parried||hit.absorbed>0||hitSurface.Contains("steel")||hitSurface.Contains("bronze");
+            var kit=MovementStyle.Load(hit.source.fighter.Rig);
+            int flecks=hard?Mathf.RoundToInt(5+kit.land*.20f):4;
+            for(int j=0;j<(bleed?gore*12+8:flecks);j++){
                 bool red=bleed&&j>4;
-                var style=profiles[hit.source.fighter.id];
-                float a=(Rand()-.5f)*(2.75f+style.arc*4)-style.angle,s=.65f+Rand()*2.7f;
+                var style=profiles[hit.source.fighter.Rig];
+                float a=(Rand()-.5f)*(2.2f+style.arc*4+kit.swing*.04f)-style.angle,s=.65f+Rand()*2.7f;
+                if(!red&&!hard)s*=.51f;
                 spray.Add(new Drop{p=point,v=new Vector3((Mathf.Cos(a)+.4f)*hit.source.direction,Mathf.Sin(a)+.66f,0)*s,
-                    color=red?new Color(.115f+Rand()*.17f,.003f,.002f):hit.parried?new Color(.5f,1,1):new Color(1.5f,1.05f,.49f),
+                    color=red?new Color(.115f+Rand()*.17f,.003f,.002f):!hard?new Color(.38f,.27f,.167f):hit.parried?new Color(.85f,.94f,1):new Color(1.47f,.92f,.42f),
                     radius=red?.0028f+Rand()*(gore==2?.011f:.005f):.0036f,red=red,life=red?1.45f:.14f+Rand()*.22f});
             }
         }
@@ -146,6 +151,39 @@ namespace Gladiators
         }
         void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Dot((a+b)*.5f,(b-a)*.5f,r,c,softness);
         static float Frac(float n)=>n-Mathf.Floor(n);
+        void Weather(float time,bool low){
+            int count=venue==11?530:venue==7||venue==8?300:venue==6||venue==17?123:64;
+            if(low)count=(count+1)/2;
+            for(int j=1;j<=count;j++){
+                float pace=.68f+.75f*Frac(.7491f*j);
+                float depth=j%6==0?-.56f:1.78f;
+                float seed=Frac(j*.618034f);
+                float gust=Mathf.Sin(time*.79f+seed*12);
+                float speed=venue==11?-.987f:venue==7?-.126f:venue==6?-.086f:venue==16?-.47f:.044f;
+                float wind=venue==8?.25f:venue==7?.087f:venue==11?.078f:.023f;
+                float x=9*(Frac(seed+time*wind*pace)-.5f)+.093f*gust;
+                float y=4*Frac(j*.353f+time*speed*pace)-.49f;
+                var p=new Vector3(x,y,depth);
+                if(venue==11)Dot(p,new Vector2(-.015f,.078f)*pace,.0012f,new Color(.60f,.8f,1,.36f),.66f);
+                else if(venue==6){
+                    p.y+=.06f*gust;
+                    Dot(p,new Vector2(.014f*Mathf.Cos(time*3+seed),.009f*gust)*pace,.006f*pace,new Color(1,.44f,.57f,.82f),.41f);
+                }else if(venue==7)Dot(p,new Vector2(.005f,-.007f)*pace,.004f*pace,new Color(.85f,.90f,1,.77f),.68f);
+                else if(venue==8){
+                    p.y=.05f+Mathf.Abs(y)*.58f;
+                    Dot(p,new Vector2(.048f,.003f*gust)*pace,.003f,new Color(1,.57f,.18f,.22f),.84f);
+                }else if(venue==17){
+                    float a=j*4+time*pace*.19f;
+                    p.x=2.7f*Mathf.Cos(a)*pace;p.y=1.38f+Mathf.Sin(a)*pace;
+                    Dot(p,new Vector2(-Mathf.Sin(a),.5f*Mathf.Cos(a))*.022f,.0029f,new Color(1.4f,.72f,.25f,.57f),.63f);
+                }else{
+                    if(venue==16)p.x=1.9f+seed*.68f;
+                    bool cool=venue==5||venue==12||venue==14||venue==16;
+                    var c=cool?new Color(.64f,.86f,1,.27f):new Color(1,.69f,.31f,.4f);
+                    Dot(p,new Vector2(.005f,.002f)*pace,.0029f*pace,c,.7f);
+                }
+            }
+        }
         // Both sides of each wrapped coordinate must reach zero opacity before teleporting.
         static float WeatherEdge(float t,float width){
             float u=Mathf.Clamp01(Mathf.Min(t,1-t)/width);
@@ -186,6 +224,8 @@ namespace Gladiators
                     }
                 }
             }
+            if(venue>=4)Weather(clock,low);
+            else
             // Stable seed per particle: depth, size and colour vary independently of frame rate.
             // Preserve the original particle budget and keep weather behind the fighters by default.
             // The atmosphere material blends without rewriting depth. Emit the
@@ -236,19 +276,20 @@ namespace Gladiators
                 if(d.life<=0){spray.RemoveAt(i);continue;}
                 if(!d.stain){
                     d.p+=d.v*dt;d.v.y-=9.8f*dt;
+                    if(!d.red&&d.p.y<0){spray.RemoveAt(i);continue;}
                     if(d.p.y<=0&&d.red){if(Rand()>.31f){spray.RemoveAt(i);continue;}
                         d.p.y=.018f-.14f*Rand();d.stain=true;d.life=7;d.v=Vector3.zero;d.p.z=.86f;}
                 }
                 spray[i]=d;var color=d.color;color.a=d.stain?.68f*Mathf.Min(1,d.life*.6f):Mathf.Min(1,d.life*6);
-                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:.03f),d.radius*(d.stain?.44f:1),color,d.stain?.69f:d.red?.33f:.48f);
+                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:d.dust?.008f:.022f),d.radius*(d.stain?.44f:1),color,d.stain?.69f:d.red?.33f:.48f);
             }
         }
         public void Trail(Combatant p,FighterView model,int i,System.Func<float,float> project,float subframe){
             var a=p.attack;
-            var style=profiles[p.fighter.id];
+            var style=profiles[p.fighter.Rig];
             var tint=style.hot;tint.a=.56f;
             if(a!=traced[i]){traced[i]=a;count[i]=0;}
-            if(a!=null&&!a.ranged){
+            if(a!=null&&!a.ranged&&!p.fighter.unarmed){
                 bool heavy=a.finisher!=null||a.special!=null;
                 int beat=0;
                 while(beat+1<a.Count&&a.age>(a.Beat(beat)+a.Beat(beat+1))/2)beat++;
@@ -266,7 +307,8 @@ namespace Gladiators
                 if(model.illustrated)tip=model.root.position+new Vector3(p.direction*.74f,1.12f,0);
                 tip.z=-.47f;
                 var history=traces[i];int n=count[i];
-                float life=heavy?.078f:.049f;
+                float weight=Mathf.InverseLerp(12,46,model.style.land);
+                float life=(heavy?.058f:.028f)+.024f*weight;
                 while(n>0&&traceClock-history[n-1].at>life)n--;
                 if(n>0&&(history[0].point-tip).sqrMagnitude>1.4f)n=0;
                 if(n==0||traceClock>history[0].at+.003f&&(history[0].point-tip).sqrMagnitude>.00009f){
@@ -283,8 +325,13 @@ namespace Gladiators
                     if(strength<.012f)continue;
                     var glow=style.cold;glow.a=strength*(heavy?.28f:.16f);
                     var core=style.hot;core.a=strength*.41f;
-                    Line(u,v,(heavy?.043f:.021f)*fade,glow,1);
-                    Line(u,v,.012f*fade,core,.57f);
+                    // Join motion samples with a quadratic arc through each tip.
+                    var start=j==1?u:(history[j-2].point+u)*.5f;
+                    var end=j==n-1?v:(u+v)*.5f;
+                    var mid=.25f*(start+2*u+end);
+                    float size=(heavy?.031f:.014f)*fade*(.76f+.51f*weight);
+                    Line(start,mid,size,glow,1);Line(mid,end,size*.88f,glow,1);
+                    Line(start,mid,size*.36f,core,.52f);Line(mid,end,size*.31f,core,.52f);
                 }
                 if(heavy&&pulse>0){
                     var shine=style.hot;shine.a=.21f*pulse;

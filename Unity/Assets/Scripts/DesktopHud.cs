@@ -9,10 +9,12 @@ namespace Gladiators
         static readonly List<Target> zones=new List<Target>();
         static readonly Texture2D[] faces=new Texture2D[20];
         static BattleArena ctx;
-        static readonly string[] levels={"AUTO","ULTRA","PERFORMANCE"},blood={"CLEAN","BLOOD","GORE"},
+        static readonly string[] levels={"AUTO","ULTRA","PERFORMANCE","4K UHD"},blood={"CLEAN","BLOOD","GORE"},
             lighting={"STUDIO","DAYLIGHT","FIRELIGHT"},poses={"STANCE","WALK","GUARD"},focus={"FULL FIGURE","ARMOR","FACE"};
         static readonly KeyCode[] attacks={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.E,KeyCode.F};
         internal static void Release(){
+            if(icons)Object.Destroy(icons);if(laurels)Object.Destroy(laurels);if(challenge)Object.Destroy(challenge);
+            if(dusk)Object.Destroy(dusk);if(halo)Object.Destroy(halo);
             foreach(var t in faces)if(t)Object.Destroy(t);
             if(metal)Object.Destroy(metal);if(shade)Object.Destroy(shade);if(diamond)Object.Destroy(diamond);
             ctx=null;serif=body=bold=null;zones.Clear();
@@ -38,8 +40,8 @@ namespace Gladiators
             if(ctx.stats){
                 float y=show?61:176;
                 Paint(18,y,356,56,Black);
-                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+Screen.width+" x "+Screen.height+"     /     "+levels[ctx.grade],24,y,344,28,16,Gold);
-                Type(ctx.Textures+"    /    "+(ctx.capture?"Capture blend":"Authored")+"    /    F11  Fullscreen",24,y+26,344,25,15,Sand);
+                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     "+levels[ctx.grade],24,y,344,28,16,Gold);
+                Type(ctx.Textures+"    /    "+(ctx.capture?"Capture blend":"Authored")+"    /    F12   4K",24,y+26,344,25,15,Sand);
             }
         }
         static void Attributes(Fighter f,float x,float y,float w,Color accent){
@@ -56,6 +58,48 @@ namespace Gladiators
             body.wordWrap=true;
             Type(ctx.armory?f.styleTip:f.distance.name+"   /   "+f.distance.range+" reach   /   "+f.distance.damage+" power",x+15,y+173,w-30,54,16,accent,body);
             body.wordWrap=false;
+        }
+        static void Chronicle(){
+            var pages=ctx.account.chapters;
+            int i=ctx.history;
+            var page=pages[i];
+            float x=(width-1510)*.5f, y=(height-840)*.5f;
+            Paint(0,0,width,height,new Color(.026f,.019f,.016f,.90f));
+            Plate(x,y,1510,840,RGB(24,22,21),Bronze);
+            Paint(x+3,y+3,1504,82,RGB(73,24,22));
+            Type(ctx.account.title,x+30,y+10,365,66,Mathf.Min(41,560/Mathf.Max(1,ctx.account.title.Length)),Parchment,serif,TextAnchor.MiddleLeft);
+            Type(ctx.account.period,x+416,y+12,539,62,20,Gold,bold,TextAnchor.MiddleLeft);
+            Chip(x+970,y+26,138,"[   PREV FIGHTER",KeyCode.LeftBracket);
+            Chip(x+1116,y+26,144,"NEXT FIGHTER   ]",KeyCode.RightBracket);
+            Chip(x+1272,y+26,206,"ESC    RETURN",KeyCode.Escape);
+            Paint(x+398,y+110,1,691,Bronze);
+            float step=700f/pages.Length;
+            for(int j=0;j<pages.Length;j++){
+                float t=y+110+step*j;
+                var r=Box(x+21,t,356,step-1);
+                if(i==j||r.Contains(Event.current.mousePosition))
+                    Paint(x+21,t,356,step-1,i==j?RGB(92,49,29):RGB(61,51,41));
+                Type((j+1).ToString("00"),x+32,t,34,step,18,Gold);
+                Type(pages[j].title,x+81,t,288,step,20,i==j?Parchment:Sand,body,TextAnchor.MiddleLeft);
+                Zone(x+21,t,356,step-1,KeyCode.None,-2-j);
+            }
+            x+=442;
+            Type(page.section.ToUpperInvariant(),x,y+110,986,34,19,Gold,bold,TextAnchor.MiddleLeft);
+            Type(page.title,x,y+144,986,68,51,Parchment,serif,TextAnchor.MiddleLeft);
+            Paint(x,y+219,1018,1,Bronze);
+            body.wordWrap=true;
+            Type(page.body,x,y+244,1016,425,25,Parchment,body,TextAnchor.UpperLeft);
+            bool historySource=i<pages.Length-5&&!string.IsNullOrEmpty(ctx.account.reference);
+            Type(page.notes,x,y+685,historySource?750:1016,67,18,Sand,body,TextAnchor.MiddleLeft);
+            if(historySource){
+                Chip(x+765,y+697,241,"O    READ SOURCE",KeyCode.O);
+                if(!string.IsNullOrEmpty(ctx.account.additional))Chip(x+765,y+645,241,"B    SECOND SOURCE",KeyCode.B);
+            }
+            body.wordWrap=false;
+            Paint(x,y+761,1018,1,Bronze);
+            if(i>0)Chip(x,y+781,205,"<    PREVIOUS",KeyCode.PageUp);
+            if(i+1<pages.Length)Chip(x+813,y+781,205,"NEXT    >",KeyCode.PageDown);
+            Type("CHAPTER    "+(i+1)+"    /    "+pages.Length,x+220,y+779,578,39,18,Gold);
         }
         static void Armory(Fighter f){
             float cx=width*.5f,top=height*.5f-251,right=width-364;
@@ -107,6 +151,10 @@ namespace Gladiators
                 for(int j=0;j<2;j++){
                     Stud(cx-108-j*24,113,16,j<ctx.wins?Gold:Bronze);
                     Stud(cx+108+j*24,113,16,j<ctx.losses?Steel:Bronze);
+                }
+                if(ctx.watched!=null){
+                    var sim=ctx.watched;
+                    Type("64 MATCHES     "+sim.wins+"  /  "+sim.losses+(sim.draws>0?"     "+sim.draws+" TIED":""),cx-204,168,408,27,17,Gold,bold,TextAnchor.MiddleCenter,true);
                 }
                 Type("ROUND "+ctx.round,cx-85,138,170,27,17,Sand,bold,TextAnchor.MiddleCenter,true);
             }

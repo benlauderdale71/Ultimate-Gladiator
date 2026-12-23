@@ -6,7 +6,7 @@ for(const p of [
  'ThreadIntegral(t+.5*w,halfWidth)-ThreadIntegral(t-.5*w,halfWidth)',
  'ThreadCoverage(q.x*24,.375,pixel.x*24)', 'ThreadCoverage(q.y*24,.375,pixel.y*24)',
  'thin.x+thin.y-thin.x*thin.y','dot(pixel,float2(1550,2721))','dot(pixel,float2(171,310))',
- 'o.Emission=o.Albedo*.04', 'if(_Role==13)'
+ 'o.Emission=o.Albedo*.024', 'if(_Role==13)'
 ])assert.ok(shader.includes(p),'Missing mantle invariant: '+p);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),frac=x=>x-Math.floor(x);
 const integral=(t,h)=>Math.floor(t)*2*h+clamp(frac(t)-(.5-h),0,2*h);

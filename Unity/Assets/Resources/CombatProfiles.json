@@ -1,0 +1,724 @@
+{
+  "profiles": [
+    {
+      "id": 0,
+      "title": "SPARTAN",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Hold the line",
+          "body": "Thucydides describes Spartan troops advancing at Mantinea to the sound of pipes to preserve their order. The revealing quality is the ability to delay action in company. A veteran could be frightened and still keep his place. The model gives him consistency under pressure, with no assumption that fear disappeared.",
+          "notes": "Historical interpretation     /     Thucydides, 5.70   ·   Leuctra · World History Encyclopedia"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Hold the line",
+          "body": "The weight of the aspis hangs from an arm bent at the elbow while the opposite shoulder works the spear. A long march and repeated high guards tax different muscles. A patient approach conserves the legs, but a sequence of impacts can exhaust the shield arm even when the bearer stands still.",
+          "notes": "Historical interpretation     /     Thucydides, 5.70   ·   Leuctra · World History Encyclopedia"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Hold the line",
+          "body": "His useful information comes from the opposing spear point, the angle of a nearby shield and the movement of companions to his right. In a duel those companions are absent. He waits for the other fighter to cross the limit of the point, makes a small commitment, then restores the barrier before considering a pursuit.",
+          "notes": "Historical interpretation     /     Thucydides, 5.70   ·   Leuctra · World History Encyclopedia"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Hold the line",
+          "body": "Coordinated movement made a line of heavy infantry difficult to disorganize. At Leuctra in 371 BCE a concentrated Theban attack broke the Spartan right and killed King Cleombrotus. The lesson for the arena is local. A fighter forced to turn or recover a trapped point loses much of the security his normal rhythm provides.",
+          "notes": "Historical interpretation     /     Thucydides, 5.70   ·   Leuctra · World History Encyclopedia"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Bronze Horizon",
+          "body": "Composure 5     Stamina 4     Awareness 4     Reaction 3\nTiming 4     Adaptation 3     Pressure 3     Measure 5\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nBronze Horizon     /     Shield turn · level spear",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "title": "SAMURAI",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Wait for the opening",
+          "body": "A late Sengoku retainer has obligations to his lord and witnesses to his conduct. A chance to distinguish himself competes with the duty to stay useful to his unit. The character waits through an invitation he judges premature. Later accounts of an unchanging warrior code cannot tell us what any individual felt.",
+          "notes": "Historical interpretation     /     The Met, Art of the Samurai   ·   Sengoku period · World History Encyclopedia"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Wait for the opening",
+          "body": "Armor shifts on the body with repeated turns. Both hands on a sword help arrest a descending stroke, but staying ready with raised elbows still costs effort. A household veteran may know bow, spear, horse and firearm drill without having spent much time in formal sword duels.",
+          "notes": "Historical interpretation     /     The Met, Art of the Samurai   ·   Sengoku period · World History Encyclopedia"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Wait for the opening",
+          "body": "Watch the opposing hands begin to extend. A sword can change angle while the feet remain just outside measure. This fighter delays the full step until the opponent has spent part of an action, then recovers the point promptly. A feint that draws that step early turns his timing advantage into a long recovery.",
+          "notes": "Historical interpretation     /     The Met, Art of the Samurai   ·   Sengoku period · World History Encyclopedia"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Wait for the opening",
+          "body": "Success in a battle between rival houses depended on reliable retainers, combined weapons and leaders who recognized a change in allegiance or position. The same man loses a great deal when isolated under missiles or kept beyond sword length. The simulation gives him a good reply after a guard, never automatic victory in single combat.",
+          "notes": "Historical interpretation     /     The Met, Art of the Samurai   ·   Sengoku period · World History Encyclopedia"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Evening Bell",
+          "body": "Composure 4     Stamina 4     Awareness 4     Reaction 4\nTiming 5     Adaptation 4     Pressure 3     Measure 4\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nEvening Bell     /     Hilt lift · returning cut",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "NAVY SEAL",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Reassess quickly",
+          "body": "Selection and training emphasize performance under fatigue, cooperation and judgment. The model represents an experienced team member who can abandon an unsuccessful choice. It grants no immunity to panic and makes no claim about an individual operator's private mental health.",
+          "notes": "Historical interpretation     /     US Navy, SEAL careers   ·   Naval Special Warfare, SEAL community"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Reassess quickly",
+          "body": "Water work and prolonged physical conditioning support an endurance assumption. Gear adds heat and weight, while repeated close exchanges tax the forearms and grip differently from a swim or run. The simulation charges those efforts separately from waiting and leaves recovery subject to pressure.",
+          "notes": "Historical interpretation     /     US Navy, SEAL careers   ·   Naval Special Warfare, SEAL community"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Reassess quickly",
+          "body": "Communication normally brings information from other people. Alone, this fighter has to update his view of distance and motion without those reports. The game reduces the delay before he revises a poor decision. It does not translate qualification into superior historical knife fencing.",
+          "notes": "Historical interpretation     /     US Navy, SEAL careers   ·   Naval Special Warfare, SEAL community"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Reassess quickly",
+          "body": "The arena removes the team, planning time and supporting equipment that help make an operation successful. At close range the short game blade gives away substantial reach. Including the game's rifle option changes the underlying question enough that the close-only and full-kit trials should always be reported separately.",
+          "notes": "Historical interpretation     /     US Navy, SEAL careers   ·   Naval Special Warfare, SEAL community"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Black Tide",
+          "body": "Composure 5     Stamina 5     Awareness 5     Reaction 4\nTiming 3     Adaptation 5     Pressure 3     Measure 2\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nBlack Tide     /     Slip step · knife return",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "VIKING",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Press behind the boss",
+          "body": "A crewman's standing depends on the companions who rowed with him and will share the return voyage. Mutual trust makes it plausible that an experienced retainer would stay near his group during a difficult landing. Saga descriptions of rage do not justify an automatic frenzy or freedom from pain.",
+          "notes": "Historical interpretation     /     National Museum of Denmark, Combat   ·   English Heritage, Stamford Bridge"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Press behind the boss",
+          "body": "Rowing and hauling develop a capacity for repeated collective work. A heavy shield held away from the torso and a missed axe cut make different demands. The character is economical in approach but needs a distinct recovery after a large swing. His strength rating cannot cancel that cost.",
+          "notes": "Historical interpretation     /     National Museum of Denmark, Combat   ·   English Heritage, Stamford Bridge"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Press behind the boss",
+          "body": "He reads contact through the boss and watches whether his rival's guard returns high or low. He is more willing to press when that guard has already taken a blow. An axe head that passes through empty space draws the hand off line, briefly opening a window for a shorter action.",
+          "notes": "Historical interpretation     /     National Museum of Denmark, Combat   ·   English Heritage, Stamford Bridge"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Press behind the boss",
+          "body": "Fast travel by water could place a group where it was least expected. At Stamford Bridge in 1066 the Norwegian army itself was surprised. The reversal shows how much warning and concentration mattered. The model therefore rewards an approach under cover and makes a second heavy commitment after a miss a real risk.",
+          "notes": "Historical interpretation     /     National Museum of Denmark, Combat   ·   English Heritage, Stamford Bridge"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Winter Wake",
+          "body": "Composure 4     Stamina 4     Awareness 3     Reaction 3\nTiming 4     Adaptation 3     Pressure 4     Measure 3\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nWinter Wake     /     Boss check · descending axe",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "MONGOL WARRIOR",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Enter and disengage",
+          "body": "An organized withdrawal demands the restraint to keep moving when a rival appears vulnerable. A man who normally receives signals from nearby riders has to make that judgment alone here. The model favors a change of plan after a failed entry over a second immediate charge.",
+          "notes": "Historical interpretation     /     Royal Armouries, Mongol arms   ·   Timothy May, The Military Machine"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Enter and disengage",
+          "body": "Pastoral work and campaigning make long travel plausible. Remounts shared the work of travel with the rider. Converting the endurance of a string of horses into a superhuman running ability would exaggerate this fighter. His intense footwork consumes energy quickly despite an efficient recovery at distance.",
+          "notes": "Historical interpretation     /     Royal Armouries, Mongol arms   ·   Timothy May, The Military Machine"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Enter and disengage",
+          "body": "A mounted veteran learns to attend to closing speed as well as separation. On foot he can still notice a gap widening, but the saber now travels at the speed of his own step. The arena pairs a fast approach with a short recovery behind a small shield. A rival who refuses pursuit can deny the return exchange.",
+          "notes": "Historical interpretation     /     Royal Armouries, Mongol arms   ·   Timothy May, The Military Machine"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Enter and disengage",
+          "body": "The empire's armies combined mobility, scouting and coordinated attacks. A dismounted man has already surrendered several of these advantages. His best chance lies in drawing a long weapon out of position and recognizing the recovery interval. The game removes sustained arrow fire and makes a premature entry costly.",
+          "notes": "Historical interpretation     /     Royal Armouries, Mongol arms   ·   Timothy May, The Military Machine"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Steppe Crescent",
+          "body": "Composure 4     Stamina 4     Awareness 5     Reaction 4\nTiming 4     Adaptation 5     Pressure 4     Measure 3\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nSteppe Crescent     /     Shield pass · saber sweep",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "CRUSADER",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Commit behind armor",
+          "body": "A lord expects a mounted retainer to hold station until the order to move. Reputation might also pull him toward a conspicuous act. The model takes the experienced man who can wait, then commits heavily once he judges the opening genuine. It makes no numerical estimate of faith or courage.",
+          "notes": "Historical interpretation     /     Fordham, Hattin   ·   Armies of the Crusades · World History Encyclopedia"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Commit behind armor",
+          "body": "A coat of mail distributes some weight effectively. A helmet, underlayers and sustained work in the heat still take a toll. A knight accustomed to hours in the saddle may find repeated accelerations on foot unusually expensive. Recovery between attacks is part of his strategy.",
+          "notes": "Historical interpretation     /     Fordham, Hattin   ·   Armies of the Crusades · World History Encyclopedia"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Commit behind armor",
+          "body": "The immediate question is whether an incoming action will end before his longer stroke arrives. He reads extension and retreat, accepts a limited risk behind his protection and avoids spending a second large swing on a rival who has already withdrawn. A change of angle during the windup is difficult to follow.",
+          "notes": "Historical interpretation     /     Fordham, Hattin   ·   Armies of the Crusades · World History Encyclopedia"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Commit behind armor",
+          "body": "At Hattin in 1187 a difficult march, thirst and sustained pressure tore apart the conditions a charge required. One man's armor could do little about the army's condition. In the duel his best moments come early in an ordered exchange. A rival who repeatedly denies contact makes that protection progressively more expensive.",
+          "notes": "Historical interpretation     /     Fordham, Hattin   ·   Armies of the Crusades · World History Encyclopedia"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  The Iron Vow",
+          "body": "Composure 4     Stamina 3     Awareness 3     Reaction 3\nTiming 4     Adaptation 3     Pressure 4     Measure 4\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nThe Iron Vow     /     Rising bind · sword fall",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "ROMAN LEGIONARY",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Close under cover",
+          "body": "A long-service infantryman is accustomed to orders, work details and the scrutiny of his tent companions. Familiarity with an organized routine can steady behavior during confusion. The game interprets that as reliable recovery after an interruption. It cannot replace a neighboring shield or a centurion's command.",
+          "notes": "Historical interpretation     /     British Museum, Legion   ·   Roman legionary · World History Encyclopedia"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Close under cover",
+          "body": "Marching with equipment and then building camp is evidence of a demanding workload. Keeping a scutum high during repeated close exchanges tires the supporting shoulder in another way. Short steps and compact sword movements preserve effort. Constantly turning a heavy board to follow a mobile opponent consumes it.",
+          "notes": "Historical interpretation     /     British Museum, Legion   ·   Roman legionary · World History Encyclopedia"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Close under cover",
+          "body": "Watch the space beside the shield. A man accustomed to a pilum exchange must know when a missile no longer helps and when the gladius can reach. The model gives him a short response once he is covered at close range. Impatience outside it exposes him to a spear without bringing his own edge into play.",
+          "notes": "Historical interpretation     /     British Museum, Legion   ·   Roman legionary · World History Encyclopedia"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Close under cover",
+          "body": "Engineering, standards and trained groups made a legion resilient over a campaign. Separation turns an advantage of the institution into a problem for the individual. The character is strongest when he keeps a rival near the face of the shield. He struggles when successive changes of direction force him to rebuild that position.",
+          "notes": "Historical interpretation     /     British Museum, Legion   ·   Roman legionary · World History Encyclopedia"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  The Eagle's Due",
+          "body": "Composure 5     Stamina 5     Awareness 4     Reaction 4\nTiming 4     Adaptation 3     Pressure 4     Measure 2\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nThe Eagle's Due     /     Scutum check · gladius point",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "ZULU WARRIOR",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Sustain the approach",
+          "body": "An ibutho links a soldier's reputation to men who have lived and served together. The demand to arrive with them can steady an approach or tempt a fighter to continue after the situation changes. The game models commitment to a forward movement without assuming recklessness or an absence of fear.",
+          "notes": "Historical interpretation     /     National Army Museum, Zulu War   ·   National Army Museum, Rorke's Drift"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Sustain the approach",
+          "body": "Long movement on foot across uneven country supports a strong endurance assumption. A horn traveling farther than the center still has to arrive able to fight. He can sustain an approach, though repeated bursts with a large shield drain his reserve faster than a controlled advance.",
+          "notes": "Historical interpretation     /     National Army Museum, Zulu War   ·   National Army Museum, Rorke's Drift"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Sustain the approach",
+          "body": "The ground ahead and the movement of neighboring groups normally matter together. In the arena he watches for a long point that has just passed his shield and commits before it returns. The short spear rewards decisions made early in a small window. Hesitation leaves him stranded outside useful reach.",
+          "notes": "Historical interpretation     /     National Army Museum, Zulu War   ·   National Army Museum, Rorke's Drift"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Sustain the approach",
+          "body": "Isandlwana and Rorke's Drift on the same day in 1879 show how ground, surprise and prepared defenses can alter the outcome. His model is effective once he can keep pressure on an exposed front. A rival who maintains an obstacle of distance can make even a successful approach too expensive to repeat.",
+          "notes": "Historical interpretation     /     National Army Museum, Zulu War   ·   National Army Museum, Rorke's Drift"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Thunder on the Ridge",
+          "body": "Composure 4     Stamina 5     Awareness 4     Reaction 4\nTiming 4     Adaptation 3     Pressure 5     Measure 2\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nThunder on the Ridge     /     Hide turn · short spear",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "RAJPUT",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Answer with the shield",
+          "body": "A Marwar retainer may have to choose between protecting a patron and taking a conspicuous personal risk. The stories told after Dharmat disagree about the honorable choice. The model treats him as alert to a chance to answer a challenge while allowing for the competing demand to remain in control.",
+          "notes": "Historical interpretation     /     University of Michigan, Marwar retainers   ·   Cambridge, Memory of Dharmat"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Answer with the shield",
+          "body": "Time in the saddle, supervision of horses and experience on campaign imply practical knowledge about conserving effort. They give no direct measure of stamina on foot. Repeated changes in the height of a small shield can tire the forearm even when the elbow remains near the body.",
+          "notes": "Historical interpretation     /     University of Michigan, Marwar retainers   ·   Cambridge, Memory of Dharmat"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Answer with the shield",
+          "body": "A compact dhal can move quickly across an opening but covers little if it arrives late. The fighter reads the line of a returning blade and tries to put his shield in its way without freezing the sword hand. An early reaction to a false motion can leave the opposite side exposed.",
+          "notes": "Historical interpretation     /     University of Michigan, Marwar retainers   ·   Cambridge, Memory of Dharmat"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Answer with the shield",
+          "body": "Access to mounts, experienced followers and resources helped sustain a retinue. A succession conflict could divide those assets between rival commanders. On foot, reputation and political influence have little effect. The model rewards a precisely timed reply and penalizes a long chase against a longer weapon.",
+          "notes": "Historical interpretation     /     University of Michigan, Marwar retainers   ·   Cambridge, Memory of Dharmat"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Sun over Marwar",
+          "body": "Composure 4     Stamina 4     Awareness 4     Reaction 4\nTiming 5     Adaptation 4     Pressure 4     Measure 3\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nSun over Marwar     /     Dhal turn · talwar arc",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "PERSIAN IMMORTAL",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Keep the point in line",
+          "body": "Hydarnes' men were entrusted with a difficult movement after a failed frontal assault. The change in assignment suggests a commander could depend on them to follow directions in poor conditions. It tells us little about a particular man's confidence. The character keeps his plan through one setback but can change direction.",
+          "notes": "Historical interpretation     /     Encyclopaedia Iranica, Immortals   ·   Encyclopaedia Iranica, Education"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Keep the point in line",
+          "body": "Greek accounts connect elite Persian upbringing with hunting, riding and weapon skills. A long movement on steep ground calls for pace control and attention to footing. A spear held too far forward fatigues the shoulder. In the game he keeps the point active with relatively small movements between advances.",
+          "notes": "Historical interpretation     /     Encyclopaedia Iranica, Immortals   ·   Encyclopaedia Iranica, Education"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Keep the point in line",
+          "body": "On the mountain path the next turn and the pace of the file would matter more than a distant view. In a duel he attends to the nearest threat and the interval needed to restore his point. The model rewards a timely extension near maximum reach and gives him fewer good options when a rival has already passed it.",
+          "notes": "Historical interpretation     /     Encyclopaedia Iranica, Immortals   ·   Encyclopaedia Iranica, Education"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Keep the point in line",
+          "body": "The pass at Thermopylae frustrated a frontal attack even by selected troops. A different route put the same men in a more useful position. A narrow contest with no lateral option removes that advantage. The fighter needs enough space for a second spear action after the first is deflected.",
+          "notes": "Historical interpretation     /     Encyclopaedia Iranica, Immortals   ·   Encyclopaedia Iranica, Education"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  King's Standard",
+          "body": "Composure 4     Stamina 4     Awareness 4     Reaction 3\nTiming 4     Adaptation 4     Pressure 3     Measure 5\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nKing's Standard     /     Long guard · spear extension",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "AZTEC JAGUAR",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Exploit a broken rhythm",
+          "body": "Recognition for taking captives could make a decisive encounter a public achievement. Shared captures and witnesses also gave experienced fighters reason to watch their companions. The arena substitutes a lethal objective, removing the historical incentive to preserve a living captive. That changes what success means.",
+          "notes": "Historical interpretation     /     Aztec Warfare · World History Encyclopedia   ·   Getty, Florentine Codex XII"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Exploit a broken rhythm",
+          "body": "Travel with loads and service alongside older fighters offer credible preparation for sustained effort. A wooden weapon carrying brittle inserts calls for control of contact as well as acceleration. The model allows forceful entries but imposes a recovery after moving the whole weapon through a broad arc.",
+          "notes": "Historical interpretation     /     Aztec Warfare · World History Encyclopedia   ·   Getty, Florentine Codex XII"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Exploit a broken rhythm",
+          "body": "The warrior must distinguish a shield being drawn aside from an apparent opening supported by another man. He moves promptly when his opponent is still recovering. The model takes away the help available in making a capture and lets an opponent exploit an early commitment.",
+          "notes": "Historical interpretation     /     Aztec Warfare · World History Encyclopedia   ·   Getty, Florentine Codex XII"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Exploit a broken rhythm",
+          "body": "Imperial campaigns drew on allied forces, tribute and transport. During the siege of Tenochtitlan waterways, disease, hunger and shifting alliances changed the possibilities for defenders. The game isolates the close encounter. It cannot attribute the defeat of a state to the effectiveness of one cutting edge.",
+          "notes": "Historical interpretation     /     Aztec Warfare · World History Encyclopedia   ·   Getty, Florentine Codex XII"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Spotted Sun",
+          "body": "Composure 4     Stamina 4     Awareness 4     Reaction 4\nTiming 4     Adaptation 4     Pressure 5     Measure 3\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nSpotted Sun     /     Shield rise · obsidian arc",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "MĀORI WARRIOR",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Change the working end",
+          "body": "Action on behalf of a community carries obligations beyond personal display. The character balances initiative with restraint, reflecting instruction that includes defense and judgment. His particular ancestry and beliefs remain unspecified. There is no reason to assign one temperament to all toa.",
+          "notes": "Historical interpretation     /     Te Ara, Taiaha   ·   Te Ara, Mau rākau"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Change the working end",
+          "body": "Practice with partners using lighter implements gives repeated opportunities to read motion. A full-length taiaha demands control at both ends and the ability to settle the body after a turn. The game rewards changes of rhythm with short pauses and charges more effort for repeated broad movements.",
+          "notes": "Historical interpretation     /     Te Ara, Taiaha   ·   Te Ara, Mau rākau"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Change the working end",
+          "body": "A watcher attracted to the carved head can lose track of the opposite end. The wielder must also read the feet, hands and gaze of a rival. The model distinguishes noticing a shift from acting on it. He can recognize an early cue yet wait before changing the distance, a useful answer to a feint.",
+          "notes": "Historical interpretation     /     Te Ara, Taiaha   ·   Te Ara, Mau rākau"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Change the working end",
+          "body": "A long staff works best with ground for both ends to move. Pā, vegetation and crowds impose other constraints. The spread of firearms changed the distance at which danger could arrive. For the individual here, losing room or being pressed while recovering the far end is a greater problem than a simple comparison of speed suggests.",
+          "notes": "Historical interpretation     /     Te Ara, Taiaha   ·   Te Ara, Mau rākau"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Turning Tide",
+          "body": "Composure 4     Stamina 4     Awareness 5     Reaction 5\nTiming 5     Adaptation 4     Pressure 3     Measure 4\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nTurning Tide     /     Arero feint · blade return",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "MAMLUK",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Break away and return",
+          "body": "Patronage and shared education could give freed soldiers enduring ties to their training companions. Those bonds might compete with the interests of a ruler. The game interprets long practice together as confidence in changing tasks. The individual's experience of enslavement and loyalty cannot be reduced to a score.",
+          "notes": "Historical interpretation     /     British Library, Add MS 23488   ·   The Met, Mamluk rule"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Break away and return",
+          "body": "Furūsiyya combined care of the horse with riding, exercises and weapons knowledge. A veteran has experience judging when his mount is tiring and when a formation is ready to make another pass. On foot he shoulders the full energy cost himself. He benefits from disengagement more than continuous rushing.",
+          "notes": "Historical interpretation     /     British Library, Add MS 23488   ·   The Met, Mamluk rule"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Break away and return",
+          "body": "His attention shifts between a nearby opponent and the route out of the encounter. A passing cut has a narrow useful interval. The model looks for a change in closing speed, allows one committed action, then tries to recover far enough away to reconsider. A failed return may leave him open to a much shorter blade.",
+          "notes": "Historical interpretation     /     British Library, Add MS 23488   ·   The Met, Mamluk rule"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Break away and return",
+          "body": "At ‘Ayn Jalut coordinated action helped the Mamluks defeat a Mongol field force. The game removes scouting, mounted archery and the ability to move a reserve. The saber fighter keeps his practice in transitions. Being held at a distance he cannot change takes away a central part of that advantage.",
+          "notes": "Historical interpretation     /     British Library, Add MS 23488   ·   The Met, Mamluk rule"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Crescent Return",
+          "body": "Composure 4     Stamina 4     Awareness 5     Reaction 4\nTiming 5     Adaptation 5     Pressure 3     Measure 3\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nCrescent Return     /     Passing step · saber return",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "HIGHLANDER",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Make one swing count",
+          "body": "A household follower's standing depended partly on keeping faith with people beside him. A succession dispute might put related families on opposite sides. The character waits through an uncertain approach, then commits when a companion might have expected him to hold his place. A missed effort takes time to overcome.",
+          "notes": "Historical interpretation     /     Historic Environment Scotland, Loch Lochy   ·   Fitzwilliam Museum, Claymore"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Make one swing count",
+          "body": "Travel on foot and by boat gave fighting men useful conditioning. Neither predicts how long an individual can arrest and redirect a large sword at speed. The rear hand helps control the point. Both forearms tire if the blade has to be hauled repeatedly back from an empty swing.",
+          "notes": "Historical interpretation     /     Historic Environment Scotland, Loch Lochy   ·   Fitzwilliam Museum, Claymore"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Make one swing count",
+          "body": "The question is whether the space beyond the blade will remain clear while the opponent moves. A turn begun late can consume the entire opening. The model favors an earlier decision at longer range and a measured recovery. It reduces the chance of an instant second effort when the rival gets inside.",
+          "notes": "Historical interpretation     /     Historic Environment Scotland, Loch Lochy   ·   Fitzwilliam Museum, Claymore"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Make one swing count",
+          "body": "At Loch Lochy a confined route and a sudden change of front affected which men could reach the fight. A long blade needs usable ground, particularly at the sides. A fighter who manages the approach can dominate an interval. A sudden interruption during the windup can take away his single best opportunity.",
+          "notes": "Historical interpretation     /     Historic Environment Scotland, Loch Lochy   ·   Fitzwilliam Museum, Claymore"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Lochside Oath",
+          "body": "Composure 4     Stamina 3     Awareness 3     Reaction 3\nTiming 4     Adaptation 3     Pressure 4     Measure 5\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nLochside Oath     /     High guard · crossing sweep",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "MING GUARD",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Cover a narrow opening",
+          "body": "Qi Jiguang expected the front man of a small unit to carry out an assigned role while others depended on him. The model treats restraint as a skill and lets him decline a poor opening. It does not assume every soldier registered under the Ming guard system received the same intensive instruction.",
+          "notes": "Historical interpretation     /     Academy of Chinese Studies, Qi Jiguang   ·   Cambridge, Ming military service"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Cover a narrow opening",
+          "body": "Qi recruited many men accustomed to agricultural labor and emphasized repeated group drill. The costliest mistake for a short-blade man could be to run so far ahead that support vanished. In the game he conserves energy in short advances and quick returns. Prolonged isolated pursuit is a weaker use of his experience.",
+          "notes": "Historical interpretation     /     Academy of Chinese Studies, Qi Jiguang   ·   Cambridge, Ming military service"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Cover a narrow opening",
+          "body": "He normally needs to know where the shield edge, brush and supporting spear points will be. In the arena he transfers that attention to the boundary between his own blade and the opposing weapon. A brief interruption of an incoming movement creates the response he prefers. A long reach outside that boundary can keep him waiting.",
+          "notes": "Historical interpretation     /     Academy of Chinese Studies, Qi Jiguang   ·   Cambridge, Ming military service"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Cover a narrow opening",
+          "body": "Qi's victories around Taizhou in 1561 depended on local recruitment and coordinated weapons. The player sees only one of those weapons. The model makes him effective at reclaiming an opening quickly yet vulnerable to an opponent who can dictate the interval without entering the space a short blade covers.",
+          "notes": "Historical interpretation     /     Academy of Chinese Studies, Qi Jiguang   ·   Cambridge, Ming military service"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Nine Bells",
+          "body": "Composure 5     Stamina 4     Awareness 5     Reaction 4\nTiming 5     Adaptation 3     Pressure 3     Measure 3\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nNine Bells     /     Short parry · dao return",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "JANISSARY",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Work inside the guard",
+          "body": "A company could be a man's military home and a link to work, family and political allies. The roster chooses a serving veteran accustomed to crowded duties. A name on a pay roll alone would not support that choice. His calm at short distance is a hypothesis about experience in this particular role.",
+          "notes": "Historical interpretation     /     Janissaries · Encyclopedia.com   ·   University of Birmingham, Istanbul Janissaries"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Work inside the guard",
+          "body": "Hours of duty, interrupted rest and carrying equipment test different reserves from a brief burst of effort. The model gives the short blade an economical return and lets the man recover when a rival backs away. Repeated attempts to cross a spear's reach still consume his energy rapidly.",
+          "notes": "Historical interpretation     /     Janissaries · Encyclopedia.com   ·   University of Birmingham, Istanbul Janissaries"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Work inside the guard",
+          "body": "In confined ground a short blade can be ready while a longer weapon is still turning. He watches for a change of line and tries to move with it. His response can be prompt without offering much protection to his fingers. Opponents who stay outside his useful range can defeat that timing entirely.",
+          "notes": "Historical interpretation     /     Janissaries · Encyclopedia.com   ·   University of Birmingham, Istanbul Janissaries"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Work inside the guard",
+          "body": "The corps once offered a ruler organized household infantry. Its urban influence also made its destruction a political objective in 1826. That end has little bearing on the skill of a veteran with a yataghan. In the arena his most serious limitation is the distance he has to cross without a large shield.",
+          "notes": "Historical interpretation     /     Janissaries · Encyclopedia.com   ·   University of Birmingham, Istanbul Janissaries"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Embers of the Gate",
+          "body": "Composure 4     Stamina 3     Awareness 4     Reaction 4\nTiming 4     Adaptation 4     Pressure 4     Measure 2\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nEmbers of the Gate     /     Low guard · rising yataghan",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "MUSKETEER",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Invite the extension",
+          "body": "A guard trusted with a prisoner or a royal escort needs discretion and control of his response. Public honor might encourage a challenge that duty requires him to avoid. This character favors a deliberate invitation over a rush. The fictional image of an impulsive duelist is a poor measure of service experience.",
+          "notes": "Historical interpretation     /     Musée de l'Armée, Musketeers   ·   Musée de l'Armée, Maastricht"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Invite the extension",
+          "body": "Riding, handling a firearm and fencing give different forms of exercise. Holding the point steady for a long time taxes the sword arm. Repeated lunges place considerable work on the legs, especially in recovery. The model lets him economize with small changes in measure until an opening appears.",
+          "notes": "Historical interpretation     /     Musée de l'Armée, Musketeers   ·   Musée de l'Armée, Maastricht"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Invite the extension",
+          "body": "The relevant cue may be a shift in the other hand before a foot leaves the ground. A practiced fencer can wait until an extension leaves less freedom to turn, then answer within a narrow interval. The model treats that as precise timing with imperfect judgment. A rival who shortens the first action can draw the reply.",
+          "notes": "Historical interpretation     /     Musée de l'Armée, Musketeers   ·   Musée de l'Armée, Maastricht"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Invite the extension",
+          "body": "The company combined mobility on horseback with service on foot. At Maastricht in 1673 the royal army succeeded while an experienced commander died. Skill in a private fencing exchange did little to remove the hazards of a siege. In a duel the most dangerous moment for this fighter is a missed extension with no room to withdraw.",
+          "notes": "Historical interpretation     /     Musée de l'Armée, Musketeers   ·   Musée de l'Armée, Maastricht"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  The King's Silence",
+          "body": "Composure 4     Stamina 3     Awareness 4     Reaction 5\nTiming 5     Adaptation 4     Pressure 2     Measure 5\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nThe King's Silence     /     Point feint · long lunge",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "NUBIAN SPEARMAN",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Recover behind the rim",
+          "body": "An extended campaign along a contested frontier gives reason to value patience and coordination. No surviving account gives the ordinary Kushite infantryman's private fears or motives. The model chooses a soldier who can hold a post under pressure. Confidence in that behavioral reconstruction is low.",
+          "notes": "Historical interpretation     /     Sudan & Nubia, Wilkins and Rose   ·   British Museum, Augustus at Meroë"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Recover behind the rim",
+          "body": "Travel between river positions demands attention to water and the condition of companions. Maintaining a forward spear while carrying a substantial shield taxes the shoulders. He rests the weapon between short commitments and avoids repeated high-speed pursuits. Exact shield weight and length of service are unknown.",
+          "notes": "Historical interpretation     /     Sudan & Nubia, Wilkins and Rose   ·   British Museum, Augustus at Meroë"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Recover behind the rim",
+          "body": "He watches the space beyond the shield and whether a rival can cross it before the point returns. The model makes a compact return more attractive than a large second thrust. A quick change in direction can expose the time needed to turn the shield. Those choices follow physical constraints, with no claim of a surviving manual.",
+          "notes": "Historical interpretation     /     Sudan & Nubia, Wilkins and Rose   ·   British Museum, Augustus at Meroë"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Recover behind the rim",
+          "body": "The campaign with Rome brought an incursion into Egypt, a severe counterattack and a negotiated frontier. It offers little evidence for a personal victory rate. The character performs best where reach gives him time for a second decision. Losing room behind the shaft can undo that advantage in a single exchange.",
+          "notes": "Historical interpretation     /     Sudan & Nubia, Wilkins and Rose   ·   British Museum, Augustus at Meroë"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Nile at Dusk",
+          "body": "Composure 4     Stamina 4     Awareness 4     Reaction 3\nTiming 4     Adaptation 3     Pressure 3     Measure 5\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nNile at Dusk     /     Rim check · spear return",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "ONNA-BUGEISHA",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Control the outer arc",
+          "body": "Takeko's decision to lead women toward the castle is evidence of initiative in an emergency. It cannot establish a private desire for death or the absence of fear. The arena fighter acts on her own judgment and remains willing to alter an approach. The model gives no bonus for a romanticized last stand.",
+          "notes": "Historical interpretation     /     Aizubange, Nakano Takeko   ·   Kotobank, Nakano Takeko"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Control the outer arc",
+          "body": "Expertise with the naginata supports a claim about coordination. Evidence for extended campaigning is much thinner. The character spends effort to stop the blade after a miss, uses the separation of her hands to recover it, and benefits from quieter intervals. A short performance cannot tell us her aerobic capacity.",
+          "notes": "Historical interpretation     /     Aizubange, Nakano Takeko   ·   Kotobank, Nakano Takeko"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Control the outer arc",
+          "body": "Her attention must cover the line of the approaching opponent and the clearance available behind her. A small change at the hands redirects a relatively distant edge. She waits for a committed step and uses the longer measure. A sudden obstruction or feint can consume the space and time needed to turn it.",
+          "notes": "Historical interpretation     /     Aizubange, Nakano Takeko   ·   Kotobank, Nakano Takeko"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Control the outer arc",
+          "body": "The fighting at Aizu put a skilled polearm practitioner in the path of gunfire. Her fatal wound gives no basis for ranking her below an opponent with a sword. In the close-only model, repeated changes of range and a rival who enters while the blade is passing are the threats that matter.",
+          "notes": "Historical interpretation     /     Aizubange, Nakano Takeko   ·   Kotobank, Nakano Takeko"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Autumn at Aizu",
+          "body": "Composure 4     Stamina 3     Awareness 4     Reaction 4\nTiming 5     Adaptation 4     Pressure 3     Measure 5\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nAutumn at Aizu     /     Shaft turn · crescent sweep",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "AGOJIE",
+      "chapters": [
+        {
+          "title": "Judgment under pressure",
+          "section": "Combat profile  /  Keep the pressure close",
+          "body": "Shared drill and service in the royal household could give a unit a strong collective identity. Women reached that household by different paths, including coercion. The model chooses an experienced close fighter accustomed to continuing with companions under stress. It assigns no common private motive to the corps.",
+          "notes": "Historical interpretation     /     Smithsonian, Women of Dahomey   ·   Smithsonian, History of the Agojie"
+        },
+        {
+          "title": "Experience and stamina",
+          "section": "Combat profile  /  Keep the pressure close",
+          "body": "Observers describe endurance displays and demanding exercises, some staged to impress outsiders. The game assumes good conditioning while allowing repeated advances and forceful changes of direction to drain it. Rapid recovery after an economical action is different from being able to sustain a sprint indefinitely.",
+          "notes": "Historical interpretation     /     Smithsonian, Women of Dahomey   ·   Smithsonian, History of the Agojie"
+        },
+        {
+          "title": "Awareness and timing",
+          "section": "Combat profile  /  Keep the pressure close",
+          "body": "Timing an approach depends on the position of companions and the instant a defender's attention shifts. Alone, she looks for a pause after a longer weapon has committed. A short, early return lets her continue when she reaches useful distance. A false opening that leaves her outside the blade's range is costly.",
+          "notes": "Historical interpretation     /     Smithsonian, Women of Dahomey   ·   Smithsonian, History of the Agojie"
+        },
+        {
+          "title": "Success and setbacks",
+          "section": "Combat profile  /  Keep the pressure close",
+          "body": "Repeated setbacks at Abeokuta and later resistance to French conquest show the limits of sustained commitment against protected positions and gunfire. Those defeats cannot measure her speed in a duel. The simulation rewards pressure that maintains contact and penalizes unsuccessful entries, especially against a fresh longer weapon.",
+          "notes": "Historical interpretation     /     Smithsonian, Women of Dahomey   ·   Smithsonian, History of the Agojie"
+        },
+        {
+          "title": "Simulation assumptions",
+          "section": "Last Measure  /  Leopard's Return",
+          "body": "Composure 4     Stamina 5     Awareness 4     Reaction 4\nTiming 4     Adaptation 3     Pressure 5     Measure 2\n\nEach value runs from 1 to 5. Pressure sets willingness to close. Measure sets preferred distance. The other values affect decisions during an exchange. These estimates describe the game. Historical sources give no comparable measurements.\n\nLeopard's Return     /     Running check · returning cut",
+          "notes": "A decisive second round win unlocks the ending. A points decision closes the match without it."
+        }
+      ]
+    }
+  ]
+}

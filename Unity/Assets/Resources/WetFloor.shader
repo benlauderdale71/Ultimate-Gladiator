@@ -39,7 +39,7 @@ Shader "Gladiators/WetFloor" {
     float ripple=sin(world.y*270+_ArenaTime*2)*sin(world.x*57+world.y*17+_ArenaTime*.8);
     // Rain rings spread on the boards in world units. Fade out at
     // cell boundaries and at the end of a drop's lifetime.
-    float rain=abs(_Venue-1)<.5?1:0;
+    float rain=(_Venue==1||_Venue==11)?1:0;
     float2 grid=world*float2(4.5,10.5);
     float2 seed=frac(sin(float2(dot(floor(grid),float2(18.3,63.7)),dot(floor(grid),float2(29.2,7.4))))*1571);
     float age=frac(_ArenaTime*1.47+seed.x);

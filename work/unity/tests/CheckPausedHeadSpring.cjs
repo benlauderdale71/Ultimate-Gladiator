@@ -6,7 +6,7 @@ for(const p of [
  'headFollow+=target-headTarget','headTarget=target',
  'carriedHead=target-correction+headCorrection',
  'Vector3 speed=(target-headTarget)/dt',
- 'torsoCorrection=headCorrection-Vector3.ClampMagnitude(headCorrection*.35f,.028f)'
+ 'var follow=headCorrection+settling','torsoCorrection=follow-Vector3.ClampMagnitude(follow*.35f,.028f)'
 ])assert.ok(source.includes(p),'Missing head spring invariant: '+p);
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k);
 const close=(a,b)=>assert.ok(a.every((x,i)=>Math.abs(x-b[i])<1e-9));
