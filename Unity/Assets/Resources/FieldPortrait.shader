@@ -18,7 +18,7 @@ Shader "Gladiators/FieldPortrait" {
       #pragma target 4.0
       #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
       #include "WarriorPass.cginc"
-      float _Dress,_Uniform;
+      float _Dress,_Uniform; sampler2D _StudioLinenN;
       float grainField(float2 p){
           float3 v=frac(float3(p.xyx)*float3(.1031,.11369,.13787));
           v+=dot(v,v.yzx+19.19);
@@ -134,6 +134,10 @@ Shader "Gladiators/FieldPortrait" {
           a*=1+exposed*((.093*wear+.065*threadNoise)*float3(1,.47,.31)+.064*fineGrain);
           // Restore edge contrast on very dark textiles without lifting the blacks.
           a+=fabric*float3(.012,.015,.021)*smoothstep(.002,.045,a.g)*(1-smoothstep(.045,.15,a.g));
+          float2 microUV=bind.xy+bind.z*float2(.47,-.31);
+          float2 microSkin=tex2D(_StudioPores,microUV*8.6).rg*2-1;
+          float2 microWeft=tex2D(_StudioLinenN,microUV*3.1).rg*2-1;
+          bump+=microSkin*exposed*(1-metal)*.42+microWeft*fabric*.32;
           float3 normal=normalize(n*max(.38,s.z)+bump.x*u+bump.y*b);
           float3 light;
           float shadow=min(SHADOW_ATTENUATION(v),proximity11(v.screen,v.view,key10()));

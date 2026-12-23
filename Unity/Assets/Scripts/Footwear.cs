@@ -52,12 +52,15 @@ namespace Gladiators {
                 for(int i=0;i<count;i+=3){
                     tri[i]=reader.ReadUInt16();tri[i+2]=reader.ReadUInt16();tri[i+1]=reader.ReadUInt16();
                 }
+                var historic=fighter.id==3?DressHedeby(ref paint,ref tri):null;
                 shoes=new Mesh{name="Fitted footwear"};
                 shoes.MarkDynamic();shoes.vertices=shoeBind;shoes.SetUVs(1,shoeBind);
                 FitPattern();
+                if(historic!=null)shoes.uv3=historic;
                 shoes.colors32=paint;shoes.triangles=tri;
                 shoes.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
                 bootMaterial=new Material(Resources.Load<Shader>("BootLeather"));
+                bootMaterial.SetFloat("_Hedeby",historic!=null?1:0);
                 var child=DesktopAssets.Part(root,"Footwear",shoes,bootMaterial);
                 bootRenderer=child.GetComponent<MeshRenderer>();
             }

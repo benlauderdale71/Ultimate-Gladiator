@@ -104,6 +104,7 @@ namespace Gladiators
             eye.farClipPlane=24;
             eye.depthTextureMode=DepthTextureMode.Depth;
             floorPass=eye.gameObject.AddComponent<WetFloor>();
+            StudioArt.Bind();
             fx=new ArenaEffects(transform,eye);
             ApplyQuality();
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;
@@ -161,7 +162,7 @@ namespace Gladiators
         }
         void Choose()
         {
-            watched=null;duel=null; paused=practice=dummyGuard=slow=false;
+            ExitFilm();watched=null;duel=null; paused=practice=dummyGuard=slow=false;
             fx.Reset();demoAge=-1;intro=result=0;Readout="";
             input=default(InputFrame); accumulator=0;
             if(left==null || left.fighter.id!=player) {
@@ -175,7 +176,7 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
         }
-        float shotSize, shotCentre;
+        
         internal MatchTrials watched;
         internal void WatchMatch(){
             watched=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
@@ -199,10 +200,12 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
             intro=drill?28:66;result=0;
+            if(simulate)EnterFilm();else ExitFilm();
             input=default;accumulator=0;paused=false;
         }
         void Impact(Duel.ContactReport h){
             pendingContacts.Add(h);
+            if(inFilm)impactTime=elapsed;
             (h.target==duel.left?left:right).Respond(h,true);
             (h.source==duel.left?left:right).Respond(h,false);
             if(!h.blocked&&gore>0){
@@ -233,10 +236,11 @@ namespace Gladiators
         }
         void StepDuel(){
             if(duel.finished){
+                if(inFilm&&result>0)duel.RecoverAfterDuel();
                 if(result>0&&--result==0&&!Ended){round++;StartMatch(false,false);}
                 return;
             }
-            if(intro>0){if(--intro==0)fx.Tone(470);return;}
+            if(intro>0){if(--intro==0&&!inFilm)fx.Tone(470);return;}
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR
             if(!verifying)
 #endif
@@ -252,7 +256,7 @@ namespace Gladiators
             input=default;
             if(duel.finished){
                 if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
-                result=105;fx.Tone(225,.6f);
+                result=105;if(!inFilm)fx.Tone(225,.6f);
             }
         }
         void Sound(Combatant p,float distance){
@@ -305,18 +309,7 @@ namespace Gladiators
                 y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
                 if(left.ShowPortrait&&zoom!=0)y=face.y+(zoom==2?.014f:-.287f);
             }
-            if(!menu && duel.simulation){
-                float a=left.root.localPosition.x,b=right.root.localPosition.x;
-                float centre=(a+b)*.5f;
-                float span=Mathf.Abs(b-a)*.5f+(duel.finished?1.48f:1.05f);
-                float size=Mathf.Max(span/aspect,1.32f+Mathf.Max(duel.left.y,duel.right.y)*.5f);
-                if(intro>0)size+=.49f*intro/66f;
-                if(shotSize==0){shotSize=size;shotCentre=centre;}
-                float ease=1-Mathf.Exp(-dt*3.7f);
-                shotCentre=Mathf.Lerp(shotCentre,centre,ease);
-                shotSize=Mathf.Max(Mathf.Lerp(shotSize,size,ease),(span+Mathf.Abs(centre-shotCentre))/aspect);
-                halfH=shotSize;x=shotCentre;y=halfH*.72f;
-            }
+            if(inFilm)StagePair(dt);
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x,y,-7);
             // The floor line and scenery share one permanent arena coordinate system.
@@ -337,8 +330,9 @@ namespace Gladiators
                 }
                 pendingContacts.Clear();
             }
-            FootShadows(left,0,true);
-            FootShadows(right,2,!armory);
+            FootShadows(left,0,!inFilm);
+            FootShadows(right,2,!armory&&!inFilm);
+            fx.film=inFilm;fx.filmAxis=axisAngle;
             fx.Begin(clock,dt,fighterClock,armory,grade==2||reduced);
             if(!menu){
                 fx.Trail(duel.left,left,0,projection,hitStop?0:Alpha);
@@ -360,7 +354,8 @@ namespace Gladiators
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
             lamps[0].shadowCustomResolution=grade==3?4096:grade==1?3072:-1;
             lamps[0].shadowBias=grade==3?.009f:.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.82f;
-            floorPass.enabled=!armory&&!reduced&&grade!=2;
+            if(inFilm)Direct(dt);
+            floorPass.enabled=!inFilm&&!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }
         // A shared material stays resident, while each shadow receives its own opacity.
@@ -442,6 +437,7 @@ namespace Gladiators
             float height=actor==null?0:Mathf.Lerp(last.y,actor.y,Alpha)*DrawScale;
             if(actor!=null)x=PositionX(VisualX(last));
             float scale=view.fighter.stature;
+            view.filmGuard=inFilm?duel.Stance(actor):0;view.filmWear=inFilm?duel.Fatigue(actor):0;
             view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory&&view.fighter.id<20&&view.fighter.id!=4&&view.fighter.id!=17;
             view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;
             view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
@@ -464,6 +460,7 @@ namespace Gladiators
                 yaw=side*PortraitYaw(view);
             }
             if(turn)yaw+=180;
+            if(inFilm)yaw+=side*view.filmGuard*(view.fighter.unarmed?10f:4f);
             view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,yaw,0);
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
@@ -471,7 +468,7 @@ namespace Gladiators
                 else if(clip==9&&view.FoldOnHit&&!view.classic&&!view.illustrated)clip=0;
                 else if(actor.dash>0&&actor.attack==null&&actor.stun==0)clip=10;
                 else if(actor.attack?.finisher!=null)clip=actor.attack.finisher==actor.fighter.combos[0]?12:13;
-                else if(clip==0&&distant)clip=14;
+                else if(clip==0&&distant&&(!inFilm||actor.fighter.distance.kind=="bullet"))clip=14;
             }
             if(armory)clip=demoAge>=0?demoClip:pose;
             float phase=Mathf.Repeat(fighterClock*60/view.Ticks(clip)+(side<0?.31f:0),1);
@@ -533,7 +530,7 @@ namespace Gladiators
         void OnDestroy()
         {
             CloseUhd();
-            left?.Dispose();right?.Dispose();fx?.Dispose();ArenaHud.Release();
+            left?.Dispose();right?.Dispose();fx?.Dispose();ArenaHud.Release();StudioArt.Release();ReleaseCinema();
             Destroy(photo);Destroy(backdrop);Destroy(shade);
         }
     }

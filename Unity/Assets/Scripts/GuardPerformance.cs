@@ -71,6 +71,17 @@ namespace Gladiators {
                 free=.29f*free+custom[5]*(.93f+.52f*check-.38f*beat)-.67f*inhale;
             }
             float f=guardBlend*(1-.53f*moveWeight);
+            if(filmGuard>0||filmWear>0){
+                float lateral=fighter.unarmed?1.4f:fighter.stats.armor>65?.58f:1;
+                float pressure=filmGuard*lateral;
+                float breathRate=2.2f+filmWear*2.4f+fighter.stats.agility*.005f;
+                float pulse=Mathf.Sin(stanceTime*breathRate);
+                arm+=f*(pressure*6.8f-filmWear*4.6f);
+                off+=f*(pressure*5.3f+1.8f*pulse);
+                bend+=f*(pressure*3.8f+filmWear*4.2f);
+                turnGoal+=f*pressure*(fighter.unarmed?8:3.6f);
+                goal+=f*new Vector3(.014f*pressure,-.028f*pressure-.011f*filmWear+.005f*pulse,.009f*pulse);
+            }
             arm+=(cut.main+blade)*f;off+=(cut.off+free)*f;
             bend-=cut.lean*f;turnGoal+=(cut.turn+twistGuard)*f;
             goal+=new Vector3(x+cut.lean*2,y,z)*(.001f*f);

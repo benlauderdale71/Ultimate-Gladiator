@@ -13,7 +13,7 @@ Shader "Gladiators/Fibres" {
             #include "UnityCG.cginc"
             float _Venue;
             #include "Lighting.cginc"
-            sampler2D _MainTex;
+            sampler2D _MainTex,_StudioStrands,_StudioGloss;
             struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 hair:TEXCOORD1;float3 tangent:TEXCOORD2; };
             Out vert(appdata_full v){
                 Out o;o.pos=UnityObjectToClipPos(v.vertex);o.uv=v.texcoord.xy;o.hair=v.texcoord1.xyz;
@@ -71,9 +71,14 @@ Shader "Gladiators/Fibres" {
                 fiber+=back*scatter*(.013+.037*family)*root*root;
                 float medulla=smoothstep(.03,.74,i.hair.x);
                 fiber*=lerp(.78,1.05,medulla)*(.89+.18*clump);
+                float2 cardUV=float2(frac(i.uv.x*5+.14*i.hair.y),saturate(i.hair.x));
+                float4 card=tex2D(_StudioStrands,cardUV);
+                float grainLoss=tex2D(_StudioGloss,cardUV).r;
+                fiber*=.87+.25*card.a+.17*card.r;
+                fiber+=sheen*card.a*(1-grainLoss)*half3(.065,.045,.027);
                 float coverage=1-.58*smoothstep(.64,1,i.hair.x);
                 if(cutout)discard;
-                return half4(fiber,coverage);
+                return half4(fiber,coverage*lerp(.76,1,card.a));
             }
             ENDCG
         }

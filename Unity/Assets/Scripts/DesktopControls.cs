@@ -361,9 +361,14 @@ namespace Gladiators
             if(paused)dt=0;
             if(slow)dt*=.5f;
             if(duel!=null&&duel.simulation){
-                if(duel.finished&&result>76)dt*=.38f;
-                else if(!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<=14 &&
-                    (duel.left.attack!=null||duel.right.attack!=null))dt*=.72f;
+                // Ease into the final blow, then let the body settle in real time.
+                float tempo=duel.finished?Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,(105-result)/40f)):
+                    intro>0?1f:.84f;
+                if(!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){
+                    var strike=duel.left.attack??duel.right.attack;
+                    if(strike!=null)tempo-=.23f*Mathf.Clamp01(1-Mathf.Abs(strike.hit-strike.age)/8f);
+                }
+                dt*=tempo;
             }
             if(duel!=null){
                 accumulator+=dt;

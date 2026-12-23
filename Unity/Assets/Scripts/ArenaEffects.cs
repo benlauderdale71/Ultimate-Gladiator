@@ -189,10 +189,11 @@ namespace Gladiators
             float u=Mathf.Clamp01(Mathf.Min(t,1-t)/width);
             return u*u*(3-2*u);
         }
+        internal bool film;internal float filmAxis;
         public void Begin(float clock,float dt,float motionClock,bool preview,bool low){
             traceClock=motionClock;
             Shader.SetGlobalFloat("_ArenaTime",clock);
-            stage.gameObject.SetActive(!preview);
+            stage.gameObject.SetActive(!preview&&!film);
             float scale=venue==1?.678f:.42f;
             stage.localScale=Vector3.one*scale;
             stage.localPosition=new Vector3(0,1.135f*scale+.15f,2.26f-5.7f*scale);
@@ -289,7 +290,7 @@ namespace Gladiators
             var style=profiles[p.fighter.Rig];
             var tint=style.hot;tint.a=.56f;
             if(a!=traced[i]){traced[i]=a;count[i]=0;}
-            if(a!=null&&!a.ranged&&!p.fighter.unarmed){
+            if(!film&&a!=null&&!a.ranged&&!p.fighter.unarmed){
                 bool heavy=a.finisher!=null||a.special!=null;
                 int beat=0;
                 while(beat+1<a.Count&&a.age>(a.Beat(beat)+a.Beat(beat+1))/2)beat++;
@@ -343,7 +344,7 @@ namespace Gladiators
                 float shotY=(z.y*110f+33+Mathf.Sin(z.angle)*subframe*z.speed)/197f;
                 Projectile(z,tint,shotX,shotY,subframe);
                 if(z.age<4&&z.kind=="bullet"){
-                    var origin=new Vector3(model.Tip.x,model.Tip.y,-.65f);
+                    var origin=film?model.Tip:new Vector3(model.Tip.x,model.Tip.y,-.65f);
                     Dot(origin,Vector2.right*.34f,.23f,new Color(1.9f,1.1f,.35f,.88f),1);
                     Dot(origin,Vector2.right*.09f,.29f,Color.white,1);
                 }
@@ -351,6 +352,7 @@ namespace Gladiators
         }
         void Projectile(Projectile shot,Color tint,float x,float y,float subframe){
             string k=shot.kind;var p=new Vector3(x,y,-.53f);
+            if(film)p=Quaternion.Euler(0,filmAxis,0)*new Vector3(x,y,0);
             float angle=shot.angle+(k=="axe"?(shot.age+subframe)*.51f*shot.direction:0);
             var u=new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0);
             var v=new Vector3(-u.y,u.x,0);

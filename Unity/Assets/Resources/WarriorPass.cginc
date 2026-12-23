@@ -63,7 +63,9 @@
             #if defined(UNITY_REVERSED_Z)
               z=1-z;
             #endif
-            float dz=-viewPos.z-lerp(_ProjectionParams.y,_ProjectionParams.z,z);
+            float depth10=lerp(_ProjectionParams.y,_ProjectionParams.z,z);
+            if(unity_OrthoParams.w<.5)depth10=_ProjectionParams.y*_ProjectionParams.z/max(.0001,lerp(_ProjectionParams.z,_ProjectionParams.y,z));
+            float dz=-viewPos.z-depth10;
             float3 dir=float3(delta,dz)*197;
             float radius=max(.01,length(dir));
             occ+=valid*max(0,(dot(dir,n)-.115)/radius-.119)*(1-smoothstep(7,42,radius));

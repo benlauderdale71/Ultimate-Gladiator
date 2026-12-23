@@ -4,7 +4,7 @@ const shader=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Resou
 for(const part of [
  'uv-float2(t.x,0)', 'uv+float2(t.x,0)', 'uv-float2(0,t.y)', 'uv+float2(0,t.y)',
  'normalize(half3(dx*1.5h,dy*1.5h,1))', 'o.Albedo=tex2D(_MainTex,uv).rgb',
- 'o.Smoothness=lerp(.88h,.22h,rough)', 'o.Occlusion=lerp(.18h,1h,cast)',
+ 'o.Smoothness=lerp(.88h,.22h,rough)', 'o.Occlusion=lerp(.18h,1.0h,cast)',
  'o.Metallic=.72'
 ]) assert.ok(shader.includes(part),'Missing guardian invariant: '+part);
 const normal=(l,r,b,t)=>{const x=1.5*(l-r),y=1.5*(b-t),m=Math.hypot(x,y,1);return [x/m,y/m,1/m]};

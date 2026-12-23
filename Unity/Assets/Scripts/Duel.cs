@@ -159,90 +159,194 @@ namespace Gladiators
         public int ticksRemaining = RoundTicks, winner, freeze;
         public bool training;
         public bool simulation;
+        // A continuous bout. Each fighter commits to movement, a strike or a
+        // recovery window. No button buffer, round clock, hit stop or super meter.
         int filmTick;
-        readonly Tactics first = new Tactics(), second = new Tactics();
-
-        sealed class Tactics
-        {
-            public int next;
-            public float strain;
-            public InputFrame held;
+        public int FilmFrame => filmTick;
+        public float Axis { get; private set; }
+        public int LastContact { get; private set; } = -100;
+        public bool LeftStruck { get; private set; }
+        sealed class Corner {
+            public float fatigue, hurtLeg, breath, slide;
+            public int wait, defend, counter, retreat, start, comboIndex, exchanges;
+            public string route="";
+            public Attack read;
+            public float stance;
+            public int circle;
         }
+        readonly Corner first = new Corner(), second = new Corner();
+        public float Stance(Combatant p) => p==left?first.stance:second.stance;
+        public float Fatigue(Combatant p) => p==left?first.fatigue:second.fatigue;
 
-        public void Watch()
-        {
-            if (!simulation || training) throw new InvalidOperationException();
-            if (finished) return;
-            if (freeze > 0) { freeze--; return; }
-            var l = Decide(left, right, first);
-            var r = Decide(right, left, second);
+        public void Watch(){
+            if(!simulation||training)throw new InvalidOperationException();
+            if(finished)return;
+            if(filmTick==0){
+                first.wait=12+random.Next(20);second.wait=12+random.Next(20);
+                first.circle=random.Next(2)==0?1:-1;second.circle=-first.circle;
+            }
             filmTick++;
-            Tick(l, r, false);
-        }
-
-        InputFrame Decide(Combatant p, Combatant other, Tactics mind)
-        {
-            Fighter f = p.fighter;
-            Cpu style = f.cpu;
-            mind.strain = Math.Max(0f, mind.strain - (p.attack == null ? .048f : .009f) * f.endurance);
-            if (p.stun > 0 || p.attack != null || p.buttons.Count != 0 || p.dash > 0)
-                return default(InputFrame);
-            if (filmTick < mind.next) return mind.held;
-            float gap = Math.Abs(other.x - p.x) * Units;
-            float skill = f.stats.skill * .01f;
-            mind.next = filmTick + Math.Max(4, style.delay + Round(mind.strain + (100-p.hp)*.035/f.endurance - 3*skill));
-            mind.held = default(InputFrame);
-            bool forward = p.direction > 0;
-            bool threat = other.attack != null && gap < other.attack.range + 28;
-            foreach (Projectile z in other.shots)
-                if (Math.Abs(z.x-p.x)*Units < z.speed*19) threat = true;
-            bool punish = other.stun > 0 || other.guard < 16;
-            if (threat && !punish && p.guard > 22 && random.NextDouble() < style.guard + skill*.38)
-                return mind.held = new InputFrame { guard = true };
-
-            double roll = random.NextDouble();
-            int reach = Math.Max(f.normals.a.range, Math.Max(f.normals.s.range, f.normals.d.range));
-            if (p.energy >= 100 && p.shots.Count == 0 && gap <= (f.ranged ? 990 : f.special.reach + f.special.close*f.special.beats[0]*.8)
-                && roll < style.rush + .25)
-                Plan(p, "f");
-            else if (gap > 220 && gap <= f.distance.range && p.rangeCooldown == 0 && p.shots.Count == 0
-                     && roll < (f.ranged ? .92 : .44))
-                Plan(p, "e");
-            else if (gap > reach - 6)
-            {
-                mind.held = new InputFrame { right = forward, left = !forward };
-                var approach = mind.held;
-                approach.dash = gap > 270 && roll < style.rush && p.dashCooldown == 0;
-                return approach;
+            left.initialX=left.x;right.initialX=right.x;
+            float distance=right.x-left.x;
+            // Alternate initiative on ties. Contact detection precedes both injury responses.
+            if((filmTick&1)==0){Perform(left,right,first,distance);Perform(right,left,second,distance);}
+            else{Perform(right,left,second,distance);Perform(left,right,first,distance);}
+            float center=Clamp((left.x+right.x)*.5f,-2.2f,2.2f);
+            float spread=Clamp((right.x-left.x)*.5f,.49f,3.0f);
+            left.x=center-spread;right.x=center+spread;
+            if(left.attack==null&&right.attack==null&&left.stun==0&&right.stun==0){
+                float pivot=first.circle*.14f-second.circle*.10f;
+                Axis=Clamp(Axis+pivot,-33,33);
+                if(Math.Abs(Axis)>=33||random.Next(260)==0){first.circle*=-1;second.circle*=-1;}
             }
-            else if (!punish && gap < style.space && roll > style.attack &&
-                     (p.guard < 35 || mind.strain > 4 || f.ranged))
-                return mind.held = new InputFrame { left = forward, right = !forward };
-            else
-            {
-                // Choose among reachable techniques, favour quick interruptions
-                // under pressure and heavier blows against depleted guards.
-                char key = 'a';
-                double best = -1;
-                foreach (char k in "asd")
-                {
-                    Move move = f.normals.Get(k);
-                    if (gap > move.range) continue;
-                    double score = move.damage * (punish ? 1.5 : 1) +
-                        (move.type == "blunt" ? other.armor * other.fighter.stats.armor * .0004 : 0)
-                        + random.NextDouble()*7 - move.hit*(threat ? .9 : .25);
-                    if (score > best) { best = score; key = k; }
+            contacts.Clear();Collect(left,right);Collect(right,left);
+            foreach(var h in contacts)ResolveExchange(h);
+            if(left.hp<=0||right.hp<=0){
+                finished=true;winner=Math.Sign(left.hp-right.hp);
+                left.blocking=right.blocking=false;
+                left.vx=right.vx=0;
+            }
+            Animate(left);Animate(right);
+        }
+        internal void RecoverAfterDuel(){
+            if(!simulation||!finished)return;
+            filmTick++;
+            Combatant p=winner>0?left:right;
+            if(p.hp<=0)return;
+            p.stun=0;
+            if(p.attack!=null&&++p.attack.age>=p.attack.total)p.attack=null;
+            Animate(p);
+        }
+        void Perform(Combatant p,Combatant o,Corner c,float distance){
+            Fighter f=p.fighter;
+            float gap=distance*Units,skill=f.stats.skill*.01f;
+            int reach=Math.Max(f.normals.a.range,Math.Max(f.normals.s.range,f.normals.d.range));
+            bool heavy=f.stats.armor>66, longWeapon=reach>=205&&!f.unarmed;
+            bool firearm=f.distance.kind=="bullet"||f.distance.type=="shot";
+            if(p.hitFlash>0)p.hitFlash--;
+            if(p.rangeCooldown>0)p.rangeCooldown--;
+            if(c.counter>0)c.counter--;
+            p.vx=0;
+            p.x+=c.slide;c.slide*=.83f;
+            c.fatigue=Clamp(c.fatigue-(p.attack==null?.0028f:.00025f)*f.endurance,0,1);
+            p.guard=Math.Min(100,p.guard+(p.blocking?.035f:.34f)*f.endurance);
+            c.stance+=((p.stun>0?-.15f:p.attack!=null?0:p.blocking?1:gap<reach+22?.69f:.28f)-c.stance)*.14f;
+            if(p.stun>0){p.stun--;p.blocking=false;return;}
+            if(p.attack!=null){
+                var a=p.attack;
+                a.age++;
+                if(!a.ranged&&a.age<=a.hit){
+                    float step=(float)Math.Sin(Math.PI*a.age/a.hit);
+                    float target=a.range*(f.unarmed?.74f:longWeapon?.84f:.78f);
+                    p.x+=p.direction*step*Clamp(gap-target,0,f.speed*(a.key=='d'?1.0f:.64f))/Units;
                 }
-                string sequence = key.ToString();
-                Combo combo = f.combos[random.Next(2)];
-                if (gap <= f.normals.Get(combo.keys[0]).range && mind.strain < 6 &&
-                    random.NextDouble() < skill * (punish ? .85 : .42))
-                    sequence = combo.keys;
-                Plan(p, sequence);
+                if(a.age<a.total)return;
+                p.attack=null;
+                bool follow=a.connected&&c.comboIndex<c.route.Length&&gap<=reach+16&&c.fatigue<.85f;
+                if(follow){c.wait=1;return;}
+                c.route="";c.comboIndex=0;
+                c.wait=6+random.Next(13)+Round(18*c.fatigue);
+                if(!a.connected||c.fatigue>.53f)c.retreat=8+random.Next(15);
+                return;
             }
-            mind.strain = Math.Min(10f, mind.strain + (1.5f + p.buttons.Count*.45f)/f.endurance);
-            return mind.held;
+            var incoming=o.attack;
+            if(incoming!=null&&incoming!=c.read&&incoming.age>=Math.Max(2,Round(f.cpu.delay*.42-3*skill))){
+                c.read=incoming;
+                if(!incoming.ranged&&gap<=incoming.range+25&&incoming.age<=incoming.hit&&p.guard>16){
+                    double chance=Math.Min(.78,.09+skill*.35+f.cpu.guard*.56+(heavy?.09:0)-c.fatigue*.22);
+                    if(random.NextDouble()<chance){
+                        if(!heavy&&gap>incoming.range-15&&random.NextDouble()<.42)c.retreat=12;
+                        else c.defend=incoming.hit-incoming.age+4;
+                    }
+                }
+            }
+            if(c.defend>0){
+                c.defend--;p.blocking=true;p.guardAge++;return;
+            }
+            p.blocking=false;p.guardAge=0;
+            if(c.wait>0)c.wait--;
+            float gait=f.speed*(.51f+.08f*f.cpu.rush)*(1-.31f*c.fatigue-.32f*c.hurtLeg);
+            if(c.retreat>0&&gap<reach+36&&filmTick<2700){
+                c.retreat--;p.vx=-p.direction*gait*.71f;p.x+=p.vx/Units;return;
+            }
+            c.retreat=0;
+            bool shoot=!f.unarmed&&gap>reach+25&&gap<f.distance.range&&p.rangeCooldown==0&&p.shots.Count==0
+                &&(firearm||c.exchanges==0&&random.NextDouble()<.016);
+            bool open=o.stun>0||o.guard<22||c.counter>0||incoming!=null&&incoming.age>incoming.hit;
+            if(!shoot&&gap>reach-(longWeapon?11:23)){
+                if(filmTick>12){
+                    p.vx=p.direction*gait*(gap>reach+58?1.12f:.72f);
+                    p.x+=p.vx/Units;
+                }
+                return;
+            }
+            if(c.wait>0&&!open)return;
+            if(c.exchanges==0&&filmTick<24)return;
+            if(!open&&!shoot&&filmTick<2400&&random.NextDouble()<.115){
+                c.defend=7+random.Next(10);c.wait=12;return;
+            }
+            char key=shoot?'e':'a';
+            if(!shoot){
+                if(c.comboIndex>=c.route.Length){
+                    c.comboIndex=0;c.route="";
+                    if(c.fatigue<.6f&&random.NextDouble()<skill*.52+(open?.24:.08)){
+                        var chain=f.combos[random.Next(f.combos.Length)].keys;
+                        if(gap<=f.normals.Get(chain[0]).range+16)c.route=chain;
+                    }
+                }
+                if(c.route.Length>0&&gap<=f.normals.Get(c.route[c.comboIndex]).range+18)key=c.route[c.comboIndex++];
+                else{
+                    c.route="";c.comboIndex=0;double best=double.NegativeInfinity;
+                    foreach(char k in "asd"){
+                        var m=f.normals.Get(k);
+                        double value=(gap<=m.range+10?0:-40)+m.damage*(open?1.12:.49)
+                            -m.hit*(c.fatigue+.21+(incoming!=null&&!open?.54:0))+random.NextDouble()*8
+                            +(m.type=="blunt"?o.armor*o.fighter.stats.armor*.00036:0)
+                            +(k=='s'&&LowSecondary(f.Rig)&&o.fighter.stats.legs<55?2:0)
+                            +(k=='d'&&longWeapon&&gap>170?3:0);
+                        if(value>best){best=value;key=k;}
+                    }
+                }
+            }
+            Move move=shoot?f.distance:f.normals.Get(key);
+            bool end=c.route.Length>0&&c.comboIndex==c.route.Length;
+            Combo link=end?Array.Find(f.combos,v=>v.keys==c.route):null;
+            p.attack=new Attack{move=move,key=key,range=move.range,hit=move.hit,total=move.hit+move.recovery,
+                path=c.route.Length>0?c.route.Substring(0,c.comboIndex):key.ToString(),origin=p.x,
+                finisher=link,ranged=shoot,riposte=c.counter>0,advance=gap>move.range-10?.7f:.25f};
+            c.counter=0;c.exchanges++;c.wait=0;
+            c.fatigue=Clamp(c.fatigue+(key=='d'?.177f:.104f)/Math.Max(.55f,f.endurance),0,1);
         }
+        void ResolveExchange(Contact hit){
+            var p=hit.attacker;var o=hit.target;var a=hit.attack;
+            Corner src=p==left?first:second,def=p==left?second:first;
+            bool guard=o.blocking&&!a.ranged;
+            bool parry=guard&&o.guardAge<=6&&o.fighter.stats.skill>=72;
+            var impact=Evaluate(hit,a.ranged,parry);
+            int damage=guard?0:Math.Max(1,Round(impact.damage*(1.22-.32*src.fatigue)*(a.ranged?1.35:1)*(a.riposte?1.14:1)));
+            a.connected=!guard;o.hp=Math.Max(0,o.hp-damage);
+            o.armor=Math.Max(0,o.armor-impact.wear);
+            if(guard){
+                o.guard=Math.Max(0,o.guard-impact.raw*(parry?.42f:1.22f));
+                def.counter=20;def.wait=0;def.retreat=0;
+                src.wait=parry?18:6;
+            }else{
+                if(impact.zone=="LEGS")def.hurtLeg=Clamp(def.hurtLeg+damage*.018f,0,1);
+                o.hitFlash=2;def.fatigue=Clamp(def.fatigue+damage*.005f,0,1);
+                if(o.attack==null||o.attack.age>o.attack.hit||damage>=12){
+                    o.attack=null;def.route="";def.comboIndex=0;
+                    o.initialStun=o.stun=Math.Min(24,6+damage);def.defend=0;
+                }
+                def.retreat=damage>11?10:0;p.hits++;
+            }
+            def.slide=p.direction*(guard?.007f:Math.Min(.043f,damage*.0022f));
+            LastContact=filmTick;LeftStruck=p==left;
+            OnContact?.Invoke(new ContactReport{source=p,target=o,damage=damage,absorbed=impact.prevented,
+                wear=impact.wear,key=a.key,pose=a.move.pose,chain=a.Chain,ranged=a.ranged,zone=impact.zone,
+                blocked=guard,parried=parry,finisher=o.hp<=0,move=a.ranged?p.fighter.distance.name:
+                a.finisher!=null?a.finisher.name:p.fighter.moves["asd".IndexOf(a.key)]});
+        }
+
         int regenerate,trainingTime;
         public struct ContactReport
         {
