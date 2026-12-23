@@ -122,7 +122,46 @@ namespace Gladiators {
             }
             return best;
         }
+        // An edge that already spans the board has *zero* nearest-point
+        // separation. Its normal is undefined. Use the nearer escape route
+        // instead: withdraw through the entry face, or slide past a rim.
+        internal bool Crosses(Vector3 a,Vector3 b,out Vector3 at){
+            at=default;
+            if(!shield)return false;
+            float da=Vector3.Dot(a-boss,normal),db=Vector3.Dot(b-boss,normal);
+            if(da*db>0||Mathf.Abs(da-db)<.00001f)return false;
+            at=Vector3.Lerp(a,b,da/(da-db));
+            return (at-Disc(at)).sqrMagnitude<.000001f;
+        }
+        internal bool AcrossGuard(Vector3 a,Vector3 b,Vector3 c)=>
+            Crosses(a,b,out _)||Crosses(b,c,out _);
+        Touch ClearBoard(Vector3 a,Vector3 b,Vector3 c,Vector3 at,float thickness){
+            var n=Vector3.Dot(a-boss,normal)>=0?normal:-normal;
+            var end=Vector3.Dot(c-b,n)<0?c:b;
+            float padding=.046f*size+thickness;
+            float retract=padding-Vector3.Dot(end-boss,n);
+            var hit=new Touch{kind=Kind.Shield,part=20,point=at+n*.046f*size,
+                gap=-retract,normal=n,edge=end};
+            Vector3 shaft=(c-a).normalized;
+            // A line tangent to the rim must be perpendicular to the shaft.
+            // Use the support function of the oriented elliptical board.
+            Vector3 outward=at-boss;
+            if(outward.sqrMagnitude<.0004f)outward=vertical;
+            for(int i=0;i<4;i++){
+                var axis=Vector3.ProjectOnPlane(i==0?outward:i==1?vertical:i==2?horizontal:-horizontal,shaft);
+                if(axis.sqrMagnitude<.00001f)continue;
+                axis.Normalize();
+                float u=Vector3.Dot(axis,horizontal),v=Vector3.Dot(axis,vertical);
+                float extent=Mathf.Sqrt(u*u+v*v);
+                float depth=extent+padding-Mathf.Min(Vector3.Dot(axis,a-boss),Vector3.Dot(axis,b-boss));
+                if(depth>=-hit.gap||depth<=0)continue;
+                hit.gap=-depth;hit.normal=axis;hit.edge=at;
+            }
+            return hit;
+        }
         internal Touch Trace(Vector3 a,Vector3 b,Vector3 c,bool broad,bool steel,bool bodyOnly=false){
+            if(!bodyOnly&&shield&&(Crosses(a,b,out var strike)||Crosses(b,c,out strike)))
+                return ClearBoard(a,b,c,strike,broad?.065f:.026f);
             var shaft=Nearest(a,b,.023f,steel,bodyOnly);
             var edge=Nearest(b,c,broad?.065f:.026f,steel,bodyOnly);
             return shaft.gap<edge.gap?shaft:edge;

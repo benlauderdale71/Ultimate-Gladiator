@@ -30,7 +30,7 @@ namespace Gladiators {
                     player=pairs[pair,0];cpu=pairs[pair,1];Choose();
                     StartMatch(false,true,false,true,23341+pair);
                     intro=8;
-                    int swings=0,landed=0,blocks=0,deep=0,samples=0,stills=0,tick=0,other=0;
+                    int swings=0,landed=0,blocks=0,deep=0,pierced=0,samples=0,stills=0,tick=0,other=0;
                     float worst=0,largestGap=0;
                     void Count(Duel.ContactReport hit){
                         if(hit.ranged)return;
@@ -45,6 +45,7 @@ namespace Gladiators {
                         var t=enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,false,true);
                         samples++;worst=Mathf.Min(worst,t.gap);
                         if(t.gap<-.055f)deep++;
+                        if(enemy.surface.AcrossGuard(a.hilt,a.mid,a.tip))pierced++;
                         if(f.hasStrikePoint){
                             var strike=enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,true);
                             largestGap=Mathf.Max(largestGap,strike.gap);
@@ -85,7 +86,7 @@ namespace Gladiators {
                         File.WriteAllBytes(Path.Combine(folder,"Exchange"+pair+".jpg"),sheet.EncodeToJPG(93));
                     }
                     if((full&&(!duel.finished||landed==0))||largestGap>.049f||deep>samples*.02f)errors++;
-                    Debug.Log($"FILM_TEST {pair} {left.fighter.title}/{right.fighter.title} ticks={tick} finished={duel.finished} swings={swings} landed={landed} blocked={blocks} other={other} samples={samples} deep={deep} worst={worst:F3} maxContactGap={largestGap:F3}");
+                    Debug.Log($"FILM_TEST {pair} {left.fighter.title}/{right.fighter.title} ticks={tick} finished={duel.finished} swings={swings} landed={landed} blocked={blocks} other={other} samples={samples} deep={deep} throughShield={pierced} worst={worst:F3} maxContactGap={largestGap:F3}");
                     yield return null;
                 }
             }finally{

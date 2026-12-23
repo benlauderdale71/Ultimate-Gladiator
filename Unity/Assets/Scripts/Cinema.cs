@@ -115,8 +115,16 @@ namespace Gladiators {
             if(duel.finished||(!l.weapon&&!r.weapon))return;
             float Clearance(Vector3 delta){
                 float gap=1;
-                if(l.weapon)gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
-                if(r.weapon)gap=Mathf.Min(gap,l.Trace(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,false,true).gap);
+                if(l.weapon){
+                    gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
+                    if(r.AcrossGuard(l.hilt+delta,l.mid+delta,l.tip+delta))
+                        gap=Mathf.Min(gap,r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false).gap);
+                }
+                if(r.weapon){
+                    gap=Mathf.Min(gap,l.Trace(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,false,true).gap);
+                    if(l.AcrossGuard(r.hilt-delta,r.mid-delta,r.tip-delta))
+                        gap=Mathf.Min(gap,l.Trace(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,false).gap);
+                }
                 return gap;
             }
             float best=Clearance(Vector3.zero);
