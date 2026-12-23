@@ -27,6 +27,7 @@ Shader "Gladiators/Woven mantle" {
       float w=max(.001,footprint);
       return saturate((ThreadIntegral(t+.5*w,halfWidth)-ThreadIntegral(t-.5*w,halfWidth))/w);
   }
+  sampler2D _StudioTwillN,_StudioTwill,_StudioLinen;
   void surf(Input i,inout SurfaceOutputStandard o){
       float2 st=i.st;
       float2 q=st*float2(.61,1);
@@ -38,6 +39,7 @@ Shader "Gladiators/Woven mantle" {
       float2 pixel=fwidth(q);
       float sideEdge=.61*min(st.x,1-st.x);
       float hemMix=smoothstep(-width,width,sideEdge-(1-st.y));
+      float repeatAlong=(sideEdge>1-st.y?q.x:q.y)*24;
       float hemThread=ThreadCoverage(q.x*24,.375,pixel.x*24);
       float sideThread=ThreadCoverage(q.y*24,.375,pixel.y*24);
       float embroidery=band*lerp(sideThread,hemThread,hemMix);
@@ -102,6 +104,10 @@ Shader "Gladiators/Woven mantle" {
       }
       o.Normal=normalize(o.Normal+float3(.64*wool.rg,0));
       o.Smoothness=saturate(o.Smoothness-.31*wool.a);
+      float2 fibreN=tex2D(_StudioTwillN,q*2.9).rg*2-1;
+      float3 fabricColor=lerp(tex2D(_StudioTwill,q*2.9).rgb,tex2D(_StudioLinen,q*3.6).rgb,trim);
+      o.Albedo*=.77+.45*fabricColor;
+      o.Normal=normalize(o.Normal+float3(.36*fibreN,0));
       o.Alpha=1;
   }
   ENDCG

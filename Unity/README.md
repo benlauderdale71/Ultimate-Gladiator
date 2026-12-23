@@ -8,7 +8,13 @@ For the full-resolution Windows textures, clone the complete repository and keep
 
 Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
 
-Both controllers use the same combat rules. Skill, accumulated exertion and injury affect decision timing. Each controller weighs weapon reach, attack speed, guard condition, visible threats and armor. A simultaneous lethal exchange can kill both. The profiles are game estimates and the fight is a fictional reconstruction. The camera uses the existing arena and character assets.
+F5 starts a perspective sequence with a 3840 × 2160 internal target. The display scales that frame to the available viewport. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
+
+### Art used in the player
+
+The selector contains 114 portraits. Runtime assets under Assets/Resources/Studio include skin detail, hair maps, cloth maps, fitted Viking footwear, hand measurements, a daylight environment and a Roman vault module. The unrigged hand supplied cross sections for the existing articulated grips. Red Amphitheatre and The Colosseum use the 3D gallery and daylight map during simulation. The other venues use projected scenery with a ground plane. The same rig and some motion tracks are shared across fighters.
+
+The baked resources are committed. To regenerate them, restore the ArtSource files with ArtSource/restore.py and run node work/unity/BakeStudio.cjs from the repository root with sharp and three installed. Use Gladiators > Build expanded roster for the Windows player.
 
 ## Fighter selection and capture
 

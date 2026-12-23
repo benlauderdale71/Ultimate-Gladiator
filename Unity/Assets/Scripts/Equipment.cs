@@ -621,7 +621,7 @@ namespace Gladiators
             int slices=glove?24:52;
             for(int j=0;j<Palm.Length;j++)
             {
-                var row=Palm[j];
+                var row=StudioArt.Sculpt(Palm[j],j,glove);
                 for(int i=0;i<slices;i++)
                 {
                     float a=side*Tau*i/slices, y=row.z*S(a);

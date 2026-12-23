@@ -23,7 +23,7 @@ Shader "Gladiators/Guardian" {
     o.Metallic=.72;
     // No perfectly polished patches from bright highlights in weathered bronze.
     o.Smoothness=lerp(.88h,.22h,rough);
-    o.Occlusion=lerp(.18h,1h,cast);
+    o.Occlusion=lerp(.18h,1.0h,cast);
     o.Alpha=1;
   }
   ENDCG

@@ -12,10 +12,11 @@ Shader "Gladiators/BootLeather" {
     return half4(s.Albedo*(sky+lamp*key*atten)+glint*s.Gloss*key*atten*lamp,1);
   }
   #pragma target 4.0
-  struct Input { float4 tint:COLOR; float3 rest; float2 pattern; };
+  sampler2D _StudioHide,_StudioHideGrain; float _Hedeby;
+  struct Input { float2 hideUV; float4 tint:COLOR; float3 rest; float2 pattern; };
   void vert(inout appdata_full v,out Input o){
     UNITY_INITIALIZE_OUTPUT(Input,o);
-    o.rest=v.texcoord1.xyz;o.pattern=v.texcoord.xy;o.tint=v.color;
+    o.hideUV=v.texcoord2.xy;o.rest=v.texcoord1.xyz;o.pattern=v.texcoord.xy;o.tint=v.color;
   }
   float pore(float3 p){
     float3 a=frac(floor(p)*float3(.1031,.103,.0973));
@@ -52,6 +53,13 @@ Shader "Gladiators/BootLeather" {
     o.Albedo*=1+panel*(-.17*rubber-.41*lip+.2*wrinkle);
     o.Albedo+=float3(.088,.074,.053)*panel*stitches;
     o.Gloss=.025-.021*tread+.013*welt-.008*grain;
+    if(_Hedeby>.5){
+       float3 leather=tex2D(_StudioHide,i.hideUV).rgb;
+       float2 creaseN=tex2D(_StudioHideGrain,i.hideUV).rg*2-1;
+       o.Albedo=lerp(o.Albedo,GammaToLinearSpace(leather)*(.9+.1*grain),panel*.79);
+       o.Albedo*=1+.22*creaseN.x-.11*creaseN.y;
+       o.Gloss=.067-.039*tread+.029*creaseN.y;
+    }
     o.Alpha=1;
   }
   ENDCG

@@ -185,11 +185,14 @@ namespace Gladiators
                         Fight(roster, player, cpu, match, practice);
                         RoundStatus(match);
                     }else if(game.intro>0){
-                        Type("SIMULATION    /    TO THE DEATH",width*.5f-340,72,680,48,27,Gold,serif,TextAnchor.MiddleCenter,true);
+                        float fade=Mathf.Clamp01(Mathf.Min((178-game.intro)/22f,game.intro/26f));
+                        Color ink=new Color(1,.89f,.68f,fade);
+                        Type(Stages[arena],width*.5f-410,height*.72f,820,42,23,ink,serif,TextAnchor.MiddleCenter,true);
+                        Type(roster.fighters[player].title+"    /    "+roster.fighters[cpu].title,width*.5f-745,height*.72f+38,1490,64,39,ink,serif,TextAnchor.MiddleCenter,true);
                     }
                     if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
                 }
-                Tools(match==null||paused);
+                if(match==null||!match.simulation||paused)Tools(match==null||paused);
                 if(match==null)Chip(width-358,66,336,"P     "+(player>=20?"FIGHTER PROFILE":roster.fighters[player].title+" PROFILE"),KeyCode.P,true);
             }
             finally
@@ -280,7 +283,7 @@ namespace Gladiators
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
-                if(duel.simulation)Type(ctx.Readout,cx-320,y+138,640,30,15,Sand);
+                if(duel.simulation)Type("END OF DUEL",cx-320,y+138,640,30,15,Sand);
                 Type(duel.simulation?(duel.winner==0?"Mutual defeat":result):result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
