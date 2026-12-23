@@ -94,23 +94,35 @@ Shader "Gladiators/Armaments" {
                 // Match the .0205 m spacing and .031 m first knuckle.
                 float row=(p.y-.031)/.0205;
                 float fingers=smoothstep(-.029,.004,-p.z)*(1-smoothstep(.031,.045,abs(p.y)));
-                float joint=pow(saturate(cos(6.28318*row)),3)*fingers;
-                float web=pow(saturate(-cos(6.28318*row)),6)*fingers;
-                float furrow=abs(abs(p.x)-.021+sin(row*6.28318)*.0016);
-                float fold=(1-smoothstep(.0003,.0013+width,furrow))*fine*fingers;
+                // Finger creases must resolve at the projected pixel scale. The mean
+                // positive cos^3 and negative cos^6 coverage preserves skin tone as
+                // individual knuckles become subpixel, instead of flashing dark bars.
+                float phase=6.28318*row;
+                float resolve=1-smoothstep(1.0,3.141593,fwidth(phase));
+                float joint=lerp(.2122066,pow(saturate(cos(phase)),3),resolve)*fingers;
+                float web=lerp(.15625,pow(saturate(-cos(phase)),6),resolve)*fingers;
+                float furrow=abs(abs(p.x)-.021+sin(phase)*.0016*resolve);
+                float fold=(1-smoothstep(.0003,.0013+width,furrow))*fine*fingers*resolve;
                 float blotch=mottling(q*134)-.5;
                 dye*=float3(.78,.75,.74)*(1+.83*skin.z+.24*(stain-.5)+.14*blotch);
                 dye*=1+joint*float3(.094,-.037,-.034)-.32*web-.19*fold;
-                slope=skin.xy*.74+float2(.12*fold,.09*web*sin(6.28318*row));
+                slope=skin.xy*.74+float2(.12*fold,.09*web*sin(phase)*resolve);
                 polished=.31+joint*.055-.13*web-.07*fold;
             }
             if(_Surface==5){
                 float3 hide=tex2D(_Hide,q/.132).rgb-.502;
                 dye*=1+hide.z+.52*(stain-.5);
                 float2 panel=float2(p.z+.28*p.x,p.y-.23*p.x);
-                float tooth=sin(panel.x*2560)*sin(panel.y*2250);
-                float twill=sin(dot(panel,float2(1200,1550))+tooth);
-                float woven=(1-smoothstep(.00055,.0026,width))*(.075*tooth+.062*twill);
+                // Hide and woven glove detail have different spatial frequencies.
+                // Retire each band at its own projected pixel scale.
+                float2 panelPixel=abs(ddx(panel))+abs(ddy(panel));
+                float toothSpan=dot(panelPixel,float2(2560,2250));
+                float toothKeep=1-smoothstep(1.2,3.141593,toothSpan);
+                float tooth=sin(panel.x*2560)*sin(panel.y*2250)*toothKeep;
+                float twillSpan=dot(panelPixel,float2(1200,1550))+min(2,toothSpan)*toothKeep;
+                float twillKeep=1-smoothstep(1.2,3.141593,twillSpan);
+                float twill=sin(dot(panel,float2(1200,1550))+tooth)*twillKeep;
+                float woven=.075*tooth+.062*twill;
                 dye*=1+woven;
                 slope+=hide.xy+float2(woven,-woven*.58);
                 polished+=hide.z*.28;
@@ -123,11 +135,22 @@ Shader "Gladiators/Armaments" {
                 polished=.34+.25*wear+.09*grain;
                 slope+=float2(rub-.5,grain)*.18;
             }
+            if(_Surface==8){
+                // Fingernails are smooth keratin. Retain the authored nail-bed
+                // tint without stamping leather tooling or metal glints on it.
+                polished=.53;
+                slope=float2(0,0);
+            }
             float blood=smoothstep(.87,1.08,stain+_Blood*.68+grain*.88)*saturate(_Blood*6);
-            o.Albedo=lerp(dye*(1+grain*.89),half3(.116,.002,.001),blood);
+            o.Albedo=lerp(dye*(1+grain*(_Surface==8?.18:.89)),half3(.116,.002,.001),blood);
             o.Normal=normalize(half3(slope*fine,1));
-            o.Metallic=_Metallic*(1-.94*blood);
-            o.Smoothness=clamp(polished+grain*.39,.12,.81);
+            // Skin is a dielectric, including its highlights. Do not give hands the
+            // emissive sky/metal streaks used by adjoining armour and weapon grips.
+            o.Metallic=_Surface==4?0:_Metallic*(1-.94*blood);
+            // Tanned hide and cloth gloves are dielectric, not polished metal.
+            if(_Surface==5)o.Metallic=0;
+            if(_Surface==8)o.Metallic=0;
+            o.Smoothness=clamp(polished+grain*(_Surface==8?.10:.39),.12,.81);
             half3 view=normalize(i.viewDir),reflected=reflect(-view,o.Normal);
             half3 env=tex2D(_ArenaMap,.5+reflected.xy*.456).rgb;
             o.Emission=o.Metallic*(env*.34+dye*.063);
@@ -141,7 +164,7 @@ Shader "Gladiators/Armaments" {
             float horizon=reflected.y-.41*reflected.x+.35;
             float ribbon=exp2(-horizon*horizon/(.018+.071*(1-o.Smoothness)));
             o.Emission+=sky*ribbon*o.Metallic*(.073+.38*o.Smoothness)*(.52+.76*stain);
-            if(_Surface==4)o.Emission+=dye*half3(.066,.028,.021);
+            if(_Surface==4)o.Emission+=o.Albedo*half3(.043,.019,.014);
             o.Alpha=1;
         }
         ENDCG

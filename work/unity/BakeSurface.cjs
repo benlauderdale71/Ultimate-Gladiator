@@ -95,6 +95,15 @@ float4 fragment10(StageVertex IN):SV_Target {
 `
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
 const output=result
+ .replace('float2 lookupL=mapped+upUVL*deltaL;',`float2 lookupL=mapped+upUVL*deltaL;
+      // Bound the brow-skin reprojection footprint just like gaze colour.
+      // Fade only the displaced pigment, not the eyelid geometry or aperture.
+      float2 lidFoot=max(float2(.0005,.0005),abs(tuL)+abs(tvL));
+      float2 lidMargin=min(float2(.24,.24),.5*lidFoot);
+      float2 lidEdge=min(lookupL-lidMargin,1-lidMargin-lookupL)/lidFoot;
+      float lidValid=smoothstep(0,1,min(lidEdge.x,lidEdge.y));
+      lookupL=clamp(lookupL,lidMargin,1-lidMargin);`)
+ .replace('coverL*(1.0-.23*smoothstep(.32,.72,softnessL))','coverL*lidValid*(1.0-.23*smoothstep(.32,.72,softnessL))')
  .replace('role9==7.0||role9==11.0||role9==17.0','role9==7.0||role9==10.0||role9==11.0||role9==17.0')
  .replace('    float oil=skin',`
     // Millimetre-scale skin from HSR0042 in bind space. Mirror inside
@@ -102,17 +111,38 @@ const output=result
     float bodySkin=skin*(1-head)*smoothstep(.29,.52,h);
     if(materialMaps>.5&&bodySkin>.02){
       float lod=clamp(log2(max(.99,frame.pixel*2000)),0.0,5.0);
-      float3 an=abs(restN);
-      float2 bind=an.x>an.z&&an.x>an.y?vLocal.zy:an.y>an.z?vLocal.xz:vLocal.xy;
-      float2 sheet=bind*float2(2.95,-2.6)+role9*float2(.371,.187);
-      float2 pos=frac(sheet)*2-1;
-      float2 tile=float2(.18,.12)+abs(pos)*float2(.64,.76);
-      float4 patchSkin=tex2Dlod(_BodyMap,float4(tile,0,max(0,lod-.35)))-.502;
       float weight=bodySkin*(1-smoothstep(2.5,4.0,lod));
-      float2 poreSlope=clamp(patchSkin.rg,-.117,.117)*sign(pos);
-      n=normalize(n+rotate10(frame,float3(poreSlope,0))*(1.13*weight));
-      albedo*=1+weight*(clamp(patchSkin.b,-.168,.168)*.88+float3(.22,-.13,-.14)*patchSkin.a);
-      pore+=weight*clamp(patchSkin.b,-.17,.17)*.42;
+      if(weight>.001){
+        // Blend bind-space skin projections continuously instead of
+        // switching texture planes abruptly at a dominant-normal boundary.
+        float3 blend=abs(restN);
+        blend*=blend;blend*=blend;blend+=1e-6;
+        blend/=blend.x+blend.y+blend.z;
+        float2 shift=role9*float2(.371,.187),scale=float2(2.95,-2.6);
+        float2 posX=frac(vLocal.zy*scale+shift)*2-1;
+        float2 posY=frac(vLocal.xz*scale+shift)*2-1;
+        float2 posZ=frac(vLocal.xy*scale+shift)*2-1;
+        float2 tile0=float2(.18,.12),tileSpan=float2(.64,.76);
+        float mip=max(0,lod-.35);
+        float4 skinX=tex2Dlod(_BodyMap,float4(tile0+abs(posX)*tileSpan,0,mip))-.502;
+        float4 skinY=tex2Dlod(_BodyMap,float4(tile0+abs(posY)*tileSpan,0,mip))-.502;
+        float4 skinZ=tex2Dlod(_BodyMap,float4(tile0+abs(posZ)*tileSpan,0,mip))-.502;
+        float4 patchSkin=skinX*blend.x+skinY*blend.y+skinZ*blend.z;
+        // Bring each projected slope into the matching bind axes. At the
+        // mirror cusps let the affected component approach zero continuously.
+        float2 edgeX=smoothstep(0,.04,abs(posX))*(1-smoothstep(.96,1,abs(posX)));
+        float2 edgeY=smoothstep(0,.04,abs(posY))*(1-smoothstep(.96,1,abs(posY)));
+        float2 edgeZ=smoothstep(0,.04,abs(posZ))*(1-smoothstep(.96,1,abs(posZ)));
+        float2 poreX=clamp(skinX.rg,-.117,.117)*sign(posX)*edgeX;
+        float2 poreY=clamp(skinY.rg,-.117,.117)*sign(posY)*edgeY;
+        float2 poreZ=clamp(skinZ.rg,-.117,.117)*sign(posZ)*edgeZ;
+        float3 poreSlope=blend.x*float3(0,poreX.y,poreX.x)+
+                         blend.y*float3(poreY.x,0,poreY.y)+
+                         blend.z*float3(poreZ.x,poreZ.y,0);
+        n=normalize(n+rotate10(frame,poreSlope)*(1.13*weight));
+        albedo*=1+weight*(clamp(patchSkin.b,-.168,.168)*.88+float3(.22,-.13,-.14)*patchSkin.a);
+        pore+=weight*clamp(patchSkin.b,-.17,.17)*.42;
+      }
     }
     float oil=skin`)
  .replace('    float3 normalSample=', '    float3 blurred=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,1.85)).rgb);\n    float3 normalSample=')
@@ -202,14 +232,22 @@ const output=result
     // before a thread becomes subpixel, retaining broad nap and oxide.
     float2 bolt19=vLocal.xy+vLocal.z*float2(.52,-.71);
     float footprint19=max(length(ddx(bolt19)),length(ddy(bolt19)));
-    float vis19=1-smoothstep(.00062,.0025,footprint19);
+    float2 pixel19=abs(ddx(bolt19))+abs(ddy(bolt19));
+    float noiseSpan19=fwidth(patina);
     float cotton19=cloth*saturate(1-metal-skin-eye);
     float2 twill19=bolt19*float2(2050,2630);
-    float thread19=sin(twill19.x)*sin(twill19.y)+.4*sin(.5*twill19.x+twill19.y);
-    float nap19=sin(bolt19.y*216+2*sin(bolt19.x*97)+patina*6);
-    float brushed19=sin(2740*bolt19.x+203*bolt19.y+patina*19);
-    float weave19=cotton19*(.123*thread19*vis19+.043*nap19);
-    float alloy19=metal*(1-eye)*(.085*brushed19*vis19+.15*(patina-.5));
+    // Each weave/brush band is filtered by its own projected phase span.
+    // Do not alias fine metal or thread patterns into broad flickering bands,
+    // and retain coarse nap and oxide when only fine detail is unresolved.
+    float crossVis19=1-smoothstep(1.2,3.141593,dot(pixel19,float2(2050,2630)));
+    float diagonalVis19=1-smoothstep(1.2,3.141593,dot(pixel19,float2(1025,2630)));
+    float thread19=sin(twill19.x)*sin(twill19.y)*crossVis19+.4*sin(.5*twill19.x+twill19.y)*diagonalVis19;
+    float napVis19=1-smoothstep(1.2,3.141593,dot(pixel19,float2(194,216))+6*noiseSpan19);
+    float nap19=sin(bolt19.y*216+2*sin(bolt19.x*97)+patina*6)*napVis19;
+    float brushVis19=1-smoothstep(1.2,3.141593,dot(pixel19,float2(2740,203))+19*noiseSpan19);
+    float brushed19=sin(2740*bolt19.x+203*bolt19.y+patina*19)*brushVis19;
+    float weave19=cotton19*(.123*thread19+.043*nap19);
+    float alloy19=metal*(1-eye)*(.085*brushed19+.15*(patina-.5));
     albedo*=1+weave19+alloy19;
     albedo=lerp(albedo,albedo*float3(.78,.87,.93),saturate(metal*recess*1.4));
     rough+=.093*cotton19*recess-.48*alloy19-.36*weave19;
@@ -299,6 +337,13 @@ const output=result
       facialShine=keep*fine.b+.45*tone*exposed;`)
  .replace('    rough=clamp(rough,.19,.95);',`    costume21(role9,vLocal,bolt19,footprint19,cotton19,metal,skin,eye,face,exposed,recess,patina,d,diffuseMean,albedo,rough,n);
     rough=clamp(rough,.19,.95);`)
+ .replace('    rough=sqrt(sqrt(rough*rough*rough*rough+variance));',`    // The earlier variance measured the base normal map before the skin,
+    // cloth and metal detail layers. Retain that floor and account for
+    // final normal variation without counting the same cone twice.
+    float3 finishDx=ddx(n),finishDy=upDerivative(n);
+    float finalVariance=clamp(.116*(dot(finishDx,finishDx)+dot(finishDy,finishDy)),0.0,.088);
+    variance+=max(0.0,finalVariance-variance)*(1.0-saturate(eye));
+    rough=sqrt(sqrt(rough*rough*rough*rough+variance));`)
  .replace('    col=wounds10',`    // Separate the moonlit and sunlit sides, grazing the cloth pile,
     // metal edge and the ears with the colour of the current set.
     float3 sun21=lerp(float3(1,.47,.16),float3(.27,.63,1),coolStage);

@@ -11,12 +11,19 @@ Shader "Gladiators/Guardian" {
   void surf(Input i,inout SurfaceOutputStandard o){
     float2 uv=i.uv_MainTex;
     float2 t=_Bump_TexelSize.xy;
-    half h=tex2D(_Bump,uv).r;
-    o.Normal=normalize(half3((h-tex2D(_Bump,uv+float2(t.x,0)).r)*3,(h-tex2D(_Bump,uv+float2(0,t.y)).r)*3,1));
-    o.Albedo=tex2D(_MainTex,uv).rgb*lerp(.32,1,i.color.r);
+    // Centered relief gradients avoid one-sided highlight bias across mirrored guardians.
+    half dx=tex2D(_Bump,uv-float2(t.x,0)).r-tex2D(_Bump,uv+float2(t.x,0)).r;
+    half dy=tex2D(_Bump,uv-float2(0,t.y)).r-tex2D(_Bump,uv+float2(0,t.y)).r;
+    o.Normal=normalize(half3(dx*1.5h,dy*1.5h,1));
+    // Keep the bronze's painted colour separate from the baked cast/shadow mask.
+    // The old shader multiplied base colour by this mask and then applied it again as AO.
+    half cast=saturate(i.color.r);
+    half rough=saturate(tex2D(_Rough,uv).r);
+    o.Albedo=tex2D(_MainTex,uv).rgb;
     o.Metallic=.72;
-    o.Smoothness=1-.78*tex2D(_Rough,uv).r;
-    o.Occlusion=i.color.r;
+    // No perfectly polished patches from bright highlights in weathered bronze.
+    o.Smoothness=lerp(.88h,.22h,rough);
+    o.Occlusion=lerp(.18h,1h,cast);
     o.Alpha=1;
   }
   ENDCG

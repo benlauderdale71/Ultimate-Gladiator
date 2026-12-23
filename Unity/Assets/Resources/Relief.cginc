@@ -40,7 +40,7 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
               float cloth,float metal,float eye,float cavity,inout float3 baseColor,
               inout float3 n,inout float rough){
     float fade=1-smoothstep(.0037,.012,frame.pixel);
-    if(fade<.002||_ContactQuality<.5)return;
+    if(fade<=0||_ContactQuality<.5)return;
     float3 w=bindN*bindN;w*=w;w/=max(1e-5,w.x+w.y+w.z);
     float warm=smoothstep(.008,.13,baseColor.r-baseColor.b);
     float hide=warm*(1-smoothstep(.36,.63,baseColor.r))*smoothstep(.18,.57,rough)
@@ -56,7 +56,7 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
         float4 field=materialGrain(_Dermis,p,w,.073,frame.pixel,gloss);
         detail+=field*skin*(1-eye)*lerp(.83,1.26,faceZone);
         textureRough+=gloss*.46*skin;
-        baseColor*=1+skin*field.w*float3(.05,.25,.39);
+        baseColor*=1+fade*skin*field.w*float3(.05,.25,.39);
     }
     if(metal>.015){
         float4 field=materialGrain(_Forging,p,w,.268,frame.pixel,gloss);
@@ -89,12 +89,14 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
         float upper=gauss11(float2(d/18,(f.y-5+.011*d*d)/4.9));
         float cheek=gauss11(float2((d-9)/14,(f.y+27)/14));
         float mottling=grain3(p*78+_Fighter)-.5;
-        baseColor*=1+flesh*(float3(.13,-.049,-.052)*cheek
+        // This colour layer must retire with the relief normal/roughness
+        // contribution, not disappear suddenly when the detail path exits.
+        baseColor*=1+fade*flesh*(float3(.13,-.049,-.052)*cheek
                  +mottling*float3(.14,.23,.26)-.26*upper-.15*lower);
     }
     n=normalize(n+rotate10(frame,normalShift));
     // Retain brown oxidation and cool reflected steel in different zones.
-    baseColor*=1+metal*cavity*float3(.026,-.12,-.21);
+    baseColor*=1+fade*metal*cavity*float3(.026,-.12,-.21);
 }
 
 // March toward the actual key in orthographic view space. Reject remote
@@ -102,19 +104,27 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
 float proximity11(float4 screen,float3 pos,float3 light){
     if(_ContactQuality<.5)return 1;
     float2 start=screen.xy/screen.w;
+    float2 screenSize=max(float2(1,1),_ScreenParams.xy);
+    float2 margin=.5/screenSize;
     float occ=0;
     float pixelSpan=unity_OrthoParams.y/_ScreenParams.y;
     [unroll]for(int k=0;k<12;k++){
         float range=.003+.0039*k+.00012*k*k;
         float2 uv=start+light.xy*range/unity_OrthoParams.xy;
-        float z=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0));
+        // Directional proximity shadows need their own image-boundary guard;
+        // the contact-AO pass cannot prevent these separate depth rays from
+        // repeating a clamped outside edge over the fighter.
+        float2 edge=min(uv-margin,1-margin-uv)*screenSize;
+        float valid=smoothstep(0,2,min(edge.x,edge.y));
+        float2 safeUV=clamp(uv,margin,1-margin);
+        float z=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(safeUV,0,0));
         #if defined(UNITY_REVERSED_Z)
           z=1-z;
         #endif
         float gap=-pos.z-light.z*range-lerp(_ProjectionParams.y,_ProjectionParams.z,z);
         float bias=.002+.95*pixelSpan+.035*range;
         float overlap=smoothstep(bias,bias+.005+.13*range,gap)*(1-smoothstep(.038,.119,gap));
-        occ+=overlap*(1-smoothstep(.025,.061,range));
+        occ+=valid*overlap*(1-smoothstep(.025,.061,range));
     }
     return 1-.64*smoothstep(.1,6.1,occ);
 }
