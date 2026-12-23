@@ -1,0 +1,93 @@
+[
+  {
+    "file": "4K-human_skin_3_ao.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      165,
+      255
+    ],
+    "sha256": "fccec9ef68a3e9acef9f989e795a3e80fa21e2c6be80ac472964c0884a1ced56"
+  },
+  {
+    "file": "4K-human_skin_3_diffuseOriginal.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      56,
+      246
+    ],
+    "sha256": "c02f748db3582a5b34c4835f5ce4d7cc14c407e3e4f38fcc1495fdcbbb428c45"
+  },
+  {
+    "file": "4K-human_skin_3_edge.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      119,
+      133
+    ],
+    "sha256": "10922adb9037fbc043f6a43ef12893a76fe36c443cc7925b2530bf992cf08c16"
+  },
+  {
+    "file": "4K-human_skin_3_height.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      118,
+      137
+    ],
+    "sha256": "25220c95d9c73d7790d2a55ceb67496267b6b115a58c326788f1e466f65261b7"
+  },
+  {
+    "file": "4K-human_skin_3_metallic.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      46,
+      70
+    ],
+    "sha256": "5bf353ca4048011c8e953f80e0c25cb2040aae7d08d3f5dfe49343b27423abca"
+  },
+  {
+    "file": "4K-human_skin_3_normal.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      94,
+      255
+    ],
+    "sha256": "870a664c3a391b9d2f1da99f22e80254ed20d38289a7abcc1ddbbb066b10f2bf"
+  },
+  {
+    "file": "4K-human_skin_3_smoothness.jpg",
+    "dimensions": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "range": [
+      20,
+      68
+    ],
+    "sha256": "c33a2390369097fe1a6942f3390855c72c77beed3171be739340f6753a6c6ba2"
+  }
+]
