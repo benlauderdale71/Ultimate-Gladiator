@@ -15,6 +15,29 @@ In particular, this arena adapts group formations and mounted weapons for indivi
 
 The roster number stays stable when selector order changes. [Movement profiles](Assets/Scripts/HistoricalMovement.cs) combine a family of gestures with the stance, step and tempo from each fighter's row. The contact event remains on the combat simulation clock. [Foot placement](Assets/Scripts/NaturalStride.cs) uses the distance traveled and the lengths of the current fighter's legs. The game still uses a shared animation library and authored motion adjustments.
 
+Each [individual performance](Assets/Scripts/IndividualPerformance.cs) assigns a guard, a three-action sequence and the timing of its preparation and release. The 114 sequences use 46 movement patterns. The lead shoulder, free hand, elbows, gaze and trunk can move at different moments. The added offsets taper off around the strike to preserve the contact solver's control of the grip. A new sequence is an interpretation of the evidence below. It does not imply that a new motion capture session took place.
+
+During walking, the feet collect from their wider guard positions. The stance leg rolls over the ball of the foot before the other heel takes the load. Hip height follows the two weight transfers per stride while allowing a slower side-to-side variation. A long stationary guard can therefore coexist with a shorter stagger in motion. The changes leave attack triggers and damage timing on the existing clock.
+
+### Repeating the Unity checks
+
+The [editor review](Assets/Scripts/RosterReview.cs) uses an isolated stage while the main Unity project is playing. From the repository root, run `node work/unity/tests/CheckPosture.cjs` to check the correspondence between profiles, movement keys, roster names and the evidence table.
+
+Write one line to `Unity/Logs/Review.once` and wait for the matching `Posture complete` message in the editor log. Each run creates a dated folder in `Unity/Logs`. Use the publication numbers below or substitute a comma-separated list of fighters.
+
+| Request | What to check |
+|---|---|
+| `walk:1,4,13,17,33,40,49,50,51,53,55,68,70,91,104,114` | Three seconds at 30 samples per second and 1.2 metres per second. Inspect supporting knees, torso motion and feet. |
+| `test:13,17` | The same walk measurements without photographs. |
+| `quick` | One ready pose and five samples through the stride for each fighter. |
+| `fight:9,13,15,16,17,22,49,51,53,55` | Three solo actions per fighter with normalized timing. Check garment strain, silhouettes and hand placement. These samples cannot verify contact with an opponent. |
+| `face:13,15,51,53,55,91` | Matched close-ups with the same lens, lighting and pose setup. |
+| `layers:51,55` | Inspect the expansion model's base color, tint, material assignments, normal, shadow, surface data and roughness separately. The material mask uses red for skin, green for fabric and blue for metal. |
+
+Use `node work/unity/tests/CheckPosture.cjs earlier/posture.csv current/posture.csv` with paths to two walk files. The test averages the magnitude of the third finite difference of the hip midpoint from frame 12 onward. The matched 16-fighter run against commit `04de3eb` went from 4.608 to 1.849 mm per frame cubed. All 16 means declined. Different speeds and sampling rates are not comparable. Check the actual footage as well, since reducing all movement would also lower this number.
+
+Use `node work/unity/tests/CheckPosture.cjs --fabric current/fabric.csv` for the fight review. The solver measures the same lower-body mesh edges immediately before and after the added correction. For edges at least 3 mm long at rest it sums only the length beyond 120% of rest length. It also reports the worst edge ratio, which can reveal a local issue hidden by an improved total. This measure applies to the expansion meshes with a garment solver. It excludes the original rigs and does not measure overall graphical fidelity.
+
 ## Mediterranean, Near Eastern and Eurasian antiquity
 
 | Fighter | Evidence and source | What the source supports | Animation direction |

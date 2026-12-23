@@ -6,6 +6,10 @@ using UnityEngine;
 using UnityEditor;
 
 namespace Gladiators {
+    internal sealed partial class FighterView {
+        internal Material ReviewSurface=>fieldBody?.surface.sharedMaterial;
+    }
+
     public sealed partial class BattleArena {
         static bool reviewing;
         [InitializeOnLoadMethod]
@@ -56,7 +60,11 @@ namespace Gladiators {
             var joints=new Vector3[18];
             var ids=new System.Collections.Generic.HashSet<int>();
             bool strikes=request.StartsWith("fight:",StringComparison.Ordinal);
-            bool movie=strikes||request.StartsWith("walk:",StringComparison.Ordinal);
+            bool metrics=request.StartsWith("test:",StringComparison.Ordinal);
+            bool layers=request.StartsWith("layers:",StringComparison.Ordinal);
+            bool faces=layers||request.StartsWith("face:",StringComparison.Ordinal);
+            bool movie=strikes||metrics||request.StartsWith("walk:",StringComparison.Ordinal);
+            if(faces){camera.orthographicSize=.35f;request=request.Substring(layers?7:5);}
             if(strikes)camera.orthographicSize=1.285f;
             if(movie)request=request.Substring(strikes?6:5);
             bool quick=request=="quick"||request.StartsWith("quick:",StringComparison.Ordinal);
@@ -66,7 +74,10 @@ namespace Gladiators {
             bool previousBackground=Application.runInBackground;
             try{
                 Application.runInBackground=true;
+                FighterView.inspectFabric=strikes;
+                using(var stretch=strikes?new StreamWriter(Path.Combine(folder,"fabric.csv")):null)
                 using(var file=new StreamWriter(Path.Combine(folder,"posture.csv"))){
+                    stretch?.WriteLine("Number,Clip,Sample,Edges,PriorPeak,FinalPeak,PriorExcess,FinalExcess");
                     file.WriteLine("Number,Slot,Field,Clip,Sample,Side,HipX,HipY,HipZ,KneeX,KneeY,KneeZ,AnkleX,AnkleY,AnkleZ,Flexion,Forward,Length,Valid");
                     foreach(int slot in book.slots){
                         var f=roster.fighters[slot];
@@ -80,7 +91,7 @@ namespace Gladiators {
                             v.root.position=Vector3.up*40;
                             v.root.rotation=Quaternion.identity;
                             bool snap=ids.Count>0||Array.IndexOf(new[]{1,2,4,13,17,22,33,40,51,55,60,68,70,91,104,114},n)>=0;
-                            for(int i=-7;i<(strikes?120:movie?90:16);i++){
+                            for(int i=-7;i<(faces?0:strikes?120:movie?90:16);i++){
                                 if(quick && i!= -7 && i!= -4 && i!= -1 && i!=0 && i!=3 && i!=5 && i!=10 && i!=15)continue;
                                 int clip=actor.clip=i<0?0:1;
                                 float distance=movie?i*1.2f/30:v.WalkMetres*i/16f;
@@ -116,6 +127,10 @@ namespace Gladiators {
                                 v.Animate(clip,phase,dt,0);
                                 if(i< -1)continue;
                                 v.FilmJoints(joints,false);
+                                if(stretch!=null){
+                                    v.MeasureFabric(out int edges,out float before,out float after,out float prior,out float final);
+                                    if(edges>0)stretch.WriteLine(FormattableString.Invariant($"{n},{clip},{i},{edges},{before:F5},{after:F5},{prior:F6},{final:F6}"));
+                                }
                                 bool valid=v.ValidFieldPose();
                                 for(int j=0;j<joints.Length;j++)
                                     if(!((joints[j]-v.root.position).sqrMagnitude<64))valid=false;
@@ -129,24 +144,45 @@ namespace Gladiators {
                                     float len=(knee-hip).magnitude+(ankle-knee).magnitude;
                                     file.WriteLine(FormattableString.Invariant($"{n},{slot},{v.FieldModel},{clip},{i},{s},{hip.x:F4},{hip.y:F4},{hip.z:F4},{knee.x:F4},{knee.y:F4},{knee.z:F4},{ankle.x:F4},{ankle.y:F4},{ankle.z:F4},{angle:F2},{forward:F4},{len:F4},{valid}"));
                                 }
-                                if(snap && (movie||i==-1||i==5||i==10)){
+                                if(snap && !metrics && (movie||i==-1||i==5||i==10)){
                                     var aim=v.root.position+Vector3.up*.99f;
                                     if(strikes)aim+=Vector3.right*.235f;
                                     camera.transform.rotation=Quaternion.Euler(1.5f,i==-1?-44f:strikes?-31f:movie?-22f:-9f,0);
+                                    if(faces){
+                                        aim=joints[5]-Vector3.up*.026f;
+                                        camera.transform.rotation=Quaternion.Euler(1.5f,-62,0);
+                                    }
                                     camera.transform.position=aim-camera.transform.forward*4;
                                     var old=RenderTexture.active;
                                     try{
-                                        camera.targetTexture=buffer;camera.Render();
-                                        RenderTexture.active=buffer;
-                                        photo.ReadPixels(new Rect(0,0,buffer.width,buffer.height),0,0);
-                                        photo.Apply();
-                                        File.WriteAllBytes(Path.Combine(folder,$"{n:D3}-{i+1:D2}.jpg"),photo.EncodeToJPG(94));
+                                        camera.targetTexture=buffer;
+                                        void Photograph(string suffix){
+                                            camera.Render();
+                                            RenderTexture.active=buffer;
+                                            photo.ReadPixels(new Rect(0,0,buffer.width,buffer.height),0,0);
+                                            photo.Apply();
+                                            File.WriteAllBytes(Path.Combine(folder,$"{n:D3}-{suffix}.jpg"),photo.EncodeToJPG(94));
+                                        }
+                                        Photograph((i+1).ToString("D2"));
+                                        // The inspection stage owns this copy of the material.
+                                        // Keep the exact pose for each pass at full resolution.
+                                        if(layers&&v.ReviewSurface!=null){
+                                            var surface=v.ReviewSurface;
+                                            int layer=0;
+                                            surface.EnableKeyword("GLADIATORS_REVIEW");
+                                            try{
+                                                foreach(string name in new[]{"Base","Tint","Masks","Normal","Shade","Surface","Roughness"}){
+                                                    surface.SetFloat("_ReviewLayer",++layer);
+                                                    Photograph(name);
+                                                }
+                                            }finally{surface.DisableKeyword("GLADIATORS_REVIEW");}
+                                        }
                                     }finally{camera.targetTexture=null;RenderTexture.active=old;}
                                     if(movie && i%8==7)yield return null;
                                 }
                             }
                             file.Flush();done++;
-                        }finally{v.Dispose();}
+                        }finally{stretch?.Flush();v.Dispose();}
                         if(done%10==0)Debug.Log($"Posture reviewed {done}");
                         yield return null;
                     }
@@ -154,6 +190,7 @@ namespace Gladiators {
             }finally{
                 Application.runInBackground=previousBackground;
                 reviewing=false;
+                FighterView.inspectFabric=false;
                 Destroy(photo); RenderTexture.ReleaseTemporary(buffer);Destroy(stage);
             }
             Debug.Log($"Posture complete count={done} folder={folder}");

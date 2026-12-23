@@ -143,13 +143,18 @@
      light=ambient+direct*key*(1.32+.16*armory)*lerp(trans,((float3)(1.0)),shade);
      float3 col=albedo*light*(1.0-.86*metal);
      float3 f0=lerp(((float3)(.034-.008*skin)),albedo,metal);
-     float aniso=(.29*metal+.145*cloth)*alignment;
+     float aniso=(.39*metal+.184*cloth)*alignment;
      float specVariance=.115*(dot(ddx(n),ddx(n))+dot(ddy(n),ddy(n)));
      float r=clamp(sqrt(rough*rough+min(.075,specVariance)),.237,.94);
      float3 spec=highlights10(n,l,t,aniso,r,f0);
      float3 second=highlights10(n,f,t,aniso,min(r+.13,.96),f0);
      col+=key*spec*(.21+.79*shade)*(.78+.38*oil)+second*fillTint*.38;
-     float3 ray=reflect(-view10,n);
+     // Reflect broad shapes with the low-frequency normal. When a fine
+     // normal covers several pixels over time its unresolved energy belongs
+     // in the reflected image's roughness, not a jumping horizon on steel.
+     float normalSpread=saturate(specVariance*6.5);
+     float3 mirror=normalize(lerp(n,geomN,metal*(.12+.54*normalSpread)));
+     float3 ray=reflect(-view10,mirror);
      float3 env=indirect10(ray,r,metal);
      float3 fres=f0+(max(f0,((float3)(1.0-r)))-f0)*fifth10(edge);
      col+=env*fres*(1.0-.58*r)*(.5+.5*shade)*(.31+.82*metal);
@@ -161,6 +166,20 @@
      float inlay=dot(ray,worldAxis(float3(.125,1,0)))+.13;
      float gleam=exp(-inlay*inlay/(.001+.039*r*r));
      float3 root=sqrt(max(((float3)(0.0)),albedo));
+     // Skylight shapes the upper-facing facets. A strip of warm ground
+     // return rolls below them as armor rotates. Keep the base metal tint.
+     float horizon=dot(ray,worldAxis(float3(0,1,0)));
+     float ground=exp2(-abs(horizon+.27)*lerp(24,4,r));
+     float3 polish=lerp(root,albedo,.35)*metal*(.25+.75*shade)*(1-r);
+     col+=polish*(ground*float3(.29,.173,.088)
+         +smoothstep(.26,.93,horizon)*float3(.086,.123,.175));
+     // Short-fibre backscatter follows both incident and view angles.
+     // Fade to diffuse cloth in the occluded valley of a fold.
+     float fuzz=cloth*(1-metal)*(1-skin)*smoothstep(.39,.86,r);
+     float lightEdge=1-saturate(ndl);
+     float scatter=pow(saturate(1-dot(l,view10)*.5-.5),2);
+     float nap=fuzz*shade*saturate(.19+.88*ndl)*(.47*edge*edge+.73*lightEdge*lightEdge+scatter);
+     col+=root*key*nap*(.092+.068*ndf);
      col+=accent*(.24*kicker*(.033+.49*root+.24*metal+.14*rim)+(.11+albedo)*metal*gleam*(1.0-r));
      col+=.37*root*(rim*cloth*.18+skin*float3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
      col+=rim*fillTint*albedo*(.042+.053*ndf);
@@ -400,7 +419,8 @@ float4 fragment10(StageVertex IN):SV_Target {
         portraitMask*=smoothstep(-49,-28,my);
       if(role9==3)portraitMask*=smoothstep(8,19,mx);
       float2 relief=clamp(imprint.rg-.502,-.18,.18);
-      n=normalize(n+rotate10(frame,float3(clamp(portrait.rg-.502,-.145,.145),0))*(1.18*portraitMask));
+      // Atlas RG carries periodic capture lines. Keep its pigmentation
+      // and use the independent relief and detail normals above and below.
       float variation=clamp(portrait.b-.502,-.2,.18);
       albedo*=1+portraitMask*(.88*variation+float3(.16,-.082,-.125)*(portrait.a-.502));
       rough=clamp(rough-.17*variation*portraitMask,.07,1);
@@ -642,7 +662,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
     col=finish13(col,n,l,faceMM,albedo,skin,flesh,eye,metal,cloth,ao,shelter,shade,rough);
     float eyeLight=smoothstep(-.24,.53,dot(geomN,l))*ao*shade;
-    col=lerp(col,max(col,albedo*lerp(.18,.33,eyeLight)),eye)+.51*glint*float3(.92,.95,1.0)*eyeLight;
+    col=lerp(col,max(col,albedo*lerp(.18,.33,eyeLight)),eye)+.58*glint*float3(.92,.95,1.0)*eyeLight;
     // Dark roots and strands hold their color in backlight. Reduce the
     // diffuse contribution on steel to restore reflected contrast.
     float3 energy=lerp(float3(.58,.60,.67),float3(.97,.94,.91),smoothstep(-.30,.79,dot(geomN,l)));

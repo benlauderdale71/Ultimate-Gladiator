@@ -1170,6 +1170,21 @@ namespace Gladiators
             Band(h+.052f,.029f,.012f);
             Band(h-.052f,.03f,.008f,Bronze);
             Block(Iron,V(0,h,-.047f),.046f,.071f,.07f);
+            // Peened poll washers and narrow binding at the axe eye.
+            // Keep the working edge and the socket clear.
+            if(Detailed&&!light){
+                for(int sign=-1;sign<=1;sign+=2){
+                    var seat=V(.0234f*sign,h,-.055f);
+                    var n=Vector3.right*sign;
+                    WireRing(seat,n,.013f,.0017f,number==22?Brass:Steel,40);
+                    WireRing(seat,n,.008f,.0013f,Bronze,48,number==9?3:4);
+                    Orb(Steel,seat,.0027f,.0052f,.0052f);
+                }
+                for(int j=0;j<5;j++){
+                    float t=h-.065f-.0053f*j;
+                    Band(t,.0249f,.0038f,j==0||j==4?Bronze:Hide);
+                }
+            }
             // Folded cheeks sweep down into the beard. The ground edge follows the same curve.
             for(int side=-1;side<=1;side+=2)
             {
@@ -1878,6 +1893,21 @@ namespace Gladiators
                     Rod(Brass,At(.819f,(a+b)*.5f),At(.744f,b),.0028f,-1,6);
                 }
             }
+            if(id==3&&Detailed){
+                // Close-set straps return behind the board. The metal
+                // washers sit on the crown, below the lip of the boss.
+                int stations=number==9?3:number==22?8:4;
+                for(int j=0;j<stations;j++){
+                    float angle=Tau*(j+.5f)/stations;
+                    var centre=At(.498f,angle,.0009f);
+                    var metal=number==9?Bronze:number==22?Brass:Iron;
+                    WireRing(centre,Vector3.back,.0134f,.002f,metal,28);
+                    Orb(metal,centre,.009f,.009f,.003f);
+                    Orb(Steel,centre+V(0,0,.0024f),.0048f,.0048f,.0023f);
+                    Orb(Hide,At(.498f,angle,-.0255f),.013f,.013f,.0036f);
+                    Orb(Iron,At(.498f,angle,-.028f),.006f,.006f,.003f);
+                }
+            }
             if(id==0&&(number==2||number==8))ShieldInlay(radius,crown);
             else if(id==0)
             {
@@ -1951,6 +1981,18 @@ namespace Gladiators
                 Orb(Brass,At(.087f*i,.087f*j,.014f),.009f,.009f,.006f);
                 Rod(Bronze,At(.014f*i,.132f*j),At(.014f*i,.39f*j),.005f,-1,8);
                 Rod(Brass,At(.014f*i,.39f*j),At(.064f*i,.344f*j),.006f,.002f,8);
+            }
+            // The gladiator's paired raised palm branches follow the curved
+            // face, distinguishing the arena kit from the legionary board.
+            if(number==4){
+                for(int s=-1;s<=1;s+=2)for(int t=-1;t<=1;t+=2){
+                    for(int j=0;j<13;j++){
+                        float y=.126f+.0215f*j;
+                        float x=.216f-.046f*(j*j/169f);
+                        Rod(Bronze,At(s*x,t*y,.003f),At(s*(x-.001f*(1+j*.5f)),t*(y+.022f),.003f),.0029f,-1,7);
+                        if(j%2==0)Rod(Brass,At(s*x,t*y,.004f),At(s*(x-.026f),t*(y+.019f),.004f),.0041f,.001f,7);
+                    }
+                }
             }
             Block(Bronze,At(0,0),.221f,.219f,.017f);
             Orb(Steel,At(0,0),.092f,.092f,.082f);

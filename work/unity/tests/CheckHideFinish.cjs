@@ -7,7 +7,9 @@ for(const p of [
  'dot(panelPixel,float2(1200,1550))+min(2,toothSpan)*toothKeep',
  'twillKeep=1-smoothstep(1.2,3.141593,twillSpan)',
  'float woven=.075*tooth+.062*twill','if(_Surface==5)o.Metallic=0',
- 'o.Metallic=_Surface==4?0:_Metallic*(1-.94*blood)'
+ 'o.Metallic=_Surface==4?0:_Metallic*metalFactor*(1-.94*blood)',
+ 'if(_Surface==9)o.Metallic=0','if(_Surface==8)o.Metallic=0',
+ 'o.Metallic=lerp(o.Metallic,.72,inlay*(1-blood))'
 ])assert.ok(source.includes(p),'Missing hide finish invariant: '+p);
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=(a,b,x)=>{let t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
 let filters=0,shadeCases=0,fullAvg=0,metalCases=0,otherCases=0;
@@ -27,9 +29,17 @@ for(const dx of pixel)for(const dy of pixel){
  }
  filters++;
 }
-for(let surface=0;surface<=7;surface++)for(const alloy of [0,.045,.34,.68,1])for(const blood of [0,.1,.3,.7,1]){
- const legacy=surface===4?0:alloy*(1-.94*blood),now=surface===5?0:legacy;
- if(surface===5)assert.equal(now,0);else{assert.equal(now,legacy);otherCases++}
+for(let surface=0;surface<=9;surface++)for(const alloy of [0,.045,.34,.68,1])for(const blood of [0,.1,.3,.7,1])for(const patina of [0,.5,1]){
+ const metal=alloy*(1-.59*patina)*(1-.94*blood);
+ const base=surface===4?0:metal,now=[5,8,9].includes(surface)?0:base;
+ if([4,5,8,9].includes(surface))assert.equal(now,0);else{assert.equal(now,metal);otherCases++}
+ for(const amount of [0,.33,1]){
+  const inlay=amount*(1-blood);
+  const finish=now+(.72-now)*inlay;
+  assert.ok(finish>=0&&finish<=1);
+  if(blood===1||amount===0)assert.equal(finish,now);
+  if(surface===5)assert.ok(Math.abs(finish-.72*inlay)<1e-9);
+ }
  metalCases++;
 }
 console.log(`Hide finish: ${filters} phase-filter cases, ${shadeCases} shade samples (${fullAvg} fully averaged), ${metalCases} metallic-isolation cases (${otherCases} other types unchanged); all pass. Unity rendering required.`);

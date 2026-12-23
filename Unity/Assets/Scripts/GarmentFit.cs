@@ -2,6 +2,19 @@ using System.Collections.Generic;
 using UnityEngine;
 namespace Gladiators {
     internal sealed partial class FighterView {
+#if UNITY_EDITOR
+        // Roster review only. Both readings share the same pose and exact
+        // welded edge set, excluding miniature scan edges shorter than 3 mm.
+        internal static bool inspectFabric;
+        internal void MeasureFabric(out int edges,out float previousPeak,out float finalPeak,
+                                    out float previousExcess,out float finalExcess){
+            edges=0;previousPeak=finalPeak=previousExcess=finalExcess=0;
+            if(!inspectFabric||fieldBody==null)return;
+            edges=fieldBody.edgeCount;
+            previousPeak=fieldBody.priorRatio;finalPeak=fieldBody.afterRatio;
+            previousExcess=fieldBody.priorExcess;finalExcess=fieldBody.afterExcess;
+        }
+#endif
         sealed partial class FieldBody {
             // Identify separate shells after welding exact UV splits. The raw
             // asset, index numbering and baked illumination remain untouched.
@@ -101,6 +114,175 @@ namespace Gladiators {
             float[] drapeMask;
             int[] folds;
             Vector3[] sum;
+            // Rest-space back vents on the two knights' surcoats. Their
+            // inner trousers are separate meshes, including under the split.
+            struct Vent {internal int vertex;internal float amount;}
+            Vent[] vents=System.Array.Empty<Vent>();
+            // The Varangian's boots, trousers and coat are joined above the
+            // belt. Flood-fill below it so a boot cannot drag a gold hem.
+            // On the Templar use the same cut to find the suspended scabbard.
+            int[] underCoat=System.Array.Empty<int>(),freeHem=System.Array.Empty<int>();
+            int[] sheath=System.Array.Empty<int>();
+            void MapPanels(int[] triangles,int[] weld){
+                if(identity!=22&&identity!=15)return;
+                float cut=identity==22?.776f:.73f;
+                var root=(int[])weld.Clone();
+                int Find(int i){
+                    while(root[i]!=i){root[i]=root[root[i]];i=root[i];}
+                    return i;
+                }
+                for(int i=0;i<triangles.Length;i+=3)for(int k=0;k<3;k++){
+                    int a=triangles[i+k],b=triangles[i+(k+1)%3];
+                    if(source[a].y<cut&&source[b].y<cut)root[Find(a)]=Find(b);
+                }
+                var low=new float[source.Length];
+                for(int j=0;j<low.Length;j++)low[j]=1;
+                for(int j=0;j<source.Length;j++){
+                    int k=Find(j);
+                    low[k]=Mathf.Min(low[k],identity==15?source[j].x:source[j].y);
+                }
+                var legs=new List<int>();var fabric=new List<int>();var prop=new List<int>();
+                foreach(int j in folds){
+                    if(source[j].y>=cut)continue;
+                    float bottom=low[Find(j)];
+                    if(identity==15){if(bottom<-.32f)prop.Add(j);}
+                    else if(bottom<.10f)legs.Add(j);
+                    else if(bottom>.24f&&bottom<.36f)fabric.Add(j);
+                }
+                underCoat=legs.ToArray();freeHem=fabric.ToArray();sheath=prop.ToArray();
+            }
+            void DressGuard(Matrix4x4 pelvis,Matrix4x4 support,float kick){
+                foreach(int i in underCoat){
+                    var p=source[i];
+                    int thigh=leg[p.x<0?0:1];
+                    float joint=bind[thigh+1].y;
+                    // The baked knee guard inherited up to a third of the
+                    // pelvis motion. Let it follow the actual hinge instead.
+                    var a=transform[thigh].MultiplyPoint3x4(p);
+                    var b=transform[thigh+1].MultiplyPoint3x4(p);
+                    var boot=Vector3.Lerp(a,b,Ramp(joint+.081f,joint-.068f,p.y));
+                    float amount=Ramp(.214f,.305f,p.y)*Ramp(.776f,.627f,p.y);
+                    world[i]=Vector3.Lerp(world[i],boot,amount*kick);
+                }
+                foreach(int i in freeHem){
+                    var p=source[i];
+                    float drop=Ramp(.774f,.412f,p.y);
+                    // Lay the rear edge on the supporting thigh, with its
+                    // original longitudinal trim and a loose lower corner.
+                    var hang=Vector3.Lerp(pelvis.MultiplyPoint3x4(p),support.MultiplyPoint3x4(p),.53f*drop);
+                    world[i]=Vector3.Lerp(world[i],hang+trailing[0]*hems[i],drop*kick);
+                }
+            }
+            void SwingSheath(float kick){
+                // Rigid turn about the hanger. The sheath should follow
+                // gravity instead of projecting along the trailing thigh.
+                var thigh=transform[leg[0]];
+                var hinge=thigh.MultiplyPoint3x4(new Vector3(-.231f,.725f,-.029f));
+                var tip=thigh.MultiplyPoint3x4(new Vector3(-.371f,.533f,.256f));
+                var tilt=Quaternion.RotateTowards(Quaternion.identity,
+                    Quaternion.FromToRotation(tip-hinge,Vector3.down),33f*kick);
+                foreach(int i in sheath){
+                    var p=source[i];
+                    var target=hinge+tilt*(thigh.MultiplyPoint3x4(p)-hinge);
+                    world[i]=Vector3.Lerp(world[i],target,Ramp(.728f,.675f,p.y)*Ramp(0,.24f,kick));
+                }
+            }
+            void MapVents(int[] triangles,int[] weld){
+                if(identity!=15&&identity!=16)return;
+                var parent=new int[source.Length];
+                for(int i=0;i<parent.Length;i++)parent[i]=weld[i];
+                int Find(int i){
+                    while(parent[i]!=i){parent[i]=parent[parent[i]];i=parent[i];}
+                    return i;
+                }
+                for(int i=0;i<triangles.Length;i+=3){
+                    int a=Find(triangles[i]);
+                    parent[Find(triangles[i+1])]=a;parent[Find(triangles[i+2])]=a;
+                }
+                var bounds=new Bounds[source.Length];
+                var counts=new int[source.Length];
+                for(int i=0;i<source.Length;i++){
+                    int k=Find(i);
+                    if(counts[k]++==0)bounds[k]=new Bounds(source[i],Vector3.zero);
+                    else bounds[k].Encapsulate(source[i]);
+                }
+                var points=new List<Vent>();
+                foreach(int i in folds){
+                    var box=bounds[Find(i)];
+                    if(box.min.y<.22f||box.min.y>.54f||box.max.y<.94f)continue;
+                    var p=source[i];
+                    float back=identity==16&&box.min.z>=0?1:Ramp(-.05f,.192f,p.z-bind[hips].z);
+                    float amount=back*Ramp(bind[hips].y+.014f,bind[hips].y-.23f,p.y);
+                    if(amount>.001f)points.Add(new Vent{vertex=i,amount=amount});
+                }
+                vents=points.ToArray();
+            }
+            float ReleaseVent(Matrix4x4 pelvis){
+                // A front kick should pull the front of a coat. The free
+                // back panel can hang against the trailing thigh instead.
+                var up=pelvis.MultiplyVector(Vector3.up).normalized;
+                float Lift(int side){
+                    int thigh=leg[side];
+                    var down=transform[thigh].MultiplyVector(bind[thigh+1]-bind[thigh]);
+                    return Vector3.Dot(down.normalized,up);
+                }
+                float r=Lift(0),l=Lift(1);
+                float load=Ramp(-.89f,-.23f,Mathf.Max(r,l));
+                float kick=load*Ramp(.19f,.80f,Mathf.Abs(r-l));
+                if(kick<.001f)return load;
+                var support=transform[leg[r>l?1:0]];
+                if(identity==22)DressGuard(pelvis,support,kick);
+                foreach(var vent in vents){
+                    int i=vent.vertex;
+                    var p=source[i];
+                    var hang=Vector3.Lerp(pelvis.MultiplyPoint3x4(p),support.MultiplyPoint3x4(p),.56f);
+                    world[i]=Vector3.Lerp(world[i],hang+trailing[0]*hems[i],vent.amount*kick*.52f);
+                }
+                if(identity==15)SwingSheath(kick);
+                return load;
+            }
+#if UNITY_EDITOR
+            internal int edgeCount;
+            internal float priorRatio,afterRatio,priorExcess,afterExcess;
+            void ReadStretch(out float ratio,out float excess){
+                edgeCount=0;ratio=0;excess=0;
+                foreach(var s in seams){
+                    if(s.rest<.003f)continue;
+                    float span=(world[s.b]-world[s.a]).magnitude;
+                    ratio=Mathf.Max(ratio,span/s.rest);
+                    excess+=Mathf.Max(0,span-s.rest*1.2f);
+                    edgeCount++;
+                }
+            }
+#endif
+            void LimitStretch(float load){
+                // Project taut edges directly, alternating the order to avoid
+                // a one-sided fabric bias. Unlike averaging every incident
+                // edge, a single taut stitch has leverage even at a busy seam.
+                // Pin the fade into the belt and boots. Compression is left
+                // to the bend pass, so the cloth can still fold.
+                // Spend extra passes only during deep hip flexion. Feather
+                // the last pass to keep corrections continuous on the return.
+                float budget=4+5*load;
+                for(int pass=0;pass<budget;pass++){
+                    float strength=.98f*Mathf.Min(1,budget-pass);
+                    bool reverse=(pass&1)!=0;
+                    int end=reverse?-1:seams.Length;
+                    int step=reverse?-1:1;
+                    for(int i=reverse?seams.Length-1:0;i!=end;i+=step){
+                        ref var s=ref seams[i];
+                        var d=world[s.b]-world[s.a];
+                        float len2=d.sqrMagnitude,limit=1.079f*s.rest;
+                        if(len2<=limit*limit)continue;
+                        float a=drapeMask[s.a],b=drapeMask[s.b];
+                        float len=Mathf.Sqrt(len2);
+                        float correction=Mathf.Min(.019f,len-limit)*strength;
+                        d*=correction/(len*Mathf.Max(1,a+b));
+                        world[s.a]+=d*a;
+                        world[s.b]-=d*b;
+                    }
+                }
+            }
             // Resolve adjacent bone pairs once in bind space. Limiting the
             // solve to pairs keeps rigid armor, fingers and loose panels free.
             struct Hinge {
@@ -224,6 +406,8 @@ namespace Gladiators {
                 diagonals=spans.ToArray();
                 for(int j=0;j<source.Length;j++)mobility[j]=drapeMask[j]*.86f/Mathf.Max(4,degree[j]);
                 IndexHinges(triangles,index);
+                MapVents(triangles,index);
+                MapPanels(triangles,index);
             }
             void SettleFolds(Matrix4x4 pelvis){
                 // Soft strain limits act only on compressed or stretched strips. A
@@ -262,6 +446,13 @@ namespace Gladiators {
                         world[i]+=delta;sum[i]=Vector3.zero;
                     }
                 }
+#if UNITY_EDITOR
+                if(inspectFabric)ReadStretch(out priorRatio,out priorExcess);
+#endif
+                LimitStretch(ReleaseVent(pelvis));
+#if UNITY_EDITOR
+                if(inspectFabric)ReadStretch(out afterRatio,out afterExcess);
+#endif
                 FoldNormals();
                 foreach(var pair in splits){
                     world[pair.b]=world[pair.a];

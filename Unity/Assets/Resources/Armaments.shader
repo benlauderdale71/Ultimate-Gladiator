@@ -76,6 +76,34 @@ Shader "Gladiators/Armaments" {
                     float seam=abs(frac((p.x+.042)*11.9)-.5)/11.9;
                     float groove=1-smoothstep(.0005,.0015+width*.56,seam);
                     float r=length(p.xy),a=atan2(p.y,p.x);
+                    if(_Craft.x==2 && p.z<0){
+                        // Paint stays in the board's local plane. Each set of
+                        // loops meets its own fasteners as the shield turns.
+                        float count=_Craft.w==9?3:_Craft.w==22?8:4;
+                        float repeatAngle=frac(a*count/6.2831853)*6.2831853-3.14159265;
+                        float field=smoothstep(.111,.126,r)*(1-smoothstep(.216,.231,r));
+                        float stripe;
+                        if(_Craft.w==9){
+                            dye*=float3(.61,.88,.63);
+                            dye+=float3(.014,.048,.026);
+                            float root=repeatAngle+13.4*(r-.166);
+                            stripe=abs(r-.171-.038*sin(root))-.012;
+                        }else if(_Craft.w==22){
+                            dye=lerp(dye,float3(.238,.019,.025),.54);
+                            stripe=abs(abs(r-.168)-.041*(.5+.5*cos(repeatAngle)))-.004;
+                        }else{
+                            float twist=(r-.118)*10.2;
+                            stripe=abs(r-.163-.032*cos(repeatAngle+twist))-.008;
+                        }
+                        float recess=scribed(stripe,.0042,width)*field;
+                        float gold=scribed(stripe,.0018,width)*field;
+                        float basePaint=1-smoothstep(-.001,.001+width,stripe);
+                        dye*=1-.54*recess;
+                        dye=lerp(dye,float3(.38,.207,.058),.5*field*basePaint);
+                        dye=lerp(dye,float3(.65,.445,.151),gold*.91);
+                        slope+=.087*recess*p.xy/max(.001,r)*sign(stripe);
+                        polished+=.11*gold;
+                    }
                     float cord=abs(abs(r-.308)-.009*sin(32*a));
                     float edging=min(abs(r-.287),abs(r-.329));
                     float inlay=1-smoothstep(.0011,.0027+width*.38,min(cord,edging));

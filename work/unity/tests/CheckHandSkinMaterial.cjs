@@ -8,7 +8,8 @@ for(const p of [
  'lerp(.15625,pow(saturate(-cos(phase)),6),resolve)*fingers',
  'sin(phase)*.0016*resolve', '*fine*fingers*resolve',
  'float2(.12*fold,.09*web*sin(phase)*resolve)',
- 'o.Metallic=_Surface==4?0:_Metallic*(1-.94*blood)',
+ 'metalFactor=1-.59*patina',
+ 'o.Metallic=_Surface==4?0:_Metallic*metalFactor*(1-.94*blood)',
  'if(_Surface==4)o.Emission+=o.Albedo*half3(.043,.019,.014)'
 ])assert.ok(shader.includes(p),'Missing hand skin invariant: '+p);
 const clamp=x=>Math.min(1,Math.max(0,x)),s=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)};
@@ -38,11 +39,13 @@ for(const f of [0,.1,.25,.5,.75,1])for(const footprint of [0,.01,.1,.5,1,1.2,1.5
  assert.ok(Math.abs(wAvg/720-.15625*f)<1e-6);
  averageCases++;
 }
-for(let surface=0;surface<=7;surface++)for(const metal of [0,.045,.34,.68,1])for(const blood of [0,.1,.5,1]){
- const result=surface===4?0:metal*(1-.94*blood);
+// Check base response before the separate finish and wire inlay passes.
+for(let surface=0;surface<=9;surface++)for(const metal of [0,.045,.34,.68,1])for(const blood of [0,.1,.5,1])for(const patina of [0,.5,1]){
+ const result=surface===4?0:metal*(1-.59*patina)*(1-.94*blood);
  assert.ok(result>=0&&result<=1);
  if(surface===4)assert.equal(result,0);
- else assert.equal(result,metal*(1-.94*blood));
+ else if(!patina)assert.equal(result,metal*(1-.94*blood));
+ else assert.ok(result<=metal*(1-.94*blood));
  metalCases++;
 }
 console.log(`Hand skin: ${materialCases} shade/crease cases, ${averageCases} averaged coverage cases, ${subpixelCases} fully filtered cases included, ${metalCases} dielectric-isolation cases; all pass. Unity visual validation required.`);

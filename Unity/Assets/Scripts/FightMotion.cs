@@ -720,7 +720,11 @@ namespace Gladiators
             if(trust<=0)return facing;
             return Vector3.Lerp(facing,projected.normalized,lean*trust);
         }
-        Vector3 Pelvis(int side)=>shift+strideHip[side]+Vector3.up*heightFit+torsoCorrection*.34f+
+        // The head stabilizer runs after FitStance. Feeding its late
+        // correction back into the planted hips adds a one-frame kick.
+        // Keep it above the waist during walking and restore it for strikes.
+        Vector3 Pelvis(int side)=>shift+strideHip[side]+Vector3.up*heightFit+
+            torsoCorrection*(.34f*(1-travelling*standing))+
             Vector3.right*(side==0?-1:1)*(measured.support+.0013f*take.hip)-take.chest*.29f;
         Vector3 LegOffset(int side,float y,float hip,float bend){
             var leg=support[side];

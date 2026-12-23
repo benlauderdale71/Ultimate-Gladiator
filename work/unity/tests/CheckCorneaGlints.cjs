@@ -5,7 +5,12 @@ for(const p of [
  'float corneaGlint(float2 position,float2 width,float2 dx,float2 dy)',
  'float2 variance=(dx*dx+dy*dy)/12','float2 broad=1+1.38629436*width*width*variance',
  'exp2(-dot(q*q,1/broad))*rsqrt(broad.x*broad.y)',
- 'corneaGlint(offset,float2(1.15,1.8),dxMM,dyMM)',
+ 'float reflection=windowReflection(p,_FocusOffset,dxMM,dyMM)',
+ 'float2 offset=baseP-halfRay.xy*5.7',
+ 'corneaGlint(offset,float2(1.16,1.77),dx,dy)',
+ 'corneaGlint(offset+float2(0,.43),float2(.54,1.39),dx,dy)',
+ 'corneaGlint(secondary,float2(1.64,1.93),dx,dy)',
+ 'return .85*glint+.15*span+.22*bounce',
  'dxMM.y-.03*p.x*dxMM.x','dyMM.y-.03*p.x*dyMM.x',
  'corneaGlint(float2(p.x,p.y+3.93-.015*p.x*p.x),float2(.096,2.64),tearDx,tearDy)',
  'highlight=lerp(highlight,aperture*density*(reflection*.87+meniscus*.24),safe)'
@@ -13,7 +18,7 @@ for(const p of [
 const broad=(w,dx,dy)=>1+1.38629436*w*w*(dx*dx+dy*dy)/12;
 const lobe=(p,w,b)=>Math.pow(2,-p*p*w*w/b)/Math.sqrt(b);
 let energyCases=0,glintCases=0,zeroCases=0,tearCases=0;
-for(const [wx,wy] of [[1.15,1.8],[.096,2.64]])for(const dx of [0,.01,.1,.3,.75,1.5,3])for(const dy of [0,.02,.15,.5,1,2,3]){
+for(const [wx,wy] of [[1.16,1.77],[.54,1.39],[1.64,1.93],[.096,2.64]])for(const dx of [0,.01,.1,.3,.75,1.5,3])for(const dy of [0,.02,.15,.5,1,2,3]){
  const bx=broad(wx,dx,dy*.2),by=broad(wy,dx*.2,dy);
  let intX=0,intY=0;
  for(let i=0;i<1000;i++){

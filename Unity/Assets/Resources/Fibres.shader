@@ -71,11 +71,22 @@ Shader "Gladiators/Fibres" {
                 fiber+=back*scatter*(.013+.037*family)*root*root;
                 float medulla=smoothstep(.03,.74,i.hair.x);
                 fiber*=lerp(.78,1.05,medulla)*(.89+.18*clump);
-                float2 cardUV=float2(frac(i.uv.x*5+.14*i.hair.y),saturate(i.hair.x));
-                float4 card=tex2D(_StudioStrands,cardUV);
-                float grainLoss=tex2D(_StudioGloss,cardUV).r;
+                // Use the unwrapped gradient for the two registered scans.
+                // Otherwise crossing a card boundary picks a coarse mip and
+                // flashes a pale stripe through a turning beard.
+                float2 cardLocal=float2(i.uv.x*5+.14*i.hair.y,saturate(i.hair.x));
+                float2 cardUV=float2(frac(cardLocal.x),cardLocal.y);
+                float2 axisU=ddx(cardLocal),axisV=ddy(cardLocal);
+                float4 card=tex2Dgrad(_StudioStrands,cardUV,axisU,axisV);
+                float grainLoss=tex2Dgrad(_StudioGloss,cardUV,axisU,axisV).r;
                 fiber*=.87+.25*card.a+.17*card.r;
                 fiber+=sheen*card.a*(1-grainLoss)*half3(.065,.045,.027);
+                // Absorption along dense roots, warm transmission through
+                // the thinner outer third of each clump.
+                float density=saturate(.68*card.a+.32*clump);
+                float tip=smoothstep(.48,.98,i.hair.x);
+                fiber*=1-.22*density*(1-tip);
+                fiber+=GammaToLinearSpace(tone)*scatter*tip*(.16+.27*density);
                 float coverage=1-.58*smoothstep(.64,1,i.hair.x);
                 if(cutout)discard;
                 return half4(fiber,coverage*lerp(.76,1,card.a));

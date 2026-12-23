@@ -399,7 +399,12 @@ namespace Gladiators
             lamps[0].transform.rotation=Quaternion.LookRotation(-key);
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
             lamps[0].shadowCustomResolution=grade==3?4096:grade==1?3072:-1;
-            lamps[0].shadowBias=grade==3?.009f:.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.82f;
+            // Bias the sample along the normal on grazing surfaces. A near-zero
+            // separation let the brow and cheek shadow their own texels in
+            // close-ups. Keep the contact pass independent for hands and feet.
+            lamps[0].shadowBias=grade==3?.042f:.055f;
+            lamps[0].shadowNormalBias=.43f;
+            lamps[0].shadowStrength=.82f;
 #if !JADE_HDRP
             if(inFilm)Direct(dt);
 #endif

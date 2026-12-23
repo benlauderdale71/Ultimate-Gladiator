@@ -21,6 +21,60 @@ for (const [i, [, row, number]] of profiles.entries()) {
 }
 console.log(entries.length + ' distinct posture profiles with evidence');
 
+const score = read('Unity/Assets/Scripts/IndividualPerformance.cs');
+const accents = new Set([...score.matchAll(/static readonly Inflection (\w+)=new Inflection/g)].map(m => m[1]));
+const cast = [...score.matchAll(/new Interpretation\(([^)]+)\),?\s*\/\/ (\d+) ([^\r\n]+)/g)];
+assert.equal(cast.length, entries.length);
+const combinations = new Set(), guards = new Set(), actions = new Set();
+for (const [i, [, row, number, name]] of cast.entries()) {
+    assert.equal(+number, i + 1, 'Choreography order');
+    assert.equal(entries.find(e => e.number === +number).name, name.trim());
+    const keys = row.split(', ');
+    assert.equal(keys.length, 9);
+    for (const [slot,k] of keys.slice(0,3).entries()) {
+        assert(accents.has(k), 'Missing movement ' + k);
+        // Reproduce the normal, non-returning timing in IndividualStrike.
+        // Compare the actual peaks even when two slots use the same action.
+        const timing = percent => Math.max(240, Math.min(720, percent*10 + [-46,0,41][slot]));
+        actions.add([k, timing(keys[3]), timing(keys[4])].join('/'));
+    }
+    assert(keys.slice(3).every(x => Number.isFinite(Number(x))));
+    combinations.add(keys.slice(0,3).join('/'));
+    guards.add(keys.slice(5).join('/'));
+}
+assert.equal(combinations.size, entries.length);
+assert.equal(guards.size, entries.length);
+assert.equal(actions.size, entries.length * 3);
+console.log(guards.size, 'guards and', actions.size, 'timed attack variations based on', accents.size, 'movement patterns');
+
+function fabric(file) {
+    const [header, ...lines] = read(file).trim().split(/\r?\n/);
+    assert.equal(header, 'Number,Clip,Sample,Edges,PriorPeak,FinalPeak,PriorExcess,FinalExcess');
+    let before = 0, after = 0, peak = 0, prior = 0;
+    const samples = new Set(), ids = new Set();
+    for (const line of lines) {
+        const row = line.split(',').map(Number);
+        assert(row.length === 8 && row.every(Number.isFinite));
+        const [id,clip,frame,count,b,a,u,v] = row;
+        if (!clip) continue; // Omit rest and inter-attack frames.
+        assert(clip >= 4 && clip <= 6 && count > 0 && u >= 0 && v >= 0);
+        const key = id + '/' + frame;
+        assert(!samples.has(key), 'Duplicate sample ' + key);
+        samples.add(key);
+        ids.add(id);
+        before += u;
+        after += v;
+        prior = Math.max(prior,b);
+        peak = Math.max(peak,a);
+    }
+    assert(ids.size && samples.size === 93 * ids.size, 'Incomplete fabric review');
+    console.log(ids.size, 'fighters,', samples.size, 'attack poses, maximum edge ratios', prior, 'to', peak);
+    assert(before > 0);
+    console.log('Reduction in total lower-garment stretch above 1.2x rest length',
+        (100*(1-after/before)).toFixed(1) + '%');
+    assert(after <= before, 'Higher fabric overstretch');
+}
+
 function walking(file) {
     const [header, ...lines] = read(file).trim().split(/\r?\n/);
     assert.equal(header, 'Number,Slot,Field,Clip,Sample,Side,HipX,HipY,HipZ,KneeX,KneeY,KneeZ,AnkleX,AnkleY,AnkleZ,Flexion,Forward,Length,Valid');
@@ -55,7 +109,9 @@ function walking(file) {
     assert(result.size);
     return result;
 }
-if (process.argv.length > 2) {
+if (process.argv[2] === '--fabric') {
+    fabric(process.argv[3]);
+} else if (process.argv.length > 2) {
     assert.equal(process.argv.length, 4, 'Provide the earlier and current walk CSV paths');
     const [before, after] = process.argv.slice(2).map(walking);
     assert.deepEqual(new Set(before.keys()), new Set(after.keys()));

@@ -162,10 +162,12 @@ namespace Gladiators {
                         next.elbow.z*=-1;next.offElbow.z*=-1;
                     }
                     Phrase(ref next,action,slot,i,t,weight);
+                    IndividualStrike(ref next,action,slot,i,t,weight);
                     gripWeight=Ramp(.01f,.55f,Mathf.Abs(t-1));
                     break;
                 }
             }
+            if(action==null&&(film||capture))IndividualGuard(ref next,actor);
             FollowCapture(next,gripWeight,dt);
             take.Blend(next,1-Mathf.Exp(-dt*(action!=null?30:37)));
         }
