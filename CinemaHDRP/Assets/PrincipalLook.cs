@@ -48,7 +48,7 @@ namespace Gladiators
         readonly List<Object> owned = new();
         readonly RenderTexture[] skinMaps = new RenderTexture[4];
         static readonly string[] maps = { "_BaseColorMap", "_MaskMap", "_NormalMap", "_SubsurfaceMaskMap" };
-        Material face, complexion;
+        Material face, complexion, collarHide;
         Mesh portraitMesh;
         bool complete;
 
@@ -62,6 +62,18 @@ namespace Gladiators
             bake = Own(new Material(shader));
             bake.SetFloat("_Rig",actor.fighter.number==17?1:actor.fighter.number==13?3:10);
             bake.SetFloat("_Identity",actor.fighter.number);
+            // Transfer the fitted material layout, rather than borrowing the
+            // colour response of the animation donor for every expansion rig.
+            Material skin=actor.PrincipalSkin;
+            bool field=actor.FieldModel;
+            bake.SetFloat("_Field", field ? 1 : 0);
+            bake.SetVector("_Kit",field?skin.GetVector("_FieldKit"):new Vector4(0,.244f,0,0));
+            bake.SetVector("_Cut",field?skin.GetVector("_Cut"):Vector4.zero);
+            bake.SetFloat("_Dress",field?skin.GetFloat("_Dress"):0);
+            var l=field?skin.GetVector("_FieldL"):Vector4.zero;
+            var r=field?skin.GetVector("_FieldR"):Vector4.zero;
+            bake.SetVector("_EyeFit",field?new Vector4((l.y-r.y)*.5f,(r.y-l.y)*.5f,l.w,r.w):new Vector4(0,0,1,1));
+            bake.SetVector("_Tile",field?Vector4.zero:skin.GetVector("_PortraitTile"));
             bake.SetTexture("_Portrait", Scan("PortraitDetail",768));
             bake.SetTexture("_Relief", Scan("FacialRelief",384));
             bake.SetTexture("_Pores", StudioArt.Map("Pores"));
@@ -71,7 +83,7 @@ namespace Gladiators
             bake.SetTexture("_Leather",StudioArt.Map("Hide"));
             bake.SetTexture("_LeatherN",StudioArt.Map("HideGrain"));
             bake.SetTexture("_Etching",FighterView.DetailRoll());
-            bake.SetTexture("_Loom", actor.RigSkin.GetTexture("_Loom"));
+            bake.SetTexture("_Loom", skin.GetTexture("_Loom"));
         }
 
         Texture2D Scan(string name, int size)
@@ -111,7 +123,7 @@ namespace Gladiators
                     r.sharedMaterials = applied;
                 }
             if (face && !actor.FieldModel && complete != actor.FullMaps) FitBody(portraitMesh);
-            if (actor.fighter.number==13 && equipment.TryGetValue(6, out var hide)) FitCollar(hide);
+            if (actor.fighter.number==13 && collarHide) FitCollar(collarHide);
             if (groom)
             {
                 groom.RecalculateNormals();
@@ -348,9 +360,13 @@ namespace Gladiators
         void Hardware(Material source, Material result)
         {
             int finish = Mathf.RoundToInt(source.GetFloat("_Surface"));
-            int part = finish == 1 ? 4 : finish == 2 ? 5 : finish == 3 ? 7 : 6;
-            bool edge = source.GetFloat("_Glossiness") > .75f;
-            int key = edge ? -part : part;
+            int craft=Mathf.RoundToInt(source.GetVector("_Workshop").x);
+            int part = finish == 1 || craft==9 ? 4 : finish == 2 ? 5 :
+                finish == 3 || craft==4 || craft==5 || finish==6 ? 7 : 6;
+            bool edge = part==7 && source.GetFloat("_Glossiness") > .75f;
+            // Separate polished brass, blackened iron, exposed skin, nails and
+            // matte polymer. Only pieces of the same finish can share a mask.
+            int key=part+10*finish+100*craft+(edge?10000:0);
             if (equipment.TryGetValue(key, out var swatch))
             {
                 for (int i = 0; i < 3; i++) result.SetTexture(maps[i], swatch.GetTexture(maps[i]));
@@ -358,15 +374,18 @@ namespace Gladiators
             else
             {
                 bake.SetFloat("_Honed", edge ? 1 : 0);
+                bake.SetVector("_Finish",new Vector4(finish,craft,source.GetFloat("_Metallic"),source.GetFloat("_Glossiness")));
                 Atlas(result, source.mainTexture, part, part == 5 ? 1536 : 512);
                 equipment.Add(key, result);
+                if(finish==5 && !collarHide)collarHide=result;
             }
             var tint = source.color;
             if (part == 7)
             {
                 // Dark ferrous pieces still return a substantial specular lobe.
-                tint = Color.Lerp(tint, new Color(.66f,.68f,.71f),.39f);
-                if (edge) tint = new Color(.916f,.93f,.95f);
+                if(craft!=3 && craft!=4 && craft!=6)
+                    tint = Color.Lerp(tint, new Color(.66f,.68f,.71f),craft==5?.21f:.39f);
+                if (edge && finish!=6) tint = new Color(.916f,.93f,.95f);
             }
             result.SetColor("_BaseColor",tint);
         }
@@ -380,18 +399,50 @@ namespace Gladiators
             bake.SetFloat("_OtherEye", actor.SecondDepth);
             bake.SetVector("_Eyes", actor.PrincipalEyes);
             FitSurfaces(mesh);
-            var chart = RenderTexture.GetTemporary(2048,2048,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
+            var chart = RenderTexture.GetTemporary(2048,2048,16,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
+            var zones = RenderTexture.GetTemporary(2048,2048,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
             try
             {
-                using (var cb = new CommandBuffer { name = "Bind surface to character atlas" })
+                var previous=RenderTexture.active;
+                bool srgb=GL.sRGBWrite;
+                try
                 {
-                    cb.SetRenderTarget(chart);
-                    cb.ClearRenderTarget(false, true, Color.clear);
+                    GL.sRGBWrite=false;
+                    Graphics.SetRenderTarget(new[]{chart.colorBuffer,zones.colorBuffer},chart.depthBuffer);
+                    GL.Clear(true,true,Color.clear);
+                    if(!bake.SetPass(0))throw new InvalidOperationException("Cannot project fitted character atlas.");
                     for (int sub = 0; sub < mesh.subMeshCount; sub++)
-                        cb.DrawMesh(mesh, Matrix4x4.identity, bake, sub, 0);
-                    Graphics.ExecuteCommandBuffer(cb);
+                        Graphics.DrawMeshNow(mesh,Matrix4x4.identity,sub);
                 }
+                finally { RenderTexture.active=previous; GL.sRGBWrite=srgb; }
+#if UNITY_EDITOR
+                if(System.IO.File.Exists("Logs/CheckAtlas.flag")){
+                    var request=AsyncGPUReadback.Request(chart,0,TextureFormat.RGBAFloat);
+                    request.WaitForCompletion();
+                    if(request.hasError)Debug.LogError("Jade atlas readback failed for "+actor.fighter.number);
+                    else{
+                        var texels=request.GetData<Color>();
+                        int covered=0, waist=0; float high=0;
+                        for(int j=0;j<texels.Length;j+=17){
+                            var v=texels[j]; if(v.a<.32f)continue;
+                            covered++;high=Mathf.Max(high,v.g);
+                            if(v.g>.61f&&v.g<.84f)waist++;
+                        }
+                        // Some original suits replace the entire torso. Their
+                        // remaining skin chart only contains exposed areas.
+                        var bind=new List<Vector3>(); mesh.GetUVs(1,bind);
+                        int waistIndices=0;
+                        foreach(int id in mesh.triangles){
+                            if(bind[id].y>.61f&&bind[id].y<.84f)waistIndices++;
+                        }
+                        Debug.Log($"Jade atlas {actor.fighter.number} covered={covered} waist={waist} waistIndices={waistIndices} height={high:F3}");
+                        if(covered<1000 || (waistIndices>300 && waist==0))
+                            Debug.LogError("Incomplete fitted body chart for "+actor.fighter.number);
+                    }
+                }
+#endif
                 bake.SetTexture("_Body",chart);
+                bake.SetTexture("_Textile",zones);
                 Atlas(face, source, 0, Mathf.Clamp(source.width,2048,4096));
                 if (complexion) HDMaterial.ValidateMaterial(complexion);
                 complete = actor.FullMaps;
@@ -399,7 +450,9 @@ namespace Gladiators
             finally
             {
                 bake.SetTexture("_Body",null);
+                bake.SetTexture("_Textile",null);
                 RenderTexture.ReleaseTemporary(chart);
+                RenderTexture.ReleaseTemporary(zones);
             }
         }
 

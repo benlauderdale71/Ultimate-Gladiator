@@ -13,6 +13,7 @@ namespace Gladiators
         JadeSteel steel;
         int contactSamples, failures, through, eventCount, postFight;
         float maxPair, maxBoard, maxWeapons, maxBlade, maxEdge, maxSweep, maxHold, maxStep, maxOwn;
+        Vector3 plantedOffset;
         internal void ResetContacts(){
             // Recasting can retain one principal. A verified pilot strike
             // must never be applied to that fighter's next opponent.
@@ -62,11 +63,18 @@ namespace Gladiators
             float best=start;
             // Prefer moving along the line of engagement. Search to either
             // side for a cheaper correction at a wrist or a sliding rim.
-            for(int direction=0;direction<5;direction++){
+            // Keep all solve passes inside the same stride budget. Reaching
+            // a distant clear spot in one tick produces a visible foot jump.
+            const float budget=.104f;
+            var used=clearanceOffset-plantedOffset;
+            for(int direction=0;direction<9;direction++){
                 float degrees=direction==0?0:((direction+1)/2)*24*(direction%2==0?-1:1);
                 var dir=Quaternion.AngleAxis(degrees,Vector3.up)*outwards;
-                if(dir.x>-.22f)continue;
-                float low=0,high=Mathf.Clamp(-start+.004f,.009f,.65f);
+                if(dir.x>0)continue;
+                float along=Vector3.Dot(used,dir);
+                float available=2*(Mathf.Sqrt(Mathf.Max(0,budget*budget-used.sqrMagnitude+along*along))-along);
+                if(available<.001f)continue;
+                float low=0,high=Mathf.Min(available,Mathf.Max(.009f,-start+.004f));
                 for(int expand=0;expand<7;expand++){
                     var candidate=dir*high;
                     float gap=Gap(candidate);
@@ -82,8 +90,8 @@ namespace Gladiators
                         break;
                     }
                     if(gap>best){best=gap;shift=candidate;}
-                    if(high>=.76f || (best>=.001f && high>shift.magnitude))break;
-                    low=high;high=Mathf.Min(.76f,high+Mathf.Max(.014f,-gap+.006f,high*.58f));
+                    if(high>=available || (best>=.001f && high>shift.magnitude))break;
+                    low=high;high=Mathf.Min(available,high+Mathf.Max(.014f,-gap+.006f,high*.58f));
                 }
                 if(best>=.001f && shift.sqrMagnitude<.0036f)break;
             }
@@ -91,7 +99,7 @@ namespace Gladiators
             var corrected=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,.63f);
             var step=corrected-clearanceOffset;
             if(step.x>.001f)return;
-            maxStep=Mathf.Max(maxStep,step.magnitude);
+            maxStep=Mathf.Max(maxStep,step.magnitude,(corrected-plantedOffset).magnitude);
             left.root.localPosition+=step;right.root.localPosition-=step;
             clearanceOffset=corrected;
             left.surface.Read(left);right.surface.Read(right);
@@ -146,6 +154,7 @@ namespace Gladiators
         }
         void ResolveJadeContact(){
             if(steel==null)ResetContacts();
+            plantedOffset=clearanceOffset;
             SeparatePair(false);
             if(!duel.finished){
                 left.ClearDressedGuard(right);
@@ -164,6 +173,22 @@ namespace Gladiators
                     steel.FreeBoard(duel,left,right);
                     SeparatePair(true);
                 }
+            }
+            // The opposing blade may have moved the axe back onto the
+            // shield on the last pass. Search for a tangent along either
+            // rim without allowing the axe to cross the opposing steel.
+            if(steel.InContact(duel,left,right) && steel.OwnGap<-.002f){
+                steel.UnpinAxe(duel,left,right);
+                SeparatePair(true,true);
+            }
+            // A fitted sleeve can present a different envelope once the
+            // actors have stepped apart. Recheck the final dressed surfaces.
+            PrepareBodies();
+            steel.Sync(left,right);
+            if(Edges(Vector3.zero)<-.002f)SeparatePair(true,true);
+            if(steel.InContact(duel,left,right)&&Mathf.Max(steel.SteelResidual,steel.ShieldResidual)>.003f){
+                steel.HoldParry(duel,left,right);
+                SeparatePair(true,true);
             }
             steel.Commit(duel,left,right);
             left.jadeVerified=right.jadeVerified=false;

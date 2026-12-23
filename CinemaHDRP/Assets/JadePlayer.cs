@@ -143,6 +143,9 @@ namespace Gladiators
             if(record)Record();
             Ground();SyncProjectiles();Frame(0);
         }
+        // Deflections can prolong a close fight beyond the old 100 s cut.
+        // Keep editor checks, captures and live replay on the same clock.
+        const int MaxTakeSeconds=150;
         void Update()
         {
             if(!running)return;
@@ -168,7 +171,7 @@ namespace Gladiators
                     actors.ShootFrame(2);probeTicks+=2;
                     if(actors.Match.finished)fallen+=2;
                     if(probeTicks%300==0)Debug.Log($"Jade test {probeTicks} HP {actors.Match.left.hp}/{actors.Match.right.hp} "+actors.ContactSummary());
-                    if(fallen<190 && probeTicks<6000)continue;
+                    if(fallen<190 && probeTicks<MaxTakeSeconds*60)continue;
                     Debug.Log($"Jade result {probeTicks} winner {actors.Match.winner} traces {actors.traces} shield crossings {actors.crossings} "+actors.ContactSummary());
                     bool baseline=actors.jadeReference;
                     actors.jadeReference=false;probeTicks=fallen=0;compare=baseline;
@@ -196,7 +199,7 @@ namespace Gladiators
             }
             Ground();SyncProjectiles();Frame(ticks/60f);
             if(recording)WriteFrame();
-            else if(after>3.5f || time>100)Begin(seed,false);
+            else if(after>3.5f || time>MaxTakeSeconds)Begin(seed,false);
         }
         void OnDestroy()
         {

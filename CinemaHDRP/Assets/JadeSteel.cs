@@ -139,7 +139,7 @@ namespace Gladiators
             // when both straddle the plank. Only after the swept solve has
             // stalled, seek a common separating plane for the entire prop.
             // A rim plane permits the tool to stay beside the shield.
-            internal bool FreeBoard(Board board){
+            internal bool FreeBoard(Board board,bool searchRim=false){
                 if(!board.valid || count==0)return false;
                 Vector3 center=board.center, offset=grip-center;
                 Vector3 face=board.rotation*Vector3.forward;
@@ -150,10 +150,17 @@ namespace Gladiators
                 float best=float.PositiveInfinity;
                 Quaternion rotation=Quaternion.identity;
                 Vector3 move=Vector3.zero;
-                for(int n=0;n<=6;n++){
+                // An oblique poll can be much closer to one side of the rim
+                // than its grip. Search both ways around that rim in a jam.
+                Vector3 tangent=Vector3.Cross(face,rim);
+                int retries=searchRim?9:1;
+                for(int j=0;j<retries;j++){
+                float yaw=(j%2==0?1:-1)*((j+1)/2)*Mathf.PI/12;
+                var outside=rim*Mathf.Cos(yaw)+tangent*Mathf.Sin(yaw);
+                for(int n=j==0?0:1;n<=(searchRim?12:6);n++){
                     float angle=n*Mathf.PI/12;
                     float side=Mathf.Sin(angle);
-                    var normal=face*Mathf.Cos(angle)+rim*side;
+                    var normal=face*Mathf.Cos(angle)+outside*side;
                     float limit=board.thickness+Margin+board.radius*side-Vector3.Dot(offset,normal);
                     Vector3 worst=Vector3.zero;
                     float low=float.PositiveInfinity;
@@ -164,7 +171,7 @@ namespace Gladiators
                         if(gap<low){low=gap;worst=p-grip;}
                     }
                     var hinge=Vector3.Cross(worst,normal).normalized;
-                    for(int step=0;step<=8;step++){
+                    for(int step=0;step<=(searchRim?10:8);step++){
                         // Charge 6 mm of wrist travel for each four degrees.
                         float cost=step*.006f;
                         if(cost*cost>=best||step>0&&hinge.sqrMagnitude<.5f)break;
@@ -180,9 +187,10 @@ namespace Gladiators
                             shift=Mathf.Max(shift,limit+line.r-nearest);
                         }
                         float score=cost*cost+shift*shift;
-                        if(shift>.068f||score>=best)continue;
+                        if(shift>(searchRim?.118f:.068f)||score>=best)continue;
                         best=score;rotation=q;move=normal*shift;
                     }
+                }
                 }
                 if(!float.IsFinite(best)||best<1e-10f)return false;
                 for(int i=0;i<count;i++){
@@ -467,13 +475,13 @@ namespace Gladiators
                 now.Read(left,right);Probe();
             }
         }
-        internal void FreeBoard(Duel duel,FighterView left,FighterView right){
+        internal void FreeBoard(Duel duel,FighterView left,FighterView right,bool wide=false){
             if(!Start(duel,left,right)||!now.board.valid)return;
             Probe();
             // A shorter wrist motion can still carry the axe through a
             // crossing sword. Reject that trial before changing the rig.
             float limit=Mathf.Max(.002f,SteelResidual,ShieldResidual);
-            if(OwnGap<-.001f && now.left.FreeBoard(now.board)){
+            if(OwnGap<-.001f && now.left.FreeBoard(now.board,wide)){
                 Probe(false);
                 if(SteelResidual<=limit){now.left.Apply(left);Corrections++;}
                 now.Read(left,right);
@@ -483,6 +491,86 @@ namespace Gladiators
                 Probe(false);
                 if(SteelResidual<=limit && ShieldResidual<=limit){now.right.Apply(right);Corrections++;}
             }
+        }
+        // The haft and its poll can straddle the plank while a blade blocks
+        // the closest escape. Test small wrist pivots before clearing the
+        // entire tool. A parry must still respect the preceding swept edge.
+        internal void UnpinAxe(Duel duel,FighterView left,FighterView right){
+            if(!Start(duel,left,right)||!now.board.valid||now.left.count==0)return;
+            Probe();
+            if(OwnGap>=-.001f)return;
+            var board=now.board;
+            float cost=float.PositiveInfinity;
+            float limit=Mathf.Max(.002f,SteelResidual);
+            Quaternion turn=Quaternion.identity;
+            Vector3 move=Vector3.zero;
+            for(int k=0;k<=36;k++){
+                now.left.Read(left,true);
+                var tool=now.left;
+                if(k>0){
+                    float phase=(k-1)*Mathf.PI/6;
+                    var axis=board.rotation*new Vector3(Mathf.Cos(phase),Mathf.Sin(phase),0);
+                    tool.turn=Quaternion.AngleAxis(9+((k-1)/12)*10,axis);
+                    for(int j=0;j<tool.count;j++){
+                        var bar=tool.bars[j];
+                        tool.bars[j]=new Bar(tool.grip+tool.turn*(bar.a-tool.grip),tool.grip+tool.turn*(bar.b-tool.grip),bar.r);
+                    }
+                }
+                tool.FreeBoard(board,true);
+                var delta=tool.grip-tool.origin;
+                float angle=Quaternion.Angle(Quaternion.identity,tool.turn);
+                float score=delta.sqrMagnitude+angle*angle*4e-6f;
+                if(score>=cost||angle>55)continue;
+                Probe();
+                if(OwnGap<-.0005f||SteelResidual>limit||SteelGap<-.001f)continue;
+                cost=score;turn=tool.turn;move=delta;
+            }
+            if(float.IsFinite(cost)){
+                left.FitSteel(turn,move);
+                Corrections++;
+            }
+            now.Read(left,right);Probe();
+        }
+        // For a blocked swing the authored finish can be on the far side
+        // of the guard even though both sampled endpoints are clear. Turn
+        // the sword about its hilt toward the incoming side, then test the
+        // whole swept blade. This avoids solving a parry by moving the feet.
+        internal void HoldParry(Duel duel,FighterView left,FighterView right){
+            if(!Start(duel,left,right)||!sweep||now.right.count<2)return;
+            var contact=Probe(false);
+            if(contact.depth<=.004f)return;
+            var tool=now.right;
+            var direction=(tool.bars[tool.count-1].b-tool.grip).normalized;
+            var axis=Vector3.Cross(direction,-contact.normal);
+            if(axis.sqrMagnitude<.00001f)axis=Vector3.Cross(direction,Vector3.up);
+            axis.Normalize();
+            float best=contact.depth;
+            Quaternion fitted=Quaternion.identity;
+            Vector3 delta=Vector3.zero;
+            for(int i=0;i<8;i++){
+                var pivot=Quaternion.AngleAxis(45*i,direction)*axis;
+                for(int j=1;j<=8;j++){
+                    tool.Read(right,false);
+                    var q=Quaternion.AngleAxis(j*6,pivot);
+                    var move=-contact.normal*Mathf.Min(.056f,j*.009f);
+                    for(int k=0;k<tool.count;k++){
+                        var bar=tool.bars[k];
+                        tool.bars[k]=new Bar(tool.grip+move+q*(bar.a-tool.grip),
+                            tool.grip+move+q*(bar.b-tool.grip),bar.r);
+                    }
+                    tool.grip+=move;
+                    float score=Probe(false).depth+j*.00028f;
+                    if(score>=best)continue;
+                    best=score;fitted=q;delta=move;
+                    if(best<=.0015f)break;
+                }
+                if(best<=.0015f)break;
+            }
+            if(delta.sqrMagnitude>0){
+                right.FitSteel(fitted,delta);
+                Corrections++;
+            }
+            now.Read(left,right);Probe();
         }
         internal void Commit(Duel duel,FighterView left,FighterView right){
             if(!Start(duel,left,right)){previous=null;return;}

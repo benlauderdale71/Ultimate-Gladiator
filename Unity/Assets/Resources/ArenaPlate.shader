@@ -31,6 +31,12 @@ Shader "Gladiators/ArenaPlate" {
                 half3 low=min(min(a,b),min(c,e)),high=max(max(a,b),max(c,e));
                 half3 delta=baseSample-(a+b+c+e)*.25;
                 float3 edge=clamp(delta,-.06,.06)*(.15+.29*surface);
+                // A broad key grazes the original relief in the stone and
+                // carvings. Suppress it on silhouettes and distant surfaces.
+                half3 luma=half3(.213,.715,.072);
+                float slope=dot(.54*(a-b)+.84*(c-e),luma);
+                float relief=(1-smoothstep(.12,.35,dot(high-low,luma)))*surface;
+                edge+=baseSample*clamp(slope,-.10,.10)*relief*.46;
                 return max(0,baseSample+weight*clamp(edge,min(0,low-baseSample-.008),max(0,high-baseSample+.008)));
             }
             float _Contact, _Sprite, _Venue, _ArenaTime;
@@ -85,15 +91,19 @@ Shader "Gladiators/ArenaPlate" {
                 float middle=1-smoothstep(.16,.40,abs(uv.x-.5));
                 // Preserve the original background softening while supplying the uncollapsed
                 // texture footprint at folds. Mirror the gradient signs for anisotropic filtering.
-                float lodScale=exp2(wall*(.26+.89*middle));
+                float lodScale=exp2(wall*lerp(.26+.89*middle,.07+.69*middle,_DetailUHD));
                 half3 c=tex2Dgrad(_MainTex,uv,rawDx*mirrorSlope*lodScale,rawDy*mirrorSlope*lodScale).rgb;
                 // Resolve the local grain of the floor and the outer scenery,
                 // while letting atmospheric haze carry the distant centre.
                 c=resolvePlate(uv,c,1-.67*wall*middle);
                 half3 broad=tex2Dbias(_MainTex,float4(uv,0,2.4)).rgb;
                 c=max(0,c+clamp(c-broad,-.046,.046)*(.41-.34*wall*middle));
-                float stone=sin(uv.x*491+sin(uv.y*267))*cos(uv.y*182+sin(uv.x*88));
-                c*=1+.029*stone*(1-wall);
+                // Derive worn edges from the original floor values so the
+                // grooves remain attached to each venue's paving or terrain.
+                float facet=dot(c-broad,half3(.213,.715,.072));
+                float fleck=clamp(facet,-.075,.075)*(1-wall)*_DetailUHD;
+                c*=1+fleck*lerp(.38,.19,wet);
+                c+=water*max(0,fleck)*float3(.09,.14,.21);
                 c+=wall*middle*float3(.003,.004,.006);
                 float lum=dot(c,half3(.213,.715,.072));
                 c=lerp(c,half3(.088,.098,.125),.13*middle*wall*(1-smoothstep(.53,.8,uv.y)));

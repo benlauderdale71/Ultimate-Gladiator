@@ -70,8 +70,15 @@ namespace Gladiators
             SetCameraTarget();
             take=Path.Combine(Output,"Jade-Gate-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             var track=new VideoTrackAttributes{width=Width,height=Height,frameRate=new MediaRational(FrameRate),bitRateMode=VideoBitrateMode.High};
-            movie=new MediaEncoder(take+".mp4",track,JadeSound.Track);
-            sound=new JadeSound(actors.Match,seed,FrameRate);
+            // Optional picture-only review for scrutinizing movement at
+            // different playback speeds. Regular recordings keep their mix.
+            if(File.Exists("Logs/SilentReview.once")){
+                File.Delete("Logs/SilentReview.once");
+                movie=new MediaEncoder(take+".mp4",track);
+            }else{
+                movie=new MediaEncoder(take+".mp4",track,JadeSound.Track);
+                sound=new JadeSound(actors.Match,seed,FrameRate);
+            }
             frames=0;
             recording=true;
             Debug.Log($"Jade: cast {castA}/{castB} | {actors.Billing(castA)} | {actors.Billing(castB)}");
@@ -111,7 +118,7 @@ namespace Gladiators
             if(!movie.AddFrame(pixels)){
                 EndTake();throw new IOException("Unity failed to write the next UHD frame.");
             }
-            if(!sound.Write(movie,after)){
+            if(sound!=null&&!sound.Write(movie,after)){
                 EndTake();throw new IOException("Audio encoding failed.");
             }
             if(frames==0 || frames==96 || frames%90==0 || finishFrames==1 || finishFrames==80){
@@ -119,7 +126,7 @@ namespace Gladiators
                 Debug.Log($"Jade: frame {frames} / {time:F1}s, health {actors.Match.left.hp} vs {actors.Match.right.hp}");
             }
             ++frames;
-            if(after>=3.15f || time>100 || (reviewFrames>0 && frames>=reviewFrames)){
+            if(after>=3.15f || time>MaxTakeSeconds || (reviewFrames>0 && frames>=reviewFrames)){
                 EndTake();
                 Debug.Log($"Jade: closed {frames} frames at {take}.mp4");
                 Begin(seed,false);

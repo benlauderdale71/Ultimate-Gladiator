@@ -202,14 +202,17 @@ Shader "Gladiators/FieldPortrait" {
           float ridge=2*v.surface.b-1;
           float relief=saturate(.94*fold+max(-ridge,0)*.46);
           if(abs(_Uniform-49)<.1){
-              // The blue-grey trouser dye bled onto the scanned shoulder.
-              // Restrict the repair to the upper robe, away from skin and sash.
-              float shoulder=smoothstep(1.016,1.166,bind.y)*smoothstep(.067,.138,abs(bind.x));
-              float blue=smoothstep(.59,.94,a.b/max(.006,a.r));
-              float restoreDye=shoulder*blue*(1-saturate(v.visibility.x+v.visibility.y));
-              float value=saturate(dot(a,float3(.21,.71,.08))*2.4);
-              float3 saffron=float3(.69,.228,.009)*(.64+.92*value+.075*ridge);
+              // The scan bakes both blue dye and its brown transition onto
+              // the shoulder. Reconstruct that panel up to the collar,
+              // preserving the relief and leaving the sash and hands alone.
+              float reach=abs(bind.x);
+              float shoulder=smoothstep(1.117,1.184,bind.y)*smoothstep(.073,.106,reach)
+                         *(1-smoothstep(.405,.534,reach));
+              float restoreDye=shoulder*(1-saturate(v.visibility.x+v.visibility.y));
+              float value=saturate(dot(a,float3(.21,.71,.08))*2.7);
+              float3 saffron=float3(.69,.228,.009)*(.867+.213*value+.075*ridge);
               a=lerp(a,saffron,restoreDye);
+              s.xy*=1-.46*restoreDye;
               mr.gb=lerp(mr.gb,float2(.77,.0),restoreDye);
           }
           float bareLimbs=0;

@@ -113,15 +113,12 @@ namespace Gladiators {
             armFinish=DesktopAssets.Part(root,bracers.name,bracers,finish).GetComponent<MeshRenderer>();
         }
         readonly Vector3[] cuffAxis=new Vector3[2],cuffStart=new Vector3[2],cuffFace=new Vector3[2];
-#if JADE_HDRP
         readonly Vector3[] cuffRadial=new Vector3[2];
-#endif
         void FitCuffs(){
             if(bindPoints==null||sourcePose)return;
             int id=fighter.Rig;
             for(int side=0;side<2;side++){
                 Vector3 axis=cuffAxis[side].normalized;
-#if JADE_HDRP
                 // At full wrist roll the sampled hand normal can point down
                 // the sleeve. Transport the preceding radial through that
                 // singularity instead of collapsing every ring onto its axis.
@@ -135,24 +132,36 @@ namespace Gladiators {
                 }
                 if(Vector3.Dot(radial,previous)<0)radial=-radial;
                 Vector3 up=cuffRadial[side]=radial.normalized;
-#else
-                Vector3 up=Vector3.ProjectOnPlane(cuffFace[side],axis).normalized;
-#endif
                 Vector3 forward=Vector3.Cross(axis,up);
+                var dress=armDress[id];
+                float center=(dress.start+dress.end)*.5f;
+                float rigid=dress.type==3?1:dress.type==2?.73f:0;
+                var span=posedSpan[side];
+                float bend=1-Mathf.Clamp01(Mathf.Abs(Vector3.Dot(axis,upperLine[side].normalized)));
+                float loose=1-rigid;
                 for(int r=0;r<Bands;r++){
                     int row=side*Bands+r;
-                    float s=CuffAt(side,r),q=s/foreLength[side];
+                    float s=CuffAt(side,r),q=s/Mathf.Max(.00001f,foreLength[side]);
                     float blend=Ramp(.02f,1,q);
-                    bool carry=engaged&&posedSpan[side].live;
-                    var rotation=carry?posedSpan[side].Rotation(q):Quaternion.identity;
+                    bool carry=engaged&&span.live;
+                    // A fitted guard rolls as a unit. A woven cuff accepts
+                    // the wrist twist and gathers on the inside of the bend.
+                    var rotation=carry?span.Rotation(Mathf.Lerp(q,center,rigid)):Quaternion.identity;
                     Vector3 p=cuffStart[side]+s*cuffAxis[side];
+                    var slide=Vector3.zero;
+                    if(carry&&rigid>0){
+                        float difference=foreLength[side]-span.shaft.magnitude;
+                        slide=span.shaft.normalized*Mathf.Clamp((q-center)*difference,-.009f,.009f)*rigid;
+                    }
+                    float slack=Mathf.Sin(r*Mathf.PI/(Bands-1))*loose*bend;
                     float depth=r==0||r==Bands-1?-.004f:r==2||r==Bands-3?.0028f:0;
                     for(int c=0;c<Facets;c++){
                         float a=c*2*Mathf.PI/Facets;
-                        float fold=armDress[id].type<2?.0018f*Mathf.Sin(r*1.18f+Mathf.Sin(a*2)):
-                            armDress[id].type==3&&c%4==0?-.0016f:0;
+                        float fold=dress.type<2?.0018f*Mathf.Sin(r*1.18f+Mathf.Sin(a*2)):
+                            dress.type==3&&c%4==0?-.0016f:0;
+                        fold+=slack*.0029f*Mathf.Sin(.84f*r+Mathf.Cos(a)+bend*1.9f);
                         var v=p+(foreSize[row]+depth+fold)*(Mathf.Cos(a)*up+Mathf.Sin(a)*forward*.93f);
-                        if(carry)v=CarryRing(side,s,v,rotation);
+                        if(carry)v=CarryRing(side,s,v,rotation)+slide;
                         else if(engaged){
                             var upperFrame=side==0?rightArm:leftArm;
                             var handFrame=side==0?rightHand:leftHand;

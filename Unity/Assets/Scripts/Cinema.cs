@@ -142,7 +142,7 @@ namespace Gladiators {
                 return gap;
             }
             float best=Clearance(Vector3.zero);
-            float trigger=fitted?-.0015f:-.009f, settle=fitted?.001f:-.005f;
+            float trigger=fitted?.0002f:-.009f, settle=fitted?.001f:-.005f;
             if(best>trigger)return;
             float limit=fitted?.29f:.104f;
             Vector3 shift=Vector3.zero;
@@ -180,7 +180,7 @@ namespace Gladiators {
             // opposing corrections. The local gradient then points into a
             // dead end. Find the shortest clearing step on a fan of escape
             // paths, preferring withdrawal over a wide lateral jump.
-            if(fitted&&best<-.0015f){
+            if(fitted&&best<trigger){
                 float cost=float.PositiveInfinity;
                 for(int i=0;i<=12;i++){
                     int ray=(i+1)/2;
@@ -220,7 +220,7 @@ namespace Gladiators {
             }
             var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,limit);
             var change=newOffset-clearanceOffset;
-            if(change.sqrMagnitude<.000001f)return;
+            if(change.sqrMagnitude<(fitted?.00000001f:.000001f))return;
             left.root.localPosition+=change;right.root.localPosition-=change;
             clearanceOffset=newOffset;
             l.Read(left);r.Read(right);
@@ -258,9 +258,9 @@ namespace Gladiators {
                 // contacts, never a second jump of the planted feet.
                 if(!duel.finished){
                     bool Pinned(FilmSurface a,FilmSurface b)=>a.weapon&&
-                        b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.003f;
-                    if(Pinned(left.surface,right.surface))left.ClearDressedGuard(right,true);
-                    if(Pinned(right.surface,left.surface))right.ClearDressedGuard(left,true);
+                        b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.0002f;
+                    if(Pinned(left.surface,right.surface))left.ClearDressedGuard(right,true,true);
+                    if(Pinned(right.surface,left.surface))right.ClearDressedGuard(left,true,true);
                 }
             }
             left.hasStrikePoint=right.hasStrikePoint=false;

@@ -171,32 +171,45 @@ namespace Gladiators
         void Weather(float time,bool low){
             int count=venue==11?530:venue==7||venue==8?300:venue==6||venue==17?123:64;
             if(low)count=(count+1)/2;
+            // Far particles first. Soften the near layer when it crosses a face.
+            for(int layer=0;layer<2;layer++)
             for(int j=1;j<=count;j++){
+                if((j%6==0)!=(layer==1))continue;
                 float pace=.68f+.75f*Frac(.7491f*j);
                 float depth=j%6==0?-.56f:1.78f;
                 float seed=Frac(j*.618034f);
                 float gust=Mathf.Sin(time*.79f+seed*12);
                 float speed=venue==11?-.987f:venue==7?-.126f:venue==6?-.086f:venue==16?-.47f:.044f;
                 float wind=venue==8?.25f:venue==7?.087f:venue==11?.078f:.023f;
-                float x=9*(Frac(seed+time*wind*pace)-.5f)+.093f*gust;
-                float y=4*Frac(j*.353f+time*speed*pace)-.49f;
+                float tx=Frac(seed+time*wind*pace),ty=Frac(j*.353f+time*speed*pace);
+                float x=9*(tx-.5f)+.093f*gust;
+                float y=4*ty-.49f;
+                // Bright motes in the shrine follow closed paths. Neither
+                // these nor waterfall spray uses the horizontally wrapped x.
+                float fade=venue==17?1:WeatherEdge(ty,.065f)*(venue==16?1:WeatherEdge(tx,.045f));
+                if(layer==1)fade*=.61f;
                 var p=new Vector3(x,y,film?7.8f*(Frac(j*.714187f)-.34f):depth);
-                if(venue==11)Dot(p,new Vector2(-.015f,.078f)*pace,.0012f,new Color(.60f,.8f,1,.36f),.66f);
+                if(venue==11)Dot(p,new Vector2(-.015f,.078f)*pace,.0012f,new Color(.60f,.8f,1,.36f*fade),.66f);
                 else if(venue==6){
                     p.y+=.06f*gust;
-                    Dot(p,new Vector2(.014f*Mathf.Cos(time*3+seed),.009f*gust)*pace,.006f*pace,new Color(1,.44f,.57f,.82f),.41f);
-                }else if(venue==7)Dot(p,new Vector2(.005f,-.007f)*pace,.004f*pace,new Color(.85f,.90f,1,.77f),.68f);
+                    float spin=time*pace*2.33f+seed*14;
+                    float face=.5f+.5f*Mathf.Cos(spin);
+                    p.x+=.069f*Mathf.Sin(spin*.84f);
+                    Dot(p,new Vector2(.014f*Mathf.Cos(spin),.009f*gust)*pace,(.002f+.005f*face)*pace,
+                        new Color(1,.44f+.23f*face,.57f+.18f*face,.82f*fade),.41f);
+                }else if(venue==7)Dot(p,new Vector2(.005f,-.007f)*pace,.004f*pace,new Color(.85f,.90f,1,.77f*fade),.68f);
                 else if(venue==8){
                     p.y=.05f+Mathf.Abs(y)*.58f;
-                    Dot(p,new Vector2(.048f,.003f*gust)*pace,.003f,new Color(1,.57f,.18f,.22f),.84f);
+                    Dot(p,new Vector2(.048f,.003f*gust)*pace,.003f,new Color(1,.57f,.18f,.22f*fade),.84f);
                 }else if(venue==17){
                     float a=j*4+time*pace*.19f;
                     p.x=2.7f*Mathf.Cos(a)*pace;p.y=1.38f+Mathf.Sin(a)*pace;
-                    Dot(p,new Vector2(-Mathf.Sin(a),.5f*Mathf.Cos(a))*.022f,.0029f,new Color(1.4f,.72f,.25f,.57f),.63f);
+                    Dot(p,new Vector2(-Mathf.Sin(a),.5f*Mathf.Cos(a))*.022f,.0029f,new Color(1.4f,.72f,.25f,.57f*fade),.63f);
                 }else{
                     if(venue==16)p.x=1.9f+seed*.68f;
                     bool cool=venue==5||venue==12||venue==14||venue==16;
                     var c=cool?new Color(.64f,.86f,1,.27f):new Color(1,.69f,.31f,.4f);
+                    c.a*=fade;
                     Dot(p,new Vector2(.005f,.002f)*pace,.0029f*pace,c,.7f);
                 }
             }

@@ -73,8 +73,8 @@ namespace Gladiators
             float depth=Vector3.Distance(pos,follow);
             focus.nearFocusStart.Override(.12f);
             focus.nearFocusEnd.Override(Mathf.Max(.25f,depth-gap*.55f-.68f));
-            focus.farFocusStart.Override(depth+gap*.51f+.65f);
-            focus.farFocusEnd.Override(depth+(shot==0?31f:shot==4?22f:14f));
+            focus.farFocusStart.Override(depth+gap*.56f+1.13f);
+            focus.farFocusEnd.Override(depth+(shot==0?48f:shot==4?34f:23f));
         }
 
         static Light Sun(string title,Vector3 angles,Color color,float lux,bool shadow)
@@ -115,13 +115,13 @@ namespace Gladiators
             sky.bottom.Override(new Color(.24f,.28f,.38f));
             sky.exposure.Override(6.4f);
             var exposure=p.Add<Exposure>();exposure.mode.Override(ExposureMode.Fixed);
-            exposure.fixedExposure.Override(7.65f);
+            exposure.fixedExposure.Override(7.43f);
             p.Add<Tonemapping>().mode.Override(TonemappingMode.ACES);
             var fog=p.Add<Fog>();fog.enabled.Override(true);
             fog.meanFreePath.Override(58);fog.baseHeight.Override(.65f);fog.maximumHeight.Override(18);
             fog.tint.Override(new Color(.61f,.74f,.96f));
             var grade=p.Add<ColorAdjustments>();
-            grade.saturation.Override(-5);grade.contrast.Override(6);
+            grade.saturation.Override(-4);grade.contrast.Override(5);
             var vignette=p.Add<Vignette>();vignette.intensity.Override(.21f);vignette.smoothness.Override(.52f);
             var glow=p.Add<Bloom>();glow.intensity.Override(.118f);glow.threshold.Override(1.05f);
             var close=p.Add<ContactShadows>();close.enable.Override(true);close.length.Override(.18f);close.opacity.Override(.82f);

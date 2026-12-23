@@ -66,10 +66,13 @@ namespace Gladiators
                         if(Mathf.Abs(p.x-stemX)<.014f&&Mathf.Abs(z-stemZ)<.017f)
                             rest[i]+=.004f*normal[i]*Ramp(1.357f,1.375f,y)*Ramp(1.516f,1.49f,y);
                     }
-                    // Blend from the chest to the chin over the full length
-                    // of the Viking's beard, including the former neck cut.
-                    if(id==3&&y<skull.y-.025f&&y>1.15f&&x<.117f&&z>.18f){
-                        float w=Ramp(1.165f,skull.y-.045f,y)*Ramp(.18f,.219f,z)*Ramp(.117f,.083f,x);
+                    // Fade the Viking's beard through both the chin and the
+                    // neck. A hard cutoff here used to attach neighbouring
+                    // strands entirely to the head or entirely to the chest.
+                    if(id==3&&y<skull.y+.047f&&y>1.15f&&x<.187f){
+                        float braid=Ramp(1.165f,skull.y-.045f,y)*Ramp(.076f,.143f,z)*Ramp(.157f,.077f,x);
+                        float collar=Ramp(skull.y-.086f,skull.y+.027f,y)*Ramp(.183f,.127f,x);
+                        float w=Mathf.Max(braid,collar);
                         if(w>0)beardBlend.Add((i,w));
                     }
                     else if(shoulder||(y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
@@ -241,6 +244,34 @@ namespace Gladiators
         // Effective inertia from light wraps through mail-backed surcoats.
         static readonly float[] weightByKit={1.13f,1.18f,.96f,1.32f,.86f,1.24f,.92f,.66f,.81f,1.06f,
             .77f,.88f,.99f,1.15f,1.19f,.87f,.82f,.65f,1.09f,.62f};
+        readonly List<int> beltChain=new List<int>();
+        int beltHook=-1;
+        void HangChain(){
+            // The centre strap and the bronze ring form one pendant.
+            // They were pulled across the sagittal plane by two opposing
+            // knees on every step. Hang both from a single belt loop.
+            if(beltHook<0||sourcePose)return;
+            var pivot=points[beltHook];
+            var hip=pose[0].rotation;
+            var front=Vector3.ProjectOnPlane(hip*Vector3.back,Vector3.up).normalized;
+            var side=Vector3.Cross(front,Vector3.up);
+            float lift=0;
+            if(engaged)for(int k=0;k<2;k++){
+                var d=hingeKnee[k]+support[k].knee-pivot;
+                float clearance=Ramp(.197f,.061f,Mathf.Abs(Vector3.Dot(d,side)));
+                lift=Mathf.Max(lift,(.137f+Vector3.Dot(d,front))*clearance);
+            }
+            // Keep a little swing from the cloth solver. A rising knee
+            // lifts the ring as a unit without twisting the buckle flat.
+            var hang=Vector3.down+front*(.09f+Mathf.Min(1.48f,lift*6.5f));
+            hang+=Vector3.ClampMagnitude(drape[Columns*(Rows-1)+Columns/2]*4f,.19f);
+            var q=Quaternion.FromToRotation(hip*Vector3.down,hang)*hip;
+            foreach(int i in beltChain){
+                float weight=Ramp(.741f,.697f,rest[i].y);
+                points[i]=Vector3.Lerp(points[i],pivot+q*(rest[i]-rest[beltHook]),weight);
+                normals[i]=PoseNormal(Vector3.Lerp(normals[i],q*normal[i],weight),normals[i]);
+            }
+        }
         void BindFabric(){
             int id=fighter.Rig;
             bool mantle=id==0||id==5||id==6||id==12||id==18;
@@ -248,12 +279,19 @@ namespace Gladiators
             var cape=new float[rest.Length];
             foreach(var l in legs){mask[l.i]=l.cloth;cape[l.i]=l.cape;}
             foreach(var m in motion)mask[m.i]=Mathf.Max(mask[m.i],m.hem*.45f);
+            var loose=new float[rest.Length];
             for(int i=0;i<rest.Length;i++){
                 var p=rest[i];
+                if(id==3&&p.y>.432f&&p.y<.745f&&p.z<-.201f&&Mathf.Abs(p.x)<.106f){
+                    beltChain.Add(i);
+                    var hook=new Vector3(-.048f,.741f,-.219f);
+                    if(beltHook<0||(p-hook).sqrMagnitude<(rest[beltHook]-hook).sqrMagnitude)beltHook=i;
+                }
                 float back=mantle?Mathf.Max(cape[i],Ramp(.142f,.221f,p.z)*Ramp(.43f,.30f,Mathf.Abs(p.x))*Ramp(1.36f,1.14f,p.y)*Ramp(.16f,.38f,p.y)):0;
                 float skirt=mask[i]*Ramp(.98f,.68f,p.y)*Ramp(.16f,.31f,p.y);
                 float weight=Mathf.Max(back,skirt);
                 if(weight<.002f)continue;
+                loose[i]=weight;
                 // Rear drapery and the front skirt travel independently. Blend
                 // around the side seams so an attached hem stays continuous.
                 back=Mathf.Max(back,.91f*Ramp(-.066f,.128f,p.z));
@@ -261,6 +299,44 @@ namespace Gladiators
                 float y=Mathf.Lerp(Ramp(.97f,.28f,p.y),Ramp(1.36f,.29f,p.y),back)*(Rows-1);
                 int c=Mathf.Min(Columns-2,(int)x),r=Mathf.Min(Rows-2,(int)y);
                 fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back});
+            }
+            // Only tighten actual garment edges. Preserve the compliance
+            // of the shoulders, boots and underlying actor's skin.
+            var linked=new List<Edge>();
+            foreach(var edge in straps){
+                float a=loose[edge.i],b=loose[edge.j];
+                if(id==3){
+                    // Follow the folds through the knee into the upper edge
+                    // of the windings, including the back of each trouser.
+                    a=Mathf.Max(a,Ramp(.236f,.37f,rest[edge.i].y)*Ramp(.79f,.637f,rest[edge.i].y));
+                    b=Mathf.Max(b,Ramp(.236f,.37f,rest[edge.j].y)*Ramp(.79f,.637f,rest[edge.j].y));
+                }
+                if(a+b<.14f)continue;
+                float distance=(rest[edge.j]-rest[edge.i]).magnitude;
+                if(distance<.001f||distance>.095f)continue;
+                linked.Add(new Edge{i=edge.i,j=edge.j,weight=a/(a+b),
+                    limit=distance*(1.094f+.033f*weightByKit[id])+.00035f});
+            }
+            garmentEdges=linked.ToArray();
+        }
+        Edge[] garmentEdges=Array.Empty<Edge>();
+        void RestrainPanels(){
+            // Project only the stretched directions. Compressive folds,
+            // overlapping layers and the release of a split skirt stay free.
+            for(int p=0;p<4;p++){
+                bool changed=false;
+                for(int j=0;j<garmentEdges.Length;j++){
+                    ref readonly var edge=ref garmentEdges[(p&1)==0?j:garmentEdges.Length-1-j];
+                    ref var a=ref points[edge.i];ref var b=ref points[edge.j];
+                    var d=b-a;
+                    float l2=d.sqrMagnitude;
+                    if(l2<=edge.limit*edge.limit)continue;
+                    float length=Mathf.Sqrt(l2);
+                    d*=Mathf.Min(.006f,(length-edge.limit)*.93f)/length;
+                    a+=d*edge.weight;b-=d*(1-edge.weight);
+                    changed=true;
+                }
+                if(!changed)break;
             }
         }
         // Ease only the final millimeters of a downward cloth offset into
@@ -455,6 +531,7 @@ namespace Gladiators
                 points[m.i]+=jaw*m.jaw+brow*m.brow+new Vector3(-pull,Mathf.Abs(pull)*.32f+breath*m.breath*.54f,-breath*m.breath-pull*m.side*.32f);
             }
             if(!sourcePose)RelaxFabric(dt);
+            if(beltHook>=0)HangChain();
             for(int pass=0;pass<(ultra?2:1);pass++)foreach(var e in straps){
                 ref var a=ref points[e.i];ref var b=ref points[e.j];
                 float x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,d=x*x+y*y+z*z;
@@ -463,6 +540,7 @@ namespace Gladiators
                 float wa=correction*e.weight,wb=correction-wa;
                 a.x+=x*wa;a.y+=y*wa;a.z+=z*wa;b.x-=x*wb;b.y-=y*wb;b.z-=z*wb;
             }
+            if(!sourcePose&&fieldBody==null)RestrainPanels();
             foreach(var pair in seams){
                 int duplicate=pair.x,canonical=pair.y;
                 points[duplicate]=points[canonical];

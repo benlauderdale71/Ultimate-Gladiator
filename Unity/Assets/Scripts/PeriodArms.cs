@@ -83,7 +83,7 @@ namespace Gladiators {
             }
         }
         void BuffaloHide(){
-            float radius=number==111?.238f:number==32||number==104?.249f:number==103?.295f:.27f;
+            float radius=BoardWidth;
             int color=number==103?0x997053:number==110?0x7b5436:number==111?0x654334:number==114?0x9d7854:0x87613f;
             Vector3 Skin(float r,float a)=>V(r*radius*C(a),r*radius*S(a),.039f*(1-r*r)+r*.0024f*S(7*a));
             // Both sides of a curved shield can be seen during a parry. Keep
@@ -133,14 +133,7 @@ namespace Gladiators {
                     Rod(0xc09465,eye,eye+V(0,0,.0027f),.0024f,-1,6);
                 }
             }
-            Rod(Hide,V(0,-.096f,-.119f),V(0,.096f,-.119f),.016f);
-            for(int s=-1;s<=1;s+=2){
-                var pad=Inside(.126f/radius,s*Mathf.PI*.5f);
-                Rod(Hide,V(0,.083f*s,-.119f),pad-V(0,0,.004f),.013f,.018f);
-                Orb(Russet,pad-V(0,0,.004f),.035f,.029f,.006f);
-                for(int k=-1;k<=1;k+=2)
-                    Rod(Hide,pad+V(.019f*k,-.014f,-.008f),pad+V(.019f*k,.014f,-.008f),.0032f);
-            }
+            BoardHardware();
         }
         // The trail samples the same spine as the surface. A short blade must
         // never leave the long sweep of its animation donor on the screen.
@@ -261,7 +254,10 @@ namespace Gladiators {
                 float back=w*(1-point),edge=w*(1-point*point);
                 if(number==45)back=w*(1-Mathf.Sqrt(point));
                 if(doubleEdge)edge=back;
-                rows[i]=Row(y,spine-back-.0002f,spine+edge+.0002f,Mathf.Lerp(.0056f,.0004f,u*u));
+                // Thin the cross-section towards the point while keeping the
+                // heavier belly of the kukri. Both faces share this centreline.
+                float gauge=number==70?.0056f:number==65?.0032f:knife?.0035f:shortSword?.004f:.0038f;
+                rows[i]=Row(y,spine-back-.0002f,spine+edge+.0002f,Mathf.Lerp(gauge,.0004f,.47f*u+.53f*u*u));
             }
             Blade(doubleEdge,rows);
         }

@@ -23,16 +23,40 @@ namespace Gladiators {
             if(File.Exists("Logs/ReviewRefresh.once")){
                 File.Delete("Logs/ReviewRefresh.once");
                 AssetDatabase.Refresh();
+                if(Application.isPlaying)ArenaHud.InvalidateCourtPortraits();
                 return;
             }
             if(!Application.isPlaying||!EditorApplication.isPlayingOrWillChangePlaymode)return;
             const string file="Logs/Review.once";
-            if(!File.Exists(file))return;
+            const string menu="Logs/CourtReview.once";
+            if(!File.Exists(file)&&!File.Exists(menu))return;
             var game=FindAnyObjectByType<BattleArena>();
             if(!game||game.fx==null||!game.enabled||game.roster==null)return;
+            if(File.Exists(menu)){
+                File.Delete(menu);
+                // Primitive call counts in CinemaSets.cs at ce8df14, using
+                // the same per-block, tube, fabric, crag and clump counter.
+                int[] baseline={318,1215,622,170,205,321,1325,631,930,380,302,635,1037,420,540,880,2906,1230};
+                for(int i=0;i<baseline.Length;i++)new CinemaSetBuilder(i).Inspect(baseline[i]);
+                game.StartCoroutine(game.ReviewCourt());
+                return;
+            }
             string requested=File.ReadAllText(file).Trim();
             File.Delete(file);
             game.StartCoroutine(game.ReviewRoster(requested));
+        }
+        IEnumerator ReviewCourt(){
+            yield return new WaitForEndOfFrame();
+            var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            var previous=RenderTexture.active;
+            try{
+                RenderTexture.active=null;
+                image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
+                File.WriteAllBytes("Logs/CourtReview.png",image.EncodeToPNG());
+            }finally{
+                RenderTexture.active=previous;
+                Destroy(image);
+            }
         }
         [MenuItem("Gladiators/Review standing and walking",true)]
         static bool CanReview()=>Application.isPlaying&&!reviewing;
@@ -76,7 +100,9 @@ namespace Gladiators {
                 Application.runInBackground=true;
                 FighterView.inspectFabric=strikes;
                 using(var stretch=strikes?new StreamWriter(Path.Combine(folder,"fabric.csv")):null)
+                using(var boards=new StreamWriter(Path.Combine(folder,"shields.csv")))
                 using(var file=new StreamWriter(Path.Combine(folder,"posture.csv"))){
+                    boards.WriteLine("Number,Clip,Sample,Grip,WidthM,HeightM,PalmOffsetMm,BandOffsetMm,WristToElbow");
                     stretch?.WriteLine("Number,Clip,Sample,Edges,PriorPeak,FinalPeak,PriorExcess,FinalExcess");
                     file.WriteLine("Number,Slot,Field,Clip,Sample,Side,HipX,HipY,HipZ,KneeX,KneeY,KneeZ,AnkleX,AnkleY,AnkleZ,Flexion,Forward,Length,Valid");
                     foreach(int slot in book.slots){
@@ -127,6 +153,7 @@ namespace Gladiators {
                                 v.Animate(clip,phase,dt,0);
                                 if(i< -1)continue;
                                 v.FilmJoints(joints,false);
+                                v.ReviewBoard(boards,i,joints);
                                 if(stretch!=null){
                                     v.MeasureFabric(out int edges,out float before,out float after,out float prior,out float final);
                                     if(edges>0)stretch.WriteLine(FormattableString.Invariant($"{n},{clip},{i},{edges},{before:F5},{after:F5},{prior:F6},{final:F6}"));
@@ -181,7 +208,7 @@ namespace Gladiators {
                                     if(movie && i%8==7)yield return null;
                                 }
                             }
-                            file.Flush();done++;
+                            boards.Flush();file.Flush();done++;
                         }finally{stretch?.Flush();v.Dispose();}
                         if(done%10==0)Debug.Log($"Posture reviewed {done}");
                         yield return null;

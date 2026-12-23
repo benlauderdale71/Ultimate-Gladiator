@@ -24,6 +24,10 @@ namespace Gladiators
         internal Vector3 Wear=>wear;
         internal float lookHeight;
         internal void BeginRound(){
+            walkFit=0;
+            if(plates!=null)foreach(var plate in plates)plate.Reset();
+            priorGuard=Vector3.zero;
+            fieldBody?.ResetDrape();
             if(anatomy){
                 System.Array.Clear(armPole,0,armPole.Length);
                 System.Array.Clear(armVelocity,0,armVelocity.Length);
@@ -79,6 +83,13 @@ namespace Gladiators
                 var p=rest[i];
                 if(p.y<.025f)soles[p.x<0?0:1].Add(i);
                 float face=joints[i*4]==headIndex?1:0;
+                if(fighter.Rig==3){
+                    // The fur and beard cross the neck. Retain their actual
+                    // partial attachment through a head turn.
+                    face=0;
+                    for(int j=i*4;j<i*4+4;j++)
+                        if(joints[j]==headIndex)face+=weights[j]*(1f/255);
+                }
                 float collar=Ramp(eyePoint.y-.235f,eyePoint.y-.10f,p.y);
                 float head=Mathf.Max(face,collar*Ramp(.178f,.109f,Mathf.Abs(p.x)));
                 influence[i]=new Vector2(Ramp(.78f,1.17f,p.y),head);
@@ -318,6 +329,82 @@ namespace Gladiators
             float fallbackSq=fallback.sqrMagnitude;
             return fallbackSq>1e-10f?fallback/Mathf.Sqrt(fallbackSq):Vector3.up;
         }
+        // Walk animation supplies a cross-section for each leg. After the
+        // plant solver moves the knee and ankle, the original tilted section
+        // can become almost parallel to the new centre line. Transport the
+        // fitted rings to the posed bones while retaining the original soles.
+        const int WalkLevels=45;
+        readonly Matrix4x4[] walkRings=new Matrix4x4[2*WalkLevels];
+        float walkFit;
+        void FitWalkingLegs(){
+            if(sourcePose||!engaged||fieldBody!=null||bindPoints==null)return;
+            walkFit=Mathf.MoveTowards(walkFit,clip==1?1:0,Mathf.Max(0,skinDelta)*10);
+            if(walkFit<=0)return;
+            Vector3 P(int i)=>PoseAnchor(Joint(i),landmarks[i],bindPoints[i]);
+            var rootBind=(bindPoints[9]+bindPoints[15])*.5f;
+            var center=(P(9)+P(15))*.5f;
+            var across=P(9)-P(15);
+            var torso=P(3);
+            var up=torso-center;
+            // The belt bears weight on the iliac crest. It follows the
+            // hip line, taking only part of the upper body's forward lean.
+            var level=Vector3.Lerp(Vector3.up,up.normalized,.26f);
+            var rear=Vector3.Cross(across,level);
+            var backAxis=Vector3.Cross(across,up);
+            if(rear.sqrMagnitude<.00001f||backAxis.sqrMagnitude<.00001f)return;
+            var pelvis=Quaternion.LookRotation(rear,level);
+            var spineFrame=Quaternion.LookRotation(backAxis,up);
+            for(int s=0;s<2;s++){
+                int j=s==0?15:9;
+                var ha=bindPoints[j];var ka=bindPoints[j+1];var fa=bindPoints[j+2];
+                var hb=P(j);var kb=P(j+1);var fb=P(j+2);
+                var thigh=Quaternion.FromToRotation(pelvis*(ka-ha),kb-hb)*pelvis;
+                var shin=Quaternion.FromToRotation(pelvis*(fa-ka),fb-kb)*pelvis;
+                for(int r=0;r<WalkLevels;r++){
+                    float y=r/32f;
+                    float t=y<ka.y?Mathf.InverseLerp(fa.y,ka.y,y):Mathf.InverseLerp(ka.y,ha.y,y);
+                    var a=y<ka.y?Vector3.Lerp(fa,ka,t):Vector3.Lerp(ka,ha,t);
+                    var b=y<ka.y?Vector3.Lerp(fb,kb,t):Vector3.Lerp(kb,hb,t);
+                    float belt=Ramp(ka.y+.02f,ha.y+.035f,y);
+                    var q=Quaternion.Slerp(shin,thigh,Ramp(ka.y-.086f,ka.y+.09f,y));
+                    q=Quaternion.Slerp(q,pelvis,belt);
+                    // A single waist frame keeps the two hips sewn together.
+                    float back=Ramp(rootBind.y,bindPoints[3].y,y);
+                    q=Quaternion.Slerp(q,spineFrame,back);
+                    var offset=Vector3.Lerp(b-q*a,center-q*rootBind,belt);
+                    offset+=back*(torso-center-q*(bindPoints[3]-rootBind));
+                    walkRings[s*WalkLevels+r]=Matrix4x4.TRS(offset,q,Vector3.one);
+                }
+            }
+            bool robe=fighter.Rig==17;
+            float bottom=robe?.076f:.162f;
+            for(int i=0;i<rest.Length;i++){
+                var p=rest[i];
+                if(p.y<=bottom||p.y>=1.26f||Mathf.Abs(p.x)>.418f)continue;
+                float fit=walkFit*Ramp(bottom,robe?.118f:.325f,p.y)*Ramp(1.26f,1.012f,p.y);
+                fit*=Ramp(.418f,.293f,Mathf.Abs(p.x))*(1-Mathf.Abs(articulation[i].x));
+                if(fit<=0)continue;
+                float h=p.y*32;
+                int row=(int)h;
+                float f=h-row;
+                int side=p.x<0?0:1;
+                int k=side*WalkLevels+row;
+                var m=Blend(walkRings[k],walkRings[k+1],f);
+                float shared=sharedSupport==null?0:sharedSupport[i];
+                if(robe){
+                    // The rear robe bridges both cuffs. Give that strip a
+                    // continuous support across the central cut down to
+                    // its lowest edge while keeping the shoes independent.
+                    shared=Mathf.Max(shared,.5f*Ramp(.141f,0,Mathf.Abs(p.x))*Ramp(.046f,.101f,p.z));
+                }
+                if(shared>0){
+                    k=(1-side)*WalkLevels+row;
+                    m=Blend(m,Blend(walkRings[k],walkRings[k+1],f),shared);
+                }
+                points[i]=Vector3.Lerp(points[i],m.MultiplyPoint3x4(dressed[i]),fit);
+                normals[i]=PoseNormal(Vector3.Lerp(normals[i],m.MultiplyVector(normal[i]),fit),normal[i]);
+            }
+        }
         void ApplyBody(){
             if(!dynamicPose)return;
             AlignSleeves();
@@ -365,6 +452,7 @@ namespace Gladiators
                 points[i]=Vector3.LerpUnclamped(p,a,w.x)+lower;
                 normals[i]=PoseNormal(Vector3.LerpUnclamped(n,b,w.x),n);
             }
+            FitWalkingLegs();
         }
     }
 }

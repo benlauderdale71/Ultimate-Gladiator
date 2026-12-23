@@ -1006,6 +1006,10 @@ namespace Gladiators {
                     elbow=seated-along*(before+correction);
                     target=seated;
                 }
+                if(lead&&shaft&&v.gear.BracedBoard){
+                    v.gear.FitBand(center,target,elbow);
+                    handle=contacts[side]=v.gear.BoardContact();
+                }
                 var measured=(target-elbow).normalized;
                 wristBend[side]=Vector3.Angle(measured,palm*(Quaternion.Inverse(palmAlign)*(sign*Vector3.right)));
                 gripMiss[side]=shaft?Vector3.Distance(target+palm*pivotOffset,center):0;
@@ -1146,11 +1150,11 @@ namespace Gladiators {
                     float blade=Mathf.Lerp(v.balance.blade,4+v.carriage.advance*v.balance.blade,v.travelling)+wave*v.carriage.turn*.64f;
                     var neutral=Quaternion.AngleAxis(-.42f*v.balance.lean,Vector3.forward)*
                         Quaternion.AngleAxis(-90+blade,Vector3.up);
-                    q=Quaternion.Slerp(q,neutral,.91f*rest);
-                    pelvis.x=Mathf.Lerp(pelvis.x,.012f+.0017f*v.balance.lean+.009f*wave,rest*.86f);
+                    q=Quaternion.Slerp(q,neutral,Mathf.Lerp(.91f,.982f,v.travelling)*rest);
+                    pelvis.x=Mathf.Lerp(pelvis.x,.012f+.0017f*v.balance.lean+.008f*wave,rest*Mathf.Lerp(.86f,.975f,v.travelling));
                     float lateralBeat=v.carriage.sway*wave;
                     if(identity==55)lateralBeat-=.066f*Mathf.Sin(v.GuardClock)*(1-v.travelling);
-                    pelvis.z=Mathf.Lerp(pelvis.z,lateralBeat,rest*.92f);
+                    pelvis.z=Mathf.Lerp(pelvis.z,lateralBeat,rest*Mathf.Lerp(.92f,.98f,v.travelling));
                     float y=float.MaxValue;
                     for(int side=0;side<2;side++){
                         int thigh=leg[side];
@@ -1200,6 +1204,7 @@ namespace Gladiators {
                     PlaceLeg(v,s,pelvis,q,drop);
                     PlaceArm(v,s,chestQ,drop,dt);
                 }
+                StepDrape(v,dt);
                 warm=true;
                 lastChest=chestQ;lastBody=body;lastDrop=drop;
                 DressMesh(v,body);

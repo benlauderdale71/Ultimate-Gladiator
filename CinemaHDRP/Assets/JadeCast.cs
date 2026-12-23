@@ -71,7 +71,7 @@ namespace Gladiators
             if(warm==0 && File.Exists("Logs/Take.once")){
                 int.TryParse(File.ReadAllText("Logs/Take.once").Trim(),out int length);
                 File.Delete("Logs/Take.once");Begin(seed,true);
-                reviewFrames=Mathf.Clamp(length,0,3000);return true;
+                reviewFrames=Mathf.Clamp(length,0,MaxTakeSeconds*FrameRate);return true;
             }
             if(warm==0 && File.Exists("Logs/SelectorReview.once")){
                 File.Delete("Logs/SelectorReview.once");
@@ -153,30 +153,26 @@ namespace Gladiators
         }
         void Portrait(Rect r,int number,Color tone,float rim,bool active=true){
             Fill(r,tone);
-            int id=number-1;
             GUI.color=active?Color.white:new Color(.8f,.8f,.8f);
-            // Crop the atlas around each face instead of squeezing wide portraits.
             var frame=new Rect(r.x+rim,r.y+rim,r.width-2*rim,r.height-2*rim);
-            float ratio=(frame.width/frame.height)/(304f/208f);
-            float u=.965f*Mathf.Min(1,ratio),v=.965f*Mathf.Min(1,1/ratio);
-            GUI.DrawTextureWithTexCoords(frame,faces,new Rect((id%19+.5f-u*.5f)/19f,
-                1-(id/19+.5f+v*.5f)/6f,u/19f,v/6f));
+            GUI.DrawTextureWithTexCoords(frame,faces,ArenaHud.PortraitUV(number));
         }
         void PrincipalCard(bool leftSide){
             int number=leftSide?pickA:pickB;
             bool selected=leftSide==pickingLeft;
             Color tone=leftSide?Brass:Glacier;
-            Rect panel=new Rect(leftSide?40:890,98,670,140);
+            Rect panel=new Rect(leftSide?40:890,75,670,214);
             bool hot=panel.Contains(Event.current.mousePosition);
             Fill(panel,selected?tone:hot?Ivory:Edge);
-            Fill(new Rect(panel.x+2,100,666,136),leftSide?new Color32(39,29,24,255):new Color32(17,31,39,255));
-            Portrait(new Rect(leftSide?50:1360,108,190,120),number,selected?tone:Edge,1);
-            float x=leftSide?262:911;
+            Fill(new Rect(panel.x+2,77,666,210),leftSide?new Color32(39,29,24,255):new Color32(17,31,39,255));
+            Portrait(new Rect(leftSide?44:1350,79,206,206),number,selected?tone:Edge,1);
+            float x=leftSide?275:909;
             var align=leftSide?TextAnchor.MiddleLeft:TextAnchor.MiddleRight;
             string label=leftSide?"LEFT":"RIGHT";
-            Label(new Rect(x,111,426,25),selected?label+"     /     SELECTING":label,small,tone,align);
-            Label(new Rect(x,137,426,46),actors.Billing(number),displayName,Ivory,align);
-            Label(new Rect(x,187,426,30),actors.CastDetail(number),caption,Stone,align);
+            Label(new Rect(x,112,416,25),selected?label+"     /     SELECTING":label,small,tone,align);
+            Label(new Rect(x,144,416,51),actors.Billing(number),displayName,Ivory,align);
+            Fill(new Rect(x,206,416,1),Edge);
+            Label(new Rect(x,218,416,30),actors.CastDetail(number),caption,Stone,align);
             if(GUI.Button(panel,GUIContent.none,GUIStyle.none))pickingLeft=leftSide;
         }
         void Pick(int number,bool leftSide){
@@ -198,11 +194,10 @@ namespace Gladiators
                 var close=new Rect(1370,21,190,47);
                 Label(close,"RETURN    /    F2",small,close.Contains(Event.current.mousePosition)?Ivory:Stone,TextAnchor.MiddleRight);
                 if(GUI.Button(close,GUIContent.none,GUIStyle.none)){casting=false;return;}
-                Fill(new Rect(40,81,1520,1),Edge);
                 PrincipalCard(true);PrincipalCard(false);
                 GUI.color=Color.white;
-                GUI.DrawTexture(new Rect(732,105,136,126),wreath,ScaleMode.ScaleToFit);
-                Label(new Rect(742,138,116,58),"VS",displayName,Ivory);
+                GUI.DrawTexture(new Rect(732,120,136,126),wreath,ScaleMode.ScaleToFit);
+                Label(new Rect(742,153,116,58),"VS",displayName,Ivory);
 
                 var ev=Event.current;
                 bool enter=ev.type==EventType.KeyDown&&(ev.keyCode==KeyCode.Return||ev.keyCode==KeyCode.KeypadEnter);
@@ -210,11 +205,11 @@ namespace Gladiators
                 if(enter)ev.Use();
                 GUI.color=Color.white;
                 GUI.SetNextControlName("JadeFilter");
-                query=GUI.TextField(new Rect(40,259,365,42),query,42,search);
+                query=GUI.TextField(new Rect(40,302,365,42),query,42,search);
                 if(query.Length==0 && GUI.GetNameOfFocusedControl()!="JadeFilter")
-                    Label(new Rect(55,260,328,40),"Search by name or region",small,Stone,TextAnchor.MiddleLeft);
+                    Label(new Rect(55,303,328,40),"Search by name or region",small,Stone,TextAnchor.MiddleLeft);
                 if(query.Length!=0){
-                    var clear=new Rect(360,260,43,40);
+                    var clear=new Rect(360,303,43,40);
                     Label(clear,"×",caption,Brass);
                     if(GUI.Button(clear,GUIContent.none,GUIStyle.none)){query="";GUI.FocusControl(null);}
                 }
@@ -229,7 +224,7 @@ namespace Gladiators
                 int hover=0;
                 for(int i=0;i<count;i++){
                     int n=matches[i];
-                    var r=new Rect(42+80*(i%19),322+74*(i/19),76,70);
+                    var r=new Rect(110+73*(i%19),354+73*(i/19),69,69);
                     bool hot=r.Contains(ev.mousePosition),a=n==pickA,b=n==pickB;
                     if(hot)hover=n;
                     Portrait(r,n,hot?Ivory:a?Brass:b?Glacier:Edge,hot||a||b?3:1,hot||a||b);
@@ -245,9 +240,9 @@ namespace Gladiators
                 if(count==0)Label(new Rect(250,470,1100,68),"No matches. Try a different name or region.",caption,Stone);
                 string hint=pickingLeft?"Choose the left fighter":"Choose the right fighter";
                 if(hover!=0)hint=actors.Billing(hover)+"     /     "+actors.CastOrigin(hover);
-                Label(new Rect(425,258,750,44),hint,caption,accent);
-                Label(new Rect(1190,258,370,44),count+" FIGHTERS     /     TAB TO SWITCH",small,Stone,TextAnchor.MiddleRight);
-                Fill(new Rect(40,782,1520,1),Edge);
+                Label(new Rect(425,301,750,44),hint,caption,accent);
+                Label(new Rect(1190,301,370,44),count+" FIGHTERS     /     TAB TO SWITCH",small,Stone,TextAnchor.MiddleRight);
+                Fill(new Rect(40,795,1520,1),Edge);
                 Label(new Rect(40,806,475,60),"RIGHT CLICK    /    SET RIGHT FIGHTER",small,Glacier,TextAnchor.MiddleLeft);
                 Label(new Rect(1080,806,480,60),"F5   REPLAY       R   NEW FIGHT       F8   4K STILL",small,Stone,TextAnchor.MiddleRight);
                 bool distinct=pickA!=pickB;

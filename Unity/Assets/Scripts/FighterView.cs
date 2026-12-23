@@ -207,8 +207,8 @@ namespace Gladiators
             // advances for the shuffling and point-led guards.
             float strideReach=2*balance.step/balance.cadence;
             float advance=carriage.advance;
-            float cycle=1.047f+.43f*(strideReach-.728f)-.135f*advance;
-            WalkMetres=Mathf.Clamp(cycle,.974f-.135f*advance,1.101f);
+            float cycle=1.17f+.38f*(strideReach-.728f)-.115f*advance;
+            WalkMetres=Mathf.Clamp(cycle,1.09f-.10f*advance,1.215f);
             scanDelta=null;
             MapBody();
             Sample(0,0,1);

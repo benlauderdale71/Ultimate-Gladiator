@@ -33,5 +33,8 @@ for(const id of [...ids,0]){
     console.log(id||'All',a.n,'frames',a.sum.toFixed(3),'->',b.sum.toFixed(3),
       change.toFixed(1)+'% lower, worst edge ratio',a.peak,'->',b.peak);
     assert(b.sum<=a.sum,'Excess rose on '+id);
+    // An improved total can hide an isolated seam spike in a dense panel.
+    // Compare the worst sampled edge independently for every fighter.
+    assert(b.peak<=a.peak,'Worst edge ratio rose on '+id+' from '+a.peak+' to '+b.peak);
     if(!id)assert(b.sum<=a.sum*.5,'Aggregate target missed');
 }

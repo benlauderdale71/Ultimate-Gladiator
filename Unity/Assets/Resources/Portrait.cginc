@@ -95,6 +95,19 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     float fine=falloff2(float2((x-51)/6.1,crows/1.08));
     float detail=faceLOD*(1-smoothstep(.00055,.0023,f.pixel))*(.34+.51*tighten);
     n=normalize(n+rotate10(f,float3(side*fine*crows*.061,-.112*lines*creaseY-.083*fine*crows,0))*detail);
+    // Compression on the chewing side bunches the masseter and lifts the
+    // corner of the mouth. Filter the narrow vermilion edge separately.
+    float bite=tighten*(.77+.21*side*sin(seed*6.283185));
+    float hinge=falloff2(float2((x-45.4)/13.8,(y+56.1-2.1*bite)/16.4));
+    float commissure=falloff2(float2((x-20.3)/4.6,(y+56.6-1.7*bite)/3.5));
+    float seamY=y+55.1-.0048*x*x+.81*sin(x*.38+seed*.34)-1.1*bite;
+    float lipJoin=exp2(-.84*seamY*seamY)*(1-smoothstep(12,24,x));
+    float furrow=falloff2(float2((x-6.7-.076*y)/1.73,(y-15)/9));
+    float tissueFine=faceLOD*(1-smoothstep(.0009,.0034,f.pixel));
+    albedo*=1+faceLOD*(.051*bite*hinge-.17*commissure)-tissueFine*(.19*lipJoin+.124*bite*furrow);
+    float2 cheekLoad=float2(side*.006*(x-45.4),.005*(y+56.1))*hinge*bite;
+    float2 mouthLoad=float2(-.064*side*(x-6.7-.076*y)*furrow*bite,-.118*seamY*lipJoin);
+    n=normalize(n+rotate10(f,float3(faceLOD*cheekLoad+tissueFine*mouthLoad,0)));
     float film=faceLOD*(.36*bridge+.29*ala+.24*chin+.28*malarX*malarX*.002*cheek);
     rough=clamp(rough-.13*film*(.3+tighten)+.042*detail*(lines+fine),.24,.92);
 }
@@ -229,11 +242,27 @@ void garmentDetail(Frame10 frame,float3 local,float3 dxView,float3 dyView,
     float warp=grain3(local*float3(48,94,48))-.5;
     float fleck=grain3(local*float3(198,204,177))-.5;
     float fibre=cloth*lod;
-    float seam=sin(360*local.y+60*local.x+warp*5);
-    float crease=fibre*gathered;
-    color*=1+fibre*(.126*warp+.083*fleck)-.091*crease*seam*seam;
-    n=normalize(n+rotate10(frame,float3(.13,seam,.11))*(.13*crease));
+    // Drape follows the bind direction of each sleeve or trouser leg. Resolve
+    // broad compression at joints before the much finer individual threads.
+    float arm=smoothstep(.215,.345,abs(local.x))*smoothstep(.93,1.19,local.y);
+    float lane=lerp(local.y,abs(local.x),arm);
+    float crosswise=lerp(local.x,local.y,arm)+.34*local.z;
+    float joint=lerp(abs(local.y-.481),abs(abs(local.x)-.42),arm);
+    float bunch=exp2(-79*joint*joint);
+    float phase=lane*206+crosswise*33+1.7*sin(38*crosswise)+.87*warp;
+    float seam=sin(phase);
+    float crease=fibre*gathered*(.35+.65*bunch);
+    float warpLOD=1-smoothstep(.00058,.0024,frame.pixel);
+    float bias=sin(1459*lane+251*crosswise);
+    float twill=sin(crosswise*1793+1.63*bias);
+    float crimp=.42*bias+.58*twill;
+    float3 along=float3(arm*sign(local.x),1-arm,.114);
+    float3 thread=float3(twill,bias,-.35*crimp)*(.043*fibre*warpLOD);
+    color*=1+fibre*(.11*warp+.061*fleck+.075*crimp*warpLOD)-.127*crease*seam*seam;
+    n=normalize(n+rotate10(frame,along*(.159*crease*cos(phase))+thread));
+    roughness+=.039*crease*(.32-seam)+.043*fibre*warpLOD*crimp;
     float polish=metal*lod*(1-sheltered);
-    color*=1+polish*(.07*warp+.085*fleck);
-    roughness+=.052*fibre*warp+polish*(.091*fleck-.023);
+    float burnish=sin(911*lane+39*crosswise+1.2*warp)*warpLOD;
+    color*=1+polish*(.07*warp+.085*fleck+.045*burnish)-.104*metal*lod*saturate(sheltered);
+    roughness=clamp(roughness+.052*fibre*warp+polish*(.091*fleck-.043-.032*burnish),.18,.96);
 }

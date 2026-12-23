@@ -68,7 +68,7 @@ namespace Gladiators {
         // the board has no useful direction. Try small rotations about the
         // actual grip, testing BOTH segments on the final dressed opponent.
         // Keep the smallest clearing motion, and refit the hands with it.
-        internal void ClearDressedGuard(FighterView other,bool includeSteel=false){
+        internal void ClearDressedGuard(FighterView other,bool includeSteel=false,bool pinned=false){
             if(!surface.weapon||clip==11||gear.RifleActive||(!engaged&&!includeSteel))return;
             var b=other.surface;
             var grip=surface.hilt;
@@ -79,7 +79,7 @@ namespace Gladiators {
             // The dedicated Jade pair has its own swept-steel solver. For
             // other pairings test the opposing tool here too. It may have
             // moved during the second fighter's elbow and cloth pass.
-            if(initial>=(includeSteel?-.0015f:-.009f))return;
+            if(initial>=(includeSteel?.0002f:-.009f))return;
             var shaft=tip.normalized;
             var across=Vector3.Cross(shaft,Mathf.Abs(shaft.y)<.8f?Vector3.up:Vector3.right).normalized;
             var vertical=Vector3.Cross(shaft,across);
@@ -99,9 +99,9 @@ namespace Gladiators {
                     // After clearing a limb the limiting surface may
                     // switch to the rim or the opposing edge. Constrain
                     // the total wrist correction, not each separate push.
-                    int attempts=includeSteel?3:1;
+                    int attempts=pinned?5:includeSteel?3:1;
                     for(int pass=0;pass<attempts&&hit.gap<.001f;pass++){
-                        var candidate=Vector3.ClampMagnitude(delta+hit.normal*(.002f-hit.gap),.042f);
+                        var candidate=Vector3.ClampMagnitude(delta+hit.normal*(.002f-hit.gap),pinned?.082f:.042f);
                         if((candidate-delta).sqrMagnitude<1e-9f)break;
                         delta=candidate;
                         var moved=grip+delta;
@@ -115,7 +115,38 @@ namespace Gladiators {
                 float nextAngle=includeSteel?angle+ring+1:angle+4;
                 if(best>=.001f-nextAngle*.00033f*(includeSteel?.29f:1f))break;
             }
-            if(best<=initial+.001f)return;
+            // The hilt can rest in a saddle between the shield and a
+            // forearm. If normal pushes cancel, slide the grip sideways
+            // and check the entire blade again, without another foot jump.
+            if(pinned&&best<0){
+                var seed=turn;
+                for(int ring=1;ring<=3;ring++){
+                    for(int k=0;k<12;k++){
+                        float arc=k*Mathf.PI/6;
+                        var axis=across*Mathf.Cos(arc)+vertical*Mathf.Sin(arc);
+                        var delta=axis*(ring*.021f);
+                        var q=seed;
+                        for(int t=0;t<4;t++){
+                            var g=grip+delta;
+                            var hit=b.Trace(g,g+q*mid,g+q*tip,surface.axe,true);
+                            float score=Mathf.Min(.001f,hit.gap)-.035f*delta.magnitude;
+                            if(score>best){turn=q;shift=delta;best=score;}
+                            if(hit.gap>=.001f)break;
+                            var push=hit.normal*(.002f-hit.gap);
+                            var radius=hit.edge-g;
+                            if(radius.sqrMagnitude>.01f){
+                                var rotate=Quaternion.RotateTowards(Quaternion.identity,
+                                    Quaternion.FromToRotation(radius,radius+push),8);
+                                q=rotate*q;
+                                push-=rotate*radius-radius;
+                            }
+                            delta=Vector3.ClampMagnitude(delta+push,.082f);
+                        }
+                    }
+                    if(best>=0)break;
+                }
+            }
+            if(best<=initial+(includeSteel?.0001f:.001f))return;
             var qLocal=Quaternion.Inverse(root.rotation)*turn*root.rotation;
             var adjust=Around(root.InverseTransformPoint(grip),qLocal,root.InverseTransformVector(shift));
             if(fieldBody!=null)fieldBody.RefitGuard(this,adjust,qLocal);

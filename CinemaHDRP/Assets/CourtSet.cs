@@ -57,7 +57,7 @@ namespace Gladiators {
             readonly System.Random rand=new System.Random(361);
             readonly Shader lit=Shader.Find("HDRP/Lit");
             Transform section;
-            Material paving,stone,red,wood,bronze,gold,jade,tile,ridge,lacquer,ivory,silk,fire,window;
+            Material paving,stone,red,wood,bronze,gold,jade,tile,ridge,lacquer,ivory,silk,fire,window,enamel,cord;
             Material[] leaves,crags;
             float Noise(float min,float max)=>Mathf.Lerp(min,max,(float)rand.NextDouble());
             Texture2D Read(string key,bool linear=false,bool keep=false){
@@ -119,6 +119,8 @@ namespace Gladiators {
                 ivory=Finish("Plaster","C3B397",.24f,0,granite);
                 silk=Finish("Saffron ribbed silk","FF6027",.42f,0,null,258);
                 fire=Finish("Lantern paper","FFAE59",.48f,0,null,525);
+                enamel=Finish("Kingfisher inlay","15616A",.73f,.23f);
+                cord=Finish("Knotted silk","9C181B",.39f,0,plank);
                 window=Finish("Paper screens","FFAE66",.22f,0,null,74);
                 leaves=new[]{
                     Finish("Deep pine","132B20",.28f),Finish("Winter needles","355334",.35f),Finish("Bright tips","74813E",.31f),
@@ -174,6 +176,25 @@ namespace Gladiators {
                 l.color=new Color(1,.56f,.24f);l.range=5.8f;l.shadows=LightShadows.None;
                 l.lightUnit=LightUnit.Candela;l.intensity=168;
             }
+            // The raised inlay is fine enough to catch a travelling highlight
+            // on a dolly shot. All pieces batch into the existing section.
+            void Lotus(Vector3 p,float r,int count){
+                Vector3 Petal(float a)=>X*Mathf.Cos(a)+Y*Mathf.Sin(a);
+                Rod(bronze,p,p-.08f*r*Z,r,r*.975f,20);
+                Rod(enamel,p-.08f*r*Z,p-.115f*r*Z,r*.91f,r*.88f,20);
+                var centre=p-.13f*r*Z;
+                for(int i=0;i<count;i++){
+                    float a=Tau*i/count;
+                    Vector3 dir=Petal(a),across=Petal(a+Tau/4);
+                    var top=centre+dir*(.84f*r);
+                    var foot=centre+dir*(.20f*r);
+                    var mid=centre+dir*(.48f*r)-Z*(.095f*r);
+                    var dx=across*(r*.19f);
+                    Quad(gold,foot,mid+dx,top,mid-dx);
+                    Rod(bronze,foot,mid,.022f*r,.021f*r,4);
+                }
+                Rod(gold,centre,centre-Z*.23f*r,r*.23f,r*.135f,10);
+            }
             void Hanging(Vector3 top,float s,bool light){
                 var p=top-.51f*s*Y;
                 Rod(wood,top,p+Y*(.22f*s),.018f,.018f,5);
@@ -189,7 +210,22 @@ namespace Gladiators {
                 }
                 Band(gold,p-.255f*s*Y,.146f*s,.023f*s);
                 Band(bronze,p-.29f*s*Y,.111f*s,.052f*s);
-                Rod(red,p-Y*(.31f*s),p-Y*(.58f*s)+X*.023f,.016f,.04f);
+                for(int i=0;i<12;i++){
+                    Vector3 radial=Ring(i*Tau/12);
+                    var a=p+(radial*.129f-.242f*Y)*s;
+                    for(int k=-2;k<=3;k++){
+                        var b=p+(radial*(.13f+.096f*(1-k*k/9f))+Y*(.081f*k))*s;
+                        Rod(i%3==0?gold:cord,a,b,.004f*s,.004f*s,4);a=b;
+                    }
+                }
+                var knot=p-Y*(.39f*s);
+                Rod(cord,p-Y*(.31f*s),knot,.013f*s,.014f*s);
+                Band(gold,knot,.029f*s,.025f*s);
+                for(int j=0;j<9;j++){
+                    Vector3 d=Ring(j*Tau/9);
+                    var end=knot+s*(.056f*d-Y*(.173f+.031f*Mathf.Sin(j*2.3f))+.019f*X);
+                    Rod(j%4==0?red:cord,knot+.015f*d*s,end,.007f*s,.012f*s,5);
+                }
                 if(light)Warm(p-.12f*Z);
             }
             void Beacon(Vector3 p){
@@ -362,6 +398,22 @@ namespace Gladiators {
                     Box(i==0?red:jade,zero+new Vector3(0,2.828f+.174f*i,-.15f),2*w+.17f,.17f,.386f);
                     Box(gold,zero+new Vector3(0,2.891f+.174f*i,-.358f),2*w+.19f,.037f,.041f);
                 }
+                // Recessed lacquer frieze, gilded flanking scrolls and
+                // alternating flower bosses beneath the tiled eaves.
+                for(int j=1-bays;j<bays;j++){
+                    if(main && j==0)continue;
+                    var at=zero+new Vector3(2.48f*j,2.826f,-.375f);
+                    Box(enamel,at,2.28f,.222f,.049f);
+                    Lotus(at-.038f*Z,.173f,8);
+                    for(int side=-1;side<=1;side+=2){
+                        Vector3 OnScroll(float t)=>at+side*X*(.18f+t*.895f)+Y*(.073f*Mathf.Sin(2*Tau*t))-.036f*Z;
+                        for(int n=0;n<28;n++){
+                            var a=OnScroll(n/28f);var b=OnScroll((n+1)/28f);
+                            Rod(gold,a,b,.011f,.011f,4);
+                            if(n%7==0)Rod(jade,a,a+side*.089f*X-.047f*Y,.028f,.003f,5);
+                        }
+                    }
+                }
                 for(int side=-1;side<=1;side+=2){
                     var panel=zero+new Vector3(side*.546f,1.316f,.698f);
                     Box(red,panel,1.073f,2.645f,.172f);
@@ -370,6 +422,16 @@ namespace Gladiators {
                         Rod(gold,stud,stud-.044f*Z,.035f,.022f);
                     }
                     Medallion(panel-.278f*side*X-.127f*Z,.163f);
+                    for(int y=-1;y<=1;y+=2){
+                        var c=panel+.965f*y*Y-.16f*Z;
+                        Lotus(c,.127f,7);
+                        for(int u=-1;u<=1;u+=2)for(int v=-1;v<=1;v+=2){
+                            var tip=c+.456f*u*X;
+                            var mid=c+.262f*u*X+.167f*v*Y;
+                            Rod(bronze,tip,mid,.022f,.022f,6);
+                            Rod(gold,mid,c+.126f*v*Y,.013f,.013f,6);
+                        }
+                    }
                     for(int j=0;j<3;j++)Box(wood,zero+new Vector3(side*(w+.03f),1.56f,.52f+j*1.32f),.165f,3.14f,1.361f);
                 }
                 if(main)Inscription(zero+new Vector3(0,2.972f,-.537f));
@@ -395,6 +457,16 @@ namespace Gladiators {
                     Band(gold,p+.938f*Y,.099f,.036f);
                     Rod(bronze,p+.943f*Y,p+1.086f*Y,.114f,.018f);
                     if(i<count){
+                        var centre=p+new Vector3(.5f*w/count,.507f,-.083f);
+                        Lotus(centre,.147f,8);
+                        for(int side=-1;side<=1;side+=2){
+                            var point=centre+X*(side*.42f*w/count);
+                            for(int y=-1;y<=1;y+=2){
+                                var wrist=centre+.158f*y*Y+X*(side*.217f*w/count);
+                                Rod(jade,point,wrist,.027f,.026f);
+                                Rod(gold,wrist,centre,.013f,.014f);
+                            }
+                        }
                         for(int j=1;j<=5;j++){
                             float d=w/(6*count);
                             Box(red,p+new Vector3(d*j,.498f,0),.057f,.449f,.068f);
@@ -422,6 +494,33 @@ namespace Gladiators {
                         Arc(gold,3.478f,.009f,a,b);Arc(gold,3.568f,.009f,a,b);
                         if(i%2==0)Arc(bronze,3.491f,.073f,a,b);
                     }
+                }
+                // The eight compass medallions are flush stone mosaics.
+                // Wind gathers individual folded leaves along the kerb.
+                for(int k=0;k<8;k++){
+                    float a=(k+.5f)*Tau/8;
+                    var c=3.52f*Ring(a)+.0027f*Y;
+                    for(int n=0;n<12;n++){
+                        var ray=Ring(Tau*n/12+a);
+                        var cross=Vector3.Cross(Y,ray)*.017f;
+                        Quad(n%2==0?gold:jade,c,c+ray*.037f-cross,c+ray*.079f,c+ray*.037f+cross);
+                    }
+                }
+                var scatter=new System.Random(391);
+                float Draw()=>(float)scatter.NextDouble();
+                for(int i=0;i<345;i++){
+                    float a=Tau*Draw(),r=2.87f+Draw()*3.53f+.48f*Mathf.Sin(6*a);
+                    Vector3 p=Ring(a)*r+Y*(.004f+.006f*Draw());
+                    var dir=Ring(Tau*Draw());float size=.029f+.049f*Draw();
+                    var material=leaves[3+i%3];
+                    for(int k=-2;k<=2;k++){
+                        var outwards=Quaternion.AngleAxis(31*k,Y)*dir;
+                        var off=Vector3.Cross(outwards,Y)*size*.207f;
+                        var edge=p+outwards*(size*(1-.099f*Mathf.Abs(k)))+Y*(.003f+.009f*Draw());
+                        var rib=Vector3.Lerp(p,edge,.48f)+Y*.006f;
+                        Quad(material,p,rib-off,edge,rib+off);
+                    }
+                    if(i%4==0)Rod(wood,p,p-dir*size*.74f,.0016f,.0011f,4);
                 }
             }
             // Each spray is an irregular fan of leaves, on both sides of a secondary

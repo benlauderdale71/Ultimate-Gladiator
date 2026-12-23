@@ -28,6 +28,22 @@ namespace Gladiators
                 return new Color(1,1,1,Mathf.Pow(Mathf.Clamp01(1-u*u-v*v),2));
             });
         }
+#if UNITY_EDITOR
+        // A resource-only reimport does not reload this static texture.
+        // Drop it before capturing the next court so new art is visible.
+        internal static void InvalidateCourtPortraits(){
+            if(icons)Object.Destroy(icons);
+            icons=null;
+        }
+#endif
+        // Key by publication number. Grid order differs from the permanent
+        // asset order for the three warriors grouped with the Plains entries.
+        internal static Rect PortraitUV(int number){
+            int i=number-1;
+            const float inset=.008f;
+            return new Rect((i%CourtColumns+inset)/CourtColumns,1-(i/CourtColumns+1-inset)/6,
+                (1-2*inset)/CourtColumns,(1-2*inset)/6);
+        }
         static bool Hot(float x,float y,float w,float h)=>Box(x,y,w,h).Contains(Event.current.mousePosition);
         static void Hairline(float center,float y,float w,Color color){
             Paint(center-w/2,y,w,1,color);
@@ -50,7 +66,19 @@ namespace Gladiators
             Hairline(x-164,seam-94,100,tone);Hairline(x+164,seam-94,100,tone);
             Type(f.title,x-w*.5f,seam-87,w,55,44,Parchment,serif,TextAnchor.MiddleCenter,true);
             Type(ctx.Homeland(f)+"     /     "+f.prop,x-w*.5f,seam-33,w,27,18,Sand,body,TextAnchor.MiddleCenter,true);
-            if(!ctx.compare&&!techniques)return;
+            if(!ctx.compare&&!techniques){
+                // Leave the animated model and its loadout visible in the
+                // middle. The outer cards show the same art as the grid.
+                float size=Mathf.Min(246,seam-206);
+                if(size>=132){
+                    float px=enemy?width-size-24:24,py=seam-116-size;
+                    Paint(px-4,py-4,size+8,size+8,Ink);
+                    Paint(px-2,py-2,size+4,size+4,tone);
+                    GUI.color=Color.white;
+                    GUI.DrawTextureWithTexCoords(Box(px,py,size,size),icons,PortraitUV(f.number));
+                }
+                return;
+            }
             float fx=enemy?width-303:20,top=seam-344;
             Plate(fx,top,283,233,Night,Bronze);
             if(ctx.compare){Attributes(f,fx,top+3,283,tone);return;}
@@ -65,12 +93,8 @@ namespace Gladiators
             Color color=first?Amber:second?Azure:over?Parchment:RGB(117,92,66);
             float rim=first||second?3:over?2:1;
             Paint(x,y,w,h,color);
-            int id=f.number-1;
             GUI.color=(over||first||second)?Color.white:RGB(224,221,216);
-            // Inset the atlas lookup to exclude adjacent portraits at fractional DPI.
-            GUI.DrawTextureWithTexCoords(Box(x+rim,y+rim,w-2*rim,h-2*rim),icons,
-                new Rect((id%19+.012f)/19f,1-(id/19+.981f)/6f,.976f/19f,.962f/6f));
-            Paint(x+rim,y+h*.70f,w-2*rim,h*.30f-rim,RGB(4,6,11,125),dusk);
+            GUI.DrawTextureWithTexCoords(Box(x+rim,y+rim,w-2*rim,h-2*rim),icons,PortraitUV(f.number));
             if(first||second){
                 Paint(x,y+h-17,first?25:36,17,color);
                 Type(first?"P1":"CPU",x,y+h-17,first?25:36,17,13,Ink);
@@ -81,7 +105,7 @@ namespace Gladiators
             CourtArt();
             float cx=width*.5f,t=Time.unscaledTime;
             int count=roster.fighters.Length,rows=(count+CourtColumns-1)/CourtColumns;
-            float step=Mathf.Min((width-52)/CourtColumns,96),row=Mathf.Min(62,(height*.385f)/rows);
+            float step=Mathf.Min((width-52)/CourtColumns,(height*.407f)/rows),row=step;
             float start=cx-step*CourtColumns*.5f,baseY=height-91,top=baseY-rows*row,seam=top-53;
             Paint(0,0,width,166,RGB(3,5,9,235),shade);
             Paint(0,0,width,2,Bronze,metal);
@@ -117,14 +141,15 @@ namespace Gladiators
             Type(">",cx+112,vy,43,62,29,Hot(cx+109,vy,47,62)?Parchment:Gold,body);
             Zone(cx-156,vy,47,62,KeyCode.Comma);Zone(cx-109,vy,265,62,KeyCode.J);
             Hairline(cx,seam,width-36,Bronze);
-            Paint(start,seam+1,step*CourtColumns,46,RGB(24,24,26),metal);
-            Type("LEFT CLICK    /    PLAYER",start+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
-            Type("OPPONENT    /    RIGHT CLICK",width-start-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
+            float margin=cx-770;
+            Paint(margin,seam+1,1540,46,RGB(24,24,26),metal);
+            Type("LEFT CLICK    /    PLAYER",margin+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
+            Type("OPPONENT    /    RIGHT CLICK",width-margin-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
             // The arrows and search results follow this explicit cursor. The mouse
             // always keeps left for the player and right for the opponent.
             string side=ctx.opponentCursor?"CPU":"P1";
             Color mark=ctx.opponentCursor?Azure:Amber;
-            float tag=ctx.opponentCursor?width-start-360:start+283;
+            float tag=ctx.opponentCursor?width-margin-360:margin+278;
             Paint(tag-5,seam+14,1,20,Bronze);
             Paint(tag+82,seam+14,1,20,Bronze);
             Type("TAB   "+side,tag,seam+1,77,46,14,mark,bold);

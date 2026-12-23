@@ -7,9 +7,8 @@ namespace Gladiators {
         internal Vector3 FilmPoint(float fraction)=>grip.TransformPoint(EdgeAt(fraction));
         internal bool LiveShield=>HasShield&&shield.gameObject.activeInHierarchy;
         internal void ShieldAxes(out Vector3 across,out Vector3 up){
-            float r=id==0?.41f:id==3?.39f:id==6?.32f:id==4?.265f:id==17?.31f:.242f;
-            across=shield.TransformVector(Vector3.right*r);
-            up=shield.TransformVector(Vector3.up*(id==6?.50f:id==7?.56f:r));
+            across=shield.TransformVector(Vector3.right*BoardWidth);
+            up=shield.TransformVector(Vector3.up*BoardHeight);
         }
     }
 
@@ -159,6 +158,16 @@ namespace Gladiators {
                     float forward=Vector3.Dot(separation,front);
                     float distance=forward>=0?separation.magnitude:
                         (separation-forward*front).magnitude;
+                    // Inside the outline and behind the face, planar
+                    // separation is identically zero. Give the wrist a
+                    // signed path to the nearer face or edge of the board.
+                    if(forward<0&&distance<.00001f){
+                        var d=hand-target.boss;
+                        float u=Vector3.Dot(d,target.horizontal)/Mathf.Max(.001f,target.horizontal.sqrMagnitude);
+                        float v=Vector3.Dot(d,target.vertical)/Mathf.Max(.001f,target.vertical.sqrMagnitude);
+                        float rim=(Mathf.Sqrt(u*u+v*v)-1)*Mathf.Min(target.horizontal.magnitude,target.vertical.magnitude);
+                        distance=Mathf.Max(forward,Mathf.Min(0,rim));
+                    }
                     gap=Mathf.Min(gap,distance-.045f*size-.046f*target.size);
                 }
             }
