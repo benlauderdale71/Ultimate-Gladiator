@@ -92,6 +92,7 @@ namespace Gladiators
     {
         public char key;
         public int age, hit, total, range, struck = -1;
+        public int line = -1; // Armed simulation: 0 body, 1 high, 2 reverse/thrust, 3 low
         public int step; // -1 pull counter, +1 driving check
         public Move move;
         public Special special;
@@ -150,7 +151,7 @@ namespace Gladiators
 
     /// <summary>One round at 60 Hz. World coordinates are metres, Y points up.
     /// The roster's distances, speeds and timings use 110 units/m and 60 ticks/s.</summary>
-    public sealed class Duel
+    public sealed partial class Duel
     {
         const float Units = 110f, Gravity = .87f;
         const int RoundTicks = 3600;
@@ -161,6 +162,7 @@ namespace Gladiators
         public bool simulation;
         // A continuous bout. Each fighter commits to movement, a strike or a
         // recovery window. No button buffer, round clock, hit stop or super meter.
+        internal bool deferContact;
         int filmTick, exchangeLength, regroupAt;
         public int FilmFrame => filmTick;
         public float Axis { get; private set; }
@@ -175,6 +177,18 @@ namespace Gladiators
             public int fakeAge, fakeTotal, fakeSide, fakeRest, backStep, circle;
             public string route="", preferred, reply;
             public char previous;
+            public int repeats, lastLine=-1, priorLine=-1;
+            public bool closeNext;
+            public float releaseStep;
+            public bool Available(char key)=>previous!=key||repeats<2;
+            // Record only visible attacks. A fighter can be interrupted on the
+            // same tick as the decision, before any pose has appeared.
+            public void Remember(Attack a){
+                if(a==null||a.age!=0)return;
+                repeats=a.key==previous?repeats+1:1;
+                previous=a.key;
+                if(a.line>=0){priorLine=lastLine;lastLine=a.line;}
+            }
             public Attack read;
             public bool holding, push, fade, quick, point, gun, shield, heavy, grappler;
             public int reach, measure;
@@ -208,10 +222,10 @@ namespace Gladiators
                         case 59: preferred="asd"; reply="sa"; break;
                         default: preferred="as"; reply="ds"; break;
                     }
-                }else if(gun){preferred=push?"ad":"da";reply=fade?"dd":"ad";}
+                }else if(gun){preferred=push?"ad":"da";reply=fade?"da":"ad";}
                 else if(shield){preferred=point?"da":"ad";reply="ad";}
-                else if(f.prop=="Katana"||f.prop=="Rapier"){preferred="ad";reply="dd";}
-                else if(point){preferred="dd";reply="ad";}
+                else if(f.prop=="Katana"||f.prop=="Rapier"){preferred="ad";reply="da";}
+                else if(point){preferred="da";reply="sd";}
                 else if(f.trait=="brace"){preferred="ad";reply="da";}
                 else {preferred=quick?"dad":"ad";reply=fade?"da":"ad";}
                 measure=grappler?121:point?reach-13:push?Math.Min(143,reach-12):
@@ -239,6 +253,7 @@ namespace Gladiators
                 first.circle=random.Next(2)==0?1:-1;second.circle=-first.circle;
             }
             filmTick++;
+            first.Remember(left.attack);second.Remember(right.attack);
             left.initialX=left.x;right.initialX=right.x;
             float distance=right.x-left.x;
             // Both measure distance before either step, and both hits are
@@ -248,11 +263,13 @@ namespace Gladiators
             float center=Clamp((left.x+right.x)*.5f,-2.2f,2.2f);
             float spread=Clamp((right.x-left.x)*.5f,.49f,3.0f);
             left.x=center-spread;right.x=center+spread;
+            // Keep animation velocity in legacy units/tick, including recoil and the arena limit.
+            left.vx=(left.x-left.initialX)*Units;right.vx=(right.x-right.initialX)*Units;
             Circle(first,left);Circle(second,right);
-            Axis=Clamp(Axis+(first.pivot-second.pivot)*.20f,-40,40);
+            Axis=Clamp(Axis+(first.pivot-second.pivot)*.32f,-40,40);
             if(Math.Abs(Axis)>=39){first.circle=Axis>0?-1:1;second.circle=-first.circle;}
             contacts.Clear();Collect(left,right);Collect(right,left);
-            foreach(var h in contacts)ResolveExchange(h);
+            if(!deferContact)foreach(var h in contacts)ResolveExchange(h);
             // Break contact after a flurry, when both weapons are clear.
             // Give the fighter under pressure the longer exit. The other
             // fighter can take the next line first instead of mirroring it.
@@ -271,17 +288,19 @@ namespace Gladiators
         }
         void Regroup(Corner c,bool pressed){
             c.defend=c.counter=c.fakeTotal=c.backStep=0;
-            c.retreat=(pressed?42:25)+random.Next(14)+(c.fade?8:c.holding?-6:0);
-            c.wait=c.retreat+22+random.Next(17);
+            // The fighter who won the line may keep their ground and pursue.
+            // A retreating fighter can turn out and return from a fresh angle.
+            c.retreat=(pressed?39:c.push?0:10)+random.Next(15)+(c.fade?8:0);
+            c.wait=c.retreat+(pressed?8:16)+random.Next(13);
             c.circle=-c.circle;c.drift=c.retreat+19;
         }
         void Circle(Corner c,Combatant p){
-            bool planted=p.attack!=null||p.stun>0||p.blocking;
+            bool planted=p.stun>0||p.attack!=null&&p.attack.age<=p.attack.hit+2;
             if(!planted&&--c.drift<=0){
                 c.drift=38+random.Next(68);c.circle=-c.circle;
             }
-            float orbit=planted?0:c.circle*(c.fade?.96f:c.holding?.42f:.76f)
-                *(1-c.hurtLeg*.48f)*(Math.Abs(p.vx)>1?.66f:1);
+            float orbit=planted?0:c.circle*(c.fade?.96f:c.holding?.52f:.80f)
+                *(1-c.hurtLeg*.48f)*(p.blocking?.45f:Math.Abs(p.vx)>1?.76f:1);
             c.pivot+=(orbit-c.pivot)*(planted?.35f:.082f);
         }
         internal void RecoverAfterDuel(){
@@ -310,7 +329,7 @@ namespace Gladiators
             float skill=f.stats.skill*.01f;
             int latency=Math.Max(3,Round(f.cpu.delay*.54-2*skill+4*c.fatigue));
             if(a.age<latency)return;
-            bool familiar=c.read!=null&&c.read.key==a.key;
+            bool familiar=c.read!=null&&c.read.key==a.key&&c.read.line==a.line;
             c.read=a;
             if(a.ranged||a.age>a.hit||gap>a.range+29||p.guard<12)return;
             bool danger=p.fighter.unarmed&&!o.fighter.unarmed&&a.key=='d';
@@ -320,13 +339,14 @@ namespace Gladiators
             c.fakeTotal=0;c.ResetRoute();
             // A fighter outside the arc can void it with a short pull.
             // No invulnerability window: the weapon still has to miss.
-            float margin=(a.hit-a.age+2)*(c.fade?3.2f:2.1f);
-            if((danger||c.fade||!c.heavy&&random.NextDouble()<.32)&&gap>a.range-margin){
-                c.retreat=Math.Max(9,a.hit-a.age+5);
+            float margin=(a.hit-a.age+2)*(c.fade?3.85f:2.85f);
+            if((danger||c.fade||random.NextDouble()<(c.heavy?.23:.51))&&gap>a.range-margin){
+                c.retreat=Math.Max(11,a.hit-a.age+7);
                 c.backStep=c.retreat+12;
                 c.wait=c.retreat;
             }else {
                 c.defend=a.hit-a.age+4;
+                c.drift=c.defend+1;
                 c.retreat=0;
             }
         }
@@ -351,14 +371,18 @@ namespace Gladiators
             if(p.attack!=null){
                 AdvanceExchange(p,o,c,gap);return;
             }
+            float gait=f.speed*(.46f+.14f*f.cpu.rush)*(1-.25f*c.fatigue-.28f*c.hurtLeg);
             Observe(p,o,c,gap);
             if(c.defend>0){
-                c.defend--;p.blocking=true;p.guardAge++;c.speed=0;return;
+                c.defend--;p.blocking=true;p.guardAge++;
+                // Step into a shield catch, yield with a light parry. Never slide through the opponent.
+                float receive=c.shield&&gap>141?.34f:c.holding?-.21f:-.64f;
+                Footwork(p,c,p.guardAge<=6?gait*receive:0);
+                return;
             }
             p.blocking=false;p.guardAge=0;
             if(c.wait>0)c.wait--;
-            float gait=f.speed*(.35f+.12f*f.cpu.rush)*(1-.29f*c.fatigue-.31f*c.hurtLeg);
-            if(c.retreat>0&&gap<c.reach+115&&filmTick<4200){
+            if(c.retreat>0&&gap<c.reach+137){
                 c.retreat--;
                 Footwork(p,c,-gait*(c.backStep>0?1.28f:f.back));
                 return;
@@ -379,25 +403,32 @@ namespace Gladiators
             bool open=exposed||counter;
             // A fresh sightline takes priority for a firearm. Other thrown
             // weapons are an occasional opener or cover during a reset.
-            bool shoot=!f.unarmed&&gap>c.reach+(c.gun&&c.exchanges==0?25:51)&&gap<f.distance.range
+            bool shoot=!f.unarmed&&c.Available('e')&&gap>c.reach+(c.gun&&c.exchanges==0?25:51)&&gap<f.distance.range
                 &&p.rangeCooldown==0&&p.shots.Count==0&&!follow&&
                 (c.gun?c.wait<16:c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
             int target=follow?Math.Min(c.reach,f.normals.Get(c.route[c.comboIndex]).range+6):
                 open?c.reach-5:c.measure;
+            // To break a long-weapon exchange, step through to the check, bash
+            // or secondary strike's real range. Never grant a short move extra reach.
+            if(!c.Available('d')||!follow&&c.closeNext)
+                target=Math.Min(target,Math.Max(f.normals.a.range,f.normals.s.range)-3);
+            if(!c.Available('s'))target=Math.Min(target,Math.Max(f.normals.a.range,f.normals.d.range)-3);
             if(!shoot&&gap>target+3){
                 if(filmTick>9){
                     float advance=gap>target+67?1.20f:gap>target+20?.92f:.53f;
-                    if(c.holding&&c.wait>0)advance*=.40f;
+                    if(c.holding&&c.wait>0)advance*=.55f;
                     if(c.push||counter||follow)advance*=1.22f;
                     Footwork(p,c,gait*advance);
                 }
                 return;
             }
             if(c.wait>0&&(!counter||follow)){
-                float adjust=!shoot&&gap<target-24&&c.point?-gait*.42f:0;
+                // Manage distance while looking for an opening. A short weapon
+                // crowds a long one, while a point fighter keeps room to extend.
+                float adjust=shoot?0:Clamp((gap-target+(c.push||follow?19:3))*.033f,-.65f,.63f)*gait;
                 Footwork(p,c,adjust);return;
             }
-            if(!follow&&!shoot&&!open&&filmTick<3800&&c.fakeRest==0){
+            if(!follow&&!shoot&&!open&&c.fakeRest==0){
                 double deception=c.fade?.42:c.quick?.35:c.push?.14:.25;
                 if(random.NextDouble()<deception){
                     c.fakeTotal=Round((18+random.Next(12))/c.pace);
@@ -406,7 +437,7 @@ namespace Gladiators
                     return;
                 }
             }
-            bool entry=f.unarmed&&!follow&&!counter&&p.rangeCooldown==0&&gap>126&&
+            bool entry=f.unarmed&&c.Available('e')&&!follow&&!counter&&p.rangeCooldown==0&&gap>126&&
                 random.NextDouble()<(c.grappler||c.push?.44:.19);
             char key=shoot||entry?'e':ChooseStrike(p,o,c,gap,open,counter);
             Move move=key=='e'?f.distance:f.normals.Get(key);
@@ -418,15 +449,40 @@ namespace Gladiators
             // the view's retiming curve. Finish tracks have their own timing.
             int load=link!=null||key=='e'?0:counter||follow?-1:
                 (c.heavy&&key=='d'?4:2)+Round(3*c.fatigue)+random.Next(3);
+            int line=key=='d'&&!f.unarmed?WeaponLine(f,c,o,gap,counter):-1;
+            if(line>=0&&link==null)load+=line==2?-2:line==1?2:line==3?1:0;
             int hit=Math.Max(4,move.hit+load);
-            p.attack=new Attack{move=move,key=key,range=move.range,hit=hit,total=hit+move.recovery,
+            p.attack=new Attack{move=move,key=key,line=line,range=move.range,hit=hit,total=hit+move.recovery,
                 path=c.route.Length>0?c.route.Substring(0,c.comboIndex):key.ToString(),origin=p.x,
                 finisher=link,ranged=shoot,riposte=counter,advance=driving?.84f:gap>move.range-10?.59f:.23f,
                 dashed=driving,answer=c.counter>0,withdrawing=withdraw,running=driving};
             if(entry)p.rangeCooldown=f.distance.cooldown;
-            c.previous=key;c.counter=c.backStep=0;c.exchanges++;c.wait=0;c.speed=0;
+            c.closeNext=key=='d'&&random.NextDouble()<(c.point?.31:c.push?.81:.57);
+            c.counter=c.backStep=0;c.exchanges++;c.wait=0;c.speed=0;
             float effort=key=='d'?.15f:key=='a'?.067f:.108f;
             c.fatigue=Clamp(c.fatigue+effort/Math.Max(.55f,f.endurance),0,1);
+        }
+        // Match the strike to the weapon, current measure and exposed armor.
+        // Vary the return path after a check and don't mirror the last opposing attack.
+        int WeaponLine(Fighter f,Corner c,Combatant o,float gap,bool counter){
+            var m=f.normals.d;
+            bool thrust=m.type=="pierce",heavy=m.type=="blunt"||c.heavy;
+            int answer=Side(o).lastLine;
+            int selected=0;double best=double.NegativeInfinity;
+            for(int i=0;i<4;i++){
+                if(i==c.lastLine)continue;
+                double score=random.NextDouble()*4;
+                if(i==c.priorLine)score-=1.45;
+                if(i==answer)score-=1.2;
+                switch(i){
+                    case 0:score+=gap<158?.9:.2;break;
+                    case 1:score+=(heavy?.9:0)+(o.fighter.stats.head<45?.55:0)-(counter?.6:0);break;
+                    case 2:score+=(thrust?1.5:0)+(gap>m.range-17?.7:0)+(counter?.8:0);break;
+                    case 3:score+=(o.fighter.stats.legs<48?.35:0)+(o.blocking?.6:0)-(thrust?.9:.35);break;
+                }
+                if(score>best){selected=i;best=score;}
+            }
+            return selected;
         }
         char ChooseStrike(Combatant p,Combatant o,Corner c,float gap,bool open,bool counter){
             var f=p.fighter;
@@ -442,7 +498,7 @@ namespace Gladiators
             }
             if(c.route.Length>0){
                 char planned=c.route[c.comboIndex];
-                if(gap<=f.normals.Get(planned).range+14){
+                if(c.Available(planned)&&gap<=f.normals.Get(planned).range+11){
                     c.comboIndex++;return planned;
                 }
                 c.ResetRoute();
@@ -450,16 +506,18 @@ namespace Gladiators
             double best=double.NegativeInfinity;
             char key='a';
             foreach(char k in "asd"){
+                if(!c.Available(k))continue;
                 var m=f.normals.Get(k);
                 bool kick=k=='s'&&(f.moves[1]=="Kick"||f.moves[1]=="Boot");
                 double value=(gap<=m.range+9?0:-36)+m.damage*(open?.78:.40)
                     -m.hit*(c.fatigue*.56+.16+(o.attack!=null&&!open?.39:0))
                     +random.NextDouble()*7+(m.type=="blunt"?o.armor*o.fighter.stats.armor*.00028:0);
-                if(k==c.previous)value-=c.point&&gap>180?1:3.5;
+                if(k==c.previous)value-=c.point&&gap>180?2:6.5;
+                if(k==Side(o).previous&&gap<162)value-=2;
                 if(k==(counter?c.reply:c.preferred)[0])value+=2.35;
                 if(k=='d'&&!f.unarmed)value+=c.point&&gap>163?5:gap<132&&c.point?-5:2.5;
                 if(k=='a'&&(c.shield||c.grappler)&&gap<154)value+=2;
-                if(kick&&!f.unarmed)value-=gap<136&&o.fighter.stats.legs<55?1:5;
+                if(kick&&!f.unarmed)value-=gap<136&&o.fighter.stats.legs<55?1:3.5;
                 if(value>best){best=value;key=k;}
             }
             return key;
@@ -469,25 +527,40 @@ namespace Gladiators
             var f=p.fighter;
             a.age++;
             if(!a.ranged&&a.age<=a.hit){
+                // Drive from the rear leg, then settle before contact. Short
+                // checks close further than a long thrust. Yield if crowded.
                 float step=(float)Math.Sin(Math.PI*a.age/a.hit);
-                float target=a.range*(c.grappler?.74f:c.point?.88f:.79f);
-                float drive=a.dashed?1.12f:a.key=='d'?.86f:.59f;
-                p.x+=p.direction*step*Clamp(gap-target,0,f.speed*drive)/Units;
+                float target=Math.Max(112,a.range*(c.grappler?.74f:a.line>=0&&c.point?.85f:.78f));
+                float drive=a.dashed||a.line==2?1.16f:a.key=='d'?.92f:.73f;
+                p.x+=p.direction*step*Clamp(gap-target,-f.speed*.34f,f.speed*drive)/Units;
+            }
+            if(!a.ranged&&a.age>a.hit+2){
+                // Recover over the supporting foot. A miss carries a little
+                // forward, a caught blade recoils, a live combination follows.
+                int tick=a.age-a.hit-2;
+                if(tick==1){
+                    bool press=a.connected&&c.comboIndex<c.route.Length;
+                    c.releaseStep=f.speed*(a.struck<0?.29f:!a.connected?-.53f:press?.56f:
+                        c.fade||c.point||gap<137?-.52f:c.push||a.dashed?.46f:-.33f);
+                }
+                float arc=(float)Math.Sin(Math.PI*tick/(a.total-a.hit-2));
+                float room=Clamp((gap-109)*.12f,0,1);
+                p.x+=p.direction*arc*c.releaseStep*(c.releaseStep>0?room:1)/Units;
             }
             if(a.age<a.total)return;
             p.attack=null;
-            bool follow=a.connected&&c.comboIndex<c.route.Length&&gap<=c.reach+24&&c.fatigue<.89f;
+            bool follow=a.connected&&c.comboIndex<c.route.Length&&c.Available(c.route[c.comboIndex])&&gap<=c.reach+24&&c.fatigue<.89f;
             if(follow){
                 c.wait=c.quick?1:2+random.Next(4);
                 return;
             }
             c.ResetRoute();
-            int recovery=Round(((c.push?16:c.holding?28:21)+random.Next(22)+27*c.fatigue)/c.pace);
+            int recovery=Round(((c.push?13:c.holding?23:18)+random.Next(19)+22*c.fatigue)/c.pace);
             c.wait=Math.Max(c.wait,recovery);
             bool breakAway=!a.connected||c.fatigue>.54f||c.fade&&random.NextDouble()<.63
                 ||c.point&&gap<c.measure-17||a.finisher!=null;
             if(breakAway&&o.hp>0){
-                c.retreat=(c.fade?18:9)+random.Next(12);c.wait=Math.Max(c.wait,c.retreat+4);
+                c.retreat=(c.fade?22:13)+random.Next(12);c.wait=Math.Max(c.wait,c.retreat+4);
                 c.drift=4;
             }
         }
@@ -520,11 +593,13 @@ namespace Gladiators
                 if(impact.zone=="LEGS")def.hurtLeg=Clamp(def.hurtLeg+damage*.018f,0,1);
                 o.hitFlash=2;def.fatigue=Clamp(def.fatigue+damage*.005f,0,1);
                 def.fakeTotal=0;def.counter=0;def.backStep=0;
-                if(o.attack==null||o.attack.age>o.attack.hit||damage>=12){
+                // Interrupt uncommitted windups. Blows already on their final
+                // approach can still trade, and a simultaneous contact stands.
+                if(o.attack==null||o.attack.age>o.attack.hit||o.attack.age<o.attack.hit-2||damage>=12){
                     o.attack=null;def.ResetRoute();
                     o.initialStun=o.stun=Math.Min(25,6+damage);def.defend=0;
                 }
-                def.retreat=damage>11?10:0;p.hits++;
+                def.retreat=damage>11?16:damage>7&&!def.holding?9:0;p.hits++;
             }
             def.slide=p.direction*(guard?.008f:Math.Min(.042f,damage*.002f));
             exchangeLength++;
@@ -552,7 +627,7 @@ namespace Gladiators
             public Combatant attacker, target;
             public Attack attack;
             public Projectile shot;
-            public int beat;
+            public int beat,contactZone;
         }
 
         readonly List<Contact> contacts = new List<Contact>(6);
@@ -1028,6 +1103,9 @@ namespace Gladiators
             bool high = (pose == 10 && (special || finish)) || (key == 'd' && (id == 3 || id == 5 || id == 13));
             bool low = (key == 's' && LowSecondary(f.Rig))
                 || (special && pose == 9);
+            // Only simulated armed weapon attacks set line. Arcade retains authored zones.
+            if(a.line>=0){high=a.line==1;low=a.line==3;}
+            if(hit.contactZone!=0){high=hit.contactZone==1;low=hit.contactZone==3;}
             float y = hit.shot != null ? 550 - (hit.shot.y - o.y) * Units :
                 (high ? 299 : low ? 447 : key == 'a' ? 359 : 376) - (p.y - o.y) * Units;
             bool head = y < 328, legs = y > 420;

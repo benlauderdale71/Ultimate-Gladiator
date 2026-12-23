@@ -363,17 +363,22 @@ namespace Gladiators
             if(duel!=null&&duel.simulation){
                 // Ease into the final blow, then let the body settle in real time.
                 float tempo=duel.finished?Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,(105-result)/40f)):
-                    intro>0?1f:.92f;
+                    1f;
                 if(!duel.finished&&inFilm)tempo*=BeatTempo();
                 if(!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){
                     var strike=duel.left.attack??duel.right.attack;
                     if(strike!=null)tempo-=.23f*Mathf.Clamp01(1-Mathf.Abs(strike.hit-strike.age)/8f);
                 }
-                dt*=tempo;
+                // Cap a hitch at three ticks so windup and recovery remain visible.
+                dt=Mathf.Min(dt*tempo,.05f);
             }
-            if(duel!=null){
+            if(duel!=null&&!paused){
                 accumulator+=dt;
-                while(accumulator>=Tick){accumulator-=Tick;TickDuel();}
+                while(accumulator>=Tick){
+                    accumulator-=Tick;TickDuel();
+                    // Show the actual instant of contact even on a slow frame.
+                    if(duel.PendingFilmHit){accumulator=Mathf.Min(accumulator,Tick);break;}
+                }
             }
             clock+=dt;
             AutoQuality();LightRig();Present(dt);

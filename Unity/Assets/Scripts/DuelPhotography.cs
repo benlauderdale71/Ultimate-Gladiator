@@ -39,12 +39,12 @@ namespace Gladiators {
             impactTime=elapsed;impactWeight=force;
             subjectSide=(hit.parried?hit.target:hit.source)==duel.left?1:-1;
             parry=hit.parried;legStrike=hit.zone=="LEGS";
-            if(hit.parried||hit.finisher||hit.damage>=16||hit.chain>1)actionTime=elapsed;
+            if(hit.finisher||hit.damage>=20||hit.parried&&hit.chain>1)actionTime=elapsed;
         }
         float BeatTempo(){
             // Briefly dwell on a significant contact, without hit-stop.
             float d=elapsed-actionTime;
-            return d>.24f?1:Mathf.Lerp(.72f,1f,Mathf.SmoothStep(0,1,d/.24f));
+            return d>.16f?1:Mathf.Lerp(.86f,1f,Mathf.SmoothStep(0,1,d/.16f));
         }
         // Cut on a specific change of initiative. Maintain the projected
         // left/right order. Keep wide coverage for ranged attacks and kicks.
@@ -66,12 +66,12 @@ namespace Gladiators {
             else if(take==1||take==2||take==5)pick=legStrike?3:(sequence%2==0?4:6);
             else if(legStrike&&since<.24f)pick=3;
             else if(close&&since<.52f&&(parry||impactWeight>.55f))pick=shoulder;
-            else if(close&&sequence%3==1)pick=5;
-            else if(close)pick=3-shoulder;
+            else if(close&&sequence%4==1&&since<.34f)pick=5;
+            else if(close)pick=sequence%2==1?3:6;
             else pick=4;
             if(pick==take)pick=take==6?3:6;
             take=pick;cutTime=elapsed;sequence++;
-            cutAt=elapsed+(take<=2?1.62f:take==5?1.82f:2.4f)+.14f*((cutSeed+sequence*7)%5);
+            cutAt=elapsed+(take<=2?1.05f:take==5?1.18f:2.9f)+.14f*((cutSeed+sequence*7)%5);
         }
         void Direct(float dt){
             Vector3 l=left.root.position,r=right.root.position,mid=(l+r)*.5f;
@@ -99,7 +99,7 @@ namespace Gladiators {
             }else if(take==4){
                 yaw=-49+31*slide;high=4.35f-1.55f*slide;dist=3.56f;fov=36;
             }else if(take==5){
-                yaw=15-38*slide;high=1.21f;dist=3.19f;fov=32;
+                yaw=15-38*slide;high=1.21f;dist=3.58f;fov=34;
                 target.y=height*1.28f;
             }else if(take==6){
                 yaw=-21+53*slide;high=.95f+.26f*slide;dist=4.54f;fov=34;
@@ -118,7 +118,7 @@ namespace Gladiators {
             else aim=Vector3.Lerp(aim,target,1-Mathf.Exp(-dt*7));
             float since=elapsed-impactTime;
             float pulse=since<.32f?Mathf.Exp(-since*14)*Mathf.Sin(54*since)*impactWeight:0;
-            var offset=Quaternion.Euler(0,yaw+axisAngle,0)*Vector3.back*dist;
+            var offset=Quaternion.Euler(0,yaw+(shoulder?.88f:.43f)*axisAngle+pairFacing*.33f,0)*Vector3.back*dist;
             Vector3 cam=aim+offset;cam.y=high+pulse*.023f;
             // Stay inside the dressed set even on a tall window.
             var flat=new Vector2(cam.x,cam.z);

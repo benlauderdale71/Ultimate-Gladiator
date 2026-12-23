@@ -145,6 +145,60 @@ namespace Gladiators {
         };
         Bearing Direction=>filmDirections[fighter.number-1];
 
+        // Shoulder-relative targets for the inside exchange. Snapshot the
+        // mark here, before the worker samples the mesh or either actor is
+        // moved to the final camera-space orientation for this frame.
+        float insideWeight;
+        Vector3 insideMark;
+        void CloseStrike(bool linked){
+            insideWeight=0;
+            var a=filmStrike;
+            if(filmOpponent==null||a==null||a.ranged||opponent==null||!opponent.valid||BladeAttack(a))return;
+            float age=linkAge;
+            insideWeight=Ramp(.26f*a.hit,a.hit-.43f,age)*Ramp(a.hit+Mathf.Min(8,(a.total-a.hit)*.63f),a.hit+1,age);
+            if(insideWeight<=0)return;
+            var aim=opponent.Mark(a,filmOpponent.direction,filmOpponent.blocking&&opponent.shield,fighter.Rig);
+            insideMark=root.InverseTransformPoint(aim+opponentStep);
+            if(fighter.unarmed||linked)return;
+            // A check or shield bash moves the free hand, never the hilt.
+            // Respect the reach of the arm, especially on a missed lunge.
+            bool bash=gear.HasShield&&(a.key=='a'||a.key=='s'&&fighter.moves[1]=="Bash");
+            if(a.key!='a'&&!bash&&!(a.key=='s'&&fighter.moves[1]=="Punch"))return;
+            Vector3 present=(leftHand*pose[bones]).GetColumn(3);
+            var shoulder=upper.MultiplyPoint3x4(Joint(6));
+            var reach=insideMark-Vector3.right*(bash?.157f:.094f)-shoulder;
+            float arm=Vector3.Distance(bindPoints[6],bindPoints[7])+Vector3.Distance(bindPoints[7],bindPoints[8]);
+            var offset=shoulder+Vector3.ClampMagnitude(reach,arm)-present;
+            leftHand=Matrix4x4.Translate(Vector3.ClampMagnitude(offset,.169f)*insideWeight)*leftHand;
+        }
+
+        Vector3 EmptyHand(Vector3 reach,Vector3 shoulder,bool lead){
+            var a=filmStrike;
+            float side=lead?1:-1;
+            if(a==null){
+                // Cover the threatened line and tuck the non-striking side.
+                float pressure=Mathf.Max(filmCover,ReadPressure()*.77f);
+                float high=filmOpponent.attack?.line==1?.085f:filmOpponent.attack?.line==3?-.12f:0;
+                var shell=new Vector3(lead?.226f:.153f,.146f+high,-side*.082f);
+                return Vector3.Lerp(reach,shell,pressure);
+            }
+            if(a.ranged||insideWeight<=0)return reach;
+            bool grapple=Direction.form==Form.Clinch&&(a.key=='s'||a.key=='e');
+            bool working=lead==(a.key=='a'||a.key=='e');
+            if(!working&&!grapple)
+                return Vector3.Lerp(reach,new Vector3(.158f,.126f,-.064f*side),insideWeight*.86f);
+            var contact=insideMark-shoulder-Vector3.right*(grapple?.061f:.092f);
+            bool hook=a.key=='s'&&fighter.moves[1]=="Hook"||a.key=='d'&&fighter.moves[2]=="Hook";
+            float approach=Ramp(.29f*a.hit,a.hit,linkAge);
+            if(grapple)contact.z+=side*.11f;
+            else if(hook){
+                contact.z+=side*.229f*Mathf.Sin(Mathf.PI*approach);
+                contact.y+=.067f*approach;
+            }else if(a.key=='a')contact.y+=.091f;
+            contact.x=Mathf.Max(.108f,contact.x);
+            return Vector3.Lerp(reach,contact,insideWeight);
+        }
+
         // Re-time the load and return around the exact hit. Both ends and the
         // contact have zero timing displacement. Never re-time the physics tick.
         float CapturePhase(float phase,Attack a){
@@ -205,14 +259,26 @@ namespace Gladiators {
             float breath=Mathf.Sin(stanceTime*(1.95f+filmWear*1.69f)+d.guard*.31f);
             float drift=filmPivot*(1-.46f*filmGuard);
             float pad=filmWear*(1-caution);
+            // During a change of measure, the hips draw back first. The
+            // shoulders follow a fraction later and keep the point on line.
+            bool tight=d.form==Form.Boxing||d.form==Form.Tight||d.form==Form.Kicking;
+            bool heavy=d.form==Form.Wall||d.form==Form.Maul||d.form==Form.Clinch;
+            float tempo=(tight?5.7f:heavy?3.1f:4.25f)*(1-.27f*filmWear);
+            float cycle=stanceTime*tempo+.51f*fighter.number+.48f*breath;
+            float test=Mathf.Sin(cycle)*(1-caution)*(1-probe)*(1-retreat);
+            float slip=Mathf.Sign(d.turn)*retreat;
+            var threat=filmOpponent.attack;
+            bool threatenedLow=threat!=null&&(threat.line==3||threat.key=='s'&&Duel.LowSecondary(filmOpponent.fighter.Rig));
+            float sink=threatenedLow?.01f:threat!=null&&threat.line==1?.056f:.024f;
+            float guardHeight=(threatenedLow?-9:threat!=null&&threat.line==1?10:3)*caution;
             goal+=weight*new Vector3(
-                d.lean+.034f*probe-.069f*retreat-.015f*caution,
-                -d.depth-.034f*low-.017f*retreat-.012f*caution+.005f*breath-.016f*pad,
-                .028f*drift+.022f*retreat*Mathf.Sign(d.turn));
-            bend+=weight*(-4.6f*low+5.4f*retreat-3.6f*pad-2.1f*filmGuard);
-            turnGoal+=weight*(d.turn+4.2f*drift+d.turn*(.74f*retreat-.91f*probe));
-            arm+=weight*(d.guard+11*high-6*low-5*pad+3*caution+.87f*breath);
-            off+=weight*((6.3f*filmGuard+9*caution+6*retreat+4*probe)*cover-2.9f*pad);
+                d.lean+.059f*probe-.092f*retreat-.032f*caution+test*(heavy?.016f:.032f),
+                -d.depth-.051f*low-.029f*retreat-sink*caution+.005f*breath-.016f*pad-(tight?.021f:.012f)*test*test,
+                .038f*drift+.061f*slip+.012f*test);
+            bend+=weight*(-6*low+7*retreat-3.6f*pad-2.1f*filmGuard-2.6f*test-3*caution);
+            turnGoal+=weight*(d.turn+6*drift+7*slip-5*test-d.turn*probe);
+            arm+=weight*(d.guard+14*high-9*low-5*pad+guardHeight+.87f*breath-3*test);
+            off+=weight*((6.3f*filmGuard+7*caution+6*retreat+7*probe+guardHeight+3*test)*cover-2.9f*pad);
         }
 
         // Pressure changes the trajectory before contact and during extraction.
@@ -240,14 +306,42 @@ namespace Gladiators {
                 bool secondary=a.key=='s'&&a.finisher==null;
                 bool leg=secondary&&(fighter.moves[1]=="Kick"||fighter.moves[1]=="Knee"||fighter.moves[1]=="Boot");
                 if(leg){
-                    m.Add(load,-1.9f,-1.6f,1.3f,2,-4,3,5);
-                    m.Add(carry,-1.2f,-.9f,-1,-1,4,5,7);
+                    bool knee=fighter.moves[1]=="Knee";
+                    // Load the supporting hip, then counterbalance the shin.
+                    m.Add(load,-2.6f,-2.4f,2.3f,3,-7,3,7);
+                    m.Add(press,knee?3:-2,1,2.8f,knee?-4:6,-8,-4,9);
+                    m.Add(carry,-1.2f,-.9f,-1,-1,7,5,7);
                     continue;
                 }
                 if(a.key=='a'&&gear.HasShield){
                     m.Add(load,-1.8f,-1.6f,.7f,1,-4,2,5);
+                    m.Add(press,3.7f,-1.8f,1.5f,-4,9,-6,3);
                     m.Add(carry,-1,0,-1,1,4,3,7);
                     continue;
+                }
+                // Each weapon line starts at the feet. A high blow rises
+                // out of the legs. A low one travels under the guard without
+                // asking the wrist alone to reach the opponent's knee.
+                if(a.line==1){
+                    m.Add(load,-2,-3,1,2,4,6);
+                    m.Add(press,1.8f,3.8f,-1.2f,3,-4,2);
+                    m.Add(carry,1,-1,-1,-4,-5,-6);
+                }else if(a.line==2){
+                    bool point=d.form==Form.Point||d.form==Form.Staff;
+                    m.Add(load,-2,-2,-2,2,point?6:-12,-5,7);
+                    m.Add(press,point?4:2,-3,1.8f,-5,point?-8:13,1);
+                    m.Add(carry,-2,-1,2.5f,-1,point?2:12,8,4);
+                }else if(a.line==3){
+                    m.Add(load,-1,-2,-1,-2,6,-4);
+                    m.Add(press,1,-8,2.2f,-9,-5,-7,8);
+                    m.Add(carry,-1,-3,2,-3,-9,-5,4);
+                }else if(fighter.unarmed){
+                    // Separate a lead check from the rear cross. Keep the
+                    // other shoulder tucked on the return through guard.
+                    float lead=a.key=='a'||a.key=='e'?1:-1;
+                    m.Add(load,-1.4f,-1.3f,-2*lead,1,-7*lead,3,4);
+                    m.Add(press,2.6f,-1,1.5f*lead,-4,10*lead,3,2);
+                    m.Add(carry,-1.8f,-2,2*lead,2,4*lead,4,5);
                 }
                 switch(d.form){
                     case Form.Wall:

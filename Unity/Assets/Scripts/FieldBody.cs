@@ -77,7 +77,7 @@ namespace Gladiators {
                     limit=1-Ramp(.0f,hit*.74f,v.lastPhase)+Ramp(Mathf.Min(.86f,hit+.11f),.99f,v.lastPhase);
                 }else if(v.clip<2)limit=1;
                 readyWeight=!warm||dt>.28f?limit:Mathf.Lerp(readyWeight,limit,1-Mathf.Exp(-dt*24));
-                float blend=strike?Mathf.Min(readyWeight,limit):readyWeight;
+                float blend=(strike?Mathf.Min(readyWeight,limit):readyWeight)*(1-v.filmWeaponMix);
                 if(blend<=.00001f||v.gear.RifleActive)return;
                 float swing,level,extend;
                 switch(n){
@@ -165,7 +165,7 @@ namespace Gladiators {
                 var shoulder=transform[chest].MultiplyPoint3x4(bind[arm[0]]);
                 Vector3 main=readyMain.GetColumn(3);
                 float armSpan=Vector3.Distance(bind[arm[0]],bind[arm[0]+1])+Vector3.Distance(bind[arm[0]+1],bind[arm[0]+2]);
-                float active=v.clip<2?1:Mathf.Clamp01(v.guardBlend);
+                float active=(v.clip<2?1:Mathf.Clamp01(v.guardBlend))*(1-v.filmWeaponMix);
                 Vector3 d=Vector3.up*(rise*.71f*active);
                 if(identity>=61&&identity<=100&&identity!=69){
                     Vector3 gap=main+d-shoulder;
@@ -232,8 +232,11 @@ namespace Gladiators {
                 float wave=Mathf.Sin(v.stanceTime*(macedon?1.66f:1.98f));
                 var axis=new Vector3(1,Mathf.Lerp(pitch+.014f*wave,.018f,drive),.31f-.18f*drive).normalized;
                 var at=pelvis+new Vector3(.089f+.202f*drive,(macedon?.236f:.183f)+.121f*drive+.011f*wave,-.148f+.068f*drive);
-                float originalBlend=v.clip==7||v.clip==3?1:drop;
+                // The cinematic grip already contains the measured contact
+                // line. Preserve the two-handed guard on either side of it.
+                float originalBlend=v.clip==7||v.clip==3?1:Mathf.Max(drop,v.filmWeaponMix);
                 float follow=!warm||dt>.28f?1:1-Mathf.Exp(-dt*42);
+                follow=Mathf.Lerp(follow,1,v.filmWeaponMix);
                 var orientation=Quaternion.FromToRotation(original.MultiplyVector(Vector3.up),axis)*original.rotation;
                 at=Vector3.Lerp(at,start,originalBlend);
                 orientation=Quaternion.Slerp(orientation,original.rotation,originalBlend);
@@ -691,11 +694,25 @@ namespace Gladiators {
                 target.x=Mathf.Lerp(target.x,Mathf.Sign(target.x)*span,width*.77f);
                 target.z=Mathf.Lerp(target.z,sign*track,planted*.73f);
                 target.y=Mathf.Lerp(target.y,bind[boot].y,planted*Ramp(.055f,0,Mathf.Abs(center.y)));
+                // The arena step planner has already set the track and span.
+                // Recentring a planted boot around a moving pelvis here would
+                // erase most of the step and slide both feet along the floor.
+                float lockFoot=owner.support[side].planted*(1-drop);
+                if(lockFoot>0){
+                    var plan=owner.steps.Foot(side);
+                    var anchor=plan.target+up*bind[boot].y;
+                    target=Vector3.Lerp(target,anchor,lockFoot);
+                    float turnout=side==0?Mathf.Clamp(step.z*.53f,14,30):identity==51?16:6;
+                    var toe=Quaternion.AngleAxis(-sign*turnout,up)*Vector3.right;
+                    var flat=Quaternion.AngleAxis(plan.roll,Vector3.Cross(toe,up))*Quaternion.FromToRotation(toeLine[side],toe);
+                    facingFoot=Quaternion.Slerp(facingFoot,flat,lockFoot);
+                }
                 // The imported kick may lift the opposite leg from our authored
                 // strike. Pivot on the support foot, never add a second kick.
                 float plant=Ramp(.002f,.34f,driveLeg)*(1-drop);
                 if(side==1&&plant>0){
                     var anchor=new Vector3(pelvis.x-.082f,bind[boot].y,pelvis.z+.097f);
+                    if(owner.steps.weight>0)anchor=Vector3.Lerp(anchor,owner.steps.Foot(1).target+up*bind[boot].y,owner.steps.weight);
                     target=Vector3.Lerp(target,anchor,plant);
                     hinge=Vector3.Lerp(hinge,(origin+anchor)*.5f+new Vector3(.155f,0,.048f),plant);
                     var flat=Quaternion.FromToRotation(toeLine[side],Quaternion.AngleAxis(-23,up)*Vector3.right);
@@ -706,6 +723,23 @@ namespace Gladiators {
                 if(side==0&&driveLeg>0){
                     var knee=origin+new Vector3(.331f,driveHeight,-.014f);
                     var foot=knee+(identity==50||identity==60?new Vector3(-.22f,-.35f,0):new Vector3(.401f,.101f,0));
+                    if(owner.filmOpponent!=null&&owner.filmStrike!=null){
+                        bool folded=identity==50||identity==60;
+                        // Chamber before extending. Withdraw the heel first
+                        // on the return instead of reversing the entire kick.
+                        var a=owner.filmStrike;
+                        float open=Ramp(a.hit*.58f,a.hit-.36f,owner.linkAge)*
+                            Ramp(a.hit+Mathf.Min(10,(a.total-a.hit)*.73f),a.hit+1,owner.linkAge);
+                        knee+=new Vector3(.024f,.037f,-.073f)*(1-open);
+                        if(folded){
+                            knee+=Vector3.ClampMagnitude(owner.insideMark-knee-Vector3.right*.078f,.109f)*owner.insideWeight;
+                            foot=knee+new Vector3(-.237f,-.302f,0);
+                        }else{
+                            var destination=Vector3.Lerp(foot,owner.insideMark-Vector3.right*.13f,owner.insideWeight);
+                            var extension=Vector3.ClampMagnitude(destination-origin,.98f*chain);
+                            foot=Vector3.Lerp(knee+new Vector3(-.157f,-.328f,-.041f),origin+extension,open);
+                        }
+                    }
                     hinge=Vector3.Lerp(hinge,knee,driveLeg);
                     target=Vector3.Lerp(target,foot,driveLeg);
                     facingFoot=Quaternion.Slerp(facingFoot,Quaternion.AngleAxis(identity==50||identity==60?-54:9,Vector3.forward)*Quaternion.Euler(0,-90,0),driveLeg);
@@ -777,6 +811,7 @@ namespace Gladiators {
                     float spare=Ramp(.52f,.25f,reach.magnitude);
                     reach+=Vector3.ClampMagnitude(residual,.056f)*spare;
                     reach+=new Vector3(lead?.087f:-.018f,.049f*Mathf.Sign(v.filmFeint),.016f*sign)*Mathf.Abs(v.filmFeint)*spare;
+                    reach=Vector3.Lerp(v.EmptyHand(reach,shoulder,lead),reach,driveLeg);
                 }
                 reach=Vector3.Lerp(reach,q*new Vector3(.143f*sign,-.365f,-.14f),drop);
                 if(!warm||dt>.28f)wrist[side]=reach;
@@ -1056,6 +1091,7 @@ namespace Gladiators {
                 ReadyWeapon(v,pelvis,dt);
                 FitCarry(v,rise);
                 SetSpear(v,pelvis,drop,dt);
+                CheckCarry(v);
                 Drape(0,pelvis,dt);
                 for(int s=0;s<2;s++){
                     PlaceLeg(v,s,pelvis,q,drop);

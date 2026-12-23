@@ -200,6 +200,7 @@ namespace Gladiators
                 }
                 int pose=a.special!=null?a.special.poses[i]:a.finisher!=null?a.finisher.pose:a.move.pose;
                 bool weaponBeat=a.finisher!=null||(a.special!=null?pose==6||pose==10:a.key=='d');
+                if(filmOpponent!=null&&fighter.unarmed)weaponBeat=false;
                 bool secondary=a.special!=null?pose==5||pose==9:a.key=='s';
                 if(!weaponBeat)Inside(ref m,id,secondary,w,e,f);
                 if(weaponBeat){

@@ -33,8 +33,8 @@ namespace Gladiators
         static readonly int[] Fire = {20,13,21,22,15,23,21,16,18,18,20,14,17,21,15,23,22,21,14,17};
         static readonly int[] Rest = {20,14,20,23,14,22,23,16,18,19,20,15,17,24,16,24,21,22,14,17};
         // Match the tracing point to the rendered edge, including blade curvature.
-        Vector3 EdgeAt(float t){
-            if(RifleActive)return V(0,.078f,.603f*t);
+        Vector3 EdgeAt(float t)=>RifleActive?V(0,.078f,.603f*t):PrimaryEdge(t);
+        Vector3 PrimaryEdge(float t){
             if(PlainsKit)return FieldEdge(t);
             if(PeriodLength>0)return PeriodEdge(t);
             if(id==3)return V(0,.526f*t,.181f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.81f,1,t)));
@@ -47,6 +47,14 @@ namespace Gladiators
             return V(0,h,z);
         }
         public Vector3 Tip => grip.TransformPoint(EdgeAt(1));
+        // The arm solve runs before Pose switches away from a ranged prop.
+        // Measure the actual blade, even on that first frame of melee.
+        internal Vector3 MainTip => PrimaryEdge(1);
+        internal bool IsSpear => id==0||id==7||id==9||id==17;
+        internal bool ForwardHand => number==7||number==10;
+        internal bool IsHammer => id==3||id==10||TradeAxe||Hardwood;
+        internal bool IsStaff => id==11||id==18||number==24||number==42;
+        internal bool IsThrustingSword => id==6||number==39||number==40;
         internal bool HasShield => !Bare&&shield!=null;
         internal Vector3 ShieldCenter => shield.position;
         bool Pistol => id == 15 || id == 16;

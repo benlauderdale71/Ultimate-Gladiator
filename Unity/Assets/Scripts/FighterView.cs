@@ -234,6 +234,11 @@ namespace Gladiators
             }
             if(!BeginPose(phase,dt,flash))return;
             skinDelta=dt;skinFlash=flash;
+            if(waitForPair)return;
+            SkinFrame(overlap);
+        }
+        internal bool waitForPair;
+        internal void SkinFrame(bool overlap){
             if(overlap){pendingSkin=Task.Run(skinJob);return;}
             SolveMesh();
             Upload();
@@ -308,7 +313,7 @@ namespace Gladiators
                 ClearGround(0);ClearGround(1);
             }
             FitUnderlay();
-            if(FullSurface)ResolveSurface();
+            if(FullSurface&&!(waitForPair&&fieldBody!=null))ResolveSurface();
             MeasureFeet();
             PoseShoes();
         }

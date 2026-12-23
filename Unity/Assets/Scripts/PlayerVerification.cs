@@ -222,6 +222,11 @@ namespace Gladiators
         int verifyFighter=-1;
         void Start(){
 #if UNITY_EDITOR
+            if(UnityEditor.SessionState.GetBool(FilmStudyKey,false)){
+                UnityEditor.SessionState.EraseBool(FilmStudyKey);
+                verifying=true;Application.runInBackground=true;fx.muted=true;
+                StartCoroutine(StudyFights());return;
+            }
             if(UnityEditor.SessionState.GetBool(PhotographKey,false)){
                 UnityEditor.SessionState.EraseBool(PhotographKey);
                 verifying=true;Application.runInBackground=true;

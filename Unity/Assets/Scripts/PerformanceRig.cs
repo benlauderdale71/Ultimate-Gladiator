@@ -404,6 +404,12 @@ namespace Gladiators
             return cursor+length*curve*(load?-weight:weight*.77f);
         }
         void Sample(int next,float phase,float dt){
+            if(steps.weight>0&&(next==0||next==1)){
+                // A walking capture crosses one foot past the other. Keep
+                // the guard over our advancing or retreating fencing stance.
+                next=0;
+                phase=Mathf.Repeat(stanceTime*60/Ticks(0),1);
+            }
             // The first bank includes the old library of shared actions. Use the
             // independently solved weapon/foot constraints from the second bank
             // for every strike. FollowBody supplies the fighter's own performance.
@@ -652,7 +658,11 @@ namespace Gladiators
                 Ramp(.15f,.73f,transverse.magnitude)*(.54f+.46f*strike));
             if(side.sqrMagnitude<.01f)side=guard;
             var shaft=(side.normalized+arm*Mathf.Clamp(Vector3.Dot(axis,arm),-.24f,.35f+.38f*strike)).normalized;
+            // Preserve the contact solver's blade direction through a knife
+            // thrust. Roll the palm around it without displacing the point.
+            if(filmOpponent!=null&&filmWeaponMix>0)shaft=Vector3.Slerp(shaft,axis,filmWeaponMix);
             var palm=Vector3.ProjectOnPlane(arm,shaft).normalized;
+            if(palm.sqrMagnitude<.001f)palm=-blade.MultiplyVector(Vector3.forward).normalized;
             var grip=Matrix4x4.TRS(center,Quaternion.LookRotation(-palm,shaft),Vector3.one);
             KnifeAngle=Vector3.Angle(arm,shaft);
             pose[bones+1]=pose[bones+2]=grip;
@@ -735,6 +745,13 @@ namespace Gladiators
             bool seal=fighter.Rig==2;
             // Unload the ankle progressively on lifts and leave kicks free.
             float angle=Mathf.DeltaAngle(yaw,desired)*supportWeight;
+            float lockSole=steps.weight*Ramp(.34f,.211f,heel.y)*Ramp(.1f,.48f,horizontal);
+            float pitch=0;
+            if(lockSole>0){
+                angle=Mathf.LerpAngle(angle,Mathf.DeltaAngle(yaw,stance),lockSole);
+                float incline=Mathf.Asin(Mathf.Clamp(forward.normalized.y,-1,1))*Mathf.Rad2Deg;
+                pitch=(steps.Foot(side).roll-incline)*lockSole;
+            }
             toe=Quaternion.AngleAxis(angle,Vector3.up)*toe;
             shoe.heading=toe;
             var lean=cap-heel;lean.y=0;
@@ -758,6 +775,7 @@ namespace Gladiators
                 float boot=Ramp(ankle.y+.225f,ankle.y,y);
                 float hinge=Ramp(ankle.y+.02f,knee.y,y)*(1-above);
                 var q=Quaternion.AngleAxis(angle*boot,Vector3.up);
+                if(lockSole>0)q=Quaternion.AngleAxis(pitch*boot,Vector3.Cross(toe,Vector3.up))*q;
                 center=heel+q*(center-heel);
                 Vector3 u=m.GetColumn(0),v=m.GetColumn(2);
                 // Preserve the broad patella and the smaller transition at
