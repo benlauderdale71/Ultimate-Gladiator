@@ -132,9 +132,14 @@ namespace Gladiators {
                 return gap;
             }
             float best=Clearance(Vector3.zero);
-            if(best>-.018f)return;
+#if JADE_HDRP
+            const float trigger=-.009f, settle=-.005f;
+#else
+            const float trigger=-.018f, settle=-.011f;
+#endif
+            if(best>trigger)return;
             Vector3 shift=Vector3.zero;
-            for(int i=0;i<7&&best<-.011f;i++){
+            for(int i=0;i<7&&best<settle;i++){
                 var next=shift;
                 // Search around the current plant in both lateral directions.
                 // Score the displacement that can actually be applied at the
@@ -158,7 +163,7 @@ namespace Gladiators {
                             float score=Clearance(test);
                             if(score>best+.0002f){next=test;best=score;}
                         }
-                        if(best>-.011f)break;
+                        if(best>settle)break;
                     }
                 }
                 if(next==shift)break;
@@ -177,6 +182,11 @@ namespace Gladiators {
             if(!duel.finished){
                 left.ClearDressedGuard(right);
                 right.ClearDressedGuard(left);
+#if JADE_HDRP
+                // A wrist adjustment can pivot the far end of a two-handed
+                // blade into the torso. Test the final fitted endpoints too.
+                RelieveOverlap();
+#endif
             }
             left.hasStrikePoint=right.hasStrikePoint=false;
             if(!duel.PendingFilmHit)return;

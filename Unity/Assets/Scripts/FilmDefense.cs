@@ -76,7 +76,12 @@ namespace Gladiators {
             var tip=surface.tip-grip;
             if((grip-b.origin).sqrMagnitude>7.84f||tip.sqrMagnitude<.0025f)return;
             float initial=b.Trace(grip,surface.mid,surface.tip,surface.axe,false).gap;
+#if JADE_HDRP
+            // Close coverage exposes even shallow intersections at the glove.
+            if(initial>=-.009f)return;
+#else
             if(initial>=-.023f)return;
+#endif
             var shaft=tip.normalized;
             var across=Vector3.Cross(shaft,Mathf.Abs(shaft.y)<.8f?Vector3.up:Vector3.right).normalized;
             var vertical=Vector3.Cross(shaft,across);

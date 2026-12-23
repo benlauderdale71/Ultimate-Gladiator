@@ -30,7 +30,8 @@ namespace Gladiators
                 EditorApplication.delayCall += OpenOnStartup;
                 return;
             }
-            if (!AssetDatabase.LoadAssetAtPath<Material>(Materials + "/Complexion.mat")) PrepareMaterials();
+            if (!AssetDatabase.LoadAssetAtPath<Material>(Materials + "/Complexion.mat") ||
+                !AssetDatabase.LoadAssetAtPath<Material>(Materials + "/Grounding.mat")) PrepareMaterials();
             if (SessionState.GetBool(started, false)) return;
             SessionState.SetBool(started, true);
             if (!AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath)) return;
@@ -74,6 +75,20 @@ namespace Gladiators
 
             var normal = Swatch("Normal", new Color(.5f, .5f, 1f, 1f));
             var mask = Swatch("Mask", new Color(0f, 1f, 0f, .5f));
+            const string ground = Materials + "/Grounding.mat";
+            var patch=AssetDatabase.LoadAssetAtPath<Material>(ground);
+            if(!patch){
+                patch=new Material(Shader.Find("HDRP/Unlit")){name="Grounding"};
+                AssetDatabase.CreateAsset(patch,ground);
+            }
+            patch.SetFloat("_SurfaceType",1);
+            patch.SetFloat("_BlendMode",0);
+            patch.SetFloat("_ZWrite",0);
+            patch.SetFloat("_TransparentZWrite",0);
+            patch.SetFloat("_EnableFogOnTransparent",0);
+            patch.renderQueue=3000;
+            if(!HDMaterial.ValidateMaterial(patch))throw new BuildFailedException("Cannot prepare ground contacts.");
+            EditorUtility.SetDirty(patch);
             Variant("Courtyard");
             Variant("WetStone", mapped: true);
             Variant("TwoSided", twoSided: true);

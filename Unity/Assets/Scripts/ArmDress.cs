@@ -113,12 +113,31 @@ namespace Gladiators {
             armFinish=DesktopAssets.Part(root,bracers.name,bracers,finish).GetComponent<MeshRenderer>();
         }
         readonly Vector3[] cuffAxis=new Vector3[2],cuffStart=new Vector3[2],cuffFace=new Vector3[2];
+#if JADE_HDRP
+        readonly Vector3[] cuffRadial=new Vector3[2];
+#endif
         void FitCuffs(){
             if(bindPoints==null||sourcePose)return;
             int id=fighter.Rig;
             for(int side=0;side<2;side++){
                 Vector3 axis=cuffAxis[side].normalized;
+#if JADE_HDRP
+                // At full wrist roll the sampled hand normal can point down
+                // the sleeve. Transport the preceding radial through that
+                // singularity instead of collapsing every ring onto its axis.
+                if(axis.sqrMagnitude<.5f)axis=side==0?Vector3.left:Vector3.right;
+                var radial=Vector3.ProjectOnPlane(cuffFace[side],axis);
+                var previous=Vector3.ProjectOnPlane(cuffRadial[side],axis);
+                if(radial.sqrMagnitude<.0025f){
+                    radial=previous;
+                    if(radial.sqrMagnitude<.0001f)
+                        radial=Vector3.ProjectOnPlane(Mathf.Abs(axis.y)<.85f?Vector3.up:Vector3.forward,axis);
+                }
+                if(Vector3.Dot(radial,previous)<0)radial=-radial;
+                Vector3 up=cuffRadial[side]=radial.normalized;
+#else
                 Vector3 up=Vector3.ProjectOnPlane(cuffFace[side],axis).normalized;
+#endif
                 Vector3 forward=Vector3.Cross(axis,up);
                 for(int r=0;r<Bands;r++){
                     int row=side*Bands+r;

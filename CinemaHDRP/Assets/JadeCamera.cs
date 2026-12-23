@@ -38,14 +38,14 @@ namespace Gladiators
             float yaw=0,height=1.1f,rad=3.45f,fov=37,aim=1.05f,bias=0;
             switch(shot){
                 case 0: // crane down from the ridge
-                    yaw=-21+18*ease;height=2.32f-1.6f*ease;rad=5.55f-1.4f*ease;aim=1.47f-.29f*ease;fov=43;break;
-                case 1: yaw=-24+18*ease;height=.68f+.26f*ease;rad=3.7f-.43f*ease;fov=39;break;
-                case 2: yaw=46-17*ease;height=1.49f+.19f*ease;rad=3.38f;fov=30;aim=1.28f;bias=.14f;break;
-                case 3: yaw=-48+9*ease;height=1.64f-.18f*ease;rad=3.42f;fov=31;aim=1.32f;bias=-.12f;break;
+                    yaw=-21+18*ease;height=2.32f-1.6f*ease;rad=5.35f-1.26f*ease;aim=1.14f-.05f*ease;fov=43;break;
+                case 1: yaw=-24+18*ease;height=.68f+.26f*ease;rad=3.83f-.38f*ease;fov=40;break;
+                case 2: yaw=46-17*ease;height=1.49f+.19f*ease;rad=3.54f;fov=32;aim=1.32f;bias=.11f;break;
+                case 3: yaw=-48+9*ease;height=1.64f-.18f*ease;rad=3.5f;fov=32;aim=1.32f;bias=-.12f;break;
                 case 4: yaw=18-29*ease;height=3.48f-.67f*ease;rad=3.03f;aim=.91f;fov=40;break;
-                case 5: yaw=8+20*ease;height=.44f+.48f*ease;rad=3.05f+.4f*ease;aim=1.03f;fov=43;break;
-                case 6: yaw=-12+21*ease;height=1.32f;rad=3.24f-.38f*ease;aim=1.27f;fov=31;break;
-                case 7: yaw=duel.winner>0?-39+26*ease:39-26*ease;height=.73f+.43f*ease;rad=4.35f-1.12f*ease;aim=.98f+.22f*ease;fov=38;bias=duel.winner>0?-.26f:.26f;break;
+                case 5: yaw=8+20*ease;height=.44f+.48f*ease;rad=3.28f+.43f*ease;aim=1.03f;fov=43;break;
+                case 6: yaw=-12+21*ease;height=1.32f;rad=3.28f-.25f*ease;aim=1.31f;fov=32;break;
+                case 7: yaw=duel.winner>0?12+18*ease:-12-18*ease;height=.73f+.43f*ease;rad=4.45f-.89f*ease;aim=.96f+.13f*ease;fov=38;bias=duel.winner>0?-.26f:.26f;break;
             }
             Vector3 mid=Vector3.Lerp(centre,(a+b)*.5f,.41f)+(high-low)*bias;
             mid.y=aim+(shot==2||shot==3||shot==6?Mathf.Clamp(((a.y+b.y)*.5f-1.63f)*.58f,-.29f,.18f):0);
@@ -64,7 +64,7 @@ namespace Gladiators
             focus.nearFocusStart.Override(.12f);
             focus.nearFocusEnd.Override(Mathf.Max(.25f,depth-gap*.55f-.68f));
             focus.farFocusStart.Override(depth+gap*.51f+.65f);
-            focus.farFocusEnd.Override(depth+9.5f);
+            focus.farFocusEnd.Override(depth+(shot==0?31f:shot==4?22f:14f));
         }
 
         static Light Sun(string title,Vector3 angles,Color color,float lux,bool shadow)
@@ -75,6 +75,7 @@ namespace Gladiators
             lamp.transform.rotation=Quaternion.Euler(angles);
             lamp.color=color;lamp.lightUnit=LightUnit.Lux;lamp.intensity=lux;
             lamp.shadows=shadow?LightShadows.Soft:LightShadows.None;
+            hd.useContactShadow.useOverride=true;hd.useContactShadow.@override=shadow;
             if(shadow){hd.angularDiameter=1.7f;hd.SetShadowResolutionOverride(true);hd.SetShadowResolution(4096);}
             return lamp;
         }
@@ -106,11 +107,12 @@ namespace Gladiators
             grade.saturation.Override(-5);grade.contrast.Override(6);
             var vignette=p.Add<Vignette>();vignette.intensity.Override(.21f);vignette.smoothness.Override(.52f);
             var glow=p.Add<Bloom>();glow.intensity.Override(.118f);glow.threshold.Override(1.05f);
+            var close=p.Add<ContactShadows>();close.enable.Override(true);close.length.Override(.18f);close.opacity.Override(.82f);
             var contact=p.Add<ScreenSpaceAmbientOcclusion>();contact.intensity.Override(1.13f);contact.radius.Override(.34f);
             focus=p.Add<DepthOfField>();focus.focusMode.Override(DepthOfFieldMode.Manual);
-            RenderSettings.sun=Sun("Cool skylight",new Vector3(42,37,0),new Color(.8f,.89f,1),1260,true);
-            Sun("Last light on lacquer",new Vector3(19,146,0),new Color(1,.68f,.43f),1490,false);
-            Sun("Silk bounce",new Vector3(16,-62,0),new Color(.68f,.79f,1),350,false);
+            RenderSettings.sun=Sun("Cool skylight",new Vector3(42,37,0),new Color(.83f,.91f,1),1360,true);
+            Sun("Last light on lacquer",new Vector3(26,145,0),new Color(1,.71f,.48f),1000,false);
+            Sun("Silk bounce",new Vector3(16,-62,0),new Color(.76f,.85f,1),525,false);
         }
     }
 }

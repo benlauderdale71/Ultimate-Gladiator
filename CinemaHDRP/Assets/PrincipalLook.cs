@@ -14,6 +14,8 @@ namespace Gladiators
         internal float SecondDepth => otherEye;
         internal float PrincipalSole => shoeCut;
         internal Vector3[] GroomAxes => directions;
+        internal Matrix4x4 CollarTop => dynamicPose ? skull * pose[headIndex] : pose[headIndex];
+        internal Matrix4x4 CollarBase => dynamicPose ? upper * pose[3] : pose[3];
     }
 
     // The source rig retains its material references for texture streaming and
@@ -30,6 +32,8 @@ namespace Gladiators
         readonly Dictionary<int,Material> equipment = new();
         readonly List<MeshFilter> dynamicSurfaces = new();
         Mesh groom;
+        Mesh collar;
+        Vector3[] folds;
         Vector4[] groomDirections;
         readonly List<Object> owned = new();
         readonly RenderTexture[] skinMaps = new RenderTexture[4];
@@ -94,6 +98,7 @@ namespace Gladiators
                     r.sharedMaterials = applied;
                 }
             if (face && complete != actor.FullMaps) FitBody(actor.root.GetComponent<MeshFilter>().sharedMesh);
+            if (actor.fighter.Rig == 3 && equipment.TryGetValue(6, out var hide)) FitCollar(hide);
             if (groom)
             {
                 groom.RecalculateNormals();
@@ -173,6 +178,68 @@ namespace Gladiators
             return result;
         }
 
+        // The original scan has an opening under the Viking's beard. Tuck
+        // a folded leather collar underneath both the mantle and helmet.
+        // Interpolate the two posed frames so turning the head does not
+        // collapse or shear the collar's cross-section.
+        void FitCollar(Material hide)
+        {
+            const int sides=48, rows=16, stride=sides+1;
+            if (!collar)
+            {
+                folds = new Vector3[stride*(rows+1)];
+                var uv = new Vector2[folds.Length];
+                var triangles = new List<int>(sides*rows*6);
+                for (int j = 0; j <= rows; j++)
+                for (int i = 0; i <= sides; i++)
+                {
+                    int k = j*stride+i;
+                    uv[k] = new Vector2(3f*i/sides,(float)j/rows);
+                    if (i == sides || j == rows) continue;
+                    triangles.Add(k); triangles.Add(k+stride); triangles.Add(k+1);
+                    triangles.Add(k+1); triangles.Add(k+stride); triangles.Add(k+stride+1);
+                }
+                collar = Own(new Mesh { name = "Hedeby collar" });
+                collar.MarkDynamic();
+                collar.vertices = folds;
+                collar.uv = uv;
+                collar.SetTriangles(triangles,0,false);
+                var leather = Own(new Material(hide) { name = "Smoked leather lining" });
+                leather.SetColor("_BaseColor",new Color(.203f,.147f,.113f));
+                leather.SetFloat("_SmoothnessRemapMax",.73f);
+                leather.SetFloat("_NormalScale",.65f);
+                var lining = Own(new GameObject("Fitted collar"));
+                lining.transform.SetParent(actor.root,false);
+                lining.AddComponent<MeshFilter>().sharedMesh = collar;
+                lining.AddComponent<MeshRenderer>().sharedMaterial = leather;
+            }
+            var chest = actor.CollarBase;
+            var skull = actor.CollarTop;
+            var edge = chest.MultiplyPoint3x4(new Vector3(0,1.391f,.012f));
+            var nape = skull.MultiplyPoint3x4(new Vector3(0,1.576f,.017f));
+            var a = chest.rotation;
+            var b = skull.rotation;
+            for (int j = 0; j <= rows; j++)
+            {
+                float t = (float)j/rows;
+                var frame = Quaternion.Slerp(a,b,Mathf.SmoothStep(0,1,t));
+                var centre = Vector3.Lerp(edge,nape,t);
+                float flare = (1-t)*(1-t);
+                for (int i = 0; i <= sides; i++)
+                {
+                    float angle = (i % sides)*(Mathf.PI*2/sides);
+                    float roll = .004f*Mathf.Sin(25*t+.97f*Mathf.Sin(3*angle));
+                    float x = -Mathf.Sin(angle)*(.094f+.052f*flare+roll);
+                    float z = Mathf.Cos(angle)*(.108f+.044f*flare+roll);
+                    folds[j*stride+i] = centre+frame*new Vector3(x,0,z);
+                }
+            }
+            collar.SetVertices(folds);
+            collar.RecalculateNormals();
+            collar.RecalculateTangents();
+            collar.RecalculateBounds();
+        }
+
         void Groom(Mesh mesh, Material result)
         {
             // The simulation supplies seven points per ribbon. Give each
@@ -203,8 +270,8 @@ namespace Gladiators
             Atlas(result,actor.PrincipalSkin.mainTexture,8,columns);
             Object.Destroy(palette);
             result.SetFloat("_MaterialID",2);
-            result.SetFloat("_Anisotropy",.62f);
-            result.SetFloat("_Smoothness",.48f);
+            result.SetFloat("_Anisotropy",.43f);
+            result.SetFloat("_Smoothness",.34f);
             result.SetFloat("_Metallic",0);
         }
 

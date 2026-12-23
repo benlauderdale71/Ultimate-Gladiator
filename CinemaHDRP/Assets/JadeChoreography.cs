@@ -194,9 +194,13 @@ namespace Gladiators
             if(c.retreat>0){
                 c.retreat--;Footwork(p,c,-gait*(p.response==Response.Pull?1.46f:.81f));return;
             }
-            float goal=retire>0?218:live!=null?155:Math.Abs(score.cues[stroke].strike)>4?139:176;
+            // Keep short binds in measure. A broken rhythm and a passing
+            // cut disengage much farther, opening a new line on re-entry.
+            float leave=JadeNumber==8||JadeNumber==12?324:
+                JadeNumber==1||JadeNumber==6?187:score.bait!=0?274:238;
+            float goal=retire>0?leave:live!=null?155:Math.Abs(score.cues[stroke].strike)>4?139:176;
             float drive=Clamp((gap-goal)*.053f,-1,1);
-            if(retire>0)drive*=p.direction==JadeAttacker?.34f:1.31f;
+            if(retire>0)drive*=p.direction==JadeAttacker?(leave>260?.78f:.28f):1.37f;
             else if(live!=null)drive*=.21f;
             else drive*=p.direction==JadeAttacker?1.33f:.59f;
             Footwork(p,c,gait*drive);

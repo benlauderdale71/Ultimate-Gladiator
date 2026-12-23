@@ -138,6 +138,30 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                pigment=lerp(pigment,float3(.092,.009,.01)*(.85+.18*broad)+float3(.28,.124,.022)*inlay,mask);
                metal=lerp(metal,.08+.76*inlay,mask);
                smoothness=lerp(smoothness,.58,mask);
+            }else{
+               // The Viking's exposed elbow spans 0.40-0.55 m from the
+               // centreline on the original chart. Continue the padded sleeve
+               // under the live bracer and stop well before the glove.
+               float arm=abs(sampled.x);
+               float gusset=smoothstep(.342,.39,arm)*(1-smoothstep(.56,.61,arm));
+               gusset*=smoothstep(1.18,1.225,sampled.y)*(1-smoothstep(1.416,1.46,sampled.y));
+               float2 clothUV=float2(arm,sampled.y+.63*sampled.z)*7.5;
+               float3 wool=tex2D(_Weave,clothUV).rgb;
+               float2 woolN=tex2D(_WeaveNormal,clothUV).rg*2-1;
+               float fold=sin(arm*322+sampled.z*32+4*grain);
+               float tuck=1-smoothstep(.001,.003,abs(arm-.414));
+               float3 patch=float3(.034,.026,.023)*(.59+wool*.72+.15*fold-.31*tuck);
+               pigment=lerp(pigment,patch,gusset);
+               slope=lerp(slope,.29*woolN+float2(.09*fold,.02*grain),gusset);
+               smoothness=lerp(smoothness,.245+.064*grain,gusset);
+               metal*=1-gusset;
+               // Keep the moustache, lower lip and cheek, darken the baked
+               // copper patches behind the hanging locks and under the jaw.
+               float under=(1-smoothstep(1.491,1.544,sampled.y))*smoothstep(1.352,1.395,sampled.y);
+               under*=smoothstep(.014,.082,sampled.z)*(1-smoothstep(.083,.123,arm));
+               pigment=lerp(pigment,min(pigment,float3(.041,.023,.014))*(1+.14*grain),under);
+               smoothness=lerp(smoothness,.264,under);
+               metal*=1-under;
             }
          }else if(_Part<1.5){
             // Shoulder plates have their own charts. The hem, brass studs,

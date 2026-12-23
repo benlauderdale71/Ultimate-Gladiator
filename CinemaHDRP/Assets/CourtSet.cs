@@ -99,7 +99,7 @@ namespace Gladiators {
                     for(int i=0;i<values.Length;i++){
                         var p=values[i];
                         int slope=Math.Abs(p.r-128)+Math.Abs(p.g-128);
-                        byte smooth=(byte)Mathf.Clamp(245-(p.b*4/10)-slope/3,92,224);
+                        byte smooth=(byte)Mathf.Clamp(218-(p.b*4/10)-slope/3,88,194);
                         values[i]=new Color32(0,255,255,smooth);
                     }
                     mask.SetPixels32(values);mask.Apply(true,true);nr.Apply(false,true);
@@ -120,8 +120,15 @@ namespace Gladiators {
                 silk=Finish("Saffron ribbed silk","FF6027",.42f,0,null,258);
                 fire=Finish("Lantern paper","FFAE59",.48f,0,null,525);
                 window=Finish("Paper screens","FFAE66",.22f,0,null,74);
-                leaves=new[]{Finish("Needle shadow","0E2620",.36f),Finish("Pine tip","284532",.27f),
-                            Finish("Dark maple","671E12",.32f),Finish("Autumn maple","B13A1A",.39f)};
+                leaves=new[]{
+                    Finish("Deep pine","132B20",.28f),Finish("Winter needles","355334",.35f),Finish("Bright tips","74813E",.31f),
+                    Finish("Dark maple","772116",.29f),Finish("Autumn maple","CE441C",.34f),Finish("Red gold","ED8026",.33f)
+                };
+                foreach(var m in leaves){
+                    m.SetFloat("_DoubleSidedEnable",1);
+                    m.SetFloat("_DoubleSidedNormalMode",1);
+                    HDMaterial.ValidateMaterial(m);
+                }
                 crags=new[]{Finish("Foothills","263847",.19f),Finish("Distant ridge","42566B",.16f),Finish("High peaks","637A8E",.22f)};
             }
             void Begin(string name,Vector3 at,float turn=0){
@@ -267,6 +274,21 @@ namespace Gladiators {
                 for(int sign=-1;sign<=1;sign+=2){
                     Box(lacquer,p+sign*X*.5f*w-.058f*Z,.114f,h+.12f,.105f);
                     Box(red,p+sign*Y*.5f*h-.065f*Z,w+.21f,.084f,.14f);
+                    // Paired narrow muntins and a continuous lozenge lattice
+                    // catch fine highlights at the top and foot of each screen.
+                    var border=p+sign*Y*.387f*h-.089f*Z;
+                    Box(wood,border,w,.021f,.031f);
+                    Box(gold,border+sign*Y*.019f-.012f*Z,w,.008f,.014f);
+                    if(w>1.6f){
+                        for(int n=0;n<8;n++){
+                            var centre=border+(n-3.5f)*X*w*.125f+sign*Y*.046f*h;
+                            var dx=X*w*.044f;var dy=Y*h*.045f;
+                            Rod(wood,centre-dx,centre+dy,.011f,.011f,4);
+                            Rod(wood,centre+dy,centre+dx,.011f,.011f,4);
+                            Rod(wood,centre+dx,centre-dy,.011f,.011f,4);
+                            Rod(wood,centre-dy,centre-dx,.011f,.011f,4);
+                        }
+                    }
                 }
             }
             void Pillar(Vector3 p,float h,float r){
@@ -402,49 +424,79 @@ namespace Gladiators {
                     }
                 }
             }
-            // Each bough has a drooping limb, hewn tip and overlapping
-            // asymmetric masses. The near crowns separate in parallax.
-            void Crown(Vector3 p,float r,int kind){
-                const int n=8;
-                var cap=p+new Vector3(.08f,.49f,.097f)*r;
-                var low=p-Y*(r*.18f);
-                var ring=new Vector3[n];var high=new Vector3[n];
-                for(int i=0;i<n;i++){
-                    float a=i*Tau/n;
-                    ring[i]=p+Ring(a)*(r*Noise(.77f,1.17f))+Y*r*Noise(-.12f,.13f);
-                    high[i]=p+Ring(a)*(r*Noise(.43f,.88f))+Y*r*Noise(.21f,.46f);
-                }
-                for(int i=0;i<n;i++){
-                    int j=(i+1)%n;
-                    var m=leaves[kind+rand.Next(2)];
-                    Quad(leaves[kind],ring[i],ring[j],low,low);
-                    Quad(m,ring[i],high[i],high[j],ring[j]);
-                    Quad(m,high[i],cap,high[j],high[j]);
+            // Each spray is an irregular fan of leaves, on both sides of a secondary
+            // branch. Tilt and fold expose slivers of the lit underside in silhouette.
+            void Spray(Vector3 p,Vector3 outwards,float size,bool autumn){
+                int count=autumn?16:18;
+                int palette=autumn?3:0;
+                for(int k=0;k<count;k++){
+                    float angle=k*2.399963f+Noise(-.37f,.37f);
+                    Vector3 radial=Ring(angle);
+                    float dist=Mathf.Sqrt((k+.5f)/count);
+                    var stem=p+size*(radial*dist*.79f+Y*(.32f-.46f*dist*dist+Noise(-.18f,.16f)));
+                    var axis=(radial+.74f*outwards+Y*Noise(-.92f,.82f)).normalized;
+                    var across=Vector3.Cross(axis,Y).normalized;
+                    float length=size*Noise(.44f,.85f);
+                    var width=length*(autumn?.372f:.195f)*(across+Y*Noise(-.8f,.8f));
+                    var mid=stem+.46f*axis*length;
+                    var end=stem+axis*length-.155f*length*Y;
+                    // Warmer, less saturated pigments on exposed young growth.
+                    int hue=Mathf.Clamp(Mathf.FloorToInt(Noise(.1f,2.25f)+axis.y*.56f-dist*.29f),0,2);
+                    var m=leaves[palette+hue];
+                    Quad(m,stem,mid+width,end,mid-width);
+                    if(autumn&&k%2==0){
+                        var vein=mid+axis*length*.2f;
+                        Quad(m,stem,vein+1.42f*width,mid,vein-1.42f*width);
+                    }
                 }
             }
             void Tree(Vector3 p,float h,bool autumn){
                 Vector3 trunk=p;
                 float yaw=Noise(0,Tau);
-                for(int i=0;i<6;i++){
-                    var next=trunk+h*(.1667f*Y+.068f*Ring(yaw+.44f*i));
-                    Rod(wood,trunk,next,(.049f-.006f*i)*h,(.045f-.006f*i)*h);
+                for(int i=0;i<9;i++){
+                    var next=trunk+h*(.113f*Y+Noise(.017f,.055f)*Ring(yaw+.94f*i));
+                    float r=(.035f-.0035f*i)*h;
+                    Rod(wood,trunk,next,r*1.06f,r-.003f*h,9);
                     trunk=next;
-                    if(i==0)continue;
-                    int kind=autumn?2:0;
-                    for(int j=0;j<3;j++){
-                        float a=yaw+i*.857f+j*Tau/3;
+                    if(i<2)continue;
+                    // Offset the forks and shorten higher boughs, with an
+                    // upswept maple crown and flatter, drooping pine sprays.
+                    for(int j=0;j<(i==8?2:3);j++){
+                        float a=yaw+i*1.17f+j*Tau/3+Noise(-.4f,.4f);
                         var branch=Ring(a);
-                        float span=h*(.394f-.049f*i);
-                        var tip=trunk+branch*span-Y*(.11f*span);
-                        var end=tip+(.34f*branch+.34f*Y)*span;
-                        Rod(wood,trunk,tip,h*.019f,h*.012f,5);
-                        Rod(wood,tip,end,h*.012f,.007f,5);
-                        Crown(end,h*Noise(.136f,.246f),kind);
-                        if(i<4)Crown(end+Ring(a+1)*(.14f*h),.106f*h,kind);
+                        float span=h*(.369f-.029f*i)*Noise(.74f,1.18f);
+                        var elbow=trunk+(.55f*branch+Y*Noise(-.16f,.19f))*span;
+                        var tip=elbow+(.56f*Ring(a+Noise(-.51f,.51f))+Y*Noise(.06f,.31f))*span;
+                        Rod(wood,trunk,elbow,.042f*span,.028f*span,6);
+                        Rod(wood,elbow,tip,.03f*span,.012f*span,5);
+                        for(int f=0;f<6;f++){
+                            float bend=(f%2==0?-1:1)*(1.41f-.225f*f);
+                            Vector3 fork=Ring(a+bend);
+                            var join=Vector3.Lerp(elbow,tip,(f+.5f)/6);
+                            var spread=h*Noise(.071f,.132f);
+                            var end=join+spread*(fork+Y*Noise(.12f,autumn?.87f:.42f));
+                            Rod(wood,join,end,.026f*spread,.009f*spread,4);
+                            for(int twig=0;twig<4;twig++){
+                                var root=Vector3.Lerp(join,end,.37f+.21f*twig);
+                                var dir=Ring(a+bend+Noise(.7f,1.5f)*(twig%2==0?1:-1));
+                                var spray=root+spread*(.41f*dir+Y*Noise(-.17f,.29f));
+                                Rod(wood,root,spray,.012f*spread,.005f*spread,3);
+                                Spray(spray,dir,h*Noise(.034f,.058f),autumn);
+                            }
+                            Spray(end,fork,h*Noise(.043f,.059f),autumn);
+                        }
                     }
-                    if(i==5)Crown(trunk+Y*.34f,.205f*h,kind);
+                }
+                // Low, irregular planting behind the rail breaks up the hard
+                // edge between the terrace and the raised courtyard paving.
+                for(int i=0;i<28;i++){
+                    var dir=Ring(i*2.399963f);
+                    var at=p+dir*Noise(.32f,1.1f)+Y*Noise(.08f,.34f);
+                    Spray(at,dir,Noise(.22f,.45f),false);
+                    Spray(at-.14f*Y,dir,.37f,false);
                 }
             }
+
             void Peaks(int tier,float distance){
                 int n=240;
                 var top=new Vector3[n];var cliff=new Vector3[n];var foot=new Vector3[n];

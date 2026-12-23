@@ -9,6 +9,20 @@ namespace Gladiators
     public sealed partial class BattleArena
     {
         internal Duel Match => duel;
+        internal int traces, crossings, deepestSample;
+        internal float deepest;
+        void MeasureContact(FighterView source,FighterView target)
+        {
+            var weapon=source.surface;
+            if(!weapon.weapon)return;
+            var body=target.surface;
+            // Same dressed-body distance estimate as FilmStudy. Independent
+            // shield tests catch a blade traversing the board near its rim.
+            float depth=-body.Trace(weapon.hilt,weapon.mid,weapon.tip,weapon.axe,false,true).gap;
+            traces++;
+            if(depth>deepest){deepest=depth;deepestSample=duel.JadeTicks;}
+            if(body.AcrossGuard(weapon.hilt,weapon.mid,weapon.tip))crossings++;
+        }
         internal FighterView Principal(int i) => i==0 ? left : right;
         internal Vector3 Face(int i) => Quaternion.Euler(0,axisAngle,0)*Principal(i).surface.joint[5];
         internal float RingAngle => axisAngle; // World-space orbit reference
@@ -22,7 +36,7 @@ namespace Gladiators
             // The shared combat model keeps its native 60 Hz contact and root solve.
             // No projected arena, overlay or arcade lighting reaches the HDRP camera.
             StartMatch(false,true,false,true,seed);
-            clock=fighterClock=0;
+            clock=fighterClock=0;traces=crossings=deepestSample=0;deepest=0;
             eye.enabled=false;eye.tag="Untagged";floorPass.enabled=false;
             foreach(var light in lamps)light.enabled=false;
             foreach(var renderer in GetComponentsInChildren<Renderer>(true))
@@ -43,6 +57,9 @@ namespace Gladiators
                 if(duel.PendingFilmHit || i+1==ticks){
                     clock+=since*Tick;
                     Present(since*Tick);
+                    if(intro==0 && !duel.finished){
+                        MeasureContact(left,right);MeasureContact(right,left);
+                    }
                     since=0;
                 }
             }
@@ -84,7 +101,7 @@ namespace Gladiators
             QualitySettings.anisotropicFiltering=AnisotropicFiltering.ForceEnable;
             QualitySettings.globalTextureMipmapLimit=0;
             CourtSet.Create();
-            LightCourt();
+            LightCourt();TrackSoles();
             actors.ShootFrame(0);
             viking=new PrincipalLook(actors.Principal(0));
             samurai=new PrincipalLook(actors.Principal(1));
@@ -102,7 +119,7 @@ namespace Gladiators
             actors.ShootFrame(0);
             shot=-1;lastExchange=-1;
             if(record)Record();
-            Frame(0);
+            Ground();Frame(0);
         }
         void Update()
         {
@@ -133,16 +150,16 @@ namespace Gladiators
             viking.Apply();samurai.Apply();
             if(actors.Match.finished){
                 after+=ticks/60f;
-                if(++finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {actors.Match.JadeExchange} exchanges, seed {seed}");
+                if(++finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {actors.Match.JadeExchange} exchanges, seed {seed}. Traces {actors.traces}, max overlap {actors.deepest*1000:F1} mm at tick {actors.deepestSample}, shield crossings {actors.crossings}");
             }
-            Frame(ticks/60f);
+            Ground();Frame(ticks/60f);
             if(recording)WriteFrame();
             else if(after>3.5f || time>100)Begin(seed,false);
         }
         void OnDestroy()
         {
             running=false;
-            EndTake();
+            EndTake();ReleaseContacts();
             viking?.Dispose();samurai?.Dispose();
             if(volume && volume.HasInstantiatedProfile())Destroy(volume.profile);
         }

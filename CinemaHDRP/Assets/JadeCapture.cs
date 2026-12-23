@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.Media;
@@ -13,10 +15,22 @@ namespace Gladiators
         bool recording,awaitingRead,still;
         int frames;
         RenderTexture master;
+        Camera display;
+        // HDRP directs the principal camera to the UHD texture. Keep a display
+        // camera registered for Game view while OnGUI presents the aspect-fit master.
+        static void ClearPreview(ScriptableRenderContext ctx,HDCamera camera)
+        {
+            var commands=CommandBufferPool.Get("Jade Gate | display");
+            commands.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            commands.ClearRenderTarget(false,true,Color.black);
+            ctx.ExecuteCommandBuffer(commands);
+            CommandBufferPool.Release(commands);
+        }
         Texture2D pixels;
         string take;
 #if UNITY_EDITOR
         MediaEncoder movie;
+        JadeSound sound;
         [MenuItem("Gladiators/Record Jade Gate in UHD")]
         static void Film()
         {
@@ -43,6 +57,10 @@ namespace Gladiators
                 {name="Jade Gate UHD",filterMode=FilterMode.Bilinear,antiAliasing=1,useDynamicScale=false};
             if(!master.Create())throw new InvalidOperationException("Cannot allocate native 4K target");
             lens.targetTexture=master;
+            display=new GameObject("Viewfinder").AddComponent<Camera>();
+            display.cullingMask=0;display.depth=lens.depth+1;
+            var data=display.GetComponent<HDAdditionalCameraData>()??display.gameObject.AddComponent<HDAdditionalCameraData>();
+            data.customRender+=ClearPreview;
             lens.aspect=16f/9;
             pixels=new Texture2D(Width,Height,TextureFormat.RGBA32,false,false);
         }
@@ -52,7 +70,8 @@ namespace Gladiators
             SetCameraTarget();
             take=Path.Combine(Output,"Jade-Gate-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             var track=new VideoTrackAttributes{width=Width,height=Height,frameRate=new MediaRational(FrameRate),bitRateMode=VideoBitrateMode.High};
-            movie=new MediaEncoder(take+".mp4",track);
+            movie=new MediaEncoder(take+".mp4",track,JadeSound.Track);
+            sound=new JadeSound(actors.Match,seed,FrameRate);
             frames=0;
             recording=true;
             Debug.Log("Jade: recording 3840 x 2160 at 30 fps to "+take);
@@ -76,6 +95,7 @@ namespace Gladiators
             try{
                 RenderTexture.active=master;
                 pixels.ReadPixels(new Rect(0,0,Width,Height),0,0,false);
+                // Unity's media API reads the CPU texture. Keep its uploaded copy in sync.
                 pixels.Apply(false,false);
             }finally{RenderTexture.active=old;}
             if(still){
@@ -87,9 +107,12 @@ namespace Gladiators
             if(!movie.AddFrame(pixels)){
                 EndTake();throw new IOException("Unity failed to write the next UHD frame.");
             }
-            if(frames==0 || frames==96 || frames%150==0 || finishFrames==1){
+            if(!sound.Write(movie,after)){
+                EndTake();throw new IOException("Audio encoding failed.");
+            }
+            if(frames==0 || frames==96 || frames%90==0 || finishFrames==1 || finishFrames==80){
                 File.WriteAllBytes(take+"-"+frames.ToString("D4")+".jpg",pixels.EncodeToJPG(96));
-                Debug.Log($"Jade: frame {frames} / {time:F1}s");
+                Debug.Log($"Jade: frame {frames} / {time:F1}s, health {actors.Match.left.hp} vs {actors.Match.right.hp}");
             }
             ++frames;
             if(after>=3.15f || time>100){
@@ -103,8 +126,10 @@ namespace Gladiators
         {
             recording=awaitingRead=still=false;
 #if UNITY_EDITOR
+            sound?.Dispose();sound=null;
             movie?.Dispose();movie=null;
 #endif
+            if(display){display.enabled=false;Destroy(display.gameObject);display=null;}
             if(lens){lens.targetTexture=null;lens.ResetAspect();}
             if(master){master.Release();Destroy(master);master=null;}
             if(pixels){Destroy(pixels);pixels=null;}
