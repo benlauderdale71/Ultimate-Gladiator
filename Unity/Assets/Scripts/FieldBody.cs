@@ -19,7 +19,7 @@ namespace Gladiators {
             internal readonly MeshRenderer surface;
             readonly Texture2D[] maps=new Texture2D[3];
             readonly string[] names;
-            int hips,chest,neck,head;
+            int hips,chest,neck,head,spine,spine1,collarL,collarR;
             readonly int[] arm=new int[2],leg=new int[2];
             readonly float[] hems;
             readonly float[] sleeves;
@@ -317,6 +317,8 @@ namespace Gladiators {
                     names=new string[bones];bind=new Vector3[bones];transform=new Matrix4x4[bones];
                     for(int i=0;i<bones;i++){names[i]=r.ReadString();bind[i]=V(r);}
                     hips=Required("Hips");chest=Required("Spine2");neck=Required("Neck");head=Required("Head");
+                    spine=Array.IndexOf(names,"Spine");spine1=Array.IndexOf(names,"Spine1");
+                    collarL=Array.IndexOf(names,"LeftShoulder");collarR=Array.IndexOf(names,"RightShoulder");
                     for(int side=0;side<2;side++){
                         var prefix=side==0?"Right":"Left";
                         arm[side]=Required(prefix+"Arm");leg[side]=Required(prefix+"UpLeg");
@@ -768,6 +770,14 @@ namespace Gladiators {
                         new Vector3(lead?.189f:-.068f,lead?.027f:-.222f,sign*.079f);
                     reach=Vector3.Lerp(reach,cover,driveLeg);
                 }
+                if(v.filmOpponent!=null&&v.dynamicPose&&v.fighter.unarmed){
+                    // Empty hands have no prop socket. Feed the same capture into
+                    // their IK target, keeping the authored fist at full extension.
+                    var residual=lead?v.take.guard:v.take.weapon;
+                    float spare=Ramp(.52f,.25f,reach.magnitude);
+                    reach+=Vector3.ClampMagnitude(residual,.056f)*spare;
+                    reach+=new Vector3(lead?.087f:-.018f,.049f*Mathf.Sign(v.filmFeint),.016f*sign)*Mathf.Abs(v.filmFeint)*spare;
+                }
                 reach=Vector3.Lerp(reach,q*new Vector3(.143f*sign,-.365f,-.14f),drop);
                 if(!warm||dt>.28f)wrist[side]=reach;
                 else wrist[side]=Vector3.Lerp(wrist[side],reach,1-Mathf.Exp(-dt*46));
@@ -823,6 +833,8 @@ namespace Gladiators {
                         bend=Mathf.Lerp(bend,.029f,extend);
                     }
                     var pole=Vector3.ProjectOnPlane(new Vector3(-.31f,-1,(identity==51?1.15f:.54f)*sign),dir).normalized;
+                    if(v.filmOpponent!=null&&v.dynamicPose&&!v.gear.RifleActive&&pole.sqrMagnitude>.1f)
+                        pole=BendDirection(pole,dir,(lead?v.take.offElbow:v.take.elbow)*(.71f*(1-drop)));
                     if(shaft&&bend>.005f){
                         // Swivel around the shoulder-wrist axis, preserving bone
                         // lengths. Move out of the butt's path before flexing the wrist.
@@ -1015,10 +1027,30 @@ namespace Gladiators {
                 }
                 var body=Place(bind[hips],pelvis,q);
                 for(int i=0;i<transform.Length;i++)transform[i]=body;
-                var pivot=body.MultiplyPoint3x4(bind[neck]);
+                // The expansion models used a rigid chest-to-hip transform,
+                // dropping most shoulder and elbow phrasing from the actor.
+                // Turn each spine link around its own rest joint. The hips and
+                // both foot targets keep their original world-space anchors.
+                var chestQ=q;
+                if(v.filmOpponent!=null&&v.dynamicPose){
+                    float motion=(1-drop)*(v.gear.RifleActive?.22f:1);
+                    float yaw=Mathf.Clamp(.57f*v.turn-.25f*v.take.hip,-18,18)*motion;
+                    float pitch=Mathf.Clamp(.42f*v.waist-44*v.take.chest.x,-8,8)*motion;
+                    float roll=Mathf.Clamp(-65*v.take.chest.z+1.8f*v.filmPivot,-6,6)*motion;
+                    chestQ=Quaternion.AngleAxis(yaw,up)*Quaternion.Euler(roll,0,pitch)*q;
+                    var parent=body;
+                    if(spine>=0)parent=transform[spine]=Place(bind[spine],parent.MultiplyPoint3x4(bind[spine]),Quaternion.Slerp(q,chestQ,.24f));
+                    if(spine1>=0)parent=transform[spine1]=Place(bind[spine1],parent.MultiplyPoint3x4(bind[spine1]),Quaternion.Slerp(q,chestQ,.62f));
+                    transform[chest]=Place(bind[chest],parent.MultiplyPoint3x4(bind[chest]),chestQ);
+                    if(collarL>=0)transform[collarL]=transform[chest];
+                    if(collarR>=0)transform[collarR]=transform[chest];
+                }
+                var pivot=transform[chest].MultiplyPoint3x4(bind[neck]);
                 var face=Quaternion.LookRotation(-Vector3.right,Vector3.up);
-                var glance=Quaternion.Slerp(q,face,.78f*(1-drop));
-                transform[neck]=Place(bind[neck],pivot,Quaternion.Slerp(q,glance,.48f));
+                var glance=Quaternion.Slerp(chestQ,face,.78f*(1-drop));
+                if(v.filmOpponent!=null&&v.dynamicPose)
+                    glance=Quaternion.Euler(-85*v.take.gaze.z,0,Mathf.Clamp(.31f*v.look-92*v.take.gaze.x,-6,6))*glance;
+                transform[neck]=Place(bind[neck],pivot,Quaternion.Slerp(chestQ,glance,.48f));
                 transform[head]=Place(bind[head],transform[neck].MultiplyPoint3x4(bind[head]),glance);
                 FitRifle(v,dt);
                 ReadyWeapon(v,pelvis,dt);
@@ -1027,7 +1059,7 @@ namespace Gladiators {
                 Drape(0,pelvis,dt);
                 for(int s=0;s<2;s++){
                     PlaceLeg(v,s,pelvis,q,drop);
-                    PlaceArm(v,s,q,drop,dt);
+                    PlaceArm(v,s,chestQ,drop,dt);
                 }
                 warm=true;
                 for(int i=0;i<source.Length;i++){

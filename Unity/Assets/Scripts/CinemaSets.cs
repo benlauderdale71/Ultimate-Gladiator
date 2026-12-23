@@ -1,0 +1,586 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Gladiators {
+    public sealed partial class BattleArena {
+        int dressedVenue = -1;
+        Mesh scenery;
+        Transform sceneryRoot;
+        Material scenerySurface;
+
+        void DressCinemaSet() {
+            if (sceneryRoot && dressedVenue == arena) return;
+            DisposeCinemaSet();
+            scenery = new CinemaSetBuilder(arena).Build();
+            scenerySurface = new Material(Resources.Load<Shader>("CinemaScenery"));
+            sceneryRoot = DesktopAssets.Part(location, scenery.name, scenery, scenerySurface);
+            sceneryRoot.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
+            dressedVenue = arena;
+        }
+
+        void DisposeCinemaSet() {
+            // Destroy is deferred. Don't render the previous venue on a same-frame switch.
+            if (sceneryRoot) {
+                sceneryRoot.gameObject.SetActive(false);
+                Destroy(sceneryRoot.gameObject);
+            }
+            if (scenery) Destroy(scenery);
+            if (scenerySurface) Destroy(scenerySurface);
+            dressedVenue = -1;
+        }
+    }
+
+    // One static draw per venue. All measurements in metres, +Z points outward
+    // from the fight. The outer photo dome contributes the distant skyline.
+    internal sealed class CinemaSetBuilder {
+        readonly int venue;
+        readonly System.Random rng;
+        readonly List<Vector3> points = new List<Vector3>(48000);
+        readonly List<Color32> tint = new List<Color32>(48000);
+        readonly List<Vector4> data = new List<Vector4>(48000);
+        readonly List<int> indices = new List<int>(72000);
+        readonly List<Vector3> practicals = new List<Vector3>(20);
+        Quaternion bearing;
+        static readonly Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+        const float Circle = 2 * Mathf.PI;
+        // Surface identifiers are also used in CinemaScenery.shader.
+        const int Stone=0, Timber=1, Metal=2, Silk=3, Reed=4, Fire=5, Lamp=6, Glass=7;
+        const int Bronze=0xb47d40, Gold=0xe0b45c, Iron=0x4b4542, Oak=0x70462e, Cedar=0x9a6544;
+        const int Marble=0xd7c5a8, Slate=0x56585d, Ash=0x383335, Granite=0x87837c;
+        const int Vermilion=0x9b3023, Lapis=0x284775, Jade=0x33796b, Sand=0xc79e63;
+
+        public CinemaSetBuilder(int arena) {
+            venue = arena;
+            rng = new System.Random(9029 + venue * 157);
+        }
+
+        float R(float min, float max) => Mathf.Lerp(min,max,(float)rng.NextDouble());
+        static Vector3 V(float x,float y,float z) => new Vector3(x,y,z);
+        static Vector3 Radial(float a) => V(Mathf.Cos(a),0,Mathf.Sin(a));
+        static Color32 Paint(int rgb,float value) =>
+            new Color32((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb,(byte)Mathf.Clamp(value*200,0,255));
+
+        void Vertex(Vector3 p, Color32 c, int surface, float u=0,float v=0,float weight=0) {
+            points.Add(bearing*p);
+            tint.Add(c);
+            data.Add(new Vector4(surface,u,v,weight));
+        }
+
+        void QuadIndex(int a,int b,int c,int d) {
+            indices.Add(a); indices.Add(b); indices.Add(c);
+            indices.Add(a); indices.Add(c); indices.Add(d);
+        }
+
+        void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 col,int surface) {
+            int j = points.Count;
+            Vertex(a,col,surface); Vertex(b,col,surface);
+            Vertex(c,col,surface); Vertex(d,col,surface);
+            QuadIndex(j,j+1,j+2,j+3);
+        }
+
+        // Boards, lintels, tapering retaining walls and pitched eaves.
+        void Block(Vector3 p,Vector3 x,Vector3 y,Vector3 z,int colour,int surface=Stone,float taper=1) {
+            var col = Paint(colour,R(.84f,1.10f));
+            x*=.5f; y*=.5f; z*=.5f;
+            Vector3 a=p-y-x-z,b=p-y+x-z,c=p-y+x+z,d=p-y-x+z;
+            Vector3 e=p+y-(x+z)*taper,f=p+y+(x-z)*taper,g=p+y+(x+z)*taper,h=p+y+(z-x)*taper;
+            Face(a,e,f,b,col,surface); Face(b,f,g,c,col,surface);
+            Face(c,g,h,d,col,surface); Face(d,h,e,a,col,surface);
+            Face(e,h,g,f,col,surface); Face(a,b,c,d,col,surface);
+        }
+
+        void Box(float x,float y,float z,float width,float height,float depth,int rgb,int surface=Stone,float taper=1) =>
+            Block(V(x,y,z),X*width,Y*height,Z*depth,rgb,surface,taper);
+
+        void Beam(Vector3 a,Vector3 b,float width,float depth,int rgb,int surface=Timber) {
+            Vector3 across = Vector3.Cross(b-a,Z).normalized;
+            Block((a+b)*.5f,across*width,b-a,Z*depth,rgb,surface);
+        }
+
+        // A turned profile, including horizontal cap faces. Split at each
+        // change in radius to retain sharp mouldings without split seams.
+        void Tube(Vector3 a,Vector3 b,float r,float s,int rgb,int surface=Stone,int sides=12,bool caps=true) {
+            Vector3 axis=(b-a).normalized;
+            Vector3 u=Vector3.Cross(axis,Mathf.Abs(axis.z)>.98f ? X : Z).normalized;
+            Vector3 v=Vector3.Cross(u,axis);
+            Color32 col=Paint(rgb,R(.91f,1.08f));
+            int k=points.Count;
+            for (int i=0;i<sides;i++) {
+                float angle=Circle*i/sides;
+                Vector3 n=u*Mathf.Cos(angle)+v*Mathf.Sin(angle);
+                Vertex(a+n*r,col,surface); Vertex(b+n*s,col,surface,0,0,surface==Fire ? 1 : 0);
+                int l=k+2*i,m=k+2*((i+1)%sides);
+                QuadIndex(l,l+1,m+1,m);
+            }
+            // Caps have separate normals. Avoid zero-area fans at tips.
+            if(!caps) return;
+            for (int end=0;end<2;end++) {
+                if ((end==0 ? r : s)<.003f) continue;
+                int root=points.Count;
+                for (int i=0;i<sides;i++) {
+                    points.Add(points[k+2*i+end]);tint.Add(col);data.Add(data[k+2*i+end]);
+                    if(i<2)continue;
+                    indices.Add(root);indices.Add(root+i-1+end);indices.Add(root+i-end);
+                }
+            }
+        }
+
+        void Turn(Vector3 p,float height,float baseRadius,float crown,int rgb,int surface=Stone,int sides=12) =>
+            Tube(p,p+Y*height,baseRadius,crown,rgb,surface,sides);
+
+        // Two offset rings give each outcrop its own contour, strata and crest.
+        void Crag(Vector3 p,float r,float h,int rgb,int surface=Stone) {
+            Vector3 top=p+Y*h+X*R(-.27f,.27f)*r;
+            Vector3 a=Vector3.zero,b=Vector3.zero,firstA=Vector3.zero,firstB=Vector3.zero;
+            for(int i=0;i<=7;i++) {
+                Vector3 ray=Radial(Circle*i/7);
+                Vector3 c=p+ray*R(.8f,1.15f)*r,d=top+ray*R(.32f,.92f)*r-Y*h*R(.11f,.46f);
+                if(i==0){firstA=c; firstB=d;}
+                else {
+                    if(i==7){c=firstA;d=firstB;}
+                    Color32 col=Paint(rgb,R(.78f,1.08f));
+                    Face(a,b,d,c,col,surface);
+                    int j=points.Count;
+                    Vertex(b,col,surface);Vertex(top,col,surface);Vertex(d,col,surface);
+                    indices.Add(j);indices.Add(j+1);indices.Add(j+2);
+                    if (p.y>.08f) {
+                        // The underside is visible on overhead tree crowns.
+                        j=points.Count;
+                        Vertex(c,col,surface);Vertex(p-Y*h*.29f,col,surface);Vertex(a,col,surface);
+                        indices.Add(j);indices.Add(j+1);indices.Add(j+2);
+                    }
+                }
+                a=c;b=d;
+            }
+        }
+
+        void Grass(Vector3 p,float h,int rgb) {
+            for(int i=0;i<26;i++) {
+                Vector3 ray=Radial(R(0,Circle)),baseAt=p+ray*R(0,p.y>.1f ? .031f : .4f);
+                Vector3 span=Vector3.Cross(Y,ray)*R(.017f,.045f);
+                Vector3 tip=baseAt+(Y+ray*R(.04f,.78f))*R(.41f,1.14f)*h;
+                Vector3 bend=Vector3.Lerp(baseAt,tip,.54f)+Y*h*.1f;
+                int j=points.Count;
+                Color32 col=Paint(rgb,R(.69f,1.23f));
+                Vertex(baseAt-span,col,Reed);Vertex(baseAt+span,col,Reed);
+                Vertex(bend+span*.51f,col,Reed,0,0,.35f);
+                Vertex(bend-span*.51f,col,Reed,0,0,.35f);
+                Vertex(tip,col,Reed,0,0,1);
+                QuadIndex(j,j+1,j+2,j+3);
+                indices.Add(j+3);indices.Add(j+2);indices.Add(j+4);
+            }
+        }
+
+        void Standard(Vector3 p,float h,float w,int fabric,int pole=Oak) {
+            var crest=p+Y*h;
+            Turn(p,h+.12f,.058f,.035f,pole,Timber,8);
+            Turn(crest+Y*.1f,.21f,.083f,.002f,Gold,Metal,8);
+            Tube(crest-X*w*.62f,crest+X*w*.62f,.034f,.034f,Bronze,Metal,8);
+            Color32 col=Paint(fabric,1);
+            int start=points.Count;
+            for (int j=0;j<=7;j++) for (int i=0;i<=10;i++) {
+                float u=i*.1f,v=j/7f;
+                float length=w*(1.47f+.22f*Mathf.Abs(2*u-1));
+                Vector3 drape=crest+X*(u-.5f)*w-Y*length*v-Z*(.09f+.038f*Mathf.Sin(19*u+.67f*v));
+                Vertex(drape,col,Silk,u,v,v*v);
+                int k=start+j*11+i;
+                if(i>0 && j>0)QuadIndex(k-12,k-1,k,k-11);
+            }
+        }
+
+        void Shield(Vector3 p,float r,int rgb) {
+            Tube(p+Z*.065f,p-Z*.024f,r,r,Bronze,Metal,18);
+            Tube(p-Z*.024f,p-Z*.079f,r*.90f,r*.84f,rgb,Timber,18);
+            for(int i=0;i<4;i++) {
+                Vector3 ray=Quaternion.AngleAxis(i*45,Z)*X;
+                Tube(p-Z*.076f-ray*r*.85f,p-Z*.076f+ray*r*.85f,.013f,.013f,Bronze,Metal,5);
+            }
+            Tube(p-Z*.071f,p-Z*.158f,r*.31f,r*.17f,Gold,Metal,12);
+        }
+
+        void Brazier(Vector3 p) {
+            practicals.Add(bearing*(p+Y*1.31f));
+            Turn(p,.14f,.32f,.25f,Iron,Metal);
+            Turn(p+Y*.14f,.74f,.20f,.12f,Bronze,Metal);
+            Turn(p+Y*.84f,.24f,.14f,.41f,Iron,Metal);
+            Turn(p+Y*1.08f,.055f,.43f,.43f,Bronze,Metal);
+            Turn(p+Y*1.135f,.024f,.37f,.31f,0xe66612,Fire);
+            for(int i=0;i<8;i++) {
+                Vector3 a=p+Y*1.15f+Radial(i*Circle/8)*R(.035f,.26f);
+                Tube(a,a+Y*R(.18f,.47f)+X*R(-.04f,.09f),.088f,.002f,0xff982f,Fire,5);
+            }
+        }
+
+        void Wall(float z,float width,int rows,int rgb,float height=.27f) {
+            // Recessed mortar bed, broken bond and coping stones.
+            Box(0,rows*height*.49f-.02f,z+.1f,width+.03f,rows*height,.51f,Ash);
+            for(int j=0;j<rows;j++) {
+                float x=-width*.5f;
+                for (int i=0;i<4;i++) {
+                    float w=i==3 ? width*.5f-x : width*(i==0 && j%2==1 ? .127f : R(.20f,.27f));
+                    Box(x+w*.5f,(j+.5f)*height-.017f,z+R(-.03f,.03f),w-.019f,height-.014f,.55f,rgb);
+                    x+=w;
+                }
+            }
+            Box(0,rows*height+.046f,z,width-.012f,.128f,.67f,rgb);
+        }
+
+        void Gate(float z,float width,int wood,int tiles) {
+            for(int side=-1;side<=1;side+=2) {
+                float x=side*width*.36f;
+                Turn(V(x,0,z),.39f,.29f,.22f,Granite,Stone,8);
+                Turn(V(x,.36f,z),2.9f,.168f,.13f,wood,Timber);
+                for(int j=0;j<3;j++) {
+                    Turn(V(x,.38f+j*1.27f,z),.104f,.176f,.17f,Bronze,Metal);
+                    Box(x,2.98f+.13f*j,z,.36f+.23f*j,.13f,.48f+.24f*j,wood,Timber);
+                }
+                // Suspended rice paper lanterns, rimmed top and bottom.
+                var lamp=V(x-side*.33f,2.18f,z-.37f);
+                practicals.Add(bearing*(lamp+Y*.22f));
+                Turn(lamp+Y*.42f,.89f,.014f,.014f,Iron,Metal,6);
+                Turn(lamp,.05f,.106f,.11f,Iron,Metal);
+                Turn(lamp+Y*.05f,.11f,.105f,.182f,0xe56b33,Lamp);
+                Turn(lamp+Y*.16f,.19f,.182f,.18f,0xf9763a,Lamp);
+                Turn(lamp+Y*.35f,.09f,.18f,.104f,0xe56b33,Lamp);
+                Turn(lamp+Y*.44f,.05f,.107f,.107f,Iron,Metal);
+            }
+            Box(0,2.86f,z,width,.165f,.26f,wood,Timber);
+            Box(0,3.29f,z,width,.23f,.4f,wood,Timber);
+            Box(0,3.09f,z-.22f,.41f,.52f,.087f,Gold,Metal);
+            Box(0,3.09f,z-.28f,.34f,.45f,.054f,Lapis);
+            // Curve each eave upward and run round roof tiles along the slope.
+            for(int i=-10;i<=10;i++) {
+                float t=i/10f,x=width*.54f*t,y=3.46f+.23f*t*t*t*t;
+                Box(x,y,z,width*.056f,.21f,1.57f,tiles,Stone,.81f);
+                for(int d=-1;d<=1;d+=2)
+                    Tube(V(x,y,z+d*.78f),V(x,y+.43f,z),.09f,.082f,tiles,Stone,6);
+                Box(x,y+.25f,z,width*.056f,.39f,1.31f,tiles,Stone,.24f);
+                Box(x,y+.49f,z,width*.056f,.12f,.23f,tiles);
+            }
+        }
+
+        void Lantern(Vector3 p) {
+            practicals.Add(bearing*(p+Y*1.21f));
+            Turn(p,.18f,.31f,.21f,Granite,Stone,6);
+            Turn(p+Y*.18f,.77f,.114f,.084f,Granite,Stone,8);
+            Turn(p+Y*.94f,.135f,.12f,.26f,Granite,Stone,6);
+            Turn(p+Y*1.075f,.29f,.147f,.147f,0xffbd6d,Lamp,6);
+            for(int i=0;i<6;i++)
+                Turn(p+Y*1.06f+Radial(Circle*i/6)*.17f,.32f,.032f,.032f,Slate,Stone,4);
+            Turn(p+Y*1.36f,.061f,.34f,.34f,Slate,Stone,6);
+            Turn(p+Y*1.42f,.179f,.34f,.092f,Granite,Stone,6);
+            Turn(p+Y*1.598f,.124f,.085f,.016f,Bronze,Metal,6);
+        }
+
+        void Dock(int i,float w,bool hall) {
+            float h=hall ? 2.86f : R(1.13f,1.47f);
+            Turn(V(0,-.03f,8.76f),h,.169f,.14f,Oak,Timber,10);
+            Turn(V(0,h-.18f,8.76f),.096f,.16f,.157f,Iron,Metal,10);
+            if (hall) {
+                for(int j=0;j<6;j++)
+                    Box(0,.08f+j*.184f,9.08f,w+.164f,.175f,.18f,j%2==0?Oak:Cedar,Timber);
+                for(int side=-1;side<=1;side+=2)
+                    Beam(V(0,1.49f,8.73f),V(side*1.1f,2.64f,8.73f),.15f,.166f,Cedar);
+                Box(0,2.7f,8.76f,w,.24f,.32f,Oak,Timber);
+                Box(0,2.87f,8.72f,w,.12f,.45f,Cedar,Timber);
+                Box(0,2.988f,8.71f,w,.133f,.48f,0xc7d1d9,Stone,.87f);
+                Shield(V(-.77f,.73f,8.928f),.33f,0x315762);
+                Shield(V(.77f,.73f,8.928f),.33f,Vermilion);
+                if (i%3==0) Brazier(V(0,0,8.06f));
+            } else {
+                // Sagging hemp hawsers between the piles.
+                for(int row=0;row<2;row++) {
+                    Vector3 previous=Vector3.zero;
+                    for(int j=0;j<=8;j++) {
+                        float t=j/8f;
+                        Vector3 q=Quaternion.AngleAxis(18*t,Y)*V(0,.56f+row*.44f-.235f*Mathf.Sin(Mathf.PI*t),8.74f);
+                        if(j>0) Tube(previous,q,.033f,.033f,0xb29868,Timber,5);
+                        previous=q;
+                    }
+                }
+                for(int j=0;j<3;j++) Turn(V(0,.946f+.059f*j,8.76f),.054f,.19f,.19f,0xb29868,Timber,9);
+                if(i%3==1) Brazier(V(.77f,0,8.23f));
+                else Shield(V(0,.59f,8.57f),.37f,i%2==0 ? 0x6c211d : 0x2e5165);
+                Crag(V(-.89f,-.085f,9.59f),R(.52f,.96f),R(.46f,1.16f),Slate);
+            }
+        }
+
+        void Classical(int i) {
+            if(venue==3 || venue==4) {
+                // Front piers line up with the existing 18-degree vaulted bays.
+                var pier=V(1.26f,0,7.99f);
+                if(venue==3) {
+                    if(i%2==0) Standard(pier,3.34f,.79f,0x9b231a);
+                    else Brazier(pier-Z*.16f);
+                } else {
+                    Turn(pier,.27f,.241f,.189f,Marble);
+                    Turn(pier+Y*.27f,1.49f,.165f,.138f,Marble);
+                    Turn(pier+Y*1.76f,.18f,.143f,.25f,Marble);
+                    Box(1.26f,2.006f,7.99f,.53f,.13f,.5f,Marble);
+                    if(i%4==1) Standard(pier+Y*2.057f,1.68f,.84f,0x63253f);
+                    else Shield(pier+Y*1.53f-Z*.173f,.26f,0x9e5428);
+                }
+                return;
+            }
+            if (venue==5) {
+                Crag(V(-.27f,-.081f,9.36f),1.21f,R(.51f,1.57f),Granite);
+                Crag(V(.63f,-.04f,8.54f),.63f,R(.34f,.79f),Slate);
+                if(i%3==0) {
+                    var p=V(-.71f,0,8.022f);
+                    float h=R(.36f,2.82f);
+                    Turn(p,.19f,.51f,.42f,Marble);
+                    Turn(p+Y*.19f,h,.351f,.285f,Marble,Stone,16);
+                    for(int k=0;k<14;k++) {
+                        Vector3 ray=Radial(k*Circle/14);
+                        Tube(p+ray*.343f+Y*.187f,p+ray*.28f+Y*(h+.2f),.041f,.033f,Marble,Stone,6);
+                    }
+                } else {
+                    for (int j=0;j<3;j++) {
+                        Vector3 baseAt=V(j*.121f-.41f,0,8.18f);
+                        Vector3 point=baseAt+V((j-1)*.52f,R(1.55f,2.21f),.04f);
+                        Tube(baseAt,point,.028f,.023f,Oak,Timber,6);
+                        Turn(point,.23f,.064f,.002f,Bronze,Metal,5);
+                    }
+                    Shield(V(-.32f,.414f,7.986f),.42f,0x7c2f1d);
+                }
+                return;
+            }
+
+            // Lotus capitals in Egypt, slender blue-and-gilt columns in Persia.
+            bool nile=venue==8;
+            int rock=nile ? Sand : Marble;
+            Wall(9.48f,3.01f,2,rock);
+            var basePt=V(0,-.014f,8.87f);
+            float r=nile ? .489f : .294f;
+            Box(0,.097f,8.87f,r*2.76f,.25f,r*2.76f,rock);
+            Turn(basePt+Y*.214f,.21f,r*1.28f,r,rock,Stone,16);
+            Turn(basePt+Y*.42f,2.72f,r,r*.812f,rock,Stone,20);
+            for(int j=0;j<5;j++) {
+                int band=j%2==0 ? Gold : (nile ? Jade : Lapis);
+                Turn(basePt+Y*(.431f+.067f*j),.065f,r*1.04f,r*1.04f,band,Metal,20);
+                Turn(basePt+Y*(2.82f+.067f*j),.065f,r*.86f,r*.86f,band,Metal,20);
+            }
+            Turn(basePt+Y*3.145f,.51f,r*.85f,r*1.51f,nile ? Jade : Lapis,Stone,16);
+            for(int j=0;j<14;j++) {
+                Vector3 spoke=Radial(j*Circle/14);
+                Tube(basePt+Y*3.163f+spoke*r*.843f,basePt+Y*3.66f+spoke*r*1.49f,.021f,.043f,Gold,Metal,6);
+            }
+            Turn(basePt+Y*3.645f,.105f,r*1.58f,r*1.58f,Gold,Metal,16);
+            Box(0,3.806f,8.87f,r*3.35f,.158f,r*3.35f,rock);
+            if(nile) {
+                if(i%2==1) Brazier(V(1.29f,0,8.58f));
+            } else {
+                Box(0,4.04f,8.87f,2.81f,.32f,.61f,Lapis);
+                Box(0,4.22f,8.87f,2.81f,.075f,.66f,Gold,Metal);
+                if(i%2==0) Standard(V(1.219f,0,8.68f),3.23f,1.126f,0x73243e,Bronze);
+            }
+        }
+
+        void Eastern(int i,float w) {
+            if (venue==1) {
+                for(int j=0;j<3;j++) {
+                    float y=.21f+j*.29f;
+                    Box(0,y,8.69f,w,.081f,.134f,Vermilion,Timber);
+                    for(int k=-2;k<=2;k++)
+                        Box(k*.48f,y-.133f,8.69f,.07f,.257f,.064f,Vermilion,Timber);
+                }
+                Box(0,.433f,8.59f,.171f,.955f,.17f,Vermilion,Timber);
+                Turn(V(0,.91f,8.59f),.14f,.134f,.066f,Gold,Metal,8);
+                if (i%4==0) Gate(9.82f,4.61f,Vermilion,Jade);
+                if (i%2==1) Lantern(V(0,0,7.95f));
+            } else if(venue==6) {
+                Wall(8.94f,w,3,Granite);
+                Box(0,.96f,8.94f,w,.228f,.49f,Marble);
+                Box(0,1.116f,8.94f,w,.099f,.78f,Slate);
+                for(int j=-6;j<=6;j++) {
+                    float x=j*w/13;
+                    Tube(V(x,1.12f,8.52f),V(x,1.26f,9.32f),.098f,.098f,Slate,Stone,8);
+                }
+                if(i%4==0) Gate(9.92f,4.65f,Oak,Slate);
+                else Standard(V(0,0,8.49f),R(2.41f,2.99f),.651f,i%2==0?Vermilion:0x232d47);
+            } else {
+                if(i%5==0) Gate(9.39f,4.71f,Vermilion,Slate);
+                else for(int j=0;j<6;j++) {
+                    Vector3 p=V(R(-1.17f,1.17f),-.04f,R(8.72f,10.276f));
+                    Vector3 rise=V(R(-.076f,.076f),R(.27f,.46f),0);
+                    for(int k=0;k<10;k++) {
+                        Tube(p,p+rise,.045f,.043f,0x748245,Timber,6,k==9);
+                        Tube(p,p+Y*.036f,.057f,.052f,0x475130,Timber,6,false);
+                        if(k>=5 && k%2==1) Grass(p,.35f,0x63723b);
+                        p+=rise;
+                    }
+                }
+                Crag(V(-.54f,-.06f,8.313f),.67f,R(.33f,.67f),Granite);
+                if(i%2==0) Lantern(V(.47f,0,7.914f));
+            }
+        }
+
+        void Fortification(int i,float w) {
+            if (venue==10) {
+                // Three courses of receding terraces, stair flights and shrines.
+                for(int j=0;j<3;j++) {
+                    Box(0,.152f+j*.38f,9.37f+j*.21f,w+.12f,.395f,2.29f-j*.42f,Granite,Stone,.972f);
+                    Box(0,.312f+j*.38f,9.36f+j*.21f,w+.12f,.068f,2.33f-j*.42f,Jade);
+                }
+                if(i%3==0) {
+                    for(int j=0;j<7;j++)
+                        Box(0,.055f+j*.157f,7.75f+j*.243f,1.32f,.16f,.376f,Sand);
+                    for(int side=-1;side<=1;side+=2) {
+                        float x=side*.81f;
+                        Box(x,1.68f,9.59f,.43f,1.249f,.56f,Granite);
+                        Box(x,1.67f,9.28f,.322f,.85f,.081f,Jade);
+                    }
+                    Box(0,2.361f,9.59f,2.39f,.369f,1.21f,Sand,Stone,.89f);
+                    Box(0,2.538f,9.59f,2.342f,.138f,1.19f,Jade);
+                } else if(i%3==1) Brazier(V(0,1.113f,9.82f));
+                return;
+            }
+            bool north=venue==12;
+            int colour=north ? 0x787c7d : 0x948474;
+            Wall(8.82f,w,north?3:4,colour);
+            float top=north ? .905f : 1.18f;
+            for(int j=-1;j<=1;j++) {
+                float x=j*w/3;
+                Box(x,top+.22f,8.82f,.512f,.45f,.435f,colour);
+                Box(x,top+.46f,8.82f,.54f,.091f,.467f,colour);
+            }
+            if(north && i%5==1) {
+                Box(0,1.01f,10.17f,2.68f,2.1f,1.3f,Granite,Stone,.917f);
+                for(int j=-2;j<=2;j++)
+                    Box(j*.48f,1.69f,9.533f,.222f,.485f,.10f,Ash);
+                Gate(10.04f,3.129f,Cedar,Slate);
+            } else if(!north && i%4==0) {
+                Turn(V(0,0,9.85f),2.46f,1.181f,.984f,colour,Stone,14);
+                Turn(V(0,2.39f,9.85f),.231f,.99f,1.136f,colour,Stone,14);
+                for(int j=0;j<12;j++) {
+                    Vector3 n=Radial(j*Circle/12);
+                    Block(V(0,2.81f,9.85f)+n*.939f,Vector3.Cross(Y,n)*.267f,Y*.41f,n*.32f,colour);
+                }
+                Standard(V(0,0,8.366f),2.59f,.954f,i%8==0?0x5c2e45:Lapis);
+            } else if(i%3==1) Brazier(V(.46f,0,8.037f));
+        }
+
+        void Wilds(int i) {
+            if (venue==0) {
+                for(int j=0;j<7;j++) {
+                    Vector3 p=V(R(-1.17f,1.17f),-.088f,R(8.44f,10.02f));
+                    Turn(p,R(.457f,1.891f),.49f,.393f,Ash,Stone,6);
+                }
+                Crag(V(-.583f,-.09f,8.08f),.61f,R(.49f,.97f),Slate);
+                if(i%3==0) Standard(V(-.64f,0,8.76f),3.07f,.81f,0x7b2215);
+                if(i%2==0) Brazier(V(.58f,0,7.951f));
+                return;
+            }
+
+            bool grassland=venue==13, heath=venue==14;
+            int herbs=grassland ? 0xd5a553 : heath ? 0x73703e : 0x979253;
+            for(int j=0;j<12;j++)
+                Grass(V(R(-1.338f,1.338f),-.021f,R(8.056f,9.34f)),R(.28f,grassland ? .961f : .516f),herbs);
+            for(int j=0;j<4;j++)
+                Crag(V(R(-1.11f,1.11f),-.078f,R(8.01f,9.43f)),R(.22f,.794f),R(.26f,.741f),heath?Granite:0xa27650);
+
+            if(heath) {
+                float top=R(.31f,.673f);
+                Crag(V(.31f,-.083f,8.87f),.84f,top+.128f,Slate);
+                for(int j=0;j<6;j++) {
+                    Crag(V(.31f,top-.177f,8.87f),.643f-j*.078f,.391f-j*.027f,Granite);
+                    top+=.214f-j*.023f;
+                }
+                for(int j=0;j<4;j++) Grass(V(-.52f,-.023f,7.932f+j*.146f),R(.38f,.61f),0x925478);
+            } else if(grassland && i%5==1) {
+                // Broad, wind-shaped umbrella thorn silhouettes.
+                var fork=V(.29f,1.99f,9.451f);
+                Tube(V(-.11f,-.023f,9.781f),fork,.234f,.133f,Oak,Timber,8);
+                for(int b=0;b<8;b++) {
+                    Vector3 branch=Radial(Circle*b/8);
+                    branch.z*=.41f;
+                    Vector3 elbow=fork+branch*.829f+Y*R(.21f,.72f);
+                    Vector3 crown=elbow+branch*.91f+Y*R(.34f,.96f);
+                    Tube(fork,elbow,.092f,.061f,Oak,Timber,6);
+                    Tube(elbow,crown,.061f,.028f,Oak,Timber,6);
+                    Crag(crown-Y*.063f,R(.79f,1.35f),R(.362f,.731f),0x666b32);
+                }
+            } else if(venue==9) {
+                if(i%4==1) {
+                    var p=V(0,-.016f,9.92f);
+                    Turn(p,1.461f,1.76f,1.744f,0xd3c4a6,Stone,24);
+                    Turn(p+Y*1.441f,.748f,1.82f,.48f,0xc7b792,Stone,24);
+                    Turn(p+Y*2.18f,.103f,.501f,.479f,Vermilion,Timber);
+                    for(int j=0;j<3;j++) Turn(p+Y*(.142f+.593f*j),.083f,1.772f,1.772f,Lapis,Timber,24);
+                    Box(0,.694f,8.141f,.876f,1.45f,.168f,Vermilion,Timber);
+                    Box(0,.638f,8.043f,.712f,1.314f,.09f,Ash,Timber);
+                } else if (i%4==2) Standard(V(.17f,0,8.71f),2.749f,.751f,0x385c76);
+            }
+        }
+
+        void Observatory(int i) {
+            var p=V(0,0,8.86f);
+            Turn(p,.333f,.67f,.511f,Slate,Stone,8);
+            Turn(p+Y*.333f,.139f,.54f,.52f,Bronze,Metal,8);
+            if(i%2==0) {
+                Turn(p+Y*.461f,1.897f,.42f,.242f,0x32405a,Stone,6);
+                Turn(p+Y*2.35f,.679f,.247f,.008f,Gold,Metal,6);
+                Turn(p+Y*2.294f,.072f,.296f,.297f,0x63e1df,Glass,6);
+                return;
+            }
+            var centre=p+Y*1.444f;
+            Turn(p+Y*.461f,.411f,.24f,.071f,Bronze,Metal,8);
+            Tube(centre-Y*.68f,centre+Y*.68f,.029f,.029f,Bronze,Metal,8);
+            for(int j=0;j<3;j++) {
+                Quaternion q=Quaternion.Euler(j*26,i*23+j*41,0);
+                float r=.968f-.169f*j;
+                for(int k=0;k<32;k++) {
+                    Vector3 n=q*Quaternion.AngleAxis(k*11.25f,Z)*Y;
+                    Vector3 t=q*Quaternion.AngleAxis(k*11.25f,Z)*X;
+                    Block(centre+n*r,t*(r*.207f),n*.052f,q*Z*.084f,j==1?Bronze:Gold,Metal);
+                    if(j==0 && k%2==0) Block(centre+n*(r-.081f),t*.028f,n*.143f,q*Z*.041f,Gold,Metal);
+                }
+            }
+            Turn(centre-Y*.488f,.488f,.003f,.192f,0x4499a3,Glass,6);
+            Turn(centre,.488f,.192f,.003f,0x78dbc9,Glass,6);
+        }
+
+        public Mesh Build() {
+            const int count=20;
+            for(int i=0;i<count;i++) {
+                bearing=Quaternion.AngleAxis(i*360f/count,Y);
+                float span=2*8.85f*Mathf.Tan(Mathf.PI/count);
+                switch(venue) {
+                    case 0: case 9: case 13: case 14: Wilds(i); break;
+                    case 1: case 6: case 16: Eastern(i,span); break;
+                    case 2: case 7: Dock(i,span,venue==7); break;
+                    case 3: case 4: case 5: case 8: case 15: Classical(i); break;
+                    case 10: case 11: case 12: Fortification(i,span); break;
+                    case 17: Observatory(i); break;
+                    default: throw new ArgumentOutOfRangeException(nameof(venue));
+                }
+            }
+            var mesh=new Mesh {
+                name="Physical set - "+ArenaHud.Stages[venue],
+                indexFormat=points.Count>65535 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            mesh.SetVertices(points);
+            mesh.SetUVs(0,data);
+            mesh.SetColors(tint);
+            mesh.SetTriangles(indices,0);
+            mesh.RecalculateNormals();
+            // Static geometry makes light selection a one-off operation. Keep
+            // the vector to the nearest flame for animated per-pixel falloff.
+            var sources=new List<Vector3>(points.Count);
+            foreach(var point in points) {
+                float best=1000;
+                Vector3 selected=Vector3.down*64f;
+                foreach(var source in practicals) {
+                    float distance=(source-point).sqrMagnitude;
+                    if(distance<best){best=distance;selected=source;}
+                }
+                sources.Add(selected);
+            }
+            mesh.SetUVs(1,sources);
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+    }
+}

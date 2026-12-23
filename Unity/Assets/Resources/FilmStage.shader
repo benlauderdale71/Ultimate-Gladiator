@@ -3,19 +3,25 @@ Shader "Gladiators/FilmStage" {
  SubShader {
  Tags {"RenderType"="Opaque" "Queue"="Geometry+40"}
  Pass {
+ Tags {"LightMode"="ForwardBase"}
  Cull Off ZWrite On
  CGPROGRAM
  #pragma vertex vert
  #pragma fragment frag
  #pragma target 4.0
+ #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
  #include "UnityCG.cginc"
+ #include "AutoLight.cginc"
+ #include "Lighting.cginc"
+ sampler2D _Soil,_SoilNR;
+ float4 _GroundProps; // metres per repeat, wetness, luminance compensation, natural scatter
  sampler2D _MainTex,_StudioNoon,_StudioHideGrain;
  float _Kind,_Venue;
  float4 _Step0,_Step1,_Step2,_Step3;
- struct Pixel {float4 pos:SV_POSITION; float3 world:TEXCOORD0; float3 n:TEXCOORD1;float2 uv:TEXCOORD2;float4 col:COLOR;};
+ struct Pixel {float4 pos:SV_POSITION; float3 world:TEXCOORD0; float3 n:TEXCOORD1;float2 uv:TEXCOORD2;float4 col:COLOR; SHADOW_COORDS(3)};
  Pixel vert(appdata_full v){
    Pixel p;p.pos=UnityObjectToClipPos(v.vertex);p.world=mul(unity_ObjectToWorld,v.vertex).xyz;
-   p.n=UnityObjectToWorldNormal(v.normal);p.uv=v.texcoord.xy;p.col=v.color;return p;
+   p.n=UnityObjectToWorldNormal(v.normal);p.uv=v.texcoord.xy;p.col=v.color;TRANSFER_SHADOW(p);return p;
  }
  float shade(float2 x,float4 foot){
    float2 d=(x-foot.xy)*float2(3.8,6.7);
@@ -29,18 +35,18 @@ Shader "Gladiators/FilmStage" {
    if(_Kind<.5){
       // Distant cylindrical panorama anchored to the ring, independent of the dolly.
       float yaw=atan2(p.world.x,p.world.z);
-      float2 loc=float2(1-abs(frac(.25+yaw*.26)*2-1),saturate(.154+p.world.y*.094));
+      float2 loc=float2(1-abs(frac(.25+yaw*.31830989)*2-1),saturate(.255+p.world.y*.088));
       float3 color=tex2Dbias(_MainTex,float4(loc,0,1.3)).rgb;
       float3 sky=tex2D(_StudioNoon,skyUV).rgb;
       color=lerp(color,sky*sky,roman*smoothstep(2.4,6.3,p.world.y)*.84);
-      return half4(color*.75+.009,1);
+      return half4(color*.55+.006,1);
    }
    if(_Kind>1.5){
       float3 n=normalize(p.n);
       float3 light=tex2D(_StudioNoon,float2(.53,saturate(.5-.35*n.y))).rgb;
       float grain=hash(floor(p.world.xy*142+p.world.z*37));
       float3 stone=lerp(float3(.145,.092,.051),float3(.44,.314,.192),p.col.r);
-      float sun=saturate(dot(n,normalize(float3(.57,.79,-.42))));
+      float sun=saturate(dot(n,normalize(_WorldSpaceLightPos0.xyz)));
       float depth=length(p.world.xz);
       float exposed=1-smoothstep(8.55,9.24,depth);
       float2 wall=float2(atan2(p.world.x,p.world.z)*8.6,p.world.y);
@@ -53,25 +59,47 @@ Shader "Gladiators/FilmStage" {
       return half4(stone*(.08+.23*light+.52*sun)*age*(.23+.77*exposed)*(.43+.57*bounce)+.009,1);
    }
    float2 x=p.world.xz;
-   float2 uv=float2(1-abs(frac(x.x*.087+.25)*2-1),.021+.123*(1-abs(frac(x.y*.36)*2-1)));
-   float3 color=tex2D(_MainTex,uv).rgb;
-   float2 tile=x*float2(1.15,1.83);tile.x+=.5*fmod(floor(tile.y),2);
-   float2 edge=abs(frac(tile)-.5);
-   float seam=smoothstep(.48,.50,max(edge.x,edge.y));
-   float grain=(hash(floor(x*380))-.5)*saturate(1-110*length(fwidth(x)));
-   color*=.89+.19*hash(floor(tile))-.21*seam+.28*grain;
+   float2 uv=x/_GroundProps.x;
+   float2 rndUV=float2(.81*x.x+.59*x.y,.81*x.y-.59*x.x);
+   float3 varied=tex2D(_Soil,.16*rndUV+.413).rgb;
+   float3 color=tex2D(_Soil,uv).rgb;
+   float3 map=tex2D(_SoilNR,uv).rgb;
+   float scatter=_GroundProps.w;
+   color=lerp(color,varied,.23*scatter);
+   float2 tilt=map.rg*2-1;
+   float3 normal=normalize(float3(tilt.x,1,tilt.y));
+   float3 sun=normalize(_WorldSpaceLightPos0.xyz);
+   float3 halfV=normalize(sun-dir);
+   float rain=abs(_Venue-1)<.5||abs(_Venue-11)<.5?1:0;
+   float slick=smoothstep(.18,.48,varied.r+.58*varied.g-.2*map.b);
+   float wet=_GroundProps.y*lerp(smoothstep(.14,.84,.89-map.b+.37*varied.r),.52+.48*slick,rain);
+   float spec=pow(saturate(dot(normal,halfV)),lerp(18,96,wet));
+   float facing=pow(1-saturate(dot(-dir,normal)),4);
+   float shadeSun=SHADOW_ATTENUATION(p);
+   // Follow the skyline in world space and break reflections at stone edges.
+   float3 reflected=reflect(dir,normalize(float3(tilt.x*.139,1,tilt.y*.139)));
+   float3 skyPoint=p.world+reflected*10;
+   float angle=atan2(skyPoint.x,skyPoint.z);
+   float2 reflUV=float2(1-abs(frac(.25+angle*.31830989)*2-1),saturate(.255+.075*skyPoint.y));
+   float3 env=tex2Dlod(_MainTex,float4(reflUV,0,3.7-slick)).rgb;
+   float3 bounce=lerp(float3(.22,.24,.29),float3(.33,.25,.19),roman);
+   float3 lightColor=bounce+_LightColor0.rgb*shadeSun*(.09+1.05*saturate(dot(normal,sun)));
+   color*=_GroundProps.z*(1-.37*wet)*lightColor;
+   color*=lerp(float3(1,1,1),float3(.27,.52,1.05),rain);
+   color+=rain*wet*float3(.004,.009,.021);
+   color+=(_LightColor0.rgb*spec*(.034+.23*wet)*shadeSun+env*(.07+.69*facing+.23*rain)*wet);
    float shadow=shade(x,_Step0)+shade(x,_Step1)+shade(x,_Step2)+shade(x,_Step3);
    float2 a=x-(_Step0.xy+_Step1.xy)*.5+float2(.33,-.21);
    float2 b=x-(_Step2.xy+_Step3.xy)*.5+float2(.33,-.21);
-   shadow+=.57*(exp2(-dot(a,a)*3.4)+exp2(-dot(b,b)*3.4));
-   color*=1-.94*saturate(shadow);
-   color*=1-.64*roman*smoothstep(6.87,8.55,length(x));
-   float wet=abs(_Venue-1)<.5?.18:.035;
-   color+=wet*(1-saturate(shadow))*tex2D(_MainTex,float2(uv.x,.21+.45*abs(dir.y))).rgb;
-   float fade=smoothstep(2.8,9,length(x));
-   return half4(lerp(color,color*.48+float3(.026,.023,.023),fade),1);
+   shadow+=.21*(exp2(-dot(a,a)*3.4)+exp2(-dot(b,b)*3.4));
+   color*=1-.58*saturate(shadow);
+   float edge=length(x);
+   color*=1-.62*smoothstep(6.46,8.56,edge);
+   float haze=smoothstep(2.5,11,edge);
+   return half4(lerp(color,color*.66+float3(.015,.013,.012),haze),1);
  }
  ENDCG
  }
+ UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"
  }
 }

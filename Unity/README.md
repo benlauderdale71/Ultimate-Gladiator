@@ -12,7 +12,17 @@ F5 starts a perspective sequence with a 3840 × 2160 internal target. The displa
 
 ### Art used in the player
 
-The selector contains 114 portraits. Runtime assets under Assets/Resources/Studio include skin detail, hair maps, cloth maps, fitted Viking footwear, hand measurements, a daylight environment and a Roman vault module. The unrigged hand supplied cross sections for the existing articulated grips. Red Amphitheatre and The Colosseum use the 3D gallery and daylight map during simulation. The other venues use projected scenery with a ground plane. The same rig and some motion tracks are shared across fighters.
+The selector contains 114 portraits. Runtime assets under Assets/Resources/Studio include skin detail, hair maps, cloth maps, fitted Viking footwear, hand measurements, a daylight environment and a Roman vault module. The unrigged hand supplied cross sections for the existing articulated grips. Red Amphitheatre and The Colosseum use the 3D gallery and daylight map during simulation. All 18 simulation venues have physical scenery around the combat space, a textured ground that receives cast shadows, and a projected distant horizon. Arcade retains its fixed camera and original sets.
+
+### Cinematic choreography and sources
+
+The F5 simulation uses weapon reach, counter opportunities, stance, fatigue and injury to choose attacks, enter or break range and make feints. The camera changes its coverage in response to the exchange. The simulation is still based on paired distance and a pivot angle. It does not simulate full wrestling holds or free movement around an arena.
+
+Each fighter has a stance and timing profile plus three melee tracks and a defensive track. The 456 excerpts come from 56 recordings. Excerpts can overlap and the 20 underlying skeletons are shared. The movement is adapted to the existing grip and foot constraints. These are interpretations, not documentary performances by specialists in all 114 fighting traditions.
+
+- [Motion index](../work/unity/CinemaTakes.csv) identifies each assignment, center frame at 120 Hz and active hand (R/L) or foot (F/G). Source material comes from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/) via [Bruce Hahne's BVH conversion](https://github.com/una-dinosauria/cmu-mocap). From the repo root, use **node work/unity/BakeCinemaTakes.cjs path/to/data --check** to verify the derived channels. Omit --check to regenerate. The source recordings are not included.
+- The six [Poly Haven](https://polyhaven.com/license) CC0 surfaces are [park sand](https://polyhaven.com/a/park_sand), [forest ground](https://polyhaven.com/a/forest_ground_04), [snow](https://polyhaven.com/a/snow_02), [cobblestone](https://polyhaven.com/a/grassy_cobblestone), [stone](https://polyhaven.com/a/stone_floor) and [planks](https://polyhaven.com/a/weathered_planks). Run **node work/unity/BakeDuelGround.cjs folder** with the 2K JPG diff, nor_gl and arm files together. The player loads a pair of packed maps for the current venue.
+- Run **work/unity/tests/CheckExpansion.ps1** to exercise each distinct fighter pairing, including seeded replay and combat variety checks.
 
 The baked resources are committed. To regenerate them, restore the ArtSource files with ArtSource/restore.py and run node work/unity/BakeStudio.cjs from the repository root with sharp and three installed. Use Gladiators > Build expanded roster for the Windows player.
 

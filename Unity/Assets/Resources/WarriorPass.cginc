@@ -55,7 +55,9 @@
         float occ=0;
         [unroll]for(int j=0;j<12;j++){
             float2 delta=(.89+j*1.02)*ray/197;
-            float2 tap=baseUV+delta/unity_OrthoParams.xy;
+            float2 metric=unity_OrthoParams.xy;
+            if(unity_OrthoParams.w<.5)metric=-2*viewPos.z/float2(UNITY_MATRIX_P._m00,abs(UNITY_MATRIX_P._m11));
+            float2 tap=baseUV+delta/max(metric,.001);
             float2 edge=min(tap-margin,1-margin-tap)*screenSize;
             float valid=smoothstep(0,2,min(edge.x,edge.y));
             float2 safeTap=clamp(tap,margin,1-margin);

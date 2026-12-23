@@ -6,7 +6,7 @@ for (const p of [
  'float flicker=.9f+.065f*Mathf.Sin(phase)+.035f*Mathf.Sin(phase*2.37f+.82f)',
  'Mathf.Clamp01(tick/.09f)', 'Mathf.Clamp01((tick-.18f)/.82f)',
  'flame.a*=ignite*decay*(.83f+.17f*seed)*flicker',
- 'for(int k=0;k<24;k++)', 'if(venue==0||venue==2)'
+ 'for(int k=0;k<24;k++)', 'if(!film&&(venue==0||venue==2))'
 ]) assert.ok(source.includes(p),'Missing flame invariant: '+p);
 const frac=n=>n-Math.floor(n),smooth=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
 const alpha=(t,seed,flicker)=>.94*smooth(t/.09)*(1-smooth((t-.18)/.82))*(.83+.17*seed)*flicker;

@@ -232,6 +232,7 @@ namespace Gladiators
                 if(a.step>0)drive+=.65f*Ramp(0,a.hit,age)*Ramp(a.hit+9,a.hit+1,age);
             }
             Motion technique=Technique(actor,age,gait,phase,ready);
+            if(filmOpponent!=null)CinemaAction(ref technique,a,age);
             float motionScale=Ramp(0,.63f,blendIn)*(actor.stun>0?.12f:1);
             bend+=technique.tilt;arc+=technique.lift*motionScale;
             guard+=technique.guard*motionScale;
@@ -275,6 +276,7 @@ namespace Gladiators
             ActGuard(ref goal,ref arc,ref guard,ref posture,ref windup,idle,dt);
             // The shoulder girdle follows the hips. A continuous velocity
             // matters most when changing direction on a single support.
+            if(filmOpponent!=null)goal=Vector3.ClampMagnitude(goal,.205f);
             float response=a!=null||actor.stun>0?56:39-4*mass;
             Settle(ref shift.x,ref pelvisVelocity.x,goal.x,response,dt);
             Settle(ref shift.y,ref pelvisVelocity.y,goal.y,response*1.08f,dt);
