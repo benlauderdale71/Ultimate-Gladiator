@@ -1,0 +1,58 @@
+{
+  "dimensions": [
+    4096,
+    4096
+  ],
+  "cards": [
+    {
+      "card": 0,
+      "strands": 410,
+      "range_u": [
+        0.0,
+        0.25
+      ]
+    },
+    {
+      "card": 1,
+      "strands": 270,
+      "range_u": [
+        0.25,
+        0.5
+      ]
+    },
+    {
+      "card": 2,
+      "strands": 135,
+      "range_u": [
+        0.5,
+        0.75
+      ]
+    },
+    {
+      "card": 3,
+      "strands": 62,
+      "range_u": [
+        0.75,
+        1.0
+      ]
+    }
+  ],
+  "opacity_pixel_fraction": [
+    0.4744381904602051,
+    0.3376779556274414,
+    0.16547155380249023,
+    0.08382368087768555
+  ],
+  "source": "Original procedural raster strands; no third-party assets.",
+  "portable_glb": {
+    "bytes": 1862436,
+    "triangles": 7680,
+    "embedded_images": 2,
+    "alpha": "BLEND",
+    "extensions": [
+      "KHR_materials_specular",
+      "KHR_materials_anisotropy",
+      "KHR_materials_ior"
+    ]
+  }
+}

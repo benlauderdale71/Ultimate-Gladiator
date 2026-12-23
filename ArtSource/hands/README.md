@@ -1,0 +1,10 @@
+# Gladiators: anatomical hand candidate
+High-resolution original sculpt by **Dan Ulrich / Blender Studio**, as distributed via the Blender Human Base Meshes bundle. Source identified and verified by Wikimedia Commons metadata:
+https://commons.wikimedia.org/wiki/File:Hand_realistic_by_Dan_Ulrich_(CC0).stl
+Original CC0 source download:
+https://upload.wikimedia.org/wikipedia/commons/1/1a/Hand_realistic_by_Dan_Ulrich_%28CC0%29.stl
+License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). The Commons source credits Blender Studio, Dan Ulrich, Paul Kotelevets, Tonatiuh de San Julián and Julien Kaspar. SHA1 verified against file description: 65eec629fb595c16fb0e455ea53ea0dc42d202ab.
+
+This is an actual anatomically sculpted model, not a scan. Source mesh: 1,688,576 triangles. Candidate decimated to approximately 48k triangles (actual count in Hand_Validation.json), centered for review while preserving source scale; GLB and Blender file supplied; counterpart mirrored geometrically with normals corrected and no negative scale. Both are manifold and have no degenerate faces. Neutral clay assigned to show geometry without hiding issues behind textures. The source mesh is an STL sculpt with no UVs, finger weights or skeleton; **not a drop-in rigged hand replacement**. Use as a sculpt reference/high-poly bake source for retopology or as a geometry candidate. Before integration, use current individual fighter hand measurements (wrist-to-tip length relative to character head size, breadth relative to forearm, knuckle placement) rather than scaling all warriors identically. Pose and rigging must be validated on the actual fighter mesh; establish anatomical handedness, align wrist and each finger, perform new UV/normal bake and finger weight mapping, and test open palm, relaxed pose, grasp, transitions and all camera angles. Do not directly replace the current hand skin until deformation and scaling have been validated. Monitor performance by using lower gameplay LODs.
+
+No paid tools were used. Preview renders are from the supplied sculpt, not the current Unity game.

@@ -1,0 +1,56 @@
+{
+  "source_archive_sha256": "80cf52bf04b7f7f81cc4ac951b3f5565aa76f6e48e091034d9e6e6cac19c0c3d",
+  "normal_height_correlation_R_x": -0.4765664758758197,
+  "normal_height_correlation_G_image_y": -0.5342598684033641,
+  "normal_flip": "G inverted for GL; source DX inferred by height correlation",
+  "roughness_range": [
+    0.4000000059604645,
+    0.6499999761581421
+  ],
+  "metallic": 0,
+  "physical_tile_scale": "not documented; integration requires calibration",
+  "converted_maps": [
+    {
+      "filename": "SkinDetail_MetallicSmoothness.png",
+      "dimensions": [
+        4096,
+        4096
+      ],
+      "sha256": "200218932af626763dbe2881087cf40f993de5bc20ca803ad9456b5d1ffb9105"
+    },
+    {
+      "filename": "SkinDetail_NeutralAlbedo.png",
+      "dimensions": [
+        4096,
+        4096
+      ],
+      "sha256": "8f820d2f199fb037f8dacb2399c27ab85de16914c089b7913dbcbac428b56306"
+    },
+    {
+      "filename": "SkinDetail_NormalDX.png",
+      "dimensions": [
+        4096,
+        4096
+      ],
+      "sha256": "88f32ea131c57400696102fdd5cda82505294232681a2fbc3ae1269f4b8824b0"
+    },
+    {
+      "filename": "SkinDetail_NormalGL.png",
+      "dimensions": [
+        4096,
+        4096
+      ],
+      "sha256": "999568b7b71f221b46cf846699a5a7360d499bfd2e7d1fd09ea5fed0ec0be67a"
+    },
+    {
+      "filename": "SkinDetail_Roughness.png",
+      "dimensions": [
+        4096,
+        4096
+      ],
+      "sha256": "6817a5e78ec9aff7b68cabf57e9eb10f51fd6bb76dbc97ba49a58514a9c4e423"
+    }
+  ],
+  "normal_channels_verified": true,
+  "metallic_smoothness_verified": true
+}

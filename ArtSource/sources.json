@@ -1,0 +1,123 @@
+[
+  {
+    "family": "hair-materials",
+    "filename": "Gladiators_Hair_Material_Stage.zip",
+    "sha256": "6a42e00d8f17f8754e102193787e0447b3eb81745cf45cf94eccc22524708991",
+    "size_bytes": 6724162,
+    "files": {
+      "Hair_Atlas_DarkBrown_RGBA.png": "f022347cb4ee3862d4e0bfb5563df35776af386dd1d53393271bbae7fa98b063",
+      "Hair_Atlas_Roughness.png": "1a6e17eb596b5f9d5269cdf9ad8571ea4e15b11f9fbef0384a7b8fabb049014a",
+      "Hair_Atlas_Tangent_RGB.png": "2e6c4939987c79b7a38efd5179433353e460d7cd5e79f151a74baf5c85dc2e05",
+      "Hair_Card_Swatches.glb": "bbadc42ce92e703800ceb4f3f21322e0c8bc8be12b22e27ce9a76978014a91f4",
+      "README.md": "ef600f75b31742cbac756a72c2003689c63200f9d303d710ad9a9f5db8436cea",
+      "Validation.json": "9a3c0506d54c54637b3c482873f61fbbb6e9283484a2077d490963083b35b3e6",
+      "export_hair.py": "d0d0a86746fc76ac629d5f881900ceb30ea8def9ea8caca9f16b53c98432a443",
+      "generate_hair.py": "97d86acc6c45fb8db325d359599195a7baa536f576777c6d16359ecc546cfdb4",
+      "stage_hair.py": "136bfb419b3e64ca9e0eb9ade1e6acafbdf6380d4118149d232ccfa31c485925"
+    }
+  },
+  {
+    "family": "hands",
+    "filename": "Gladiators_Hand_Anatomy_Stage.zip",
+    "sha256": "5857b21937053523dc35a7b9b2b83cb0aa7b49b792eb9f982a003e99a631da4e",
+    "size_bytes": 40964514,
+    "files": {
+      "Anatomical_Hand_Candidate_48k.glb": "705835e95e0824e565a84d995a46021f451b90c4fc930ad48d682e9551ee76f1",
+      "Anatomical_Hand_Mirrored_48k.glb": "10d2a7e32c92026c748c10792adfaf3c798c2a4801b60c4106e9c731ae2b7086",
+      "Hand_Validation.json": "3085df1fa4e894a5babb507625bf987243b7e4beee2fb55a10979ae3967cd467",
+      "README.md": "f8939b65acca79c2e1fc4d70915ede3470c1eb851b5737acbc0e2a57a8a7aa13",
+      "hand_reverse.py": "5b1100d3a8fd1cc71f0cb3c4423edab4fedf9a9805221a557f72f13e1b8f6316",
+      "inspect_hand.py": "349153ab68f43bdfa4be2118311174325bf1b3ee4a96120aca6cc58d3db6382c",
+      "mirror_hand.py": "885116a548722da99ec30929b026df48c009a5d04f510d0581d625ee7839b134",
+      "stage_hand.py": "05d1c69215efad1a13be46e0db33609ee1dd93e520b3e81b2ff0bedbf084032d"
+    }
+  },
+  {
+    "family": "roman-gallery",
+    "filename": "Gladiators_Roman_Arena_Vaulted_Gallery.zip",
+    "sha256": "788ecb952de8d0c010a6b3277b76ae30c0d94e80921910e2233bff264cb1f818",
+    "size_bytes": 122909521,
+    "files": {
+      "Gallery_Validation.json": "f94b77ecdd2a9c38595abc943164d89a09b2434f81f58eb1c92a89faac7b5850",
+      "README.md": "6eb82d06ac001080e331dd075d2de20ca30b230a07c138e7541e00ebe621523c",
+      "Roman_Arena_Gallery_Addon.glb": "d0f78df384159d5d7ecb8ac339d4e38dc30f79d26e21a261d128b80fb5db42c5",
+      "export_gallery.py": "7a245def65fb454cdad5b45a73a170ad3eb31fbdcb652f96fd2097b288fd2d3a",
+      "stage_gallery.py": "92cf47db231c65213949f4cbd7e0ee085910de07a0e8116668808f303b8eee52"
+    }
+  },
+  {
+    "family": "roman-lighting",
+    "filename": "Gladiators_Roman_Arena_Photographic_Sky.zip",
+    "sha256": "d6d20251ece94195b8abd51a795ec69f217d16484a85caefcd61085e8225b045",
+    "size_bytes": 99229743,
+    "files": {
+      "Lighting_Validation.json": "120c5cb06b3b3fdf293d52249bb4f35b957c5017e688e970ce39eba7c96dedd5",
+      "README.md": "c83634765a6cd42cc142a764d5d6dd18c06aab3d746e7690375171079d515e13",
+      "qwantani_noon_puresky_4k.hdr": "5156af85a70bd1516116b8d0c78f346c3ed07bfabcbfddef7cd05521dbbc1742",
+      "sky_files.json": "79ba072d1cdafdcfb234c13f44f36ce8a1e0cd01512655021b89a07c3b8a344e",
+      "stage_lighting.py": "a747fbc0382729df868beb9b87eae1fbb94b21e46ff8bd4f483c218996a8dbe9"
+    }
+  },
+  {
+    "family": "skin",
+    "filename": "Gladiators_4K_Skin_Detail_Stage.zip",
+    "sha256": "d2a6902693105cb8f621378d8e3b1f880cbffed768fec40ca9bec9c9d75f8165",
+    "size_bytes": 190567248,
+    "files": {
+      "README.md": "34ce4db3128c0d9a97213a9c7e6e6f27be7b5b90177fd3e12886ff9e002ad24f",
+      "README_source.md": "4c1b690de74b5bfc5dcb1f0012c5a24edaafca372b27142bc3a4b60db2156424",
+      "Skin_Derived_Validation.json": "595a06be368dba97b0574be59ff5b207051cd46df4a6c3adb944da465da7d104",
+      "Skin_Detail_Unity/SkinDetail_MetallicSmoothness.png": "200218932af626763dbe2881087cf40f993de5bc20ca803ad9456b5d1ffb9105",
+      "Skin_Detail_Unity/SkinDetail_NeutralAlbedo.png": "8f820d2f199fb037f8dacb2399c27ab85de16914c089b7913dbcbac428b56306",
+      "Skin_Detail_Unity/SkinDetail_NormalDX.png": "88f32ea131c57400696102fdd5cda82505294232681a2fbc3ae1269f4b8824b0",
+      "Skin_Detail_Unity/SkinDetail_NormalGL.png": "999568b7b71f221b46cf846699a5a7360d499bfd2e7d1fd09ea5fed0ec0be67a",
+      "Skin_Detail_Unity/SkinDetail_Roughness.png": "6817a5e78ec9aff7b68cabf57e9eb10f51fd6bb76dbc97ba49a58514a9c4e423",
+      "Skin_Pore_Crop.png": "8ddc467854170752818fdd43db7852b3dfe3d9eb19e867a55ebe9d59b00de93a",
+      "Skin_Validation.json": "74249d7706fefa358ca8ef5b5a121ecc5658754eb0188ee5049c3a493fa0c54b",
+      "prepare_skin.py": "190126c36efdbd28c86cf92ac31ea4c792ff6689f8fe8130c04229be5ca9b1bb",
+      "stage_skin.py": "319a119ddaf4fdb3a63b04b127e71124eb32e8e6f8510255886dc8f50187e0cf"
+    }
+  },
+  {
+    "family": "viking-footwear",
+    "filename": "Gladiators_Hedeby_Footwear_Asset.zip",
+    "sha256": "2d3d8392712062257dced0f70c5b5882055ad6c3940e4c21afcba0c121ffb73c",
+    "size_bytes": 188986570,
+    "files": {
+      "Footwear_Validation.json": "a8714194c22116d1df645dfe23d04c46537885bd37d592e44b7b0e6bd272a120",
+      "Hedeby_Boots_Top.png": "d7cfae1a9eaaa2ae897650148cc03b38c15e1fe5cfb144d0e7d54208b1ad854f",
+      "Hedeby_Type6_Footwear.glb": "d77efae372436a7d848170ca27d5b6209cd59dd779acfc9d1902bc1900f5b0c4",
+      "LeatherMaps/Leather_NormalGL.png": "1218d9a4f10fd045cecf13c3950a7767a4efdeb3e59eacd1c429f6386fb7dc6f",
+      "LeatherMaps/Leather_Roughness.png": "6844a2e8c49579f98189d44b5a7214ed211d4c6b72f4de1138e79228537256b6",
+      "LeatherMaps/Sole_BaseColor.png": "ef3b02bdad30f9fd00b0f46b4444c2c445a8f4e0d82fc5f1bece2ce29239542c",
+      "LeatherMaps/Thongs_BaseColor.png": "bd93fa03815bc10a3ec94e3000e767cf11315f487b74acc1071cf0802d3715c0",
+      "LeatherMaps/Upper_BaseColor.png": "a3b3b7bd397d0e50e50b5332e6c218532d4097911a79e17d924e8521640793c5",
+      "README.md": "47ba6661eace1a3bf75bead77f71a3f748664478a41a8a79d0c45b118c6ea1f3",
+      "export_footwear.py": "e5cd9aa6a87efe866eec2e22588c7699f0aac2231f672604dcf23004ebf04e10",
+      "make_leather_maps.py": "406ad4a4c84b8ad738c02bf40e8a85dc2810ae7645a078ab3b52a4597dd339ca",
+      "stage_footwear.py": "3d900993baa8c35fce23a88bea1d43bb5a058f2a2e3f1e526cd3ad6d2e7215d7"
+    }
+  },
+  {
+    "family": "viking-materials",
+    "filename": "Gladiators_Viking_Textile_Materials.zip",
+    "sha256": "ce2e7cb602e2923259a2c3d805e04b8286c568ac92e54c415c843cccc2f86a2a",
+    "size_bytes": 299572636,
+    "files": {
+      "Linen_Tabby_Unbleached/BaseColor.png": "b8b58282e4db0cf5fed91245c76495fcd1f1d33392a2b5f6d23ec3e50c2906e5",
+      "Linen_Tabby_Unbleached/Height16.png": "cf1b019cfc5ef4f3ef856d1f34b3cfa44458c990b29a0f50dc6436125df8a301",
+      "Linen_Tabby_Unbleached/NormalGL.png": "b95cc20ad2b47a7225d6ddb139dd5fda539c2c3f3e8bbecc49f43185ac04c087",
+      "Linen_Tabby_Unbleached/Roughness.png": "9666b340d4b633bb8f790e66d8c2c6fbbba15d126aeec342fa31a268361b4350",
+      "Linen_Tabby_Unbleached/Unity_MetallicSmoothness.png": "ff8282f64e15921525a99d75853b8cc95245d5171040151947a58c2d5f56d979",
+      "README.md": "a85fef0007641a951b43babd5737ae2184ebf774b9f22e2471dfc4609eaad24e",
+      "Texture_Validation.json": "77d5b6082086f989e0f72dd24ab365962293bdb50e9cd6bfcbb930e2a9212f11",
+      "Wool_Twill_Natural_Brown/BaseColor.png": "a0928bf22e12e2f60c25a75ed872de3930686f0f967502e7a5992e6dc1e18ce6",
+      "Wool_Twill_Natural_Brown/Height16.png": "83cdb022a0112e2ceac732a5a8b84ec5e53f8cfa76584051c3bf4df0dfa4e42d",
+      "Wool_Twill_Natural_Brown/NormalGL.png": "de821f21ff62054dbb4d1460702f01a2efa572842682a05e24e55166423468ca",
+      "Wool_Twill_Natural_Brown/Roughness.png": "cf92c132dbb73058da18cf398c1f950a2194fda4676a13e1d8bd93da7ccbcb60",
+      "Wool_Twill_Natural_Brown/Unity_MetallicSmoothness.png": "2002a97bd1cd5543ccfff41a9fcaa432ce247bd783ca2c19b50bb9afa876c1c4",
+      "generate_weave.py": "d0f607dbe82876809c05d82d0ff8d93e1b559be51d41f207d5f3da434f046fbb",
+      "stage_weave.py": "7a5ea9d8347d8751f822fceb5df1efb0afefc29f87edef962e1a81ba8203d238"
+    }
+  }
+]

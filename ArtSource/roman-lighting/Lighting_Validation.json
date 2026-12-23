@@ -1,0 +1,17 @@
+{
+  "mesh_objects": 87,
+  "rendered_triangles": 291280,
+  "hdri_dimensions": [
+    4096,
+    2048
+  ],
+  "source": "https://polyhaven.com/a/qwantani_noon_puresky",
+  "license": "CC0",
+  "source_md5": "bc1b8591bb17f5e3896729ff92b2e74d",
+  "source_sha256": "5156af85a70bd1516116b8d0c78f346c3ed07bfabcbfddef7cd05521dbbc1742",
+  "rotation_deg": 48,
+  "world_strength": 1,
+  "exposure_ev": -0.9,
+  "synthetic_sun_count": 0,
+  "unity_integration_verified": false
+}

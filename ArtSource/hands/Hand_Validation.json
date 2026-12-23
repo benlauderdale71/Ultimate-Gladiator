@@ -1,0 +1,31 @@
+{
+  "source_triangles": 1688576,
+  "lod_triangles": 48000,
+  "vertices": 24002,
+  "nonmanifold_edges": 0,
+  "degenerate_faces": 0,
+  "source_dimensions_m": [
+    0.1508938074,
+    0.065129824,
+    0.2830280066
+  ],
+  "lod_dimensions_m": [
+    0.15089957416057587,
+    0.0651232898235321,
+    0.28302454948425293
+  ],
+  "license": "CC0 1.0",
+  "source_sha1": "65eec629fb595c16fb0e455ea53ea0dc42d202ab",
+  "mirrored_counterpart": {
+    "triangles": 48000,
+    "nonmanifold_edges": 0,
+    "degenerate_faces": 0,
+    "negative_scale_applied": false,
+    "normals_reversed_after_mirror": true,
+    "dimensions_m": [
+      0.15089957416057587,
+      0.0651232898235321,
+      0.28302454948425293
+    ]
+  }
+}
