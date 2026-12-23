@@ -1,0 +1,152 @@
+{
+  "meshes": [
+    {
+      "name": "Sole_1",
+      "vertices": 768,
+      "triangles": 1532,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "physical"
+    },
+    {
+      "name": "Calfskin_upper_1",
+      "vertices": 6912,
+      "triangles": 13824,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "heel wrap"
+    },
+    {
+      "name": "Leather_thong_1_0",
+      "vertices": 388,
+      "triangles": 772,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "physical"
+    },
+    {
+      "name": "Thong_tail_0",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.43392630197773524,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Thong_tail_1",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.5220477380178604,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Leather_thong_1_1",
+      "vertices": 388,
+      "triangles": 772,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "physical"
+    },
+    {
+      "name": "Thong_tail_0.001",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.3312238174625463,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Thong_tail_1.001",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.31602113650899377,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Sole_-1",
+      "vertices": 768,
+      "triangles": 1532,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "physical"
+    },
+    {
+      "name": "Calfskin_upper_-1",
+      "vertices": 6912,
+      "triangles": 13824,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "heel wrap"
+    },
+    {
+      "name": "Leather_thong_-1_0",
+      "vertices": 388,
+      "triangles": 772,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "physical"
+    },
+    {
+      "name": "Thong_tail_0.002",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.5102723068165774,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Thong_tail_1.002",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.41523025012802844,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Leather_thong_-1_1",
+      "vertices": 388,
+      "triangles": 772,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 1.0,
+      "uv_seam": "physical"
+    },
+    {
+      "name": "Thong_tail_0.003",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.3422539904824278,
+      "uv_seam": "smart"
+    },
+    {
+      "name": "Thong_tail_1.003",
+      "vertices": 250,
+      "triangles": 496,
+      "nonmanifold_edges": 0,
+      "zero_area_faces": 0,
+      "uv_scale": 0.30070241910107076,
+      "uv_seam": "smart"
+    }
+  ],
+  "total_triangles": 37768,
+  "images": 5,
+  "glb_bytes": 63569292,
+  "staging_render_only": true
+}

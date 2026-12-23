@@ -1,0 +1,118 @@
+[
+  {
+    "file": "Linen_Tabby_Unbleached/BaseColor.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "min": 93,
+    "max": 189,
+    "sha256": "b8b58282e4db0cf5fed91245c76495fcd1f1d33392a2b5f6d23ec3e50c2906e5"
+  },
+  {
+    "file": "Linen_Tabby_Unbleached/Height16.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "I;16",
+    "min": 0,
+    "max": 56023,
+    "sha256": "cf1b019cfc5ef4f3ef856d1f34b3cfa44458c990b29a0f50dc6436125df8a301"
+  },
+  {
+    "file": "Linen_Tabby_Unbleached/NormalGL.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "min": 41,
+    "max": 255,
+    "sha256": "b95cc20ad2b47a7225d6ddb139dd5fda539c2c3f3e8bbecc49f43185ac04c087"
+  },
+  {
+    "file": "Linen_Tabby_Unbleached/Roughness.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "L",
+    "min": 199,
+    "max": 231,
+    "sha256": "9666b340d4b633bb8f790e66d8c2c6fbbba15d126aeec342fa31a268361b4350"
+  },
+  {
+    "file": "Wool_Twill_Natural_Brown/BaseColor.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "min": 44,
+    "max": 112,
+    "sha256": "a0928bf22e12e2f60c25a75ed872de3930686f0f967502e7a5992e6dc1e18ce6"
+  },
+  {
+    "file": "Wool_Twill_Natural_Brown/Height16.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "I;16",
+    "min": 0,
+    "max": 55949,
+    "sha256": "83cdb022a0112e2ceac732a5a8b84ec5e53f8cfa76584051c3bf4df0dfa4e42d"
+  },
+  {
+    "file": "Wool_Twill_Natural_Brown/NormalGL.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "RGB",
+    "min": 48,
+    "max": 255,
+    "sha256": "de821f21ff62054dbb4d1460702f01a2efa572842682a05e24e55166423468ca"
+  },
+  {
+    "file": "Wool_Twill_Natural_Brown/Roughness.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "L",
+    "min": 199,
+    "max": 231,
+    "sha256": "cf92c132dbb73058da18cf398c1f950a2194fda4676a13e1d8bd93da7ccbcb60"
+  },
+  {
+    "file": "Linen_Tabby_Unbleached/Unity_MetallicSmoothness.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "RGBA",
+    "sha256": "ff8282f64e15921525a99d75853b8cc95245d5171040151947a58c2d5f56d979",
+    "metallic": 0,
+    "alpha_smoothness_range": [
+      24,
+      56
+    ]
+  },
+  {
+    "file": "Wool_Twill_Natural_Brown/Unity_MetallicSmoothness.png",
+    "size": [
+      4096,
+      4096
+    ],
+    "mode": "RGBA",
+    "sha256": "2002a97bd1cd5543ccfff41a9fcaa432ce247bd783ca2c19b50bb9afa876c1c4",
+    "metallic": 0,
+    "alpha_smoothness_range": [
+      24,
+      56
+    ]
+  }
+]

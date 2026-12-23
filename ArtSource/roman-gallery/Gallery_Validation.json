@@ -1,0 +1,17 @@
+{
+  "original_mesh_objects": 87,
+  "original_triangles": 291280,
+  "new_instances": 20,
+  "unique_new_meshes": 1,
+  "module_triangles": 3372,
+  "new_render_triangles": 67440,
+  "total_render_triangles": 358720,
+  "minimum_local_outward_depth": 0.550000011920929,
+  "all_geometry_outside_combat_area": true,
+  "historical_reference": "https://www.nimes.fr/que-faire-a-nimes/patrimoine/les-monuments-romains/les-arenes-de-nimes",
+  "native_unity_integration_verified": false,
+  "glb_nodes": 20,
+  "glb_meshes": 1,
+  "glb_embedded_images": 3,
+  "glb_bytes": 34532280
+}
