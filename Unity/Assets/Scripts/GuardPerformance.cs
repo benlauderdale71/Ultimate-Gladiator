@@ -71,6 +71,7 @@ namespace Gladiators {
                 free=.29f*free+custom[5]*(.93f+.52f*check-.38f*beat)-.67f*inhale;
             }
             float f=guardBlend*(1-.53f*moveWeight);
+            f*=1-.45f*partner.weight;
             if(filmOpponent!=null)CinemaGuard(ref goal,ref arm,ref off,ref bend,ref turnGoal,f);
             arm+=(cut.main+blade)*f;off+=(cut.off+free)*f;
             bend-=cut.lean*f;turnGoal+=(cut.turn+twistGuard)*f;
@@ -273,6 +274,8 @@ namespace Gladiators {
         Vector3 lastRightPole,lastLeftPole,priorRBend,priorLBend;
         void ClearGuard(){
             defenseTime=defenseMix=0;hadDefense=false;
+            filmWeaponMix=stopWeight=filmCover=0;
+            heldGrip=heldLine=Vector3.zero;
             spearSet=spearRate=guardBlend=guardSpeed=guardHead=headRate=0;restRate=restOffset=Vector3.zero;
             catchingShaft=false;handleTilt=Vector3.zero;carriedShaft=Vector3.zero;mainGrip=freeGrip=default;hiltDirection=previousHiltA=previousHiltB=Vector3.zero;
             lastRightPole=lastLeftPole=priorRBend=priorLBend=Vector3.zero;

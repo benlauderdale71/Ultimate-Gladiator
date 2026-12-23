@@ -155,6 +155,7 @@ namespace Gladiators
             waist=turn=look=armArc=offArc=aim=carve=shoulderRoll=0;
             support[0]=support[1]=default;
             steps=default;pressureSide=pressureRate=0;
+            partner=default;
             ClearFootwork();ClearGuard();
         }
         void HitAction(Duel.ContactReport hit,float scale){
@@ -168,8 +169,10 @@ namespace Gladiators
         void Choreograph(Combatant actor,float age,float dt){
             if(landmarks==null)return;
             engaged=true;
-            if(filmOpponent!=null)PlanFilmSteps(actor,age,dt);
-            else {steps=default;pressureSide=pressureRate=0;}
+            if(filmOpponent!=null){
+                PlayPartner(actor,age,dt);
+                PlanFilmSteps(actor,age,dt);
+            }else {partner=default;steps=default;pressureSide=pressureRate=0;}
             linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
             linkAge=age;
             FollowBody(actor,age,dt);
@@ -293,6 +296,10 @@ namespace Gladiators
             // The shoulder girdle follows the hips. A continuous velocity
             // matters most when changing direction on a single support.
             if(filmOpponent!=null){
+                var reply=partner.body;
+                goal+=new Vector3(reply.x,reply.y,reply.z)*.01f;
+                posture+=reply.tilt;windup+=reply.yaw;
+                arc+=reply.lift;guard+=reply.guard;roll+=reply.roll;
                 goal+=new Vector3(.018f*pressureSide,-.013f*Mathf.Abs(pressureSide),.021f*pressureSide);
                 goal=Vector3.ClampMagnitude(goal,.226f);
             }
@@ -302,7 +309,7 @@ namespace Gladiators
             Settle(ref shift.z,ref pelvisVelocity.z,goal.z,response*.89f,dt);
             Settle(ref waist,ref bankVelocity,posture+(bend+7*retreat-1.6f*sway-2.3f*run)*combat-18*gut-7*low,1.24f*response,dt);
             Settle(ref turn,ref turnVelocity,windup+take.shoulder+take.hip+.32f*(measured.winding+measured.hip)+s.turn*rotate+technique.yaw*motionScale+combat*(4.4f*sway-7*gait+3.8f*rollStep+bank*(6-3*mass)+3*extend)-11*gut,1.31f*response,dt);
-            look=Mathf.LerpUnclamped(look,guardHead-waist*.67f-2.2f*combat,alpha);
+            look=Mathf.LerpUnclamped(look,guardHead+partner.tuck-waist*.67f-2.2f*combat,alpha);
             Settle(ref armArc,ref arcVelocity,arc+combat*(4.2f*sway+4*gait-3*bank)-12*gut,1.21f*response,dt);
             Settle(ref offArc,ref offVelocity,guard+combat*(1.14f*Mathf.Cos(phase)-6*gait+4*bank)-16*gut,1.13f*response,dt);
             carve=Mathf.LerpUnclamped(carve,wrist,poseMix);
@@ -411,6 +418,17 @@ namespace Gladiators
             if(HeroOn)CarrySpear(dt,strike);
             leftHand=(linked||jointAim?adjust:other)*leftHand;
             if(!fighter.unarmed&&fighter.Rig!=0&&fighter.Rig!=2)SettleHandle(linked,dt);
+            if(filmOpponent!=null&&!sourcePose&&gear.HasShield&&!linked&&!jointAim&&partner.shield.sqrMagnitude>1e-8f){
+                var wrist=leftHand.MultiplyPoint3x4(Joint(8));
+                var shoulder=leftArm.MultiplyPoint3x4(Joint(6));
+                float span=Vector3.Distance(bindPoints[6],bindPoints[7])+Vector3.Distance(bindPoints[7],bindPoints[8]);
+                var target=wrist+partner.shield-shoulder;
+                // Do not introduce a discontinuity if the base pose is
+                // already at full extension when the check starts.
+                float radius=Mathf.Max(span,Vector3.Distance(wrist,shoulder));
+                var push=partner.shield+Vector3.ClampMagnitude(target,radius)-target;
+                leftHand=Around(wrist,Quaternion.Euler(0,partner.shield.z*120,partner.shield.y*85),push)*leftHand;
+            }
             if(!sourcePose&&fighter.Rig!=0&&!linked&&!jointAim){
                 // An outward shield feint may ask for more than an arm's length.
                 // Keep the boss, straps, grip and sleeve on the same reachable arc.

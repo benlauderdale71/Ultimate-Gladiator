@@ -13,10 +13,78 @@ namespace Gladiators {
             SessionState.SetBool(FilmStudyKey,true);
             EditorApplication.EnterPlaymode();
         }
+        [MenuItem("Gladiators/Review cast and simulated contacts")]
+        static void ReviewCast(){
+            if(EditorApplication.isPlayingOrWillChangePlaymode)return;
+            SessionState.SetBool(FilmStudyKey+".cast",true);
+            ReviewSimulatedContacts();
+        }
+        // Render every production mesh side by side under the same set light.
+        // Use publication order rather than save slots so a reported model
+        // number also identifies a tile. Skip GUI and pre-painted thumbnails.
+        IEnumerator StudyCast(string folder,bool all){
+            int[] focus={13,16,18,20,23,44,50,51,53,55,56,90};
+            int total=all?book.slots.Length:focus.Length;
+            int Number(int i)=>all?i+1:focus[i];
+            const int w=256,h=320,cols=6,rows=4,tiles=cols*rows;
+            var page=new Texture2D(w*cols,h*rows,TextureFormat.RGB24,false);
+            var target=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32);
+            var prev=eye.targetTexture;
+            float aspect=eye.aspect;
+            int bad=0,count=0;
+            try{
+                for(int k=0;k<total;k+=2){
+                    player=book.slots[Number(k)-1];cpu=book.slots[Number((k+1)%total)-1];
+                    Choose();StartMatch(false,true,false,true,4321+k);intro=8;
+                    Present(Tick);yield return null;
+                    Present(Tick);
+                    for(int s=0;s<2&&k+s<total;s++){
+                        var f=s==0?left:right;
+                        var heading=Quaternion.Euler(0,axisAngle,0);
+                        Vector3 neck=heading*f.surface.joint[4];
+                        var aimAt=neck-Vector3.up*.233f;
+                        var cameraPoint=aimAt+heading*new Vector3(s==0?1.29f:-1.29f,.28f,-1.65f);
+                        eye.targetTexture=target;eye.aspect=w/(float)h;eye.fieldOfView=32;
+                        eye.transform.SetPositionAndRotation(cameraPoint,Quaternion.LookRotation(aimAt-cameraPoint));
+                        film.SetVector("_Lens",new Vector4(2.08f,.62f,9,0));
+                        film.SetVector("_Grade",new Vector4(1,1,0,0));
+                        eye.Render();
+                        var active=RenderTexture.active;
+                        RenderTexture.active=target;
+                        int tile=count%tiles;
+                        page.ReadPixels(new Rect(0,0,w,h),w*(tile%cols),h*(rows-1-tile/cols),false);
+                        RenderTexture.active=active;eye.targetTexture=prev;eye.aspect=aspect;
+                        int purple=0,valid=0;
+                        for(int y=16;y<h;y+=12)for(int x=28;x<w-28;x+=12){
+                            var color=page.GetPixel(w*(tile%cols)+x,h*(rows-1-tile/cols)+y);
+                            if(color.maxColorComponent>.085f)valid++;
+                            if(color.r>.8f&&color.g<.1f&&color.b>.8f)purple++;
+                        }
+                        if(purple>15||valid<45||f.fighter.number!=Number(count)){
+                            bad++;Debug.LogError($"CAST_INVALID {f.fighter.number} {f.fighter.title} purple={purple} lit={valid}");
+                        }
+                        if(++count%tiles==0||count==total){
+                            if(count%tiles!=0){
+                                int extra=tiles-count%tiles;
+                                for(int blank=tiles-extra;blank<tiles;blank++)
+                                    page.SetPixels(w*(blank%cols),h*(rows-1-blank/cols),w,h,new Color[w*h]);
+                            }
+                            page.Apply(false);
+                            File.WriteAllBytes(Path.Combine(folder,(all?"Cast":"Close")+((count-1)/tiles)+".jpg"),page.EncodeToJPG(95));
+                            Debug.Log($"CAST_REVIEW {count}/{total} bad={bad}");
+                        }
+                    }
+                    if(count%tiles==0)yield return Resources.UnloadUnusedAssets();
+                }
+            }finally{
+                eye.targetTexture=prev;eye.aspect=aspect;
+                Destroy(page);RenderTexture.ReleaseTemporary(target);
+            }
+        }
         // Record actual meshes with the same camera, clock and contact gate
         // used by F5. Keep the small contact sheets out of the player.
         IEnumerator StudyFights(){
-            int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5}};
+            int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5},{book.slots[89],book.slots[76]},{book.slots[49],book.slots[55]}};
             const int w=480,h=270;
             string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
             var sheet=new Texture2D(w*3,h*3,TextureFormat.RGB24,false);
@@ -45,7 +113,10 @@ namespace Gladiators {
                         var t=enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,false,true);
                         samples++;worst=Mathf.Min(worst,t.gap);
                         if(t.gap<-.055f)deep++;
-                        if(enemy.surface.AcrossGuard(a.hilt,a.mid,a.tip))pierced++;
+                        if(enemy.surface.AcrossGuard(a.hilt,a.mid,a.tip)){
+                            pierced++;
+                            if(pierced<=3)Debug.Log($"FILM_BOARD pair={pair} tick={tick} source={f.fighter.title} gap={enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,false).gap:F3}");
+                        }
                         if(f.hasStrikePoint){
                             var strike=enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,true);
                             largestGap=Mathf.Max(largestGap,strike.gap);
@@ -89,6 +160,9 @@ namespace Gladiators {
                     Debug.Log($"FILM_TEST {pair} {left.fighter.title}/{right.fighter.title} ticks={tick} finished={duel.finished} swings={swings} landed={landed} blocked={blocks} other={other} samples={samples} deep={deep} throughShield={pierced} worst={worst:F3} maxContactGap={largestGap:F3}");
                     yield return null;
                 }
+                bool all=SessionState.GetBool(FilmStudyKey+".cast",false);
+                SessionState.EraseBool(FilmStudyKey+".cast");
+                yield return StudyCast(folder,all);
             }finally{
                 Application.logMessageReceived-=Fault;
                 eye.targetTexture=oldTarget;eye.aspect=aspect;

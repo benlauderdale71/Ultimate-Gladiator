@@ -145,6 +145,162 @@ namespace Gladiators {
         };
         Bearing Direction=>filmDirections[fighter.number-1];
 
+        // Pair the defensive performance with the actual incoming beat.
+        // Motion.Add takes centimetres at the pelvis and degrees at the
+        // shoulders. Foot placement and grip travel are in metres.
+        struct PartnerMotion {
+            internal Motion body;
+            internal Vector3 rear,lead,shield;
+            internal float weight,beat,redirect,jam,tuck;
+        }
+        PartnerMotion partner;
+        void PlayPartner(Combatant actor,float age,float dt){
+            if(dt<=0)return;
+            PartnerMotion next=default;
+            var attack=actor.attack;
+            var incoming=filmOpponent.attack;
+            float w=actor.hp<=0||actor.y>0?0:actor.responseWeight;
+            if(attack!=null)w*=Ramp(Mathf.Max(2,attack.hit*.63f),0,age);
+            next.weight=w;
+            if(w>0){
+                int line=incoming?.line??0;
+                if(line<0&&incoming.key=='s'&&Duel.LowSecondary(filmOpponent.fighter.Rig))line=3;
+                float side=actor.responseSide;
+                float level=line==1?1:line==3?-1:0;
+                float time=incoming!=null?incoming.age-incoming.hit:6;
+                float turn=Ramp(-5,1,time);
+                float give=Ramp(-1,3,time)*Ramp(10,3,time);
+                float reach=1-.76f*give;
+                next.tuck=-(3+level)*w;
+                switch(actor.response){
+                    case Response.Catch:
+                        // Present the rim, take load on a bent elbow, then
+                        // transfer the weight to the rear leg at the bind.
+                        next.body.Add(w,2-6*give,-3.2f-2*give,1.9f,-4+5*give,7-5*give,2,5+5*level);
+                        next.rear=new Vector3(-.087f,0,-.046f)*w;
+                        next.shield=new Vector3(.078f*reach,.018f+.077f*level,-.047f)*w;
+                        break;
+                    case Response.Beat:
+                        // The hand starts outside the cut. It closes across
+                        // the line just before contact, then sheds the edge.
+                        next.body.Add(w,-2.2f,-2.8f,side*(1+4*turn),-2,
+                            side*(7-14*turn),6+7*level,4,0,-side*6);
+                        next.beat=w;
+                        next.redirect=w*side*(2*turn-1);
+                        next.lead=new Vector3(.04f,0,.09f*side)*w;
+                        break;
+                    case Response.Slip:
+                        // Roll under a high blow. For a leg attack unweight
+                        // the lead foot instead of ducking into the cut.
+                        bool low=line==3;
+                        next.body.Add(w,low?-5:-1,low?0:line==1?-8:-4,6.8f*side,low?4:-6,
+                            -side*(6+4*turn),5,8,0,-side*8);
+                        next.lead=new Vector3(low?-.129f:.029f,0,.104f*side)*w;
+                        next.rear=new Vector3(-.051f,0,.067f*side)*w;
+                        break;
+                    case Response.Pull:
+                        // Rear heel drops first, point clears the chin, the
+                        // front foot gathers underneath on the return.
+                        next.body.Add(w,-6,-1.2f,-2*side,8,-5*side,7,4);
+                        next.rear=Vector3.left*(.081f*w);
+                        next.lead=Vector3.left*(.127f*w*turn);
+                        break;
+                    case Response.Jam:
+                        next.body.Add(w,4.3f,-5.3f,2.8f,-6,8,-3,8);
+                        next.jam=w*reach;
+                        next.shield=new Vector3(.094f,.012f,-.039f)*next.jam;
+                        next.lead=new Vector3(.105f,0,.044f)*w;
+                        break;
+                }
+            }
+            if(attack!=null&&!attack.ranged&&actor.y<=0){
+                float step=Ramp(0,attack.hit*.56f,age)*Ramp(attack.total,attack.LastBeat+1,age);
+                float gather=step*Ramp(.76f*attack.hit,attack.LastBeat+2,age);
+                switch(attack.passage){
+                    case Passage.ShieldPress:
+                        next.lead+=new Vector3(.052f,0,.059f)*step;
+                        next.shield+=new Vector3(.054f,.038f,-.025f)*(step-gather);
+                        break;
+                    case Passage.DrawCut:
+                        next.rear+=new Vector3(-.09f,0,-.068f)*step;
+                        next.lead.x-=.079f*gather;
+                        break;
+                    case Passage.LongPoint:
+                        next.lead.x+=.076f*step;
+                        next.rear.x+=.088f*gather;
+                        break;
+                    case Passage.Rush:
+                        next.rear.x+=.114f*gather;
+                        break;
+                    case Passage.Clinch:
+                        next.rear.z-=.085f*step;
+                        next.lead.z+=.085f*step;
+                        break;
+                    case Passage.Combination:
+                        if(attack.Chain%2==0)next.rear.x+=.081f*step;
+                        else next.lead.x+=.051f*step;
+                        break;
+                    case Passage.StopHit:
+                        next.lead.z+=Mathf.Clamp(filmPivot*2.4f,-1,1)*.086f*step;
+                        break;
+                }
+            }
+            // The body is filtered in Choreograph. The independent hand
+            // targets must also ease when a follow-up interrupts a block.
+            float k=1-Mathf.Exp(-dt*39);
+            next.shield=Vector3.Lerp(partner.shield,next.shield,k);
+            next.beat=Mathf.Lerp(partner.beat,next.beat,k);
+            next.redirect=Mathf.Lerp(partner.redirect,next.redirect,k);
+            next.jam=Mathf.Lerp(partner.jam,next.jam,k);
+            partner=next;
+        }
+
+        // Connect the successive blows. Load and finish depend on the
+        // passage, while CinemaAction supplies the individual weapon style.
+        void PlayPassage(ref Motion m,Attack a,float t,float side){
+            float set=Ramp(0,.42f,t)*Ramp(.94f,.42f,t);
+            float go=Ramp(.28f,.85f,t)*Ramp(1.37f,.92f,t);
+            float exit=Ramp(.92f,1.35f,t)*Ramp(2,1.35f,t);
+            switch(a.passage){
+                case Passage.ShieldPress:
+                    m.Add(set,2,-2,2,-3,6,-4,8);
+                    m.Add(go,1,-1,1,-1,-4,0,3);
+                    m.Add(exit,-2,-1,1,2,5,3,6);
+                    break;
+                case Passage.DrawCut:
+                    m.Add(set,1,0,-3,1,5,5);
+                    m.Add(go,0,-1,3,-3,-4,1);
+                    m.Add(exit,-5,-2,4,3,-7,-5,6);
+                    break;
+                case Passage.LongPoint:
+                    m.Add(set,-3,-2,-2,2,4,-3);
+                    m.Add(go,4,-2,-1,-3,-6,2,-3);
+                    m.Add(exit,-4,1,0,3,4,1,6);
+                    break;
+                case Passage.Rush:
+                    m.Add(set,2,-4,side*3,-5,4*side,2,6);
+                    m.Add(go,2,1,-side*2,1,-4*side,2);
+                    m.Add(exit,1,-2,-side*3,-2,2*side,4,6);
+                    break;
+                case Passage.Clinch:
+                    m.Add(set,1,-4,2,-4,4,2,4);
+                    m.Add(go,2,-2,-3,-3,-6,2,4);
+                    m.Add(exit,-1,1,-2,3,-4,5,4);
+                    break;
+                case Passage.Combination:
+                    m.Add(set,1,-1,3*side,-2,5*side,2,3);
+                    m.Add(go,1,-1,-2*side,-1,-3*side,-2,1);
+                    m.Add(exit,0,-2,-3*side,1,-5*side,3,5);
+                    break;
+                case Passage.StopHit:
+                    float angle=Mathf.Clamp(filmPivot*2.4f,-1,1);
+                    m.Add(set,-1,-3,5*angle,-2,-6*angle,4,7);
+                    m.Add(go,3,-1,3*angle,-3,4*angle,1);
+                    m.Add(exit,-2,0,angle,1,2,2,7);
+                    break;
+            }
+        }
+
         // Shoulder-relative targets for the inside exchange. Snapshot the
         // mark here, before the worker samples the mesh or either actor is
         // moved to the final camera-space orientation for this frame.
@@ -175,13 +331,17 @@ namespace Gladiators {
         Vector3 EmptyHand(Vector3 reach,Vector3 shoulder,bool lead){
             var a=filmStrike;
             float side=lead?1:-1;
+            // Maintain the inside check through the start of the reply.
+            var check=lead?new Vector3(.427f,.041f,-.134f):new Vector3(.191f,.155f,.068f);
             if(a==null){
                 // Cover the threatened line and tuck the non-striking side.
                 float pressure=Mathf.Max(filmCover,ReadPressure()*.77f);
                 float high=filmOpponent.attack?.line==1?.085f:filmOpponent.attack?.line==3?-.12f:0;
                 var shell=new Vector3(lead?.226f:.153f,.146f+high,-side*.082f);
-                return Vector3.Lerp(reach,shell,pressure);
+                var cover=Vector3.Lerp(reach,shell,pressure);
+                return Vector3.Lerp(cover,check,partner.jam);
             }
+            reach=Vector3.Lerp(reach,check,partner.jam);
             if(a.ranged||insideWeight<=0)return reach;
             bool grapple=Direction.form==Form.Clinch&&(a.key=='s'||a.key=='e');
             bool working=lead==(a.key=='a'||a.key=='e');
@@ -190,11 +350,25 @@ namespace Gladiators {
             var contact=insideMark-shoulder-Vector3.right*(grapple?.061f:.092f);
             bool hook=a.key=='s'&&fighter.moves[1]=="Hook"||a.key=='d'&&fighter.moves[2]=="Hook";
             float approach=Ramp(.29f*a.hit,a.hit,linkAge);
-            if(grapple)contact.z+=side*.11f;
+            if(grapple){
+                // Frame both shoulders, then pull the near arm in. Stagger
+                // the second hand so both forearms do not close at once.
+                float frame=Ramp(0,lead?.51f:.87f,approach);
+                float pull=Ramp(a.hit,a.hit+5,linkAge);
+                contact.z+=side*(.166f-.058f*frame);
+                contact.y+=lead?.066f:-.056f;
+                contact.x-=.094f*(1-frame)+.11f*pull;
+            }
             else if(hook){
                 contact.z+=side*.229f*Mathf.Sin(Mathf.PI*approach);
                 contact.y+=.067f*approach;
-            }else if(a.key=='a')contact.y+=.091f;
+            }else if(a.key=='a'){
+                contact.y+=.091f;
+                contact.z+=side*.064f*Mathf.Sin(Mathf.PI*approach);
+            }else if(a.passage==Passage.Rush||a.passage==Passage.Combination){
+                contact.y-=.136f*Mathf.Sin(Mathf.PI*approach);
+                contact.z+=side*.074f*Mathf.Sin(Mathf.PI*approach);
+            }
             contact.x=Mathf.Max(.108f,contact.x);
             return Vector3.Lerp(reach,contact,insideWeight);
         }
@@ -298,6 +472,7 @@ namespace Gladiators {
                 float cover=Pulse(1.21f,1.69f,2);
                 float press=Pulse(.52f,.95f,1.49f);
                 float side=((i+a.Chain)&1)==1?1:-1;
+                PlayPassage(ref m,a,t,side);
                 bool step=a.dashed||a.step>0;
                 if(a.riposte||a.answer)m.Add(load,-2.5f,-1,1.3f*side,2,5*side,-2,7);
                 if(step)m.Add(press,2.6f,-1.2f,0,-1,0,0);

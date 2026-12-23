@@ -125,6 +125,8 @@ namespace Gladiators {
             }
             var rear=new Vector3(-depth+Mathf.Min(0,stance)-.108f*filmSlip,0,-width);
             var lead=new Vector3(depth+Mathf.Max(0,stance)+.094f*Mathf.Abs(filmFeint),0,width);
+            rear+=partner.rear;
+            lead+=partner.lead;
             var stage=Matrix4x4.Rotate(Quaternion.AngleAxis(filmAxis,Vector3.up))*root.localToWorldMatrix;
             steps.Advance(stage,rear,lead,(heavy?1.08f:.98f)*style.cycle,style.lift,dt);
             steps.weight=Mathf.Min(1,steps.weight+dt*9);

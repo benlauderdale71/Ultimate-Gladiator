@@ -23,7 +23,7 @@ Shader "Gladiators/Armaments" {
         float4 _GripShade;
         float _Venue,_Fighter,_Aspis,_DetailUHD;
         half _Metallic,_Glossiness,_Surface,_Blood;
-        struct Input {float2 uv_MainTex;float3 local;float3 viewDir;};
+        struct Input {float2 uv_MainTex;float3 local;float3 viewDir;float3 worldRefl;INTERNAL_DATA };
         void vert(inout appdata_full v,out Input o){
             UNITY_INITIALIZE_OUTPUT(Input,o);o.local=v.vertex.xyz;
         }
@@ -300,7 +300,10 @@ Shader "Gladiators/Armaments" {
             if(_Surface==9)o.Metallic=0;
             if(_Surface==8)o.Metallic=0;
             o.Smoothness=clamp(polished+grain*(_Surface==8?.10:.39),.12,.81);
-            half3 view=normalize(i.viewDir),reflected=reflect(-view,o.Normal);
+            half3 view=normalize(i.viewDir);
+            // Transform the normal from the local tangent frame before looking
+            // up the set. Adjacent UV islands must share the same horizon.
+            half3 reflected=normalize(WorldReflectionVector(i,o.Normal));
             half3 env=tex2D(_ArenaMap,.5+reflected.xy*.456).rgb;
             o.Emission=o.Metallic*(env*.19+dye*.035);
             float rim=pow(1-saturate(dot(view,o.Normal)),3);

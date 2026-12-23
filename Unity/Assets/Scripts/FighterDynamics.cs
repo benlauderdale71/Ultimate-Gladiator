@@ -319,10 +319,15 @@ namespace Gladiators
         }
         void ApplyBody(){
             if(!dynamicPose)return;
+            AlignSleeves();
             for(int i=0;i<points.Length;i++){
                 Vector2 w=influence[i];
                 var limb=articulation[i];
                 var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w):Vector3.zero;
+                if(engaged&&sharedSupport!=null&&sharedSupport[i]>0){
+                    var other=LegOffset(rest[i].x<0?1:0,rest[i].y,limb.z,limb.w);
+                    lower=Vector3.LerpUnclamped(lower,other,sharedSupport[i]);
+                }
                 if(engaged&&rest[i].y<.91f){
                     ref var foot=ref support[rest[i].x<0?0:1];
                     if(foot.sweeping){
@@ -341,6 +346,16 @@ namespace Gladiators
                     var glove=limb.x<0?rightHand:leftHand;
                     var bent=Vector3.LerpUnclamped(local.MultiplyVector(n),glove.MultiplyVector(n),limb.y);
                     b=Vector3.LerpUnclamped(b,bent,Mathf.Abs(limb.x));
+                    int side=limb.x<0?0:1;
+                    if(posedSpan[side].live){
+                        var info=sleeveChart[i];
+                        if(info.y>0){
+                            float mix=info.y*Mathf.Abs(limb.x);
+                            var rotation=posedSpan[side].Rotation(info.x/foreLength[side]);
+                            a=Vector3.LerpUnclamped(a,CarryRing(side,info.x,p,rotation),mix);
+                            b=Vector3.LerpUnclamped(b,rotation*n,mix);
+                        }
+                    }
                 }
                 if(w.y>0){
                     a=Vector3.LerpUnclamped(a,skull.MultiplyPoint3x4(p),w.y);

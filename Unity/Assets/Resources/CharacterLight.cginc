@@ -104,9 +104,9 @@ float3 finish13(float3 color,float3 n,float3 light,float3 face,float3 dye,float 
                 float eye,float metal,float cloth,float ao,float shadow,float shade,float rough){
     float ndl=dot(n,light);
     float wrap=saturate(.5-.84*abs(ndl));
-    float3 halfVector=normalize(light+float3(0,0,1));
+    float3 halfVector=normalize(light+view10);
     float lobe=pow(saturate(dot(n,halfVector)),lerp(142,29,rough));
-    float fresnel=pow(1-saturate(n.z),3);
+    float fresnel=pow(1-saturate(dot(n,view10)),3);
     // A thin cool film over a warm diffuse layer. A smaller specular lobe
     // on the bridge and lip follows head rotation through the light.
     float tZone=gauss11(float2(face.x/12,(face.y+16)/24))+

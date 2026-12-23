@@ -15,7 +15,7 @@ namespace Gladiators {
         }
         static readonly ArmDress[] armDress={
             new ArmDress(49,91,2,"633a25"),new ArmDress(38,92,3,"354255"),
-            new ArmDress(68,92,1,"354038"),new ArmDress(53,88,2,"553729"),
+            new ArmDress(68,92,1,"354038"),new ArmDress(15,90,2,"553729"),
             new ArmDress(44,89,2,"573529"),new ArmDress(48,93,3,"646769"),
             new ArmDress(56,90,2,"673728"),new ArmDress(67,88,0,"977452"),
             new ArmDress(45,92,3,"755f47"),new ArmDress(50,91,2,"6b402a"),
@@ -33,13 +33,50 @@ namespace Gladiators {
             float first=d.start;
             return Mathf.Lerp(first,d.end,(float)row/(Bands-1))*foreLength[side];
         }
+        // Keep each forearm ring round as the palm rolls. Transport the
+        // elbow and wrist frames onto one line, then rotate both the cloth
+        // and the fitted bracer with the same continuous twist profile.
+        struct SleeveSpan {
+            internal Vector3 origin,shaft;
+            internal Quaternion near,far;
+            internal bool live;
+            internal Quaternion Rotation(float t)=>Quaternion.Slerp(near,far,Ramp(.04f,.97f,t));
+        }
+        readonly SleeveSpan[] posedSpan=new SleeveSpan[2];
+        Vector2[] sleeveChart;
+        void AlignSleeves(){
+            for(int s=0;s<2;s++){
+                ref var frame=ref posedSpan[s];
+                frame.live=false;
+                if(!engaged||sourcePose||foreLength[s]<.11f||sleeveChart==null)continue;
+                var arm=s==0?rightArm:leftArm;
+                var glove=s==0?rightHand:leftHand;
+                var raw=cuffAxis[s]*foreLength[s];
+                frame.origin=arm.MultiplyPoint3x4(cuffStart[s])+(s==0?rBend:lBend);
+                frame.shaft=glove.MultiplyPoint3x4(cuffStart[s]+raw)-frame.origin;
+                float len=frame.shaft.magnitude,restLength=raw.magnitude;
+                if(restLength<.08f||len<.54f*restLength||len>1.58f*restLength)continue;
+                frame.near=Quaternion.FromToRotation(arm.MultiplyVector(raw),frame.shaft)*arm.rotation;
+                frame.far=Quaternion.FromToRotation(glove.MultiplyVector(raw),frame.shaft)*glove.rotation;
+                frame.live=true;
+            }
+        }
+        Vector3 CarryRing(int side,float s,Vector3 p,Quaternion rotation){
+            ref var segment=ref posedSpan[side];
+            var center=cuffStart[side]+cuffAxis[side]*s;
+            return segment.origin+segment.shaft*(s/foreLength[side])+rotation*(p-center);
+        }
         void CutCuffs(){
+            sleeveChart=new Vector2[rest.Length];
             var d=armDress[fighter.Rig];
             var tri=new List<int>();
             var color=new List<Color>();var uv=new List<Vector2>();var panel=new List<Vector4>();
             Color dye=Pattern.Dye(d.dye);
             for(int side=0;side<2;side++){
-                foreach(var a in sleeves[side])if(a.weight>.80f)foreLength[side]=Mathf.Max(foreLength[side],a.s);
+                foreach(var a in sleeves[side]){
+                    sleeveChart[a.i]=new Vector2(a.s,Ramp(.47f,.9f,a.weight)*Ramp(-.007f,.060f,a.s));
+                    if(a.weight>.80f)foreLength[side]=Mathf.Max(foreLength[side],a.s);
+                }
                 var radius=new List<float>();
                 for(int r=0;r<Bands;r++){
                     int row=side*Bands+r;
@@ -51,7 +88,7 @@ namespace Gladiators {
                     float fit=radius.Count<4?.052f:radius[(int)(.83f*radius.Count)];
                     foreSize[row]=Mathf.Clamp(fit,.038f,fighter.Rig==3?.095f:.084f)+.004f;
                     if(fighter.Rig==3){
-                        float taper=Mathf.SmoothStep(.080f,.049f,(float)r/(Bands-1));
+                        float taper=Mathf.SmoothStep(.084f,.049f,(float)r/(Bands-1));
                         foreSize[row]=Mathf.Min(foreSize[row],taper);
                     }
                     for(int c=0;c<Facets;c++){
@@ -87,6 +124,8 @@ namespace Gladiators {
                     int row=side*Bands+r;
                     float s=CuffAt(side,r),q=s/foreLength[side];
                     float blend=Ramp(.02f,1,q);
+                    bool carry=engaged&&posedSpan[side].live;
+                    var rotation=carry?posedSpan[side].Rotation(q):Quaternion.identity;
                     Vector3 p=cuffStart[side]+s*cuffAxis[side];
                     float depth=r==0||r==Bands-1?-.004f:r==2||r==Bands-3?.0028f:0;
                     for(int c=0;c<Facets;c++){
@@ -94,7 +133,8 @@ namespace Gladiators {
                         float fold=armDress[id].type<2?.0018f*Mathf.Sin(r*1.18f+Mathf.Sin(a*2)):
                             armDress[id].type==3&&c%4==0?-.0016f:0;
                         var v=p+(foreSize[row]+depth+fold)*(Mathf.Cos(a)*up+Mathf.Sin(a)*forward*.93f);
-                        if(engaged){
+                        if(carry)v=CarryRing(side,s,v,rotation);
+                        else if(engaged){
                             var upperFrame=side==0?rightArm:leftArm;
                             var handFrame=side==0?rightHand:leftHand;
                             v=Vector3.LerpUnclamped(upperFrame.MultiplyPoint3x4(v)+(side==0?rBend:lBend),

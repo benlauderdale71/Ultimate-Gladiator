@@ -185,6 +185,54 @@ namespace Gladiators
             if(gear.IsStaff)return new BladePose(new Vector3(.203f,-.081f,-.16f),new Vector3(.53f,.28f,-.82f));
             return new BladePose(new Vector3(.154f,-.043f,outside),new Vector3(.31f,.53f,-.81f));
         }
+        // The same strike may be chambered behind a shield, wound up
+        // for a draw, or intercepted halfway through a parry. Keep every
+        // variation outside the contact pose used by the collision solver.
+        BladePose Approach(Attack a,BladePose load,BladePose hit,bool point,bool linked){
+            float outside=a.line==2&&!gear.HasShield?1:-1;
+            switch(a.passage){
+                case Passage.ShieldPress:
+                    return new BladePose(load.grip+new Vector3(-.034f,.04f,-.052f),
+                        Vector3.Slerp(load.line,hit.line,.21f));
+                case Passage.DrawCut:
+                    return new BladePose(load.grip+new Vector3(.021f,a.line==3?-.033f:.046f,
+                        outside*(linked?.032f:.068f)),Quaternion.AngleAxis(-outside*9,Vector3.up)*load.line);
+                case Passage.LongPoint:
+                    if(!point)return load;
+                    return new BladePose(load.grip+new Vector3(-.021f,.02f,-.019f),
+                        Vector3.Slerp(load.line,hit.line,.44f));
+                case Passage.Rush:
+                    return BladePose.Between(load,hit,.175f);
+                case Passage.Combination:
+                    if(a.Chain<2)return load;
+                    var shift=new Vector3(-.023f,(a.Chain&1)==0?-.057f:.057f,0);
+                    return new BladePose(load.grip+shift,load.line);
+                case Passage.StopHit:
+                    // Fire a short answer from the last guard. No excursion
+                    // to the full overhead chamber in the middle of a bind.
+                    return BladePose.Between(load,hit,linked?.26f:.42f);
+                default:return load;
+            }
+        }
+
+        // A parry's strong third crosses the attacking line. Sample the
+        // incoming shaft on approach only. Near the beat the attacking
+        // point is already tracking this guard, so stop chasing it.
+        BladePose Parry(BladePose from,Vector3 chest,bool linked){
+            float weight=partner.beat;
+            if(weight<.001f||gear.HasShield)return from;
+            float sweep=partner.redirect;
+            var shift=new Vector3(.064f*weight,.011f*weight,(linked?.043f:.074f)*sweep);
+            var incoming=filmOpponent.attack;
+            if(incoming!=null&&opponent!=null&&opponent.valid&&opponent.weapon){
+                float sample=Ramp(-1,-5,incoming.age-incoming.hit)*weight;
+                var tip=root.InverseTransformPoint(opponent.mid+opponentStep);
+                float dy=tip.y-chest.y-from.grip.y-from.line.y*.32f;
+                shift.y+=Mathf.Clamp(dy*.23f,-.054f,.054f)*sample;
+            }
+            var swivel=Quaternion.AngleAxis(-sweep*(linked?12:21),Vector3.up);
+            return new BladePose(from.grip+shift,swivel*from.line);
+        }
         BladePose StrokeAt(Attack a,Vector3 chest,float length,bool linked,out float mix,out Vector3 cutting){
             bool beat=a.key=='a',reach=a.key=='s';
             int line=beat?0:reach?2:Mathf.Max(a.line,0);
@@ -212,6 +260,7 @@ namespace Gladiators
             var hand=new Vector3(extend,raise,linked?-.037f:gear.HasShield?-.187f:-.111f);
             var aim=new Vector3(length,level-chest.y-raise,.045f-hand.z);
             var impact=new BladePose(hand,aim);
+            load=Approach(a,load,impact,point,linked);
             if(close)load=BladePose.Between(load,impact,beat?.13f:.235f);
             var offered=new BladePose(Vector3.Lerp(load.grip,impact.grip,drive),
                 Vector3.Slerp(load.line,impact.line,point?Ramp(.03f,.93f,flight):whip));
@@ -236,6 +285,22 @@ namespace Gladiators
                 pull=new Vector3(a.connected||beat?-.171f:-.075f,high?-.23f:low?.112f:-.119f,
                     side*(gear.HasShield?.094f:.212f)*through);
                 turn=cutting.normalized*(beat?.44f:through*1.47f)-Vector3.right*(through*.38f);
+            }
+            if(!bound){
+                // Draw away from the torso before crossing the blade
+                // back into guard. A quick answer retracts on the line.
+                if(a.passage==Passage.DrawCut&&!point){
+                    pull.x-=.061f;
+                    pull.z+=side*(gear.HasShield?.026f:.06f);
+                    turn.y+=low?.22f:-.16f;
+                }else if(a.passage==Passage.StopHit||a.passage==Passage.ShieldPress){
+                    pull.z*=.56f;
+                    turn*=.64f;
+                    pull.x-=.031f;
+                }else if(a.passage==Passage.LongPoint&&point){
+                    pull.y*=.5f;
+                    turn*=.51f;
+                }
             }
             var finish=new BladePose(hand+pull,AboveGround(impact.line+turn,length,chest.y+hand.y+pull.y));
             return BladePose.Between(impact,finish,drain);
@@ -280,12 +345,23 @@ namespace Gladiators
             bool attacking=BladeAttack(filmStrike);
             float mix=filmCover;
             Vector3 cutting=Vector3.zero;
-            var route=attacking?StrokeAt(filmStrike,chest,edge.magnitude,linked,out mix,out cutting):GuardLine();
+            var route=attacking?StrokeAt(filmStrike,chest,edge.magnitude,linked,out mix,out cutting):Parry(GuardLine(),chest,linked);
+            if(!attacking&&filmStrike==null)mix=Mathf.Max(mix,partner.beat);
             // Ease out a broken attack instead of snapping to the interrupted
             // donor clip. The same blend is used by expansion spear carriers.
             if(mix<filmWeaponMix-dt*11){
                 mix=filmWeaponMix-dt*11;
                 route=new BladePose(heldGrip,heldLine);
+            }
+            // A changing threat can replace a low block with a rising
+            // cross, or turn that block straight into an answering cut.
+            // Slew the hand and blade together until the strike takes over.
+            if(filmWeaponMix>.001f&&mix>.001f){
+                float lockOn=attacking?Ramp(.36f,.82f,linkAge/Mathf.Max(1,filmStrike.hit)):0;
+                float turn=linked?10:14;
+                var carry=new BladePose(Vector3.MoveTowards(heldGrip,route.grip,dt*3.8f),
+                    Vector3.RotateTowards(heldLine,route.line,dt*turn,0));
+                route=BladePose.Between(carry,route,lockOn);
             }
             filmWeaponMix=mix;
             if(mix<=.0001f)return;

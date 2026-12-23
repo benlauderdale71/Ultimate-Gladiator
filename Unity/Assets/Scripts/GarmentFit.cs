@@ -100,6 +100,80 @@ namespace Gladiators {
             float[] drapeMask;
             int[] folds;
             Vector3[] sum;
+            // Resolve adjacent bone pairs once in bind space. Limiting the
+            // solve to pairs keeps rigid armor, fingers and loose panels free.
+            struct Hinge {
+                internal int vertex,parent,child;
+                internal float ratio,weight,limit;
+            }
+            Hinge[] hinges;
+            struct Patch {internal int a,b,c;}
+            Patch[] patches;
+            int[] shaded;
+            void IndexHinges(int[] triangles,int[] welded){
+                var entries=new List<Hinge>();
+                var affected=new bool[source.Length];
+                var faces=new List<Patch>();
+                var vertices=new List<int>();
+                void Pair(int i,int parent,int child,float radius,float limit){
+                    float a=0,b=0;
+                    for(int k=i*4;k<i*4+4;k++){
+                        if(joints[k]==parent)a+=weights[k];
+                        else if(joints[k]==child)b+=weights[k];
+                    }
+                    if(a<3||b<3)return;
+                    float d=Vector3.Distance(source[i],bind[child]);
+                    float strength=Ramp(radius,radius*.59f,d)*Ramp(122,244,a+b);
+                    if(strength<.001f)return;
+                    entries.Add(new Hinge{vertex=i,parent=parent,child=child,
+                        ratio=b/(a+b),weight=strength*(a+b)/255f,limit=limit});
+                    affected[welded[i]]=true;
+                }
+                for(int i=0;i<source.Length;i++){
+                    int s=source[i].x<0?0:1;
+                    Pair(i,arm[s],arm[s]+1,.153f,.014f);
+                    Pair(i,arm[s]+1,arm[s]+2,.092f,.008f);
+                    Pair(i,leg[s],leg[s]+1,.174f,.017f);
+                    Pair(i,hips,leg[s],.206f,.012f);
+                    if((identity==51||identity==56)&&drapeMask[i]>.01f)affected[i]=true;
+                }
+                for(int j=0;j<triangles.Length;j+=3){
+                    int a=welded[triangles[j]],b=welded[triangles[j+1]],c=welded[triangles[j+2]];
+                    if(!affected[a]&&!affected[b]&&!affected[c])continue;
+                    faces.Add(new Patch{a=a,b=b,c=c});
+                }
+                for(int i=0;i<affected.Length;i++)if(affected[i])vertices.Add(i);
+                hinges=entries.ToArray();patches=faces.ToArray();shaded=vertices.ToArray();
+            }
+            void RestoreHinges(){
+                foreach(var h in hinges){
+                    // A linear blend shortens the radius from the hinge.
+                    // Recover that loss while retaining each bone's actual
+                    // longitudinal scale. Bound the lift near a tight fold.
+                    var r=source[h.vertex]-bind[h.child];
+                    var a=transform[h.parent].MultiplyVector(r);
+                    var b=transform[h.child].MultiplyVector(r);
+                    var chord=Vector3.LerpUnclamped(a,b,h.ratio);
+                    float target=Mathf.LerpUnclamped(a.magnitude,b.magnitude,h.ratio);
+                    float length=chord.magnitude;
+                    float gain=Mathf.Min(h.limit,.79f*(target-length));
+                    world[h.vertex]+=chord*(h.weight*gain/Mathf.Max(.017f,length));
+                }
+            }
+            void FoldNormals(){
+                foreach(int i in shaded)sum[i]=Vector3.zero;
+                foreach(var t in patches){
+                    var n=Vector3.Cross(world[t.b]-world[t.a],world[t.c]-world[t.a]);
+                    sum[t.a]+=n;sum[t.b]+=n;sum[t.c]+=n;
+                }
+                foreach(int i in shaded){
+                    var n=sum[i];
+                    if(n.sqrMagnitude<1e-13f)continue;
+                    n/=Mathf.Sqrt(n.sqrMagnitude);
+                    if(Vector3.Dot(n,direction[i])<0)n=-n;
+                    direction[i]=Vector3.Lerp(direction[i],n,.46f).normalized;
+                }
+            }
             void Tailor(int[] triangles){
                 var shared=new Dictionary<Vector3,int>();
                 var joins=new List<Seam>();
@@ -129,6 +203,7 @@ namespace Gladiators {
                     if(rest>.0001f&&rest<.13f)edges.Add(new Stitch{a=a,b=b,rest=rest});
                 }
                 seams=edges.ToArray();splits=joins.ToArray();folds=indices.ToArray();
+                IndexHinges(triangles,index);
             }
             void SettleFolds(Matrix4x4 pelvis){
                 // Soft strain limits act only on compressed or stretched strips. A
@@ -136,6 +211,13 @@ namespace Gladiators {
                 // every sculpted crease flat. Both sides see the same input pose.
                 foreach(int i in folds)sum[i]=Vector3.zero;
                 bool wrap=identity==51;
+                if(wrap){
+                    foreach(int i in folds){
+                        var p=source[i];
+                        float band=Ramp(.24f,.098f,Mathf.Abs(p.x))*Ramp(.53f,.632f,p.y);
+                        if(band>.001f)world[i]=Vector3.Lerp(world[i],pelvis.MultiplyPoint3x4(p),band*.82f);
+                    }
+                }
                 int passes=wrap||identity==56?3:1;
                 for(int pass=0;pass<passes;pass++){
                     foreach(var s in seams){
@@ -152,14 +234,11 @@ namespace Gladiators {
                         world[i]+=delta*drapeMask[i];sum[i]=Vector3.zero;
                     }
                 }
-                if(wrap){
-                    foreach(int i in folds){
-                        var p=source[i];
-                        float band=Ramp(.24f,.098f,Mathf.Abs(p.x))*Ramp(.53f,.632f,p.y);
-                        if(band>.001f)world[i]=Vector3.Lerp(world[i],pelvis.MultiplyPoint3x4(p),band*.82f);
-                    }
+                FoldNormals();
+                foreach(var pair in splits){
+                    world[pair.b]=world[pair.a];
+                    if(Vector3.Dot(direction[pair.a],direction[pair.b])>.7f)direction[pair.b]=direction[pair.a];
                 }
-                foreach(var pair in splits)world[pair.b]=world[pair.a];
             }
         }
     }

@@ -147,13 +147,18 @@ namespace Gladiators {
             // Use the support function of the oriented elliptical board.
             Vector3 outward=at-boss;
             if(outward.sqrMagnitude<.0004f)outward=vertical;
-            for(int i=0;i<4;i++){
-                var axis=Vector3.ProjectOnPlane(i==0?outward:i==1?vertical:i==2?horizontal:-horizontal,shaft);
+            // A descending spear can enter under the lower rim. Test the
+            // full support ellipse, including the lower and diagonal exits.
+            for(int i=0;i<9;i++){
+                float angle=(i-1)*(Mathf.PI/4);
+                var radial=i==0?outward:horizontal*Mathf.Cos(angle)+vertical*Mathf.Sin(angle);
+                var axis=Vector3.ProjectOnPlane(radial,shaft);
                 if(axis.sqrMagnitude<.00001f)continue;
                 axis.Normalize();
                 float u=Vector3.Dot(axis,horizontal),v=Vector3.Dot(axis,vertical);
                 float extent=Mathf.Sqrt(u*u+v*v);
-                float depth=extent+padding-Mathf.Min(Vector3.Dot(axis,a-boss),Vector3.Dot(axis,b-boss));
+                float nearest=Mathf.Min(Vector3.Dot(axis,a-boss),Vector3.Dot(axis,b-boss));
+                float depth=extent+padding-Mathf.Min(nearest,Vector3.Dot(axis,c-boss));
                 if(depth>=-hit.gap||depth<=0)continue;
                 hit.gap=-depth;hit.normal=axis;hit.edge=at;
             }
