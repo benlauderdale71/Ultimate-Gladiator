@@ -292,12 +292,13 @@ namespace Gladiators
                 bool paint=id==3&&(tint==Blue||tint==0x762f27);
                 bool glove=id==1||id==2||id==3||id==5||id==12;
                 bool bare=tint==Tone[id]&&!glove;
-                int surface=id==2&&(tint==Iron||tint==Ink||tint==Olive)?7:paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:
+                bool fingernail=!glove&&tint==ColorNail(Tone[id]);
+                int surface=id==2&&(tint==Iron||tint==Ink||tint==Olive)?7:paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:fingernail?8:
                     tint==Hide||tint==Russet||tint==Tone[id]?5:tint==Obsidian?6:0;
                 if(PlainsKit){
                     switch(tint){
                         case 0x997053:case 0x7b5436:case 0x654334:case 0x9d7854:
-                        case 0x87613f:case 0x775438:case 0x62452e:surface=8;break;
+                        case 0x87613f:case 0x775438:case 0x62452e:surface=9;break;
                         case 0xa46e41:case 0x67371c:case 0x79492a:surface=1;break;
                     }
                 }

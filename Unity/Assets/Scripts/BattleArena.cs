@@ -14,6 +14,7 @@ namespace Gladiators
         readonly System.Collections.Generic.List<Duel.ContactReport> pendingContacts=new System.Collections.Generic.List<Duel.ContactReport>(6);
         Texture2D photo;
         Material backdrop, shade;
+        MaterialPropertyBlock shadowTint;
         ArenaEffects fx;
         WetFloor floorPass;
         readonly Light[] lamps=new Light[3];int lampCount;
@@ -119,6 +120,7 @@ namespace Gladiators
             shade=new Material(shader){renderQueue=2910};
             shade.SetColor("_Tint",new Color(.018f,.012f,.01f,.88f));
             shade.SetFloat("_Contact",1);
+            shadowTint=new MaterialPropertyBlock();
             plate=Primitive(PrimitiveType.Quad,transform,backdrop,"Arena artwork");
             shadowL=Primitive(PrimitiveType.Quad,transform,shade,"Left contact");
             shadowR=Primitive(PrimitiveType.Quad,transform,shade,"Right contact");
@@ -173,18 +175,19 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
         }
+        float shotSize, shotCentre;
         internal MatchTrials watched;
         internal void WatchMatch(){
             watched=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
             StartMatch(false,true,true);
         }
-        void StartMatch(bool drill,bool first=true,bool watch=false)
+        void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false)
         {
             if(first){round=1;wins=losses=0;dummyGuard=slow=false;Readout="";}
             armory=false;practice=drill;fx.Reset();
             if(first&&!watch)watched=null;
             duel=watched!=null?MatchTrials.Open(roster.fighters[player],roster.fighters[cpu],watched.replaySeed+round-1):
-                new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill};
+                new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill,simulation=simulate};
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
             priorL=priorR=default;distant=false;
@@ -244,6 +247,7 @@ namespace Gladiators
             }
             if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
             else if(watched!=null)duel.Spectate();
+            else if(duel.simulation)duel.Watch();
             else duel.Step(input);
             input=default;
             if(duel.finished){
@@ -301,6 +305,18 @@ namespace Gladiators
                 y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
                 if(left.ShowPortrait&&zoom!=0)y=face.y+(zoom==2?.014f:-.287f);
             }
+            if(!menu && duel.simulation){
+                float a=left.root.localPosition.x,b=right.root.localPosition.x;
+                float centre=(a+b)*.5f;
+                float span=Mathf.Abs(b-a)*.5f+(duel.finished?1.48f:1.05f);
+                float size=Mathf.Max(span/aspect,1.32f+Mathf.Max(duel.left.y,duel.right.y)*.5f);
+                if(intro>0)size+=.49f*intro/66f;
+                if(shotSize==0){shotSize=size;shotCentre=centre;}
+                float ease=1-Mathf.Exp(-dt*3.7f);
+                shotCentre=Mathf.Lerp(shotCentre,centre,ease);
+                shotSize=Mathf.Max(Mathf.Lerp(shotSize,size,ease),(span+Mathf.Abs(centre-shotCentre))/aspect);
+                halfH=shotSize;x=shotCentre;y=halfH*.72f;
+            }
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x,y,-7);
             // The floor line and scenery share one permanent arena coordinate system.
@@ -347,6 +363,12 @@ namespace Gladiators
             floorPass.enabled=!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }
+        // A shared material stays resident, while each shadow receives its own opacity.
+        // SetPropertyBlock copies the values, so one reusable block is sufficient.
+        void ShadowOpacity(Transform shadow,float opacity){
+            shadowTint.SetColor("_Tint",new Color(.018f,.012f,.01f,Mathf.Clamp01(opacity)));
+            shadow.GetComponent<MeshRenderer>().SetPropertyBlock(shadowTint);
+        }
         void FootShadows(FighterView view,int first,bool visible){
             for(int i=0;i<2;i++){
                 var shadow=soleShadows[first+i];
@@ -357,8 +379,9 @@ namespace Gladiators
                 float weight=1-Mathf.SmoothStep(0,1,Mathf.Max(0,foot.y)/.21f);
                 shadow.localPosition=new Vector3(foot.x,-.004f,1.35f);
                 float span=view.ContactWidth(i);
-                shadow.localScale=new Vector3((span>0?span*1.58f:.49f)*view.fighter.stature*weight,
-                    (.044f+.024f*(1-weight))*weight,1);
+                // A lifting foot softens and fades; it must not condense into a black dot.
+                shadow.localScale=new Vector3((span>0?span*1.58f:.49f)*view.fighter.stature*(1+.25f*(1-weight)),.058f*(1+.40f*(1-weight)),1);
+                ShadowOpacity(shadow,.72f*weight);
             }
         }
         static int Cel(Combatant a){
@@ -499,7 +522,12 @@ namespace Gladiators
             }
             view.Animate(clip,phase,motionDt,actor==null?0:actor.hitFlash,overlapFighters&&!armory&&side==1);
             shadow.localPosition=new Vector3(x-side*fall*.65f,.013f,1.5f);
-            shadow.localScale=new Vector3(1.76f+fall,.195f,1)/(1+.33f*height);
+            // A raised fighter's cast shadow becomes broader and less opaque.
+            // Clamp height to keep landing/death/preview poses stable.
+            float lift=Mathf.Clamp01(Mathf.Max(0,height)/1.15f);
+            float spread=Mathf.SmoothStep(0,1,lift);
+            shadow.localScale=new Vector3((1.76f+fall)*scale*(1+.60f*spread),.195f*(1+.80f*spread),1);
+            ShadowOpacity(shadow,Mathf.Lerp(.76f,.14f,spread));
         }
         void OnGUI(){if(roster!=null)ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);}
         void OnDestroy()

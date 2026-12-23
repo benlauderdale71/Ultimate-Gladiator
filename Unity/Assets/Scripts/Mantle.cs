@@ -17,6 +17,7 @@ namespace Gladiators
         float priorGround,previousStep,previousFloorX;
         float airSpeed;
         internal float HemLag {get;private set;}
+        Vector3[] mantleNormals; Vector4[] mantleTangents;
 
         void Tailor(){
             int id=fighter.Rig;
@@ -46,9 +47,8 @@ namespace Gladiators
                 triangles[k++]=i-pleats-1;triangles[k++]=i;triangles[k++]=i-1;
             }
             train.vertices=folds;train.uv=st;train.triangles=triangles;
-            var axes=new Vector4[folds.Length];
-            for(int i=0;i<axes.Length;i++)axes[i]=new Vector4(0,0,1,1);
-            train.tangents=axes;
+            mantleNormals=new Vector3[folds.Length];
+            mantleTangents=new Vector4[folds.Length];
             wool=new Material(Resources.Load<Shader>("Mantle"));
             wool.SetFloat("_Role",id);BindLoom(wool);
             pin=DesktopAssets.Part(root,"Woven mantle",train,wool);
@@ -57,7 +57,11 @@ namespace Gladiators
             if(!train)return;
             bool visible=!gearHidden&&!classic&&!illustrated;
             if(pin.gameObject.activeSelf!=visible)pin.gameObject.SetActive(visible);
-            if(!visible)return;
+            if(!visible){
+                // Hidden garments do not keep a stale collar sample or velocity.
+                priorAnchor=Vector3.zero;
+                return;
+            }
             // Take the pin from the final deformed collar, after recoil and
             // neck correction. The lagging hem is driven by its acceleration.
             Vector3 anchor=Vector3.zero;
@@ -199,7 +203,23 @@ namespace Gladiators
                 if(contacts&&reset&&k>=pleats)ClearMantle(k);
             }
             HemLag=(folds[folds.Length-pleats/2-1]-targetFold[folds.Length-pleats/2-1]).magnitude;
-            train.SetVertices(folds);train.RecalculateNormals();train.RecalculateTangents();
+            // Use the actual deformed cloth grid, not triangle-diagonal
+            // weighting, for smooth lighting along the two woven axes.
+            for(int j=0;j<mantleRows;j++)for(int c=0;c<pleats;c++){
+                int i=j*pleats+c;
+                var gridAcross=folds[j*pleats+Mathf.Min(pleats-1,c+1)]-folds[j*pleats+Mathf.Max(0,c-1)];
+                var along=folds[Mathf.Min(mantleRows-1,j+1)*pleats+c]-folds[Mathf.Max(0,j-1)*pleats+c];
+                var n=PoseNormal(Vector3.Cross(gridAcross,along),mantleNormals[i].sqrMagnitude>0?mantleNormals[i]:Vector3.right);
+                var t=PoseNormal(Vector3.ProjectOnPlane(gridAcross,n),Vector3.Cross(along,n));
+                // If both grid derivatives collapsed, choose a perpendicular
+                // axis so the double-sided material still gets a valid frame.
+                if(Mathf.Abs(Vector3.Dot(t,n))>.001f)
+                    t=PoseNormal(Vector3.Cross(n,Mathf.Abs(n.y)<.9f?Vector3.up:Vector3.right),Vector3.forward);
+                mantleNormals[i]=n;
+                mantleTangents[i]=new Vector4(t.x,t.y,t.z,1);
+            }
+            train.SetVertices(folds);train.SetNormals(mantleNormals);train.SetTangents(mantleTangents);
+
         }
         // One-sided capsule contact. A cape starts on the back side of the
         // fighter, so an advancing hip must never eject a panel through the front.

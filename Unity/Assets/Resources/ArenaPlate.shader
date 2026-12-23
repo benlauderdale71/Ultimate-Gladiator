@@ -61,6 +61,11 @@ Shader "Gladiators/ArenaPlate" {
                 // the main set so the foreground keeps its scale at the corners.
                 float2 world=(i.uv-.5)*float2(48,24);
                 float2 uv=world/_StageSize.xy+float2(.5,_StageSize.z);
+                float2 plateUV=uv;
+                // Measure the footprint before the mirrored fold. Implicit derivatives
+                // can cancel across a seam, choosing a sharper mip and creating shimmer.
+                float2 rawDx=ddx(uv),rawDy=ddy(uv);
+                float2 mirrorSlope=1-2*step(.5,frac(uv*.5));
                 float fade=1-smoothstep(.50,.76,abs(uv.x-.5));
                 uv.x=1-abs(frac(uv.x*.5)*2-1);
                 float extra=max(0,max(uv.y-1,-uv.y));
@@ -68,11 +73,20 @@ Shader "Gladiators/ArenaPlate" {
                 float wet=(_Venue==1||_Venue==2||_Venue==6||_Venue==7||_Venue==11||_Venue==15)?1:0;
                 float water=wet*(1-smoothstep(.12,.30,uv.y));
                 float time=_ArenaTime;
-                float wake=sin(uv.x*134+time*4.3)*cos(uv.y*384+time*3.1);
-                uv.y+=water*wake*.0018;
+                // Suppress ripples whose projected frequency is above the pixel scale.
+                float2 footprint=abs(rawDx)+abs(rawDy);
+                float wakePhaseSpan=dot(footprint,float2(134,384));
+                float wakeFilter=1-smoothstep(1.2,3.141593,wakePhaseSpan);
+                float wake=sin(uv.x*134+time*4.3)*cos(uv.y*384+time*3.1)*wakeFilter;
+                // Fade displacement into the texture edge instead of pinning to its last row.
+                float edge=smoothstep(0,.016,uv.y)*(1-smoothstep(.984,1,uv.y));
+                uv.y=saturate(uv.y+water*wake*.0018*edge);
                 float wall=smoothstep(.26,.38,uv.y);
                 float middle=1-smoothstep(.16,.40,abs(uv.x-.5));
-                half3 c=tex2Dbias(_MainTex,float4(uv,0,wall*(.16+.51*middle))).rgb;
+                // Preserve the original background softening while supplying the uncollapsed
+                // texture footprint at folds. Mirror the gradient signs for anisotropic filtering.
+                float lodScale=exp2(wall*(.26+.89*middle));
+                half3 c=tex2Dgrad(_MainTex,uv,rawDx*mirrorSlope*lodScale,rawDy*mirrorSlope*lodScale).rgb;
                 // Resolve the local grain of the floor and the outer scenery,
                 // while letting atmospheric haze carry the distant centre.
                 c=resolvePlate(uv,c,1-.67*wall*middle);
@@ -119,7 +133,13 @@ Shader "Gladiators/ArenaPlate" {
                 float scatter=(.14*micro*grainWeight+.045*(rolling(ground*.29)-.5))*_DetailUHD;
                 c*=1+scatter*(1-wall);
                 c+=water*(.023*smoothstep(.68,.91,drops))*vapour;
-                radius=dot((uv-.5)*2,(uv-.5)*2);
+                // The vignette belongs to the fixed stage projection, not to
+                // the mirrored texture tiles. Re-evaluating it on every fold
+                // made the wings brighten again after crossing an image edge.
+                radius=dot((plateUV-.5)*2,(plateUV-.5)*2);
+                // Subtractive animated colour can reach a negative channel
+                // in very dark painted areas; avoid invalid light values.
+                c=max(c,half3(0,0,0));
                 return half4(c*_Tint.rgb*(1-.156*saturate(radius))*exp2(-extra*6)*(.4+.6*fade),1);
             }
             ENDCG

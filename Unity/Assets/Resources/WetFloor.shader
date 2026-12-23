@@ -12,6 +12,20 @@ Shader "Gladiators/WetFloor" {
  float _ArenaTime,_Venue,_Line;
  float4 _MainTex_TexelSize;
  float4 _Ground,_View;
+ // A screen-space mirror has no information beyond the camera image.
+ // Keep the taps a half texel inside the source, and fade the contribution
+ // before approaching an unavailable edge rather than stretching edge pixels.
+ float ReflectionFootprint(float2 p, float2 extent) {
+    float2 safeDistance=min(p,1-p)-extent;
+    return smoothstep(0,.045,min(safeDistance.x,safeDistance.y));
+ }
+ half3 MirrorSample(float2 p,float2 margin) {
+    p=clamp(p,margin,1-margin);
+    #if UNITY_UV_STARTS_AT_TOP
+    if(_MainTex_TexelSize.y<0)p.y=1-p.y;
+    #endif
+    return tex2D(_MainTex,p).rgb;
+ }
  half4 frag(v2f_img i):SV_Target {
     float2 uv=i.uv;
     half4 c=tex2D(_MainTex,uv);
@@ -32,25 +46,33 @@ Shader "Gladiators/WetFloor" {
     float2 offset=frac(grid)-.5-(seed.yx-.5)*.38;
     float wave=(length(offset)-.32*age)*23;
     float ring=rain*saturate(1-abs(wave))*age*(1-age)*4;
-    float scatter=saturate(h*_View.w*3);
-    float2 sampleUV=float2(uv.x+(.033*ripple*scatter+.017*ring)/_View.z,_Line+h*1.43+.015*ripple*scatter/_View.w);
-    #if UNITY_UV_STARTS_AT_TOP
-    if(_MainTex_TexelSize.y<0)sampleUV.y=1-sampleUV.y;
-    #endif
-    float2 blur=float2(.001+.006*scatter,.0018+.009*scatter);
-    half3 reflection=tex2D(_MainTex,sampleUV).rgb;
-    reflection+=tex2D(_MainTex,sampleUV+blur).rgb;
-    reflection+=tex2D(_MainTex,sampleUV-blur).rgb;
-    float wet=rain>.5?.42:_Venue==2?.265:_Venue==15?.32:(_Venue==6||_Venue==7||_Venue==17)?.18:_Venue<.5?.095:0;
-    float falloff=1-smoothstep(.05,.815,h*_View.w);
-    reflection+=tex2D(_MainTex,sampleUV+float2(blur.x,-blur.y)).rgb;
-    reflection+=tex2D(_MainTex,sampleUV-float2(blur.x,-blur.y)).rgb;
-    float patchiness=.5+.5*sin(world.y*87+sin(world.x*6))*sin(world.x*21+world.y*44);
-    c.rgb=lerp(c.rgb,reflection*.2,wet*falloff*(.79+.19*patchiness+.11*ripple));
-    c.rgb+=ring*float3(.044,.062,.105);
+    // Surface effects fade into the contact line and are stable in world
+    // units as the camera framing differs between landscape and portrait.
+    float depth=h*_View.w;
+    float contactFeather=smoothstep(0,.045,depth);
+    float scatter=saturate(depth*3);
+    float wet=abs(_Venue-1)<.5?.42:abs(_Venue-2)<.5?.265:_Venue<.5?.095:0;
+    float falloff=1-smoothstep(.05,.815,depth);
+    if(wet>0){
+        float2 sampleUV=float2(uv.x+(.033*ripple*scatter+.017*ring)/_View.z,_Line+h*1.43+.015*ripple*scatter/_View.w);
+        // Wet boards are relatively glossy; the icy/rain effects soften
+        // reflected details progressively farther from the contact line.
+        float roughness=abs(_Venue-2)<.5?1.32:abs(_Venue-1)<.5?1:.77;
+        float2 margin=abs(_MainTex_TexelSize.xy)*.5;
+        float2 blur=(.012+.06*scatter)*roughness/float2(_View.z,_View.w);
+        blur=max(blur,2*margin);
+        float safe=ReflectionFootprint(sampleUV,blur+margin);
+        half3 reflection=.40*MirrorSample(sampleUV,margin);
+        reflection+=.15*MirrorSample(sampleUV+float2(blur.x,0),margin);
+        reflection+=.15*MirrorSample(sampleUV-float2(blur.x,0),margin);
+        reflection+=.15*MirrorSample(sampleUV+float2(0,blur.y),margin);
+        reflection+=.15*MirrorSample(sampleUV-float2(0,blur.y),margin);
+        c.rgb=lerp(c.rgb,reflection,wet*falloff*contactFeather*safe*(.87+.13*ripple));
+    }
+    c.rgb+=ring*contactFeather*falloff*float3(.044,.062,.105);
     float2 delta=((uv.x-_Ground.xy)*_View.z+h*_View.w*1.1)/(.175+h*_View.w*.14);
     float2 projected=saturate(1-abs(delta))*_Ground.zw;
-    c.rgb*=1-.52*falloff*max(projected.x,projected.y);
+    c.rgb*=1-.52*contactFeather*falloff*max(projected.x,projected.y);
     return c;
  }
  ENDCG

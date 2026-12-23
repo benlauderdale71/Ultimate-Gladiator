@@ -248,23 +248,37 @@ namespace Gladiators
             job.GetAwaiter().GetResult();
             Upload();
         }
+        // Blended bone matrices are generally not orthogonal. Transform
+        // shading directions with their inverse transpose (cofactor form)
+        // rather than the position matrix; keep a finite fallback at singular poses.
+        static Vector3 SkinNormal(Matrix4x4 m,Vector3 n){
+            Vector3 a=m.GetColumn(0),b=m.GetColumn(1),c=m.GetColumn(2);
+            var x=Vector3.Cross(b,c);var y=Vector3.Cross(c,a);var z=Vector3.Cross(a,b);
+            float determinant=Vector3.Dot(a,x);
+            if(Mathf.Abs(determinant)<1e-6f)return PoseNormal(m.MultiplyVector(n),n);
+            var transformed=x*n.x+y*n.y+z*n.z;
+            if(determinant<0)transformed=-transformed;
+            return PoseNormal(transformed,n);
+        }
         void SolveMesh(){
             var shape=sourcePose?rest:dressed;
             for(int i=0;i<rest.Length;i++){
                 // Sum influences once, then transform the entire local frame.
                 int start=i*4;
                 Matrix4x4 m=default;
+                bool rigid=false;
                 for(int j=start;j<start+4;j++){
                     if(weights[j]==0)continue;
                     ref readonly var a=ref pose[joints[j]];
-                    if(weights[j]==255){m=a;break;}
+                    if(weights[j]==255){m=a;rigid=true;break;}
                     float w=weights[j]*(1f/255f);
                     m.m00+=a.m00*w;m.m01+=a.m01*w;m.m02+=a.m02*w;m.m03+=a.m03*w;
                     m.m10+=a.m10*w;m.m11+=a.m11*w;m.m12+=a.m12*w;m.m13+=a.m13*w;
                     m.m20+=a.m20*w;m.m21+=a.m21*w;m.m22+=a.m22*w;m.m23+=a.m23*w;
                 }
                 points[i]=m.MultiplyPoint3x4(shape[i]);
-                normals[i]=m.MultiplyVector(normal[i]).normalized;
+                // Single-bone rigid vertices keep their cheaper authored path.
+                normals[i]=rigid?PoseNormal(m.MultiplyVector(normal[i]),normal[i]):SkinNormal(m,normal[i]);
             }
             ShapeLimbs();
             if(engaged){

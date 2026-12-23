@@ -4,6 +4,12 @@ Open the `Unity` folder in Hub with **6000.5.7f1**, open **Assets/Scenes/Gladiat
 
 For the full-resolution Windows textures, clone the complete repository and keep `work/heroes9` alongside `Unity`. The scene can still use the optimized textures when those source files are unavailable. No web server, browser, npm dependencies or account sign-in is required to run the built game.
 
+## Simulation
+
+Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. In the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+
+Both controllers use the same combat rules. Skill, accumulated exertion and injury affect decision timing. Each controller weighs weapon reach, attack speed, guard condition, visible threats and armor. A simultaneous lethal exchange can kill both. The profiles are game estimates and the fight is a fictional reconstruction. The camera uses the existing arena and character assets.
+
 ## Fighter selection and capture
 
 In Unity, **Gladiators > Photograph the roster** uses a studio camera to export each posed fighter without a weapon obscuring the face. Run `node work/unity/CourtAtlas.cjs` at the project root after capture to validate and pack all 114 files by publication ID. The generated portrait atlas and vector artwork are included under Resources.

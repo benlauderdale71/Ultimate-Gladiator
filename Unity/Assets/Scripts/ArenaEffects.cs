@@ -184,6 +184,11 @@ namespace Gladiators
                 }
             }
         }
+        // Both sides of each wrapped coordinate must reach zero opacity before teleporting.
+        static float WeatherEdge(float t,float width){
+            float u=Mathf.Clamp01(Mathf.Min(t,1-t)/width);
+            return u*u*(3-2*u);
+        }
         public void Begin(float clock,float dt,float motionClock,bool preview,bool low){
             traceClock=motionClock;
             Shader.SetGlobalFloat("_ArenaTime",clock);
@@ -197,30 +202,74 @@ namespace Gladiators
                 for(int side=-1;side<=1;side+=2){
                     Vector3 fire=new Vector3(side*(venue==0?2.52f:2.19f),.74f,1.35f);
                     if(venue==2&&side>0)fire.x=2.30f;
-                    Dot(fire+Vector3.up*scale*.14f,Vector2.right*scale*.46f,.44f*scale,new Color(1.4f,.26f,.013f,.57f),1);
+                    // Independent, low-amplitude flicker keeps the brazier glow alive without strobing.
+                    float phase=clock*4.13f+side*1.67f;
+                    float flicker=.9f+.065f*Mathf.Sin(phase)+.035f*Mathf.Sin(phase*2.37f+.82f);
+                    Dot(fire+Vector3.up*scale*.14f,Vector2.right*scale*.46f,.44f*scale,
+                        new Color(1.4f,.26f,.013f,.57f*flicker),1);
                     for(int k=0;k<24;k++){
-                        float tick=Frac(clock*(1.61f+Frac(k*.716f))+k*.247f);
-                        float offset=.119f*Mathf.Sin(k*4.93f+side)+tick*.053f*Mathf.Sin(k*.45f+clock*6);
-                        var seat=fire+scale*new Vector3(offset,.081f+tick*(.22f+.216f*Frac(k*.317f))-.05f*Mathf.Abs(offset)*5,0);
-                        Color flame=Color.Lerp(new Color(1.95f,1.42f,.41f,.94f),new Color(1.5f,.081f,.005f,0),tick);
-                        Dot(seat,new Vector2(.024f*Mathf.Sin(k+clock*7),.167f)*scale*(1-.38f*tick),scale*(.087f-.058f*tick),flame,1);
+                        float seed=Frac(k*.317f+side*.137f);
+                        float tick=Frac(clock*(1.47f+Frac(k*.716f)*.85f)+k*.247f+side*.193f);
+                        float rise=.22f+.216f*seed;
+                        float offset=.109f*Mathf.Sin(k*4.93f+side)+tick*.061f*Mathf.Sin(k*.45f+clock*4.7f+side);
+                        var seat=fire+scale*new Vector3(offset,.081f+tick*rise-.05f*Mathf.Abs(offset)*5,0);
+                        // At respawn the old sprite jumped from zero to .94 alpha.
+                        // Ease in at the source and taper out at the tip, hiding this wrap.
+                        float ignite=Mathf.SmoothStep(0,1,Mathf.Clamp01(tick/.09f));
+                        float decay=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((tick-.18f)/.82f));
+                        Color flame=Color.Lerp(new Color(1.95f,1.42f,.41f,.94f),new Color(1.5f,.081f,.005f,.94f),tick);
+                        flame.a*=ignite*decay*(.83f+.17f*seed)*flicker;
+                        if(flame.a>0)Dot(seat,new Vector2(.024f*Mathf.Sin(k+clock*5.7f+side),.167f)*scale*(1-.38f*tick),
+                            scale*(.087f-.058f*tick),flame,1);
                     }
                 }
             }
             if(venue>=4)Weather(clock,low);
-            else for(int j=1;j<=(low?90:venue==1?440:220);j++){
-                float speed=.55f+Frac(j*.733f),r=.004f*speed;
-                float px=Frac(j*.618034f+clock*.009f+Mathf.Sin(j+clock*.923f)*.011f)-.5f;
-                float py=Frac(j*.347f+clock*speed*(venue==1?-1.08f:venue==2?-.089f:.074f))-.5f;
-                var p=new Vector3(16*px,1.6f+5.8f*py,j%5==0?-.82f:1.32f);
-                if(venue==1&&j%5==0){
+            else
+            // Stable seed per particle: depth, size and colour vary independently of frame rate.
+            // Preserve the original particle budget and keep weather behind the fighters by default.
+            // The atmosphere material blends without rewriting depth. Emit the
+            // far layer first and the near one last so distant weather cannot
+            // blend over a nearer petal/flake just because its seed is later.
+            // Two stable passes keep the same particles and require no sort allocation.
+            for(int layer=0;layer<2;layer++)
+            for(int j=1;j<=(low?90:venue==1?440:220);j++){
+                bool foreground=j%5==0;
+                if(foreground!=(layer==1))continue;
+                float seed=Frac(j*.417019f),speed=.55f+Frac(j*.733f),r=.004f*speed;
+                float x=Frac(j*.618034f+clock*.009f+Mathf.Sin(j+clock*.923f)*.011f);
+                float y=Frac(j*.347f+clock*speed*(venue==1?-1.08f:venue==2?-.089f:.074f));
+                float fade=WeatherEdge(x,.065f)*WeatherEdge(y,.085f);
+                float visibility=foreground?.68f:1f;
+                var p=new Vector3(16*(x-.5f),1.6f+5.8f*(y-.5f),foreground?-.82f:1.32f);
+                if(venue==1&&foreground){
+                    // Drifting petals turn as they fall, with a muted, natural colour range.
                     float spin=j+clock*speed*2.8f;
-                    p.x=7.6f*(Frac(j*.618f+clock*.04f)-.5f)+.19f*Mathf.Cos(spin*.55f);
-                    p.y=3.5f*Frac(j*.347f-clock*.115f*speed)-.55f+.06f*Mathf.Sin(spin);
-                    Dot(p,new Vector2(.013f*Mathf.Cos(spin),.009f*Mathf.Sin(spin))*speed,.006f*speed,new Color(1.25f,.43f,.61f,.8f),.3f);
+                    float petalX=Frac(j*.618f+clock*.04f);
+                    float petalY=Frac(j*.347f-clock*.115f*speed);
+                    p.x=7.6f*(petalX-.5f)+.19f*Mathf.Cos(spin*.55f);
+                    p.y=3.5f*petalY-.55f+.06f*Mathf.Sin(spin);
+                    float petalFade=WeatherEdge(petalX,.065f)*WeatherEdge(petalY,.10f);
+                    var tint=Color.Lerp(new Color(.58f,.24f,.30f,.46f),new Color(.91f,.66f,.67f,.66f),seed);
+                    tint.a*=petalFade*visibility;
+                    float turn=.36f+.64f*Mathf.Abs(Mathf.Cos(spin));
+                    if(tint.a>0)Dot(p,new Vector2(.013f*Mathf.Cos(spin),.009f*Mathf.Sin(spin))*speed,.006f*speed*turn,tint,.48f);
                 }
-                else if(venue==1)Dot(p,new Vector2(-.013f,.066f)*speed,r*.48f,new Color(.71f,.84f,.94f,.29f),.61f);
-                else Dot(p,Vector2.right*r*2,r*2,venue==2?new Color(.86f,.95f,1,.82f):venue==0?new Color(1.6f,.54f,.08f,.88f):new Color(1,.83f,.55f,.56f),.7f);
+                else if(venue==1){
+                    // Narrow, variably elongated fine rain instead of identical bright streaks.
+                    float length=.044f+.026f*seed;
+                    var tint=new Color(.65f+.13f*seed,.76f+.13f*seed,.84f+.10f*seed,(.14f+.17f*seed)*fade*visibility);
+                    if(tint.a>0)Dot(p,new Vector2(-.013f,length)*speed,r*.39f,tint,.67f);
+                }
+                else{
+                    // Snow, embers and dust use their own palette without uniform neon flecks.
+                    Color tint=venue==2?new Color(.82f,.91f,.99f,.42f+.26f*seed):
+                        venue==0?new Color(1.15f+.22f*seed,.31f+.21f*seed,.055f,.42f+.28f*seed):
+                        new Color(.88f,.76f,.58f,.24f+.22f*seed);
+                    tint.a*=fade*visibility;
+                    float size=r*(1.25f+.55f*seed);
+                    if(tint.a>0)Dot(p,Vector2.right*size,size,tint,.78f);
+                }
             }
             for(int i=spray.Count-1;i>=0;i--){
                 var d=spray[i];d.life-=dt;

@@ -115,6 +115,14 @@ class DuelTest {
       if(d.winner>0)userwins++; if(d.winner<0)cpuwins++;
       if(d.left.hp==0||d.right.hp==0)ko++;
     }
+    for(int i=0;i<roster.Length;i++) for(int j=0;j<roster.Length;j++){
+      Duel film=Make(i,j,255f/110);
+      film.simulation=true;
+      film.ticksRemaining=1;
+      for(int t=0;t<18000 && !film.finished;t++) film.Watch();
+      Test(film.finished && film.ticksRemaining==1 && Math.Min(film.left.hp,film.right.hp)==0,
+           "simulation death "+i+" vs "+j);
+    }
     Console.WriteLine("Checks="+count+" failures="+failures+" AI battles=400 KO="+ko+" scriptedwins="+userwins+" cpuwins="+cpuwins+" frames="+frames);
     Environment.ExitCode=failures>0?1:0;
   }

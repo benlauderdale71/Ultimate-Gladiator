@@ -74,6 +74,9 @@ namespace Gladiators {
                     Require(damage>0,"No contact "+f.title+" "+key);inputs++;
                 }
                 for(int j=0;j<i;j++){
+                    var film=new Duel(f,all[book.slots[j]],i*103+j){simulation=true};
+                    for(int frame=0;frame<36000&&!film.finished;frame++)film.Watch();
+                    Require(film.finished&&(film.left.hp==0||film.right.hp==0),"Simulation "+i+"/"+j);
                     var game=new Duel(f,all[book.slots[j]],i*103+j);
                     for(int tick=0;tick<6500&&!game.finished;tick++){
                         var p=game.left;

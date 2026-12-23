@@ -151,9 +151,10 @@ namespace Gladiators
             Command(cx-752,bar,172,"P","PROFILE",KeyCode.P);
             Command(cx-564,bar,172,"V","ARMORY",KeyCode.V);
             Command(cx-382,bar,166,"X","COMPARE",KeyCode.X,ctx.compare);
-            Command(cx+232,bar,166,"T","PRACTICE",KeyCode.T);
-            Command(cx+410,bar,197,"W","WATCH TRIAL",KeyCode.W);
-            Command(cx+626,bar,145,"L","MOVES",KeyCode.L,techniques);
+            Command(cx+207,bar,136,"T","PRACTICE",KeyCode.T);
+            Command(cx+350,bar,138,"W","TRIAL",KeyCode.W);
+            Command(cx+493,bar,156,"F5","SIMULATE",KeyCode.F5);
+            Command(cx+656,bar,123,"L","MOVES",KeyCode.L,techniques);
             bool fight=Hot(cx-190,bar-16,380,70);
             Paint(cx-241,bar-33,482,107,RGB(230,131,39,(byte)(fight?182:82)),halo);
             Paint(cx-190,bar-16,380,70,fight?Color.white:RGB(239,223,203),challenge);

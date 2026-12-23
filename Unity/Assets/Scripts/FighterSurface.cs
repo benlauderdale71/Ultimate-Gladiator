@@ -263,6 +263,19 @@ namespace Gladiators
                 fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back});
             }
         }
+        // Ease only the final millimeters of a downward cloth offset into
+        // contact rather than snapping its velocity at the floor limit.
+        static float FabricFloor(float offset,float pointHeight){
+            if(offset>=0)return offset;
+            float available=Mathf.Max(0,pointHeight-.019f);
+            if(available<=0)return 0;
+            float margin=Mathf.Min(.006f,available);
+            float start=available-margin;
+            float request=-offset;
+            if(request<=start)return offset;
+            float t=Mathf.Clamp01((request-start)/(2*margin));
+            return -(start+margin*(2*t-t*t));
+        }
         void RelaxFabric(float dt){
             if(dt>.12f||dt<0){
                 Array.Clear(drape,0,drape.Length);Array.Clear(drift,0,drift.Length);
@@ -299,7 +312,7 @@ namespace Gladiators
             float stiffness=Mathf.Lerp(1.44f,.79f,Mathf.InverseLerp(.38f,1.48f,style.cloth));
             int ticks=Mathf.Max(1,Mathf.CeilToInt(dt*120));
             float h=dt/ticks;
-            for(int sub=0;sub<ticks;sub++){
+            for(int sub=0;sub<ticks&&h>0;sub++){
                 for(int r=1;r<Rows;r++)for(int c=0;c<Columns;c++){
                     int i=startCell+r*Columns+c;
                     float depth=r/(Rows-1f),side=2f*c/(Columns-1)-1;
@@ -328,8 +341,17 @@ namespace Gladiators
                     var pin=drape[i-Columns];
                     var trial=drape[i]+h*drift[i];
                     if(i%Columns!=0)trial=Vector3.Lerp(trial,drape[i-1]+Vector3.ClampMagnitude(trial-drape[i-1],.026f),.65f);
-                    drape[i]=pin+Vector3.ClampMagnitude(trial-pin,.019f);
-                    if((trial-drape[i]).sqrMagnitude>1e-9f)drift[i]*=.81f;
+                                        var relative=trial-pin;
+                    const float limit=.031f;
+                    drape[i]=pin+Vector3.ClampMagnitude(relative,limit);
+                    // A constrained fabric panel cannot store outward stretch
+                    // velocity. Remove it relative to its moving anchor while
+                    // keeping lateral sway and inward release intact.
+                    if(relative.sqrMagnitude>limit*limit){
+                        var outward=relative.normalized;
+                        float escape=Vector3.Dot(drift[i]-drift[i-Columns],outward);
+                        if(escape>0)drift[i]-=outward*escape;
+                    }
                 }
             }
             }
@@ -355,7 +377,7 @@ namespace Gladiators
                     d.z+=(2*m.back-1)*slack*(.016f+.012f*fold);
                     normals[j].x-=slack*.42f*Mathf.Cos(wave);
                 }
-                d.y=Mathf.Max(d.y,Mathf.Min(0,.019f-points[j].y));
+                d.y=FabricFloor(d.y,points[j].y);
                 d.z=Mathf.Clamp(d.z,-.054f+.04f*m.back,.018f+.062f*m.back);
                 // Lose inward travel near a passing knee or shin. Preserve
                 // the silhouette of any panel already closer than the radius.
@@ -441,7 +463,17 @@ namespace Gladiators
                 float wa=correction*e.weight,wb=correction-wa;
                 a.x+=x*wa;a.y+=y*wa;a.z+=z*wa;b.x-=x*wb;b.y-=y*wb;b.z-=z*wb;
             }
-            foreach(var pair in seams)points[pair.x]=points[pair.y];
+            foreach(var pair in seams){
+                int duplicate=pair.x,canonical=pair.y;
+                points[duplicate]=points[canonical];
+                // UV islands that shared a smooth bind normal must keep the
+                // same shading direction after cloth/strap deformation.
+                // Do not weld intentionally hard edges or armor creases.
+                if(Vector3.Dot(normal[duplicate],normal[canonical])>.995f){
+                    var shared=PoseNormal(normals[canonical],normal[canonical]);
+                    normals[canonical]=normals[duplicate]=shared;
+                }
+            }
         }
         void ReleaseViews(){
             old?.Dispose();drawn?.Dispose();foreach(var t in large)if(t)Object.Destroy(t);

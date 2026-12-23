@@ -34,7 +34,11 @@ void dye12(float3 source,float3 blurred,float3 p,float face,float metal,float ey
     float3 saturated=lerp(y.xxx,baseColor,1+.12*accent);
     float3 clothColor=lerp(max(.001,saturated),y*dye,family*_Pigment.a*.82);
     // Dye collects in the valleys. Abraded fibres scatter more neutral light.
-    float nap=grain3(p*float3(62,115,53)+_Fighter*.43)-.5;
+    // Fade unresolved dye/nap cells to their neutral mean. This tint and
+    // roughness layer is separate from the finer woven normal detail.
+    float3 footprint=abs(ddx(p))+abs(upDerivative(p));
+    float napKeep=1-smoothstep(.5,1.35,dot(footprint,float3(62,115,53)));
+    float nap=(grain3(p*float3(62,115,53)+_Fighter*.43)-.5)*napKeep;
     float fade=exposed*(.43+.57*patina);
     clothColor*=1+.13*family+.19*nap-.13*recess;
     clothColor=lerp(clothColor,sqrt(max(.0,clothColor))*float3(.93,.84,.71),fade*.16*cloth);

@@ -158,6 +158,91 @@ namespace Gladiators
         public bool finished;
         public int ticksRemaining = RoundTicks, winner, freeze;
         public bool training;
+        public bool simulation;
+        int filmTick;
+        readonly Tactics first = new Tactics(), second = new Tactics();
+
+        sealed class Tactics
+        {
+            public int next;
+            public float strain;
+            public InputFrame held;
+        }
+
+        public void Watch()
+        {
+            if (!simulation || training) throw new InvalidOperationException();
+            if (finished) return;
+            if (freeze > 0) { freeze--; return; }
+            var l = Decide(left, right, first);
+            var r = Decide(right, left, second);
+            filmTick++;
+            Tick(l, r, false);
+        }
+
+        InputFrame Decide(Combatant p, Combatant other, Tactics mind)
+        {
+            Fighter f = p.fighter;
+            Cpu style = f.cpu;
+            mind.strain = Math.Max(0f, mind.strain - (p.attack == null ? .048f : .009f) * f.endurance);
+            if (p.stun > 0 || p.attack != null || p.buttons.Count != 0 || p.dash > 0)
+                return default(InputFrame);
+            if (filmTick < mind.next) return mind.held;
+            float gap = Math.Abs(other.x - p.x) * Units;
+            float skill = f.stats.skill * .01f;
+            mind.next = filmTick + Math.Max(4, style.delay + Round(mind.strain + (100-p.hp)*.035/f.endurance - 3*skill));
+            mind.held = default(InputFrame);
+            bool forward = p.direction > 0;
+            bool threat = other.attack != null && gap < other.attack.range + 28;
+            foreach (Projectile z in other.shots)
+                if (Math.Abs(z.x-p.x)*Units < z.speed*19) threat = true;
+            bool punish = other.stun > 0 || other.guard < 16;
+            if (threat && !punish && p.guard > 22 && random.NextDouble() < style.guard + skill*.38)
+                return mind.held = new InputFrame { guard = true };
+
+            double roll = random.NextDouble();
+            int reach = Math.Max(f.normals.a.range, Math.Max(f.normals.s.range, f.normals.d.range));
+            if (p.energy >= 100 && p.shots.Count == 0 && gap <= (f.ranged ? 990 : f.special.reach + f.special.close*f.special.beats[0]*.8)
+                && roll < style.rush + .25)
+                Plan(p, "f");
+            else if (gap > 220 && gap <= f.distance.range && p.rangeCooldown == 0 && p.shots.Count == 0
+                     && roll < (f.ranged ? .92 : .44))
+                Plan(p, "e");
+            else if (gap > reach - 6)
+            {
+                mind.held = new InputFrame { right = forward, left = !forward };
+                var approach = mind.held;
+                approach.dash = gap > 270 && roll < style.rush && p.dashCooldown == 0;
+                return approach;
+            }
+            else if (!punish && gap < style.space && roll > style.attack &&
+                     (p.guard < 35 || mind.strain > 4 || f.ranged))
+                return mind.held = new InputFrame { left = forward, right = !forward };
+            else
+            {
+                // Choose among reachable techniques, favour quick interruptions
+                // under pressure and heavier blows against depleted guards.
+                char key = 'a';
+                double best = -1;
+                foreach (char k in "asd")
+                {
+                    Move move = f.normals.Get(k);
+                    if (gap > move.range) continue;
+                    double score = move.damage * (punish ? 1.5 : 1) +
+                        (move.type == "blunt" ? other.armor * other.fighter.stats.armor * .0004 : 0)
+                        + random.NextDouble()*7 - move.hit*(threat ? .9 : .25);
+                    if (score > best) { best = score; key = k; }
+                }
+                string sequence = key.ToString();
+                Combo combo = f.combos[random.Next(2)];
+                if (gap <= f.normals.Get(combo.keys[0]).range && mind.strain < 6 &&
+                    random.NextDouble() < skill * (punish ? .85 : .42))
+                    sequence = combo.keys;
+                Plan(p, sequence);
+            }
+            mind.strain = Math.Min(10f, mind.strain + (1.5f + p.buttons.Count*.45f)/f.endurance);
+            return mind.held;
+        }
         int regenerate,trainingTime;
         public struct ContactReport
         {
@@ -256,7 +341,7 @@ namespace Gladiators
                 Animate(left); Animate(right);
                 return;
             }
-            ticksRemaining--;
+            if (!simulation) ticksRemaining--;
             if (ticksRemaining == 0 || left.hp <= 0 || right.hp <= 0)
             {
                 finished = true;
@@ -971,7 +1056,7 @@ namespace Gladiators
             else
             {
                 p.clip = 0;
-                p.phase = ((training ? trainingTime : RoundTicks - ticksRemaining) % 120) / 120f;
+                p.phase = ((training ? trainingTime : simulation ? filmTick : RoundTicks - ticksRemaining) % 120) / 120f;
             }
         }
     }

@@ -11,6 +11,7 @@ namespace Gladiators
         struct Split {
             internal int a,b,source;
             internal float bulge;
+            internal bool smoothSource;
         }
         struct Feature {
             internal int vertex;
@@ -266,12 +267,21 @@ namespace Gladiators
                 float agreement=Vector3.Dot(normal[u],normal[v]);
                 float sag=.125f*Vector3.Dot(d,normal[v]-normal[u])*Ramp(.23f,.83f,agreement);
                 float limit=head?.00185f:arm?.0031f:.0044f;
+                bool smoothSource=false;
                 if(!physical.TryGetValue(shape,out int source)){
                     source=next;
                     physical.Add(shape,next);
                     if(a!=u||b!=v||d.sqrMagnitude>.014f)sag=0;
+                }else if(u!=v){
+                    // Match physical endpoints even when the UV island has
+                    // reversed edge order. A crease must remain a crease.
+                    var first=extra[source-n];
+                    bool forward=welded[first.a]==u;
+                    int matchA=forward?first.a:first.b,matchB=forward?first.b:first.a;
+                    smoothSource=Vector3.Dot(normal[a],normal[matchA])>.995f&&
+                        Vector3.Dot(normal[b],normal[matchB])>.995f;
                 }
-                extra.Add(new Split{a=a,b=b,source=source,bulge=Mathf.Clamp(sag,-limit,limit)});
+                extra.Add(new Split{a=a,b=b,source=source,bulge=Mathf.Clamp(sag,-limit,limit),smoothSource=smoothSource});
                 edges.Add(key,next);
                 return next;
             }
@@ -315,16 +325,39 @@ namespace Gladiators
             refined.SetTriangles(faces,0,false);
             refined.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
         }
+        // A collapsed captured frame cannot define a stable cuff-space
+        // inverse. Only skip the optional tuck, not the underlying skin.
+        static bool CuffFrameUsable(Matrix4x4 frame){
+            for(int row=0;row<4;row++)for(int col=0;col<4;col++){
+                float v=frame[row,col];
+                if(float.IsNaN(v)||float.IsInfinity(v))return false;
+            }
+            var x=frame.MultiplyVector(Vector3.right);
+            var y=frame.MultiplyVector(Vector3.up);
+            var z=frame.MultiplyVector(Vector3.forward);
+            float a=x.magnitude,b=y.magnitude,c=z.magnitude;
+            if(a<.0001f||b<.0001f||c<.0001f||a>100f||b>100f||c>100f)return false;
+            float volume=Mathf.Abs(Vector3.Dot(Vector3.Cross(x/a,y/b),z/c));
+            return volume>.001f;
+        }
         void ResolveSurface(){
             int n=points.Length;
             Array.Copy(points,surfacePoints,n);Array.Copy(normals,surfaceNormals,n);
             // Tuck the open end of the sleeve inside the fitted bracer.
             // Work in the actual hand frame, including pronation on a cut.
             Matrix4x4 left=pose[bones],right=pose[bones+1];
-            var invLeft=left.inverse;var invRight=right.inverse;
+            bool leftUsable=CuffFrameUsable(left),rightUsable=CuffFrameUsable(right);
+            var invLeft=leftUsable?left.inverse:Matrix4x4.identity;
+            var invRight=rightUsable?right.inverse:Matrix4x4.identity;
+            // An unusable inverse cannot be applied to any wrist vertex.
+            leftUsable=leftUsable&&CuffFrameUsable(invLeft);
+            rightUsable=rightUsable&&CuffFrameUsable(invRight);
+            var leftToNormal=left.transpose;var rightToNormal=right.transpose;
+            var leftFromNormal=invLeft.transpose;var rightFromNormal=invRight.transpose;
             foreach(int i in wrists){
                 if(gear.RifleActive)continue;
                 bool l=rest[i].x>0;
+                if(l?!leftUsable:!rightUsable)continue;
                 Vector3 p=(l?invLeft:invRight).MultiplyPoint3x4(points[i]);
                 float radial=Mathf.Sqrt(p.x*p.x+p.y*p.y);
                 float fit=Ramp(.116f,.077f,p.z)*Ramp(-.026f,.018f,p.z)*Ramp(.093f,.061f,radial);
@@ -333,12 +366,27 @@ namespace Gladiators
                 float scale=Mathf.Lerp(1,Mathf.Min(1,radius/Mathf.Max(.0001f,radial)),fit);
                 p.x*=scale;p.y*=scale;
                 var delta=(l?left:right).MultiplyPoint3x4(p)-points[i];
-                surfacePoints[i]+=Vector3.ClampMagnitude(delta,.007f);
+                var applied=Vector3.ClampMagnitude(delta,.007f);
+                surfacePoints[i]+=applied;
+                // Follow the final cuff tuck in lighting as well as position.
+                // Use the actual, capped displacement to estimate local radial
+                // compression, and transform only the displayed normal.
+                if(radial>.0001f&&applied.sqrMagnitude>1e-10f){
+                    var fitted=(l?invLeft:invRight).MultiplyPoint3x4(surfacePoints[i]);
+                    float actual=Mathf.Clamp(Mathf.Sqrt(fitted.x*fitted.x+fitted.y*fitted.y)/radial,.2f,1);
+                    var before=surfaceNormals[i];
+                    var local=(l?leftToNormal:rightToNormal).MultiplyVector(before);
+                    local.x/=actual;local.y/=actual;
+                    surfaceNormals[i]=PoseNormal((l?leftFromNormal:rightFromNormal).MultiplyVector(local),before);
+                }
             }
             for(int j=0;j<splits.Length;j++){
                 var e=splits[j];int i=n+j;
                 var axis=(normals[e.a]+normals[e.b]).normalized;
-                surfaceNormals[i]=axis.sqrMagnitude>.01f?axis:normals[e.a];
+                // The display endpoints may already have corrected cuff
+                // normals. Interpolate those for shading, while keeping the
+                // original control-cage axis for the authored bulge position.
+                surfaceNormals[i]=PoseNormal(surfaceNormals[e.a]+surfaceNormals[e.b],surfaceNormals[e.a]);
                 surfacePoints[i]=e.source==i?(surfacePoints[e.a]+surfacePoints[e.b])*.5f+axis*e.bulge:surfacePoints[e.source];
             }
             PoseShell();
@@ -346,10 +394,18 @@ namespace Gladiators
             if(dynamicPose)head=skull*head;
             foreach(var f in features){
                 surfacePoints[f.vertex]+=head.MultiplyVector(f.offset+f.blink*eyelids);
-                surfaceNormals[f.vertex]=(surfaceNormals[f.vertex]+head.MultiplyVector(f.normalDelta)).normalized;
+                var before=surfaceNormals[f.vertex];
+                surfaceNormals[f.vertex]=PoseNormal(before+head.MultiplyVector(f.normalDelta),before);
             }
             foreach(var pair in seams)surfacePoints[pair.x]=surfacePoints[pair.y];
-            for(int i=0;i<splits.Length;i++)if(splits[i].source!=n+i)surfacePoints[n+i]=surfacePoints[splits[i].source];
+            for(int i=0;i<splits.Length;i++){
+                var e=splits[i];
+                if(e.source==n+i)continue;
+                surfacePoints[n+i]=surfacePoints[e.source];
+                // Shell and facial feature corrections happen after the split
+                // interpolation. Share the final shading only on smooth seams.
+                if(e.smoothSource)surfaceNormals[n+i]=surfaceNormals[e.source];
+            }
         }
     }
 }

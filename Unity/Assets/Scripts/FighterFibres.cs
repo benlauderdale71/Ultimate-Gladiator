@@ -134,9 +134,12 @@ namespace Gladiators
             float dt=skinDelta;
             var step=root-lastRoot;
             lastRoot=root;
-            if(!trackingHair||!engaged||dt<=0||dt>.1f||step.sqrMagnitude>.0225f){
+            if(!trackingHair||!engaged||dt>.1f||step.sqrMagnitude>.0225f){
                 trackingHair=engaged;hairDrift=hairSpeed=Vector3.zero;return;
             }
+            // A presentation pause/hit-stop freezes existing hair momentum.
+            // Resetting the spring every zero-time frame made the locks snap straight.
+            if(dt<=0)return;
             // Integrate the free end in head-relative space. Use substeps
             // to keep the damped spring stable on slower frames.
             int count=Mathf.CeilToInt(dt*120);
@@ -146,7 +149,15 @@ namespace Gladiators
                 hairSpeed-=(hairDrift*414+hairSpeed*26)*h;
                 hairDrift+=hairSpeed*h;
             }
-            hairDrift=Vector3.ClampMagnitude(hairDrift,.048f);
+            const float limit=.048f;
+            if(hairDrift.sqrMagnitude>limit*limit){
+                var outward=hairDrift.normalized;
+                hairDrift=outward*limit;
+                // Remove only velocity trying to push beyond the physical limit.
+                // Tangential motion and inward spring release remain smooth.
+                float escape=Vector3.Dot(hairSpeed,outward);
+                if(escape>0)hairSpeed-=outward*escape;
+            }
         }
         void Comb(int flash){
             if(!hair||!hair.enabled)return;
@@ -168,7 +179,9 @@ namespace Gladiators
                 float wave=Mathf.Sin(p[i+8]+time*2.88f),bend=p[i+7]+.055f*wave+wind;
                 bool fur=p[i+10]>.5f;
                 var pos=follicle[a]*s+follicle[b]*t+follicle[c]*h;
-                var nn=roots[a]*s+roots[b]*t+roots[c]*h;
+                // Barycentric normals shorten across curved follicles. Keep the
+                // authored lift and root seating in metric units.
+                var nn=PoseNormal(roots[a]*s+roots[b]*t+roots[c]*h,roots[a]);
                 var span=side*p[i+9];
                 // A long lock trails the moving head more than a short tuft.
                 bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);
@@ -187,7 +200,7 @@ namespace Gladiators
                         tilt+=.18f*Mathf.Sin(group)+.056f*Mathf.Sin(group*3.19f);
                         tilt+=.05f*Mathf.Cos(group*1.7f)*wave;
                         // Let the chin locks clear the crest of the braid.
-                        nn=Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f).normalized;
+                        nn=PoseNormal(Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f),nn);
                     }
                     Vector3 rootOffset=nn*.00034f;
                     Vector3 pointing=(side*tilt-vertical*(brow?.13f:1)).normalized;
@@ -201,7 +214,16 @@ namespace Gladiators
                         float outwards=Mathf.Clamp((rx-part)*62,-1,1);
                         var strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.Rig==13?.8f:-.76f);
                         if(cropped)strand=side*Mathf.Sin(p[i+8])+vertical*Mathf.Cos(p[i+8]);
-                        pointing=Vector3.ProjectOnPlane(strand,nn).normalized;
+                        var tangent=Vector3.ProjectOnPlane(strand,nn);
+                        // On the curved scalp a groom direction can align with
+                        // its normal. Choose a valid head-relative tangent
+                        // rather than collapse both widths of the ribbon.
+                        if(tangent.sqrMagnitude<=1e-10f){
+                            var lateral=Vector3.ProjectOnPlane(side,nn);
+                            var upright=Vector3.ProjectOnPlane(vertical,nn);
+                            tangent=lateral.sqrMagnitude>upright.sqrMagnitude?lateral:upright;
+                        }
+                        pointing=tangent.normalized;
                         span=Vector3.Cross(pointing,nn).normalized*p[i+9]*(cropped?1.23f:.84f);
                         mid=start+len*(pointing*.53f+nn*(cropped?.51f:.16f))+span*(wave+flow*.42f);
                         locks[j]=start-span;locks[j+1]=start+span;
