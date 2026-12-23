@@ -266,7 +266,7 @@ namespace Gladiators
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
             #if UNITY_STANDALONE && !UNITY_EDITOR
             if(duel!=null&&Press(KeyCode.F10)){
-                grade=1;ApplyQuality();
+                grade=inFilm?3:1;ApplyQuality();
                 Screen.SetResolution(3840,2160,FullScreenMode.FullScreenWindow);
             }
 #endif
@@ -278,8 +278,8 @@ namespace Gladiators
             }
             if(Press(KeyCode.O)){grade=grade==1?3:grade==3?2:grade==2?0:1;ApplyQuality();}
             if(Press(KeyCode.F12)){grade=grade==3?0:3;ApplyQuality();}
-            if(Press(KeyCode.C)&&!paused)capture=!capture;
-            if(Press(KeyCode.G)){armory=false;illustrated=!illustrated;}
+            if(!inFilm&&Press(KeyCode.C)&&!paused)capture=!capture;
+            if(!inFilm&&Press(KeyCode.G)){armory=false;illustrated=!illustrated;}
             if(duel==null||practice||paused){
                 bool previous=Press(KeyCode.Comma);
                 if(previous||Press(KeyCode.J))CycleVenue(previous?-1:1);
@@ -363,7 +363,8 @@ namespace Gladiators
             if(duel!=null&&duel.simulation){
                 // Ease into the final blow, then let the body settle in real time.
                 float tempo=duel.finished?Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,(105-result)/40f)):
-                    intro>0?1f:.84f;
+                    intro>0?1f:.92f;
+                if(!duel.finished&&inFilm)tempo*=BeatTempo();
                 if(!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){
                     var strike=duel.left.attack??duel.right.attack;
                     if(strike!=null)tempo-=.23f*Mathf.Clamp01(1-Mathf.Abs(strike.hit-strike.age)/8f);

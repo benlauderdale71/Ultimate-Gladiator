@@ -28,9 +28,9 @@ const windows=[
 ]
 const assignments=windows.flat().filter(Boolean).map(v=>v.split(' ')[0])
 if(new Set(assignments).size!==57)throw Error('Every melee slot requires a separate source recording')
-function bake(read){
- const out=Array(60).fill(null),sources=new Map()
- windows.flat().forEach((key,index)=>{
+function bake(read,layout=windows.flat()){
+ const out=Array(layout.length).fill(null),sources=new Map()
+ layout.forEach((key,index)=>{
   if(!key)return
   const [id,beat,limb]=key.split(' ')
   if(!sources.has(id))sources.set(id,[])
@@ -76,7 +76,7 @@ function bake(read){
  return out.flatMap(a=>a||Array(33*35).fill(0))
 }
 
-module.exports={windows}
+module.exports={windows,bake}
 if(require.main!==module)return
 const {decode}=require('./BakeCapture.cjs')
 const source=process.argv[2]

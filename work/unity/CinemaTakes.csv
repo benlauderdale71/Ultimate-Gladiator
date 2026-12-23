@@ -1,0 +1,457 @@
+slot,number,fighter,action,move,family,source,center120Hz,limb
+0,1,Spartan,A,Shield,hand,14_01,610,L
+0,1,Spartan,S,Boot,leg,86_06,6526,F
+0,1,Spartan,D,Spear,thrust,144_18,2872,L
+0,1,Spartan,G,guard,defend,144_08,2827,L
+1,17,Samurai,A,Check,hand,13_17,3463,L
+1,17,Samurai,S,Kick,leg,86_06,6763,F
+1,17,Samurai,D,Katana,cut,02_08,647,L
+1,17,Samurai,G,guard,defend,76_03,1027,L
+2,71,Navy SEAL,A,Check,hand,135_02,2650,R
+2,71,Navy SEAL,S,Kick,leg,144_10,976,G
+2,71,Navy SEAL,D,Knife,thrust,144_12,505,L
+2,71,Navy SEAL,G,guard,defend,144_07,1882,R
+3,13,Viking Berserker,A,Shield,hand,144_20,580,R
+3,13,Viking Berserker,S,Boot,leg,141_14,424,F
+3,13,Viking Berserker,D,Axe,cut,02_07,2024,L
+3,13,Viking Berserker,G,guard,defend,144_08,151,R
+4,19,Mongol Warrior,A,Shield,hand,144_14,1825,L
+4,19,Mongol Warrior,S,Kick,leg,135_07,1126,G
+4,19,Mongol Warrior,D,Saber,cut,02_08,1283,R
+4,19,Mongol Warrior,G,guard,defend,144_08,709,L
+5,14,Crusader Knight,A,Bump,hand,15_13,6232,L
+5,14,Crusader Knight,S,Kick,leg,144_06,1414,F
+5,14,Crusader Knight,D,Sword,cut,02_08,455,R
+5,14,Crusader Knight,G,guard,defend,144_07,1159,L
+6,3,Roman Legionary,A,Bash,hand,17_10,1474,L
+6,3,Roman Legionary,S,Knee,leg,143_24,466,F
+6,3,Roman Legionary,D,Gladius,thrust,14_03,3265,L
+6,3,Roman Legionary,G,guard,defend,76_03,928,R
+7,36,Zulu Warrior,A,Bash,hand,13_18,1447,R
+7,36,Zulu Warrior,S,Knee,leg,144_09,160,G
+7,36,Zulu Warrior,D,Spear,thrust,144_11,556,L
+7,36,Zulu Warrior,G,guard,defend,135_10,421,R
+8,21,Rajput Warrior,A,Feint,hand,135_01,2083,R
+8,21,Rajput Warrior,S,Bash,hand,144_14,553,L
+8,21,Rajput Warrior,D,Talwar,cut,02_09,65,R
+8,21,Rajput Warrior,G,guard,defend,144_08,1183,L
+9,5,Persian Immortal,A,Check,hand,13_17,1081,R
+9,5,Persian Immortal,S,Kick,leg,86_01,3349,F
+9,5,Persian Immortal,D,Spear,thrust,144_12,745,L
+9,5,Persian Immortal,G,guard,defend,144_27,2155,R
+10,27,Aztec Jaguar Warrior,A,Bump,hand,13_17,2224,R
+10,27,Aztec Jaguar Warrior,S,Reach,hand,80_10,460,L
+10,27,Aztec Jaguar Warrior,D,Club,cut,02_07,1598,R
+10,27,Aztec Jaguar Warrior,G,guard,defend,144_27,1441,R
+11,34,Māori Warrior,A,Tap,hand,14_01,5173,R
+11,34,Māori Warrior,S,Punch,hand,14_02,2026,R
+11,34,Māori Warrior,D,Taiaha,cut,02_08,539,R
+11,34,Māori Warrior,G,guard,defend,144_08,1648,L
+12,20,Mamluk Warrior,A,Check,hand,144_21,901,R
+12,20,Mamluk Warrior,S,Punch,hand,144_20,448,R
+12,20,Mamluk Warrior,D,Saber,cut,02_09,887,R
+12,20,Mamluk Warrior,G,guard,defend,144_26,1060,R
+13,23,Scottish Highlander,A,Bump,hand,17_10,238,R
+13,23,Scottish Highlander,S,Swing,hand,15_13,8461,L
+13,23,Scottish Highlander,D,Blade,cut,02_08,1046,R
+13,23,Scottish Highlander,G,guard,defend,144_26,1729,R
+14,25,Chinese Imperial Guard,A,Check,hand,144_20,1963,R
+14,25,Chinese Imperial Guard,S,Reach,hand,144_13,232,L
+14,25,Chinese Imperial Guard,D,Dao,cut,02_08,962,L
+14,25,Chinese Imperial Guard,G,guard,defend,135_10,244,L
+15,26,Ottoman Janissary,A,Tap,hand,14_03,3523,L
+15,26,Ottoman Janissary,S,Kick,leg,86_06,3793,F
+15,26,Ottoman Janissary,D,Blade,cut,02_07,1220,R
+15,26,Ottoman Janissary,G,guard,defend,144_08,403,R
+16,40,French Musketeer,A,Feint,hand,144_14,1030,L
+16,40,French Musketeer,S,Step,hand,144_13,436,L
+16,40,French Musketeer,D,Rapier,thrust,144_11,2200,L
+16,40,French Musketeer,G,guard,defend,76_02,220,L
+17,101,Nubian Spearman,A,Bash,hand,13_17,1429,R
+17,101,Nubian Spearman,S,Kick,leg,135_11,1849,G
+17,101,Nubian Spearman,D,Spear,thrust,144_18,2203,R
+17,101,Nubian Spearman,G,guard,defend,76_04,166,L
+18,102,Onna-bugeisha,A,Tap,hand,144_21,1261,R
+18,102,Onna-bugeisha,S,Kick,leg,144_05,784,F
+18,102,Onna-bugeisha,D,Sweep,cut,02_09,971,L
+18,102,Onna-bugeisha,G,guard,defend,76_03,592,L
+19,38,Dahomey Agojie,A,Tap,hand,143_23,229,L
+19,38,Dahomey Agojie,S,Kick,leg,144_06,1678,F
+19,38,Dahomey Agojie,D,Blade,cut,02_07,167,R
+19,38,Dahomey Agojie,G,guard,defend,144_26,124,R
+20,2,Athenian Hoplite,A,Shield,hand,144_21,1378,R
+20,2,Athenian Hoplite,S,Boot,leg,144_10,181,G
+20,2,Athenian Hoplite,D,Spear,thrust,144_17,310,L
+20,2,Athenian Hoplite,G,guard,defend,135_05,2350,L
+21,4,Roman Gladiator,A,Bash,hand,13_17,4447,L
+21,4,Roman Gladiator,S,Knee,leg,74_05,184,F
+21,4,Roman Gladiator,D,Gladius,thrust,144_11,1006,L
+21,4,Roman Gladiator,G,guard,defend,135_05,1657,L
+22,6,Egyptian Medjay,A,Bash,hand,17_10,2104,R
+22,6,Egyptian Medjay,S,Kick,leg,135_07,445,G
+22,6,Egyptian Medjay,D,Spear,thrust,144_18,1375,R
+22,6,Egyptian Medjay,G,guard,defend,144_08,490,L
+23,7,Macedonian Phalangite,A,Check,hand,79_08,232,R
+23,7,Macedonian Phalangite,S,Kick,leg,144_10,436,G
+23,7,Macedonian Phalangite,D,Spear,thrust,144_18,1729,R
+23,7,Macedonian Phalangite,G,guard,defend,144_08,616,R
+24,8,Carthaginian Warrior,A,Shield,hand,14_02,5146,L
+24,8,Carthaginian Warrior,S,Boot,leg,74_04,172,F
+24,8,Carthaginian Warrior,D,Spear,thrust,144_18,2623,L
+24,8,Carthaginian Warrior,G,guard,defend,144_07,1279,L
+25,9,Celtic Warrior,A,Shield,hand,14_01,337,R
+25,9,Celtic Warrior,S,Boot,leg,144_05,145,F
+25,9,Celtic Warrior,D,Axe,cut,02_09,503,R
+25,9,Celtic Warrior,G,guard,defend,135_05,1045,R
+26,10,Assyrian Warrior,A,Check,hand,144_13,1507,L
+26,10,Assyrian Warrior,S,Kick,leg,144_09,1438,G
+26,10,Assyrian Warrior,D,Spear,thrust,144_18,2539,R
+26,10,Assyrian Warrior,G,guard,defend,144_07,1597,L
+27,11,Scythian Warrior,A,Shield,hand,144_21,610,R
+27,11,Scythian Warrior,S,Kick,leg,144_09,2227,G
+27,11,Scythian Warrior,D,Saber,cut,02_07,1706,L
+27,11,Scythian Warrior,G,guard,defend,144_08,1993,L
+28,12,Thracian Warrior,A,Feint,hand,14_01,2170,R
+28,12,Thracian Warrior,S,Bash,hand,80_10,676,R
+28,12,Thracian Warrior,D,Talwar,cut,02_07,1115,R
+28,12,Thracian Warrior,G,guard,defend,144_07,1798,L
+29,15,Knights Templar,A,Bump,hand,14_03,2848,L
+29,15,Knights Templar,S,Kick,leg,144_06,2239,F
+29,15,Knights Templar,D,Sword,cut,02_07,1790,R
+29,15,Knights Templar,G,guard,defend,144_08,1543,L
+30,16,Teutonic Knight,A,Bump,hand,144_20,199,R
+30,16,Teutonic Knight,S,Kick,leg,144_05,1639,F
+30,16,Teutonic Knight,D,Sword,cut,02_07,1514,R
+30,16,Teutonic Knight,G,guard,defend,144_08,922,R
+31,18,Ninja,A,Check,hand,144_21,1021,R
+31,18,Ninja,S,Kick,leg,143_24,298,G
+31,18,Ninja,D,Katana,cut,02_07,1889,L
+31,18,Ninja,G,guard,defend,144_26,874,R
+32,22,Varangian Guard,A,Shield,hand,144_20,1528,R
+32,22,Varangian Guard,S,Boot,leg,144_06,229,F
+32,22,Varangian Guard,D,Axe,cut,02_08,149,R
+32,22,Varangian Guard,G,guard,defend,76_02,541,L
+33,24,English Billman,A,Bump,hand,135_06,565,R
+33,24,English Billman,S,Kick,leg,144_06,2494,F
+33,24,English Billman,D,Sword,cut,02_09,290,L
+33,24,English Billman,G,guard,defend,144_08,1303,L
+34,28,Aztec Eagle Warrior,A,Bump,hand,14_02,4699,R
+34,28,Aztec Eagle Warrior,S,Reach,hand,143_23,511,R
+34,28,Aztec Eagle Warrior,D,Club,cut,02_09,386,R
+34,28,Aztec Eagle Warrior,G,guard,defend,135_10,604,L
+35,29,Inca Warrior,A,Bump,hand,14_01,4678,R
+35,29,Inca Warrior,S,Reach,hand,15_13,7018,L
+35,29,Inca Warrior,D,Club,cut,02_08,233,L
+35,29,Inca Warrior,G,guard,defend,76_02,316,L
+36,30,Maya Warrior,A,Bash,hand,144_14,685,L
+36,30,Maya Warrior,S,Kick,leg,144_09,2770,G
+36,30,Maya Warrior,D,Spear,thrust,144_11,1180,L
+36,30,Maya Warrior,G,guard,defend,144_07,406,L
+37,31,Apache Warrior,A,Bash,hand,15_13,7426,L
+37,31,Apache Warrior,S,Kick,leg,113_13,988,F
+37,31,Apache Warrior,D,Spear,thrust,144_17,895,R
+37,31,Apache Warrior,G,guard,defend,144_08,2488,L
+38,32,Comanche Warrior,A,Bash,hand,14_03,5200,R
+38,32,Comanche Warrior,S,Knee,leg,143_24,142,G
+38,32,Comanche Warrior,D,Spear,thrust,135_06,298,L
+38,32,Comanche Warrior,G,guard,defend,135_05,556,R
+39,33,Lakota Warrior,A,Bash,hand,15_13,6385,L
+39,33,Lakota Warrior,S,Kick,leg,144_05,358,F
+39,33,Lakota Warrior,D,Spear,thrust,144_11,3040,L
+39,33,Lakota Warrior,G,guard,defend,135_10,790,R
+40,35,Hawaiian Koa Warrior,A,Tap,hand,80_10,334,L
+40,35,Hawaiian Koa Warrior,S,Punch,hand,14_02,3388,R
+40,35,Hawaiian Koa Warrior,D,Taiaha,cut,02_07,725,L
+40,35,Hawaiian Koa Warrior,G,guard,defend,144_26,391,R
+41,37,Maasai Warrior,A,Bash,hand,15_13,361,R
+41,37,Maasai Warrior,S,Knee,leg,144_05,1438,F
+41,37,Maasai Warrior,D,Spear,thrust,13_17,2056,L
+41,37,Maasai Warrior,G,guard,defend,144_07,610,L
+42,39,Spanish Conquistador,A,Feint,hand,15_13,2530,R
+42,39,Spanish Conquistador,S,Step,hand,14_01,5338,L
+42,39,Spanish Conquistador,D,Rapier,thrust,144_12,2425,L
+42,39,Spanish Conquistador,G,guard,defend,144_26,1258,R
+43,41,Polish Winged Hussar,A,Feint,hand,14_03,868,R
+43,41,Polish Winged Hussar,S,Bash,hand,144_21,1618,R
+43,41,Polish Winged Hussar,D,Talwar,cut,02_07,989,L
+43,41,Polish Winged Hussar,G,guard,defend,144_27,997,R
+44,42,Swiss Guard,A,Bump,hand,14_03,3757,R
+44,42,Swiss Guard,S,Kick,leg,144_09,901,G
+44,42,Swiss Guard,D,Sword,cut,02_07,2108,R
+44,42,Swiss Guard,G,guard,defend,144_27,2392,L
+45,43,Caribbean Pirate,A,Tap,hand,14_01,1360,R
+45,43,Caribbean Pirate,S,Kick,leg,144_06,3010,F
+45,43,Caribbean Pirate,D,Blade,cut,02_09,782,R
+45,43,Caribbean Pirate,G,guard,defend,76_04,256,L
+46,44,Cossack,A,Check,hand,14_02,5251,R
+46,44,Cossack,S,Punch,hand,13_18,937,L
+46,44,Cossack,D,Saber,cut,02_07,884,R
+46,44,Cossack,G,guard,defend,144_27,799,R
+47,45,American Gunslinger,A,Tap,hand,79_08,379,R
+47,45,American Gunslinger,S,Kick,leg,90_07,670,F
+47,45,American Gunslinger,D,Blade,cut,02_07,410,R
+47,45,American Gunslinger,G,guard,defend,135_10,1201,R
+48,46,American Revolutionary Soldier,A,Feint,hand,144_21,382,R
+48,46,American Revolutionary Soldier,S,Step,hand,14_02,796,R
+48,46,American Revolutionary Soldier,D,Rapier,thrust,144_11,1594,L
+48,46,American Revolutionary Soldier,G,guard,defend,76_03,298,L
+49,47,British Redcoat,A,Feint,hand,144_20,718,R
+49,47,British Redcoat,S,Step,hand,15_13,2752,R
+49,47,British Redcoat,D,Rapier,thrust,144_18,1171,R
+49,47,British Redcoat,G,guard,defend,144_07,313,L
+50,48,Napoleonic Imperial Guard,A,Feint,hand,13_18,133,R
+50,48,Napoleonic Imperial Guard,S,Step,hand,144_20,325,R
+50,48,Napoleonic Imperial Guard,D,Rapier,thrust,144_11,1432,L
+50,48,Napoleonic Imperial Guard,G,guard,defend,144_26,1528,R
+51,49,Shaolin Monk,A,Palm,hand,144_14,889,L
+51,49,Shaolin Monk,S,Check,hand,14_01,3097,R
+51,49,Shaolin Monk,D,Punch,hand,144_20,1771,R
+51,49,Shaolin Monk,G,guard,defend,144_07,958,L
+52,50,Muay Thai Fighter,A,Jab,hand,14_03,2068,R
+52,50,Muay Thai Fighter,S,Knee,leg,111_19,715,F
+52,50,Muay Thai Fighter,D,Cross,hand,13_17,3370,R
+52,50,Muay Thai Fighter,G,guard,defend,144_26,478,R
+53,51,Sumo Wrestler,A,Palm,hand,15_13,8686,L
+53,51,Sumo Wrestler,S,Shove,hand,14_03,466,L
+53,51,Sumo Wrestler,D,Forearm,hand,13_18,298,R
+53,51,Sumo Wrestler,G,guard,defend,76_02,1021,R
+54,52,Judo Master,A,Grip,hand,144_20,976,R
+54,52,Judo Master,S,Pull,hand,14_03,5395,L
+54,52,Judo Master,D,Check,hand,13_18,2881,L
+54,52,Judo Master,G,guard,defend,76_02,1105,R
+55,53,Karate Master,A,Jab,hand,13_18,1756,L
+55,53,Karate Master,S,Kick,leg,144_06,3313,F
+55,53,Karate Master,D,Reverse punch,hand,14_02,4966,R
+55,53,Karate Master,G,guard,defend,144_27,451,R
+56,54,Brazilian Jiu-Jitsu Fighter,A,Frame,hand,144_14,1519,L
+56,54,Brazilian Jiu-Jitsu Fighter,S,Pull,hand,144_13,1654,L
+56,54,Brazilian Jiu-Jitsu Fighter,D,Clinch,hand,80_10,211,L
+56,54,Brazilian Jiu-Jitsu Fighter,G,guard,defend,76_02,772,R
+57,55,Capoeira Fighter,A,Feint,hand,79_08,139,L
+57,55,Capoeira Fighter,S,Kick,leg,90_05,247,F
+57,55,Capoeira Fighter,D,Palm,hand,144_20,1654,R
+57,55,Capoeira Fighter,G,guard,defend,144_26,2047,R
+58,56,Taekwondo Master,A,Jab,hand,144_13,1360,L
+58,56,Taekwondo Master,S,Kick,leg,135_07,775,F
+58,56,Taekwondo Master,D,Punch,hand,13_17,643,R
+58,56,Taekwondo Master,G,guard,defend,135_10,1390,L
+59,57,Pankration Fighter,A,Palm,hand,15_13,8926,L
+59,57,Pankration Fighter,S,Clinch,hand,14_01,3886,R
+59,57,Pankration Fighter,D,Cross,hand,13_17,364,L
+59,57,Pankration Fighter,G,guard,defend,144_07,2026,L
+60,58,Bare-Knuckle Boxer,A,Jab,hand,14_02,4369,R
+60,58,Bare-Knuckle Boxer,S,Hook,hand,14_01,3325,R
+60,58,Bare-Knuckle Boxer,D,Cross,hand,144_21,493,R
+60,58,Bare-Knuckle Boxer,G,guard,defend,144_27,1936,R
+61,59,Catch Wrestler,A,Frame,hand,15_13,3571,R
+61,59,Catch Wrestler,S,Pull,hand,17_10,817,R
+61,59,Catch Wrestler,D,Shove,hand,14_03,1126,L
+61,59,Catch Wrestler,G,guard,defend,144_26,3076,R
+62,60,Lethwei Fighter,A,Check,hand,14_02,3091,R
+62,60,Lethwei Fighter,S,Knee,leg,143_24,622,F
+62,60,Lethwei Fighter,D,Hook,hand,15_13,3724,R
+62,60,Lethwei Fighter,G,guard,defend,76_03,133,L
+63,61,WWI Doughboy,A,Check,hand,14_02,1594,L
+63,61,WWI Doughboy,S,Kick,leg,144_05,1027,F
+63,61,WWI Doughboy,D,Knife,thrust,144_12,2935,L
+63,61,WWI Doughboy,G,guard,defend,76_03,388,L
+64,62,British Tommy,A,Check,hand,144_13,583,L
+64,62,British Tommy,S,Kick,leg,144_06,1957,F
+64,62,British Tommy,D,Knife,thrust,144_11,1912,L
+64,62,British Tommy,G,guard,defend,144_07,118,L
+65,63,WWII Army Ranger,A,Check,hand,144_13,1738,R
+65,63,WWII Army Ranger,S,Kick,leg,144_10,2827,G
+65,63,WWII Army Ranger,D,Knife,thrust,15_13,2290,R
+65,63,WWII Army Ranger,G,guard,defend,144_27,2068,L
+66,64,WWII Marine Raider,A,Check,hand,14_02,3538,R
+66,64,WWII Marine Raider,S,Kick,leg,144_10,1759,G
+66,64,WWII Marine Raider,D,Knife,thrust,144_12,1210,L
+66,64,WWII Marine Raider,G,guard,defend,135_10,1756,L
+67,65,British Commando,A,Check,hand,14_01,4945,L
+67,65,British Commando,S,Kick,leg,144_10,2023,G
+67,65,British Commando,D,Knife,thrust,144_18,937,R
+67,65,British Commando,G,guard,defend,144_08,2266,L
+68,66,Soviet Red Army Soldier,A,Check,hand,144_13,712,L
+68,66,Soviet Red Army Soldier,S,Kick,leg,144_05,2497,F
+68,66,Soviet Red Army Soldier,D,Knife,thrust,144_17,2323,R
+68,66,Soviet Red Army Soldier,G,guard,defend,76_03,676,L
+69,67,German Fallschirmjäger,A,Check,hand,144_14,1168,L
+69,67,German Fallschirmjäger,S,Kick,leg,144_10,2293,G
+69,67,German Fallschirmjäger,D,Knife,thrust,144_17,1627,R
+69,67,German Fallschirmjäger,G,guard,defend,144_07,2143,L
+70,68,Japanese Imperial Soldier,A,Check,hand,17_10,622,L
+70,68,Japanese Imperial Soldier,S,Kick,leg,90_07,796,F
+70,68,Japanese Imperial Soldier,D,Knife,thrust,144_11,2632,L
+70,68,Japanese Imperial Soldier,G,guard,defend,144_27,1852,L
+71,69,French Resistance Fighter,A,Tap,hand,144_21,1489,R
+71,69,French Resistance Fighter,S,Kick,leg,135_11,886,F
+71,69,French Resistance Fighter,D,Blade,cut,02_07,263,R
+71,69,French Resistance Fighter,G,guard,defend,76_03,790,L
+72,70,Gurkha,A,Check,hand,14_02,3817,R
+72,70,Gurkha,S,Kick,leg,135_11,1576,G
+72,70,Gurkha,D,Knife,thrust,144_12,3097,L
+72,70,Gurkha,G,guard,defend,144_27,676,R
+73,72,Delta Force,A,Check,hand,14_01,3532,R
+73,72,Delta Force,S,Kick,leg,135_11,346,F
+73,72,Delta Force,D,Knife,thrust,144_12,901,L
+73,72,Delta Force,G,guard,defend,144_27,1213,R
+74,73,Green Beret,A,Check,hand,144_20,1417,R
+74,73,Green Beret,S,Kick,leg,86_06,3511,F
+74,73,Green Beret,D,Knife,thrust,144_11,3124,L
+74,73,Green Beret,G,guard,defend,144_07,718,L
+75,74,Army Ranger,A,Check,hand,17_10,2233,L
+75,74,Army Ranger,S,Kick,leg,144_10,1228,G
+75,74,Army Ranger,D,Knife,thrust,144_17,445,L
+75,74,Army Ranger,G,guard,defend,144_26,295,R
+76,75,Marine Raider,A,Check,hand,15_13,7561,L
+76,75,Marine Raider,S,Kick,leg,135_11,2131,G
+76,75,Marine Raider,D,Knife,thrust,144_17,1903,R
+76,75,Marine Raider,G,guard,defend,135_05,1237,L
+77,76,Air Force Pararescue,A,Check,hand,13_18,1552,R
+77,76,Air Force Pararescue,S,Kick,leg,144_06,919,F
+77,76,Air Force Pararescue,D,Knife,thrust,02_05,1202,R
+77,76,Air Force Pararescue,G,guard,defend,144_08,2350,R
+78,77,SAS,A,Check,hand,13_18,1270,R
+78,77,SAS,S,Kick,leg,135_11,610,F
+78,77,SAS,D,Knife,thrust,144_17,811,R
+78,77,SAS,G,guard,defend,135_05,127,R
+79,78,SBS,A,Check,hand,144_20,850,R
+79,78,SBS,S,Kick,leg,144_10,1495,G
+79,78,SBS,D,Knife,thrust,144_11,841,L
+79,78,SBS,G,guard,defend,135_10,976,L
+80,79,Spetsnaz,A,Check,hand,135_02,2362,R
+80,79,Spetsnaz,S,Kick,leg,144_09,634,G
+80,79,Spetsnaz,D,Knife,thrust,135_06,2002,L
+80,79,Spetsnaz,G,guard,defend,144_27,883,R
+81,80,GIGN,A,Check,hand,13_18,2119,L
+81,80,GIGN,S,Kick,leg,86_06,6268,F
+81,80,GIGN,D,Knife,thrust,144_18,646,R
+81,80,GIGN,G,guard,defend,135_05,1444,R
+82,81,GSG 9,A,Check,hand,15_13,3823,R
+82,81,GSG 9,S,Kick,leg,86_01,3937,F
+82,81,GSG 9,D,Knife,thrust,144_12,1579,L
+82,81,GSG 9,G,guard,defend,76_04,82,R
+83,82,JTF 2,A,Check,hand,143_23,424,L
+83,82,JTF 2,S,Kick,leg,144_10,2557,G
+83,82,JTF 2,D,Knife,thrust,144_18,814,R
+83,82,JTF 2,G,guard,defend,144_27,256,R
+84,83,SASR,A,Check,hand,144_14,295,L
+84,83,SASR,S,Kick,leg,135_11,1306,G
+84,83,SASR,D,Knife,thrust,144_12,2059,L
+84,83,SASR,G,guard,defend,76_02,676,R
+85,84,Sayeret Matkal,A,Check,hand,13_18,634,L
+85,84,Sayeret Matkal,S,Kick,leg,135_04,583,G
+85,84,Sayeret Matkal,D,Knife,thrust,144_18,2725,R
+85,84,Sayeret Matkal,G,guard,defend,144_26,688,R
+86,85,GROM,A,Check,hand,14_02,268,L
+86,85,GROM,S,Kick,leg,144_06,1162,F
+86,85,GROM,D,Knife,thrust,144_18,1519,R
+86,85,GROM,G,guard,defend,144_08,1078,L
+87,86,KSK,A,Check,hand,143_23,697,R
+87,86,KSK,S,Kick,leg,86_06,3253,F
+87,86,KSK,D,Knife,thrust,144_17,598,R
+87,86,KSK,G,guard,defend,144_07,511,L
+88,87,MARCOS,A,Check,hand,144_20,2050,L
+88,87,MARCOS,S,Kick,leg,144_09,3034,G
+88,87,MARCOS,D,Knife,thrust,144_12,292,L
+88,87,MARCOS,G,guard,defend,144_07,217,L
+89,88,Para SF,A,Check,hand,13_18,403,L
+89,88,Para SF,S,Kick,leg,144_05,1849,F
+89,88,Para SF,D,Knife,thrust,144_11,1315,L
+89,88,Para SF,G,guard,defend,144_27,361,R
+90,89,BOPE,A,Check,hand,144_15,892,L
+90,89,BOPE,S,Kick,leg,144_05,2266,F
+90,89,BOPE,D,Knife,thrust,144_12,1015,L
+90,89,BOPE,G,guard,defend,135_10,1573,R
+91,90,UDT/SEAL,A,Check,hand,14_02,2824,R
+91,90,UDT/SEAL,S,Kick,leg,144_10,694,G
+91,90,UDT/SEAL,D,Knife,thrust,144_12,640,L
+91,90,UDT/SEAL,G,guard,defend,144_08,265,L
+92,91,Special Forces Group,A,Check,hand,144_21,787,R
+92,91,Special Forces Group,S,Kick,leg,86_08,4594,F
+92,91,Special Forces Group,D,Knife,thrust,144_18,1906,R
+92,91,Special Forces Group,G,guard,defend,144_08,2662,L
+93,92,NZSAS,A,Check,hand,13_17,1762,R
+93,92,NZSAS,S,Kick,leg,144_05,562,F
+93,92,NZSAS,D,Knife,thrust,144_11,2929,L
+93,92,NZSAS,G,guard,defend,144_26,1861,R
+94,93,Kopassus,A,Check,hand,15_13,571,R
+94,93,Kopassus,S,Kick,leg,144_05,1237,F
+94,93,Kopassus,D,Knife,thrust,144_17,1504,R
+94,93,Kopassus,G,guard,defend,144_27,583,R
+95,94,COMSUBIN,A,Check,hand,144_21,262,R
+95,94,COMSUBIN,S,Kick,leg,141_14,259,F
+95,94,COMSUBIN,D,Knife,thrust,144_17,2461,R
+95,94,COMSUBIN,G,guard,defend,135_05,2254,L
+96,95,Jægerkorpset,A,Check,hand,14_03,4375,R
+96,95,Jægerkorpset,S,Kick,leg,135_07,121,F
+96,95,Jægerkorpset,D,Knife,thrust,02_05,1382,R
+96,95,Jægerkorpset,G,guard,defend,135_05,769,L
+97,96,FSK,A,Check,hand,13_17,1210,L
+97,96,FSK,S,Kick,leg,144_05,2056,F
+97,96,FSK,D,Knife,thrust,144_18,373,R
+97,96,FSK,G,guard,defend,76_03,490,L
+98,97,SOG,A,Check,hand,144_14,193,L
+98,97,SOG,S,Kick,leg,90_06,406,F
+98,97,SOG,D,Knife,thrust,144_11,280,L
+98,97,SOG,G,guard,defend,144_07,1693,L
+99,98,Special Forces Brigade,A,Check,hand,143_23,319,R
+99,98,Special Forces Brigade,S,Kick,leg,144_06,661,F
+99,98,Special Forces Brigade,D,Knife,thrust,14_01,3784,R
+99,98,Special Forces Brigade,G,guard,defend,144_27,2308,R
+100,99,Snow Leopard Commando Unit,A,Check,hand,13_17,2458,L
+100,99,Snow Leopard Commando Unit,S,Kick,leg,86_08,4324,F
+100,99,Snow Leopard Commando Unit,D,Knife,thrust,144_17,2176,R
+100,99,Snow Leopard Commando Unit,G,guard,defend,144_27,154,R
+101,100,Special Service Group,A,Check,hand,15_13,172,R
+101,100,Special Service Group,S,Kick,leg,135_04,814,F
+101,100,Special Service Group,D,Knife,thrust,135_02,1006,L
+101,100,Special Service Group,G,guard,defend,144_26,2527,R
+102,103,Cheyenne Warrior,A,Bash,hand,143_23,613,L
+102,103,Cheyenne Warrior,S,Kick,leg,74_06,181,F
+102,103,Cheyenne Warrior,D,Spear,thrust,02_05,1565,R
+102,103,Cheyenne Warrior,G,guard,defend,144_07,1390,L
+103,104,Kiowa Warrior,A,Bash,hand,143_23,67,L
+103,104,Kiowa Warrior,S,Knee,leg,144_09,1165,G
+103,104,Kiowa Warrior,D,Spear,thrust,144_17,1207,R
+103,104,Kiowa Warrior,G,guard,defend,144_26,787,R
+104,105,Shawnee Warrior,A,Tap,hand,135_01,1672,L
+104,105,Shawnee Warrior,S,Kick,leg,144_09,1981,G
+104,105,Shawnee Warrior,D,Blade,cut,02_08,347,L
+104,105,Shawnee Warrior,G,guard,defend,144_26,2236,R
+105,106,Mohawk Warrior,A,Tap,hand,13_18,1105,R
+105,106,Mohawk Warrior,S,Kick,leg,144_09,391,G
+105,106,Mohawk Warrior,D,Blade,cut,02_09,617,R
+105,106,Mohawk Warrior,G,guard,defend,76_02,400,L
+106,107,Cherokee Warrior,A,Tap,hand,144_14,1741,L
+106,107,Cherokee Warrior,S,Kick,leg,86_01,3643,F
+106,107,Cherokee Warrior,D,Blade,cut,02_09,149,R
+106,107,Cherokee Warrior,G,guard,defend,76_02,910,R
+107,108,Chickasaw Warrior,A,Tap,hand,14_01,1039,R
+107,108,Chickasaw Warrior,S,Kick,leg,135_04,376,F
+107,108,Chickasaw Warrior,D,Blade,cut,02_07,635,L
+107,108,Chickasaw Warrior,G,guard,defend,135_05,325,L
+108,109,Seminole Warrior,A,Tap,hand,13_17,3922,L
+108,109,Seminole Warrior,S,Kick,leg,144_09,2497,G
+108,109,Seminole Warrior,D,Blade,cut,02_08,809,L
+108,109,Seminole Warrior,G,guard,defend,144_26,2350,R
+109,110,Blackfeet Warrior,A,Bash,hand,13_17,2626,R
+109,110,Blackfeet Warrior,S,Knee,leg,74_03,229,F
+109,110,Blackfeet Warrior,D,Spear,thrust,144_12,2812,L
+109,110,Blackfeet Warrior,G,guard,defend,144_26,967,R
+110,111,Crow Warrior,A,Shield,hand,80_10,580,L
+110,111,Crow Warrior,S,Boot,leg,144_10,3094,G
+110,111,Crow Warrior,D,Axe,cut,02_07,512,R
+110,111,Crow Warrior,G,guard,defend,144_26,2443,R
+111,112,Pawnee Warrior,A,Tap,hand,14_03,5029,L
+111,112,Pawnee Warrior,S,Kick,leg,86_08,4066,F
+111,112,Pawnee Warrior,D,Blade,cut,02_08,1136,L
+111,112,Pawnee Warrior,G,guard,defend,144_26,589,R
+112,113,Osage Warrior,A,Tap,hand,14_01,175,R
+112,113,Osage Warrior,S,Kick,leg,144_06,2743,F
+112,113,Osage Warrior,D,Blade,cut,02_08,62,R
+112,113,Osage Warrior,G,guard,defend,144_07,826,L
+113,114,Nez Perce Warrior,A,Bash,hand,144_13,850,L
+113,114,Nez Perce Warrior,S,Kick,leg,144_09,1690,G
+113,114,Nez Perce Warrior,D,Spear,thrust,144_12,1933,L
+113,114,Nez Perce Warrior,G,guard,defend,144_08,829,L

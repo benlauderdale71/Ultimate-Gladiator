@@ -61,6 +61,7 @@
    // shadow camera. Half-vector widths account for microfacet variance.
    float4 _FieldSun,_FieldKey;
    float3 key10(){
+     if(unity_OrthoParams.w<.5)return normalize(mul((float3x3)UNITY_MATRIX_V,_FieldKey.xyz*float3(1,1,-1)));
      if(environment>3.5)return normalize(_FieldKey.xyz);
      if(studio>.5)return normalize(studio>1.5?float3(-.83,.26,.35):float3(-.73,.54,.53));
      if(environment>2.5)return normalize(float3(-.74,.84,.38));
@@ -85,6 +86,7 @@
      return fr*intensity/(1.0+.21*intensity);
    }
    float3 indirect10(float3 ray,float rough,float metal){
+     if(unity_OrthoParams.w<.5)ray=mul((float3x3)UNITY_MATRIX_I_V,ray);
      float sky=smoothstep(-.15-rough*.3,.21+rough*.5,ray.y);
      float3 c=lerp(float3(.12,.085,.056),float3(.32,.50,.77),sky);
      if(metal>.025&&reflectivity>.5){
@@ -108,6 +110,7 @@
      }
      if(studio>.5){key=studio>1.5?float3(1.51,1.09,.78):float3(1.31,1.28,1.24);fillTint=float3(.26,.42,.66);}
      float3 f=normalize(float3(-.73*sign(l.x),.48,.48));
+     if(unity_OrthoParams.w<.5)f=normalize(mul((float3x3)UNITY_MATRIX_V,float3(-.73*sign(_FieldKey.x),.48,-.48)));
      float3 t=axis-n*dot(n,axis);
      float alignment=smoothstep(.005,.20,dot(t,t));
      if(dot(t,t)<.005)t=cross(n,abs(n.y)<.8?float3(0.0,1.0,0.0):view10);
@@ -142,6 +145,7 @@
      float3 fres=f0+(max(f0,((float3)(1.0-r)))-f0)*fifth10(edge);
      col+=env*fres*(1.0-.58*r)*(.5+.5*shade)*(.31+.82*metal);
      float3 back=normalize(float3(-sign(l.x)*.77,.6,-.24));
+     if(unity_OrthoParams.w<.5)back=normalize(mul((float3x3)UNITY_MATRIX_V,float3(-sign(_FieldKey.x)*.77,.6,.24)));
      float kicker=pow(max(0.0,dot(n,back)),2.25);
      float3 accent=gate?float3(1.0,.368,.104):snow?float3(.46,.714,1.0):float3(1.0,.608,.253);
      if(armory>.5)accent=studio>1.5?float3(.43,.62,.98):float3(.51,.74,1.0);

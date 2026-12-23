@@ -161,52 +161,128 @@ namespace Gladiators
         public bool simulation;
         // A continuous bout. Each fighter commits to movement, a strike or a
         // recovery window. No button buffer, round clock, hit stop or super meter.
-        int filmTick;
+        int filmTick, exchangeLength, regroupAt;
         public int FilmFrame => filmTick;
         public float Axis { get; private set; }
         public int LastContact { get; private set; } = -100;
         public bool LeftStruck { get; private set; }
+        // Short combinations here describe the intended exchange, not a
+        // queue of guaranteed attacks. Lose the line, miss, or get checked
+        // and the fighter has to find another opening.
         sealed class Corner {
-            public float fatigue, hurtLeg, breath, slide;
-            public int wait, defend, counter, retreat, start, comboIndex, exchanges;
-            public string route="";
+            public float fatigue, hurtLeg, slide, pace, stance, pivot, slip, feint, speed;
+            public int wait, defend, counter, retreat, comboIndex, exchanges, drift;
+            public int fakeAge, fakeTotal, fakeSide, fakeRest, backStep, circle;
+            public string route="", preferred, reply;
+            public char previous;
             public Attack read;
-            public float stance;
-            public int circle;
+            public bool holding, push, fade, quick, point, gun, shield, heavy, grappler;
+            public int reach, measure;
+            public void ResetRoute(){route="";comboIndex=0;}
+            public void Prepare(Fighter f,Random rng){
+                var m=f.normals;
+                reach=Math.Max(m.a.range,Math.Max(m.s.range,m.d.range));
+                holding=f.trait=="wall"||f.trait=="brace";
+                push=f.trait=="rush"||f.trait=="leap";
+                fade=f.trait=="exit"||f.trait=="parry";
+                quick=f.trait=="flow"||f.trait=="burst";
+                gun=f.distance.kind=="bullet"||f.distance.type=="shot";
+                shield=!f.unarmed&&(f.moves[0]=="Shield"||f.moves[0]=="Bash");
+                heavy=f.stats.armor>70||f.trait=="brace";
+                point=!f.unarmed&&(m.d.range>=205||f.trait=="reach");
+                grappler=f.number==51||f.number==52||f.number==54||f.number==59;
+                // Intent comes from the actual loadout. Number is the stable
+                // publication ID, independent of the body/animation donor.
+                if(f.unarmed){
+                    switch(f.number){
+                        case 49: preferred="asd"; reply="da"; break; // palm, check, punch
+                        case 50: preferred="ads"; reply="sd"; break; // jab, cross, knee
+                        case 51: preferred="aas"; reply="ds"; break; // palm pressure
+                        case 52: preferred="as"; reply="asd"; break; // establish grip before pulling
+                        case 53: preferred="ad"; reply="sd"; break;
+                        case 54: preferred="asd"; reply="ad"; break;
+                        case 55: preferred="as"; reply="sd"; break;
+                        case 56: preferred="ss"; reply="as"; break;
+                        case 57: preferred="asd"; reply="sd"; break;
+                        case 58: preferred="aad"; reply="ds"; break; // double jab, cross
+                        case 59: preferred="asd"; reply="sa"; break;
+                        default: preferred="as"; reply="ds"; break;
+                    }
+                }else if(gun){preferred=push?"ad":"da";reply=fade?"dd":"ad";}
+                else if(shield){preferred=point?"da":"ad";reply="ad";}
+                else if(f.prop=="Katana"||f.prop=="Rapier"){preferred="ad";reply="dd";}
+                else if(point){preferred="dd";reply="ad";}
+                else if(f.trait=="brace"){preferred="ad";reply="da";}
+                else {preferred=quick?"dad":"ad";reply=fade?"da":"ad";}
+                measure=grappler?121:point?reach-13:push?Math.Min(143,reach-12):
+                    f.unarmed?Math.Min(149,reach-9):Math.Min(reach-9,f.cpu.space+(holding?8:4));
+                pace=Clamp(.95f+.0025f*(f.stats.agility-70)+.003f*(f.stats.skill-80)
+                    -(holding?.075f:0)+(push?.08f:0),.74f,1.22f);
+                wait=Round((f.cpu.delay+12+rng.Next(18))/pace);
+                drift=32+rng.Next(64);
+            }
         }
         readonly Corner first = new Corner(), second = new Corner();
-        public float Stance(Combatant p) => p==left?first.stance:second.stance;
-        public float Fatigue(Combatant p) => p==left?first.fatigue:second.fatigue;
+        Corner Side(Combatant p)=>p==left?first:second;
+        public float Stance(Combatant p) => Side(p).stance;
+        public float Fatigue(Combatant p) => Side(p).fatigue;
+        public float Feint(Combatant p) => Side(p).feint;
+        public float Slip(Combatant p) => Side(p).slip;
+        public float Pivot(Combatant p) => Side(p).pivot;
 
         public void Watch(){
             if(!simulation||training)throw new InvalidOperationException();
             if(finished)return;
             if(filmTick==0){
-                first.wait=12+random.Next(20);second.wait=12+random.Next(20);
+                regroupAt=2+random.Next(3);
+                first.Prepare(left.fighter,random);second.Prepare(right.fighter,random);
                 first.circle=random.Next(2)==0?1:-1;second.circle=-first.circle;
             }
             filmTick++;
             left.initialX=left.x;right.initialX=right.x;
             float distance=right.x-left.x;
-            // Alternate initiative on ties. Contact detection precedes both injury responses.
+            // Both measure distance before either step, and both hits are
+            // collected before resolving injuries, including simultaneous blows.
             if((filmTick&1)==0){Perform(left,right,first,distance);Perform(right,left,second,distance);}
             else{Perform(right,left,second,distance);Perform(left,right,first,distance);}
             float center=Clamp((left.x+right.x)*.5f,-2.2f,2.2f);
             float spread=Clamp((right.x-left.x)*.5f,.49f,3.0f);
             left.x=center-spread;right.x=center+spread;
-            if(left.attack==null&&right.attack==null&&left.stun==0&&right.stun==0){
-                float pivot=first.circle*.14f-second.circle*.10f;
-                Axis=Clamp(Axis+pivot,-33,33);
-                if(Math.Abs(Axis)>=33||random.Next(260)==0){first.circle*=-1;second.circle*=-1;}
-            }
+            Circle(first,left);Circle(second,right);
+            Axis=Clamp(Axis+(first.pivot-second.pivot)*.20f,-40,40);
+            if(Math.Abs(Axis)>=39){first.circle=Axis>0?-1:1;second.circle=-first.circle;}
             contacts.Clear();Collect(left,right);Collect(right,left);
             foreach(var h in contacts)ResolveExchange(h);
+            // Break contact after a flurry, when both weapons are clear.
+            // Give the fighter under pressure the longer exit. The other
+            // fighter can take the next line first instead of mirroring it.
+            if(exchangeLength>=regroupAt&&filmTick<3900&&left.attack==null&&right.attack==null&&
+                left.stun==0&&right.stun==0&&first.comboIndex==0&&second.comboIndex==0&&
+                left.shots.Count==0&&right.shots.Count==0&&left.hp>0&&right.hp>0){
+                Regroup(first,!LeftStruck);Regroup(second,LeftStruck);
+                exchangeLength=0;regroupAt=2+random.Next(3);
+            }
             if(left.hp<=0||right.hp<=0){
                 finished=true;winner=Math.Sign(left.hp-right.hp);
                 left.blocking=right.blocking=false;
                 left.vx=right.vx=0;
             }
             Animate(left);Animate(right);
+        }
+        void Regroup(Corner c,bool pressed){
+            c.defend=c.counter=c.fakeTotal=c.backStep=0;
+            c.retreat=(pressed?42:25)+random.Next(14)+(c.fade?8:c.holding?-6:0);
+            c.wait=c.retreat+22+random.Next(17);
+            c.circle=-c.circle;c.drift=c.retreat+19;
+        }
+        void Circle(Corner c,Combatant p){
+            bool planted=p.attack!=null||p.stun>0||p.blocking;
+            if(!planted&&--c.drift<=0){
+                c.drift=38+random.Next(68);c.circle=-c.circle;
+            }
+            float orbit=planted?0:c.circle*(c.fade?.96f:c.holding?.42f:.76f)
+                *(1-c.hurtLeg*.48f)*(Math.Abs(p.vx)>1?.66f:1);
+            c.pivot+=(orbit-c.pivot)*(planted?.35f:.082f);
         }
         internal void RecoverAfterDuel(){
             if(!simulation||!finished)return;
@@ -215,135 +291,247 @@ namespace Gladiators
             if(p.hp<=0)return;
             p.stun=0;
             if(p.attack!=null&&++p.attack.age>=p.attack.total)p.attack=null;
+            var c=Side(p);
+            c.pivot*=.82f;c.feint*=.76f;c.slip*=.82f;c.stance*=.97f;
             Animate(p);
         }
+        static void Footwork(Combatant p,Corner c,float speed){
+            // Accelerate and brake on the ground. The view derives walk
+            // phase from actual foot travel, including the change of lead.
+            float gain=p.fighter.accel*(c.heavy?.37f:.51f)*(1-c.hurtLeg*.26f);
+            c.speed+=Clamp(speed-c.speed,-gain,gain);
+            p.vx=p.direction*c.speed;
+            p.x+=p.vx/Units;
+        }
+        void Observe(Combatant p,Combatant o,Corner c,float gap){
+            var a=o.attack;
+            if(a==null||c.read==a)return;
+            var f=p.fighter;
+            float skill=f.stats.skill*.01f;
+            int latency=Math.Max(3,Round(f.cpu.delay*.54-2*skill+4*c.fatigue));
+            if(a.age<latency)return;
+            bool familiar=c.read!=null&&c.read.key==a.key;
+            c.read=a;
+            if(a.ranged||a.age>a.hit||gap>a.range+29||p.guard<12)return;
+            bool danger=p.fighter.unarmed&&!o.fighter.unarmed&&a.key=='d';
+            double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding?.08:0)
+                +(familiar?.08:0)-c.fatigue*.23;
+            if(random.NextDouble()>chance)return;
+            c.fakeTotal=0;c.ResetRoute();
+            // A fighter outside the arc can void it with a short pull.
+            // No invulnerability window: the weapon still has to miss.
+            float margin=(a.hit-a.age+2)*(c.fade?3.2f:2.1f);
+            if((danger||c.fade||!c.heavy&&random.NextDouble()<.32)&&gap>a.range-margin){
+                c.retreat=Math.Max(9,a.hit-a.age+5);
+                c.backStep=c.retreat+12;
+                c.wait=c.retreat;
+            }else {
+                c.defend=a.hit-a.age+4;
+                c.retreat=0;
+            }
+        }
         void Perform(Combatant p,Combatant o,Corner c,float distance){
-            Fighter f=p.fighter;
-            float gap=distance*Units,skill=f.stats.skill*.01f;
-            int reach=Math.Max(f.normals.a.range,Math.Max(f.normals.s.range,f.normals.d.range));
-            bool heavy=f.stats.armor>66, longWeapon=reach>=205&&!f.unarmed;
-            bool firearm=f.distance.kind=="bullet"||f.distance.type=="shot";
+            var f=p.fighter;
+            float gap=distance*Units;
             if(p.hitFlash>0)p.hitFlash--;
             if(p.rangeCooldown>0)p.rangeCooldown--;
             if(c.counter>0)c.counter--;
+            if(c.backStep>0)c.backStep--;
+            if(c.fakeRest>0)c.fakeRest--;
             p.vx=0;
-            p.x+=c.slide;c.slide*=.83f;
-            c.fatigue=Clamp(c.fatigue-(p.attack==null?.0028f:.00025f)*f.endurance,0,1);
-            p.guard=Math.Min(100,p.guard+(p.blocking?.035f:.34f)*f.endurance);
-            c.stance+=((p.stun>0?-.15f:p.attack!=null?0:p.blocking?1:gap<reach+22?.69f:.28f)-c.stance)*.14f;
-            if(p.stun>0){p.stun--;p.blocking=false;return;}
+            p.x+=c.slide;c.slide*=.81f;
+            c.fatigue=Clamp(c.fatigue-(p.attack==null?.0023f:.00028f)*f.endurance,0,1);
+            p.guard=Math.Min(100,p.guard+(p.blocking?.035f:.27f)*f.endurance);
+            float guard=p.stun>0?0:p.attack!=null?.05f:p.blocking?1:
+                c.retreat>0?.88f:gap<c.reach+20?(c.holding?.82f:.66f):.34f;
+            c.stance+=(guard-c.stance)*.14f;
+            c.slip+=((c.retreat>0&&p.stun==0?1f:0f)-c.slip)*.25f;
+            if(c.fakeTotal==0)c.feint*=.74f;
+            if(p.stun>0){p.stun--;p.blocking=false;c.speed=0;return;}
             if(p.attack!=null){
-                var a=p.attack;
-                a.age++;
-                if(!a.ranged&&a.age<=a.hit){
-                    float step=(float)Math.Sin(Math.PI*a.age/a.hit);
-                    float target=a.range*(f.unarmed?.74f:longWeapon?.84f:.78f);
-                    p.x+=p.direction*step*Clamp(gap-target,0,f.speed*(a.key=='d'?1.0f:.64f))/Units;
-                }
-                if(a.age<a.total)return;
-                p.attack=null;
-                bool follow=a.connected&&c.comboIndex<c.route.Length&&gap<=reach+16&&c.fatigue<.85f;
-                if(follow){c.wait=1;return;}
-                c.route="";c.comboIndex=0;
-                c.wait=6+random.Next(13)+Round(18*c.fatigue);
-                if(!a.connected||c.fatigue>.53f)c.retreat=8+random.Next(15);
-                return;
+                AdvanceExchange(p,o,c,gap);return;
             }
-            var incoming=o.attack;
-            if(incoming!=null&&incoming!=c.read&&incoming.age>=Math.Max(2,Round(f.cpu.delay*.42-3*skill))){
-                c.read=incoming;
-                if(!incoming.ranged&&gap<=incoming.range+25&&incoming.age<=incoming.hit&&p.guard>16){
-                    double chance=Math.Min(.78,.09+skill*.35+f.cpu.guard*.56+(heavy?.09:0)-c.fatigue*.22);
-                    if(random.NextDouble()<chance){
-                        if(!heavy&&gap>incoming.range-15&&random.NextDouble()<.42)c.retreat=12;
-                        else c.defend=incoming.hit-incoming.age+4;
-                    }
-                }
-            }
+            Observe(p,o,c,gap);
             if(c.defend>0){
-                c.defend--;p.blocking=true;p.guardAge++;return;
+                c.defend--;p.blocking=true;p.guardAge++;c.speed=0;return;
             }
             p.blocking=false;p.guardAge=0;
             if(c.wait>0)c.wait--;
-            float gait=f.speed*(.51f+.08f*f.cpu.rush)*(1-.31f*c.fatigue-.32f*c.hurtLeg);
-            if(c.retreat>0&&gap<reach+36&&filmTick<2700){
-                c.retreat--;p.vx=-p.direction*gait*.71f;p.x+=p.vx/Units;return;
+            float gait=f.speed*(.35f+.12f*f.cpu.rush)*(1-.29f*c.fatigue-.31f*c.hurtLeg);
+            if(c.retreat>0&&gap<c.reach+115&&filmTick<4200){
+                c.retreat--;
+                Footwork(p,c,-gait*(c.backStep>0?1.28f:f.back));
+                return;
             }
             c.retreat=0;
-            bool shoot=!f.unarmed&&gap>reach+25&&gap<f.distance.range&&p.rangeCooldown==0&&p.shots.Count==0
-                &&(firearm||c.exchanges==0&&random.NextDouble()<.016);
-            bool open=o.stun>0||o.guard<22||c.counter>0||incoming!=null&&incoming.age>incoming.hit;
-            if(!shoot&&gap>reach-(longWeapon?11:23)){
-                if(filmTick>12){
-                    p.vx=p.direction*gait*(gap>reach+58?1.12f:.72f);
-                    p.x+=p.vx/Units;
+            if(c.fakeTotal>0){
+                float t=++c.fakeAge/(float)c.fakeTotal;
+                c.feint=c.fakeSide*(float)Math.Sin(Math.PI*t);
+                Footwork(p,c,gait*(t<.47f?.42f:-.34f));
+                if(c.fakeAge>=c.fakeTotal){
+                    c.fakeTotal=0;c.wait=2+random.Next(6);
                 }
                 return;
             }
-            if(c.wait>0&&!open)return;
-            if(c.exchanges==0&&filmTick<24)return;
-            if(!open&&!shoot&&filmTick<2400&&random.NextDouble()<.115){
-                c.defend=7+random.Next(10);c.wait=12;return;
-            }
-            char key=shoot?'e':'a';
-            if(!shoot){
-                if(c.comboIndex>=c.route.Length){
-                    c.comboIndex=0;c.route="";
-                    if(c.fatigue<.6f&&random.NextDouble()<skill*.52+(open?.24:.08)){
-                        var chain=f.combos[random.Next(f.combos.Length)].keys;
-                        if(gap<=f.normals.Get(chain[0]).range+16)c.route=chain;
-                    }
+            bool exposed=o.stun>0||o.guard<18||o.attack!=null&&o.attack.age>o.attack.hit+2;
+            bool counter=c.counter>0||c.backStep>0&&exposed;
+            bool follow=c.comboIndex>0;
+            bool open=exposed||counter;
+            // A fresh sightline takes priority for a firearm. Other thrown
+            // weapons are an occasional opener or cover during a reset.
+            bool shoot=!f.unarmed&&gap>c.reach+(c.gun&&c.exchanges==0?25:51)&&gap<f.distance.range
+                &&p.rangeCooldown==0&&p.shots.Count==0&&!follow&&
+                (c.gun?c.wait<16:c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
+            int target=follow?Math.Min(c.reach,f.normals.Get(c.route[c.comboIndex]).range+6):
+                open?c.reach-5:c.measure;
+            if(!shoot&&gap>target+3){
+                if(filmTick>9){
+                    float advance=gap>target+67?1.20f:gap>target+20?.92f:.53f;
+                    if(c.holding&&c.wait>0)advance*=.40f;
+                    if(c.push||counter||follow)advance*=1.22f;
+                    Footwork(p,c,gait*advance);
                 }
-                if(c.route.Length>0&&gap<=f.normals.Get(c.route[c.comboIndex]).range+18)key=c.route[c.comboIndex++];
-                else{
-                    c.route="";c.comboIndex=0;double best=double.NegativeInfinity;
-                    foreach(char k in "asd"){
-                        var m=f.normals.Get(k);
-                        double value=(gap<=m.range+10?0:-40)+m.damage*(open?1.12:.49)
-                            -m.hit*(c.fatigue+.21+(incoming!=null&&!open?.54:0))+random.NextDouble()*8
-                            +(m.type=="blunt"?o.armor*o.fighter.stats.armor*.00036:0)
-                            +(k=='s'&&LowSecondary(f.Rig)&&o.fighter.stats.legs<55?2:0)
-                            +(k=='d'&&longWeapon&&gap>170?3:0);
-                        if(value>best){best=value;key=k;}
-                    }
+                return;
+            }
+            if(c.wait>0&&(!counter||follow)){
+                float adjust=!shoot&&gap<target-24&&c.point?-gait*.42f:0;
+                Footwork(p,c,adjust);return;
+            }
+            if(!follow&&!shoot&&!open&&filmTick<3800&&c.fakeRest==0){
+                double deception=c.fade?.42:c.quick?.35:c.push?.14:.25;
+                if(random.NextDouble()<deception){
+                    c.fakeTotal=Round((18+random.Next(12))/c.pace);
+                    c.fakeAge=0;c.fakeSide=random.Next(2)==0?-1:1;
+                    c.fakeRest=95+random.Next(120);c.drift=3;
+                    return;
                 }
             }
-            Move move=shoot?f.distance:f.normals.Get(key);
+            bool entry=f.unarmed&&!follow&&!counter&&p.rangeCooldown==0&&gap>126&&
+                random.NextDouble()<(c.grappler||c.push?.44:.19);
+            char key=shoot||entry?'e':ChooseStrike(p,o,c,gap,open,counter);
+            Move move=key=='e'?f.distance:f.normals.Get(key);
             bool end=c.route.Length>0&&c.comboIndex==c.route.Length;
             Combo link=end?Array.Find(f.combos,v=>v.keys==c.route):null;
-            p.attack=new Attack{move=move,key=key,range=move.range,hit=move.hit,total=move.hit+move.recovery,
+            bool driving=c.speed>gait*.62f||entry||c.push&&gap>move.range-8;
+            bool withdraw=c.backStep>0||c.speed<-.35f*gait;
+            // Vary the preparation, preserving authored contact and release in
+            // the view's retiming curve. Finish tracks have their own timing.
+            int load=link!=null||key=='e'?0:counter||follow?-1:
+                (c.heavy&&key=='d'?4:2)+Round(3*c.fatigue)+random.Next(3);
+            int hit=Math.Max(4,move.hit+load);
+            p.attack=new Attack{move=move,key=key,range=move.range,hit=hit,total=hit+move.recovery,
                 path=c.route.Length>0?c.route.Substring(0,c.comboIndex):key.ToString(),origin=p.x,
-                finisher=link,ranged=shoot,riposte=c.counter>0,advance=gap>move.range-10?.7f:.25f};
-            c.counter=0;c.exchanges++;c.wait=0;
-            c.fatigue=Clamp(c.fatigue+(key=='d'?.177f:.104f)/Math.Max(.55f,f.endurance),0,1);
+                finisher=link,ranged=shoot,riposte=counter,advance=driving?.84f:gap>move.range-10?.59f:.23f,
+                dashed=driving,answer=c.counter>0,withdrawing=withdraw,running=driving};
+            if(entry)p.rangeCooldown=f.distance.cooldown;
+            c.previous=key;c.counter=c.backStep=0;c.exchanges++;c.wait=0;c.speed=0;
+            float effort=key=='d'?.15f:key=='a'?.067f:.108f;
+            c.fatigue=Clamp(c.fatigue+effort/Math.Max(.55f,f.endurance),0,1);
+        }
+        char ChooseStrike(Combatant p,Combatant o,Corner c,float gap,bool open,bool counter){
+            var f=p.fighter;
+            if(c.comboIndex>=c.route.Length){
+                c.ResetRoute();
+                double chain=(c.quick?.62:c.heavy?.27:.43)+(open?.13:0)-c.fatigue*.37;
+                if(random.NextDouble()<chain){
+                    string route=counter?c.reply:c.preferred;
+                    if(!counter&&random.NextDouble()<(f.unarmed?.17:.32))
+                        route=f.combos[random.Next(f.combos.Length)].keys;
+                    if(gap<=f.normals.Get(route[0]).range+13)c.route=route;
+                }
+            }
+            if(c.route.Length>0){
+                char planned=c.route[c.comboIndex];
+                if(gap<=f.normals.Get(planned).range+14){
+                    c.comboIndex++;return planned;
+                }
+                c.ResetRoute();
+            }
+            double best=double.NegativeInfinity;
+            char key='a';
+            foreach(char k in "asd"){
+                var m=f.normals.Get(k);
+                bool kick=k=='s'&&(f.moves[1]=="Kick"||f.moves[1]=="Boot");
+                double value=(gap<=m.range+9?0:-36)+m.damage*(open?.78:.40)
+                    -m.hit*(c.fatigue*.56+.16+(o.attack!=null&&!open?.39:0))
+                    +random.NextDouble()*7+(m.type=="blunt"?o.armor*o.fighter.stats.armor*.00028:0);
+                if(k==c.previous)value-=c.point&&gap>180?1:3.5;
+                if(k==(counter?c.reply:c.preferred)[0])value+=2.35;
+                if(k=='d'&&!f.unarmed)value+=c.point&&gap>163?5:gap<132&&c.point?-5:2.5;
+                if(k=='a'&&(c.shield||c.grappler)&&gap<154)value+=2;
+                if(kick&&!f.unarmed)value-=gap<136&&o.fighter.stats.legs<55?1:5;
+                if(value>best){best=value;key=k;}
+            }
+            return key;
+        }
+        void AdvanceExchange(Combatant p,Combatant o,Corner c,float gap){
+            var a=p.attack;
+            var f=p.fighter;
+            a.age++;
+            if(!a.ranged&&a.age<=a.hit){
+                float step=(float)Math.Sin(Math.PI*a.age/a.hit);
+                float target=a.range*(c.grappler?.74f:c.point?.88f:.79f);
+                float drive=a.dashed?1.12f:a.key=='d'?.86f:.59f;
+                p.x+=p.direction*step*Clamp(gap-target,0,f.speed*drive)/Units;
+            }
+            if(a.age<a.total)return;
+            p.attack=null;
+            bool follow=a.connected&&c.comboIndex<c.route.Length&&gap<=c.reach+24&&c.fatigue<.89f;
+            if(follow){
+                c.wait=c.quick?1:2+random.Next(4);
+                return;
+            }
+            c.ResetRoute();
+            int recovery=Round(((c.push?16:c.holding?28:21)+random.Next(22)+27*c.fatigue)/c.pace);
+            c.wait=Math.Max(c.wait,recovery);
+            bool breakAway=!a.connected||c.fatigue>.54f||c.fade&&random.NextDouble()<.63
+                ||c.point&&gap<c.measure-17||a.finisher!=null;
+            if(breakAway&&o.hp>0){
+                c.retreat=(c.fade?18:9)+random.Next(12);c.wait=Math.Max(c.wait,c.retreat+4);
+                c.drift=4;
+            }
         }
         void ResolveExchange(Contact hit){
             var p=hit.attacker;var o=hit.target;var a=hit.attack;
-            Corner src=p==left?first:second,def=p==left?second:first;
+            Corner src=Side(p),def=Side(o);
             bool guard=o.blocking&&!a.ranged;
             bool parry=guard&&o.guardAge<=6&&o.fighter.stats.skill>=72;
+            // A guard on a melee line does not magically stop a projectile.
+            bool held=o.blocking;
+            o.blocking=guard;
             var impact=Evaluate(hit,a.ranged,parry);
-            int damage=guard?0:Math.Max(1,Round(impact.damage*(1.22-.32*src.fatigue)*(a.ranged?1.35:1)*(a.riposte?1.14:1)));
+            o.blocking=held;
+            bool exposedHands=guard&&o.fighter.unarmed&&!p.fighter.unarmed&&a.key=='d'&&!parry;
+            int damage=guard?(exposedHands?Math.Max(1,impact.raw/4):0):
+                Math.Max(1,Round(impact.damage*(.86-.27*src.fatigue)*(a.ranged?1.30:1)));
             a.connected=!guard;o.hp=Math.Max(0,o.hp-damage);
             o.armor=Math.Max(0,o.armor-impact.wear);
             if(guard){
-                o.guard=Math.Max(0,o.guard-impact.raw*(parry?.42f:1.22f));
-                def.counter=20;def.wait=0;def.retreat=0;
-                src.wait=parry?18:6;
+                float cost=impact.raw*(parry?.45f:def.shield?.90f:1.27f);
+                o.guard=Math.Max(0,o.guard-cost);
+                if(o.guard<8){
+                    o.blocking=false;def.defend=def.counter=0;
+                    o.initialStun=o.stun=19;
+                }else{
+                    def.counter=parry?24:15;def.wait=0;def.retreat=0;
+                }
+                src.wait=parry?24:9;
             }else{
                 if(impact.zone=="LEGS")def.hurtLeg=Clamp(def.hurtLeg+damage*.018f,0,1);
                 o.hitFlash=2;def.fatigue=Clamp(def.fatigue+damage*.005f,0,1);
+                def.fakeTotal=0;def.counter=0;def.backStep=0;
                 if(o.attack==null||o.attack.age>o.attack.hit||damage>=12){
-                    o.attack=null;def.route="";def.comboIndex=0;
-                    o.initialStun=o.stun=Math.Min(24,6+damage);def.defend=0;
+                    o.attack=null;def.ResetRoute();
+                    o.initialStun=o.stun=Math.Min(25,6+damage);def.defend=0;
                 }
                 def.retreat=damage>11?10:0;p.hits++;
             }
-            def.slide=p.direction*(guard?.007f:Math.Min(.043f,damage*.0022f));
+            def.slide=p.direction*(guard?.008f:Math.Min(.042f,damage*.002f));
+            exchangeLength++;
             LastContact=filmTick;LeftStruck=p==left;
             OnContact?.Invoke(new ContactReport{source=p,target=o,damage=damage,absorbed=impact.prevented,
                 wear=impact.wear,key=a.key,pose=a.move.pose,chain=a.Chain,ranged=a.ranged,zone=impact.zone,
-                blocked=guard,parried=parry,finisher=o.hp<=0,move=a.ranged?p.fighter.distance.name:
+                blocked=guard,parried=parry,finisher=o.hp<=0,move=a.key=='e'?p.fighter.distance.name:
                 a.finisher!=null?a.finisher.name:p.fighter.moves["asd".IndexOf(a.key)]});
         }
 

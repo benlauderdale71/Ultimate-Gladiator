@@ -92,9 +92,10 @@ namespace Gladiators
             lastHeight[i]=p.y;
         }
         void Dust(float displayX,int n,float heft=1){
+            float floorDepth=film?-displayX*Mathf.Tan(filmAxis*Mathf.Deg2Rad):-.23f;
             bool wet=venue==1||venue==2;
             for(int i=0;i<n;i++)spray.Add(new Drop{
-                p=new Vector3(displayX+Rand()*.146f-.073f,.015f,-.23f),v=new Vector3((Rand()-.5f)*(wet?1.43f:1.12f),(.32f+Rand()*(wet?1.35f:.77f))*heft,0),
+                p=new Vector3(displayX+Rand()*.146f-.073f,.015f,floorDepth),v=new Vector3((Rand()-.5f)*(wet?1.43f:1.12f),(.32f+Rand()*(wet?1.35f:.77f))*heft,0),
                 radius=wet?.003f+Rand()*.005f:.01f+Rand()*.018f,life=.11f+Rand()*.125f,color=wet?new Color(.51f,.67f,.74f):new Color(.27f,.195f,.117f),dust=true});
         }
         void ContactSound(Duel.ContactReport h,int gore,float x){

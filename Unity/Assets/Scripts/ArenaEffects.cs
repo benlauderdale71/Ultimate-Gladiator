@@ -123,25 +123,42 @@ namespace Gladiators
         public void ClearBlood(){spray.RemoveAll(d=>d.red);}
         public void Impact(Duel.ContactReport hit,int gore,Vector3 point){
             ContactSound(hit,gore,point.x);
-            Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
-            point.z=-.54f;
+            if(!film)Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
+            if(!film)point.z=-.54f;
             bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
             string hitSurface=hit.target.fighter.stats.material.ToLowerInvariant();
             bool hard=hit.parried||hit.absorbed>0||hitSurface.Contains("steel")||hitSurface.Contains("bronze");
             var kit=MovementStyle.Load(hit.source.fighter.Rig);
             int flecks=hard?Mathf.RoundToInt(5+kit.land*.20f):4;
+            if(film){
+                // A strike on fabric kicks up lint. Reserve sparks for a hard parry.
+                hard=hard&&(hit.parried||hit.absorbed>0)&&!hit.source.fighter.unarmed;
+                flecks=hard?5:2;
+            }
             for(int j=0;j<(bleed?gore*12+8:flecks);j++){
                 bool red=bleed&&j>4;
                 var style=profiles[hit.source.fighter.Rig];
                 float a=(Rand()-.5f)*(2.2f+style.arc*4+kit.swing*.04f)-style.angle,s=.65f+Rand()*2.7f;
                 if(!red&&!hard)s*=.51f;
-                spray.Add(new Drop{p=point,v=new Vector3((Mathf.Cos(a)+.4f)*hit.source.direction,Mathf.Sin(a)+.66f,0)*s,
+                var velocity=new Vector3((Mathf.Cos(a)+.4f)*hit.source.direction,Mathf.Sin(a)+.66f,0)*s;
+                if(film){
+                    velocity.z=(Rand()-.5f)*s*1.06f;
+                    velocity=Quaternion.Euler(0,filmAxis,0)*velocity*(red?.73f:.65f);
+                }
+                spray.Add(new Drop{p=point,v=velocity,
                     color=red?new Color(.115f+Rand()*.17f,.003f,.002f):!hard?new Color(.38f,.27f,.167f):hit.parried?new Color(.85f,.94f,1):new Color(1.47f,.92f,.42f),
-                    radius=red?.0028f+Rand()*(gore==2?.011f:.005f):.0036f,red=red,life=red?1.45f:.14f+Rand()*.22f});
+                    radius=(red?.0028f+Rand()*(gore==2?.011f:.005f):.0036f)*(film?.65f:1),red=red,life=red?1.45f:.14f+Rand()*.22f});
             }
         }
-        void Dot(Vector3 p,Vector2 axis,float radius,Color c,float softness=0){
+        void Dot(Vector3 p,Vector2 axis,float radius,Color c,float softness=0,bool flat=false){
             Vector3 a=axis,b=new Vector3(-axis.y,axis.x,0).normalized*radius;
+            if(film){
+                if(flat)b=Vector3.forward*radius;
+                else{
+                    var q=listener.transform.rotation;
+                    a=q*a;b=q*b;
+                }
+            }
             int k=positions.Count;
             positions.Add(p-a-b);positions.Add(p-a+b);positions.Add(p+a+b);positions.Add(p+a-b);
             uv.Add(new Vector3(-1,-1,softness));uv.Add(new Vector3(-1,1,softness));
@@ -163,7 +180,7 @@ namespace Gladiators
                 float wind=venue==8?.25f:venue==7?.087f:venue==11?.078f:.023f;
                 float x=9*(Frac(seed+time*wind*pace)-.5f)+.093f*gust;
                 float y=4*Frac(j*.353f+time*speed*pace)-.49f;
-                var p=new Vector3(x,y,depth);
+                var p=new Vector3(x,y,film?7.8f*(Frac(j*.714187f)-.34f):depth);
                 if(venue==11)Dot(p,new Vector2(-.015f,.078f)*pace,.0012f,new Color(.60f,.8f,1,.36f),.66f);
                 else if(venue==6){
                     p.y+=.06f*gust;
@@ -199,7 +216,7 @@ namespace Gladiators
             stage.localPosition=new Vector3(0,1.135f*scale+.15f,2.26f-5.7f*scale);
             positions.Clear();colors.Clear();indices.Clear();uv.Clear();
             if(preview)return;
-            if(venue==0||venue==2){
+            if(!film&&(venue==0||venue==2)){
                 for(int side=-1;side<=1;side+=2){
                     Vector3 fire=new Vector3(side*(venue==0?2.52f:2.19f),.74f,1.35f);
                     if(venue==2&&side>0)fire.x=2.30f;
@@ -243,6 +260,7 @@ namespace Gladiators
                 float fade=WeatherEdge(x,.065f)*WeatherEdge(y,.085f);
                 float visibility=foreground?.68f:1f;
                 var p=new Vector3(16*(x-.5f),1.6f+5.8f*(y-.5f),foreground?-.82f:1.32f);
+                if(film)p.z=foreground?-1.65f*Frac(j*.3471f):4.4f*Frac(j*.5712f);
                 if(venue==1&&foreground){
                     // Drifting petals turn as they fall, with a muted, natural colour range.
                     float spin=j+clock*speed*2.8f;
@@ -279,10 +297,13 @@ namespace Gladiators
                     d.p+=d.v*dt;d.v.y-=9.8f*dt;
                     if(!d.red&&d.p.y<0){spray.RemoveAt(i);continue;}
                     if(d.p.y<=0&&d.red){if(Rand()>.31f){spray.RemoveAt(i);continue;}
-                        d.p.y=.018f-.14f*Rand();d.stain=true;d.life=7;d.v=Vector3.zero;d.p.z=.86f;}
+                        d.stain=true;d.life=7;d.v=Vector3.zero;
+                        if(film)d.p.y=-.008f;
+                        else{d.p.y=.018f-.14f*Rand();d.p.z=.86f;}}
                 }
                 spray[i]=d;var color=d.color;color.a=d.stain?.68f*Mathf.Min(1,d.life*.6f):Mathf.Min(1,d.life*6);
-                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)d.v*(d.red?.009f:d.dust?.008f:.022f),d.radius*(d.stain?.44f:1),color,d.stain?.69f:d.red?.33f:.48f);
+                var velocity=film?listener.transform.InverseTransformDirection(d.v):d.v;
+                Dot(d.p,d.stain?Vector2.right*d.radius*1.57f:(Vector2)velocity*(d.red?.009f:d.dust?.008f:film?.009f:.022f),d.radius*(d.stain?(film?1:.44f):1),color,d.stain?.69f:d.red?.33f:.48f,d.stain);
             }
         }
         public void Trail(Combatant p,FighterView model,int i,System.Func<float,float> project,float subframe){
@@ -358,7 +379,7 @@ namespace Gladiators
             var v=new Vector3(-u.y,u.x,0);
             var steel=new Color(.87f,.89f,.94f);var wood=new Color(.53f,.32f,.16f);
             tint.a=.6f;
-            Dot(p-Vector3.right*.17f*shot.direction,Vector2.right*.34f,.045f,tint,1);
+            if(!film)Dot(p-Vector3.right*.17f*shot.direction,Vector2.right*.34f,.045f,tint,1);
             if(k=="stone"){Dot(p,Vector2.right*.054f,.046f,Color.gray);return;}
             if(k=="bullet"){Dot(p,u*.087f,.013f,new Color(1.8f,1.2f,.6f));return;}
             float len=k=="spear"?.67f:k=="arrow"?.36f:k=="axe"?.25f:.146f;

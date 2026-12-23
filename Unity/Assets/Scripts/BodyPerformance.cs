@@ -72,10 +72,14 @@ namespace Gladiators {
             var action=actor.attack;
             if(dt<=0)return;
             var next=new BodyTake();
+            bool film=filmOpponent!=null;
+            if(film)BindCinemaTakes();
             float gripWeight=0;
             // Blend one complete weight transfer into a raised guard. On
             // release, ease out from the current phase without reversing time.
-            if(capture&&actor.blocking&&action==null&&actor.stun<=0){
+            if(film&&action==null){
+                CinemaDefense(ref next,actor,dt);
+            }else if(capture&&actor.blocking&&action==null&&actor.stun<=0){
                 float tempo=1.36f+.25f*rhythm[fighter.Rig].tempo;
                 guardAge=Mathf.Min(2,guardAge+dt*tempo);
                 float gain=.58f*Ramp(0,.35f,guardAge)*Ramp(2,1.51f,guardAge);
@@ -85,7 +89,8 @@ namespace Gladiators {
                 next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
                 next.front=next.rear=Vector3.zero;
             }else guardAge=0;
-            if(capture&&action!=null){
+            if((capture||film)&&action!=null){
+                if(film){defenseMix=defenseTime=0;hadDefense=false;}
                 for(int i=0;i<action.Count;i++){
                     float contact=action.Beat(i);
                     float before=i==0?0:(contact+action.Beat(i-1))*.5f;
@@ -94,7 +99,7 @@ namespace Gladiators {
                     int slot=action.key=='s'?1:action.key=='d'?2:0;
                     if(action.special!=null||action.finisher!=null){
                         int pose=action.special!=null?action.special.poses[i]:action.finisher.pose;
-                        slot=pose==6||pose==10?2:0;
+                        slot=pose==6||pose==10?2:film&&(pose==5||pose==9)?1:0;
                     }
                     bool primary=slot==2||action.ranged;
                     bool hasTake=!action.ranged&&!(slot==2&&(fighter.Rig==2||fighter.Rig==4||fighter.Rig==17));
@@ -108,7 +113,7 @@ namespace Gladiators {
                     // Each melee slot has its own recording. Mix its shoulder,
                     // knee and elbow phrasing into the authored line. Leave
                     // weapon contact and the grip separation to the rig.
-                    if(hasTake){
+                    if(hasTake&&!film){
                         var actorTake=ReadTake(3*fighter.Rig+slot,t,weight);
                         next.front=actorTake.front;next.rear=actorTake.rear;
                         if(fighter.Rig!=0){
@@ -150,6 +155,7 @@ namespace Gladiators {
                         next.Blend(study,mix);
                         StudyMotion+=(prior.root-next.root).magnitude+(prior.chest-next.chest).magnitude;
                     }
+                    if(film&&!action.ranged)CinemaStrike(ref next,action,slot,t,weight);
                     if(slot==2&&((i+action.Chain-1)&1)!=0){
                         next.shoulder*=-1;next.hip*=-1;
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;

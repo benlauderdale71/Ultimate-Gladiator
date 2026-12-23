@@ -49,6 +49,22 @@ namespace Gladiators {
             }
             Require(visited.Count==all.Length,"Coverage");
             int pages=0,inputs=0,pairs=0;
+            int feints=0,slips=0,guards=0,returns=0,links=0,ranged=0,entries=0,shots=0;
+            int armed=0,weapon=0,kicks=0,events=0;
+            var durations=new List<int>();
+            int verifiedReplays=0;
+            void Count(Combatant p){
+                if(p.attack==null||p.attack.age!=0)return;
+                var a=p.attack;
+                if(a.riposte)returns++;
+                if(a.ranged)shots++;
+                if(a.key=='e'&&p.fighter.unarmed)entries++;
+                if(!p.fighter.unarmed&&!a.ranged){
+                    armed++;
+                    if(a.key=='d')weapon++;
+                    if(a.key=='s'&&(p.fighter.moves[1]=="Kick"||p.fighter.moves[1]=="Boot"))kicks++;
+                }
+            }
             Require(all.Length==114,"Index");
             for(int i=0;i<all.Length;i++){
                 var f=all[book.slots[i]];
@@ -75,7 +91,36 @@ namespace Gladiators {
                 }
                 for(int j=0;j<i;j++){
                     var film=new Duel(f,all[book.slots[j]],i*103+j){simulation=true};
-                    for(int frame=0;frame<36000&&!film.finished;frame++)film.Watch();
+                    bool sawFake=false,sawSlip=false;
+                    film.OnContact+=h=>{
+                        events++;
+                        if(h.chain>1)links++;
+                        if(h.blocked)guards++;
+                        if(h.ranged)ranged++;
+                        Require(!h.ranged||!h.source.fighter.unarmed,"Unarmed projectile "+h.source.fighter.title);
+                        Require(h.damage>=0&&h.target.hp>=0&&h.target.hp<=100,"Health invariant");
+                    };
+                    // Replay one pairing for each fighter with its original seed.
+                    var replay=j==0?new Duel(f,all[book.slots[j]],i*103+j){simulation=true}:null;
+                    for(int frame=0;frame<36000&&!film.finished;frame++){
+                        film.Watch();
+                        var l=film.left;var r=film.right;
+                        Require(l.y==0&&r.y==0&&r.x-l.x>=.979f&&r.x-l.x<=6.01f,"Footing invariant");
+                        Require(film.freeze==0&&l.buttons.Count==0&&r.buttons.Count==0,"Arcade state leaked into movie");
+                        Require(Math.Abs(film.Axis)<=40&&Math.Abs(film.Pivot(l))<=1&&Math.Abs(film.Pivot(r))<=1,"Pivot limits");
+                        sawFake|=Math.Abs(film.Feint(l))>.5f||Math.Abs(film.Feint(r))>.5f;
+                        sawSlip|=film.Slip(l)>.5f||film.Slip(r)>.5f;
+                        Count(l);Count(r);
+                        if(replay!=null){
+                            replay.Watch();
+                            Require(replay.left.hp==l.hp&&replay.right.hp==r.hp&&replay.left.x==l.x&&replay.right.x==r.x&&
+                                replay.Axis==film.Axis&&replay.winner==film.winner&&replay.finished==film.finished,"Replay diverged");
+                        }
+                    }
+                    if(replay!=null)verifiedReplays++;
+                    if(sawFake)feints++;
+                    if(sawSlip)slips++;
+                    durations.Add(film.FilmFrame);
                     Require(film.finished&&(film.left.hp==0||film.right.hp==0),"Simulation "+i+"/"+j);
                     var game=new Duel(f,all[book.slots[j]],i*103+j);
                     for(int tick=0;tick<6500&&!game.finished;tick++){
@@ -88,6 +133,15 @@ namespace Gladiators {
                     Require(game.finished&&game.left.hp>=0&&game.right.hp>=0,"Round "+i+"/"+j);pairs++;
                 }
             }
+            durations.Sort();
+            Console.WriteLine("Simulation replays {0}, median {1:F1}s, p95 {2:F1}s, maximum {3:F1}s",verifiedReplays,
+                durations[pairs/2]/60f,durations[pairs*95/100]/60f,durations[pairs-1]/60f);
+            Console.WriteLine("Bouts with feints {0}, evasions {1}. Contacts {2}, guards {3}, chained {4}, ranged {5}/{6}",
+                feints,slips,events,guards,links,ranged,shots);
+            Console.WriteLine("Counters {0}, unarmed entries {1}, armed melee {2}, weapon strikes {3}, kicks {4}",
+                returns,entries,armed,weapon,kicks);
+            Require(feints>0&&slips>0&&guards>0&&links>0&&ranged>0&&returns>0&&entries>0,"Missing action class");
+            Require(weapon>kicks,"Generic kicks displace primary weapons");
             File.WriteAllText("Unity/Logs/RosterGuide.json",JsonUtility.ToJson(profiles));
             Console.WriteLine("Roster {0}, chapters {1}, attack contacts {2}, rounds completed {3}",names.Count,pages,inputs,pairs);
             if(Environment.GetEnvironmentVariable("FIELD_TRIALS")!="1")return;
