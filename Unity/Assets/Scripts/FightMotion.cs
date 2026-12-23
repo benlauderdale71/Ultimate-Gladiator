@@ -302,6 +302,7 @@ namespace Gladiators
             arc+=balance.guard*readyWeight;
             guard+=balance.guard*.78f*readyWeight;
             goal.y=Mathf.Lerp(goal.y,Mathf.Clamp(goal.y*.17f,-.02f,.012f),standing);
+            CarryGuard(ref goal,ref arc,ref guard,ref windup,readyWeight*idle);
             // The shoulder girdle follows the hips. A continuous velocity
             // matters most when changing direction on a single support.
             if(filmOpponent!=null){

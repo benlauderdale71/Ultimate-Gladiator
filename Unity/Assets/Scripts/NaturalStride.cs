@@ -11,20 +11,22 @@ namespace Gladiators {
         // Use travel in model metres. In the support interval the foot travels
         // opposite to the arena root at exactly the same speed. The last part
         // of the cycle picks up the heel and brings the foot past its partner.
-        Vector3 FootMark(int side,float ankle,out float roll){
+        Vector3 FootMark(int side,float ankle,out float roll,float sampleOffset=0){
             float sign=side==0?-1:1;
             var home=new Vector3(sign*balance.length*.5f,ankle,sign*balance.width*.5f);
-            float t=Mathf.Repeat(strideAngle+(side==0?.5f:0),1);
-            float supportTime=Mathf.Clamp(.565f+.09f*(1-balance.cadence),.54f,.60f);
+            RestFoot(side,ref home);
+            float t=Mathf.Repeat(strideAngle+sampleOffset+(side==0?.5f:0),1);
+            float supportTime=Mathf.Clamp(.56f+.09f*(1-balance.cadence)+.044f*carriage.advance,.54f,.61f);
             float swing=Mathf.InverseLerp(supportTime,1,t);
-            float pass=swing*swing*(3-2*swing);
+            float pass=swing*swing*swing*(10+swing*(-15+6*swing));
             float arch=Mathf.Sin(Mathf.PI*swing);
             float travel=(supportTime*.5f-t+pass)*WalkMetres;
-            float track=.5f*Mathf.Lerp(.16f,balance.width,.37f);
-            var walk=new Vector3(travel,ankle+arch*arch*(.038f+.064f*balance.step),
-                sign*(track+.016f*arch));
+            float track=.5f*Mathf.Lerp(.15f,balance.width,carriage.width);
+            float clearance=arch*arch*carriage.lift;
+            var walk=new Vector3(travel+sign*balance.length*carriage.advance*.5f,
+                ankle+clearance*(.037f+.064f*balance.step),sign*(track+.014f*clearance));
             var mark=Vector3.Lerp(home,walk,travelling);
-            roll=travelling*arch*Mathf.Lerp(-19,16,swing);
+            roll=travelling*clearance*Mathf.Lerp(-24,18,swing);
             if(steps.weight>0){
                 var foot=steps.Foot(side);
                 mark=Vector3.Lerp(mark,foot.target+Vector3.up*ankle,steps.weight);
@@ -40,6 +42,37 @@ namespace Gladiators {
             float reach2=femur*femur+shin*shin+2*femur*shin*Mathf.Cos(flex*Mathf.Deg2Rad);
             float x=ankle.x-hip.x,z=ankle.z-hip.z;
             return ankle.y+Mathf.Sqrt(Mathf.Max(.10f,reach2-x*x-z*z));
+        }
+        // Round the handoff between loaded legs. Sample reach on both
+        // sides of the footfall without filtering or delaying the ankle.
+        static float LowerArc(float a,float b,float radius){
+            float h=Mathf.Max(0,radius-Mathf.Abs(a-b));
+            return Mathf.Min(a,b)-h*h/(4*radius);
+        }
+        float SupportArc(int side,Vector3 hip,float ankle,float upperLen,float lowerLen){
+            return HipHeight(hip,FootMark(side,ankle,out _),upperLen,lowerLen);
+        }
+        // Filter the two contacts together. A raised ankle must never
+        // contribute its extra height to the next supporting leg.
+        readonly float[] hipWindow=new float[11];
+        float ContactPair(int side,Vector3 hip,float ankle,float a,float b,float offset){
+            float centre=SupportArc(side,hip,ankle,a,b)-offset;
+            if(side==0)hipWindow[5]=centre;
+            else hipWindow[5]=LowerArc(hipWindow[5],centre,.007f+.018f*travelling);
+            if(travelling<.01f||steps.weight>.05f)return hipWindow[5];
+            float sum=6*hipWindow[5];
+            for(int k=0;k<11;k++){
+                if(k==5)continue;
+                var foot=FootMark(side,ankle,out _,(k-5)*.031f);
+                float y=HipHeight(hip,foot,a,b)-offset;
+                if(side==0)hipWindow[k]=y;
+                else hipWindow[k]=LowerArc(hipWindow[k],y,.022f);
+                sum+=hipWindow[k]*(6-Mathf.Abs(k-5));
+            }
+            // Limit any growth to less than a centimetre. The prediction
+            // uses only phase-local samples and stays aligned in reverse.
+            float envelope=LowerArc(hipWindow[5]+.008f,sum/36-.005f,.024f);
+            return Mathf.Lerp(hipWindow[5],envelope,travelling);
         }
         // Use the unwarped distance phase for planted contacts. The upper
         // half keeps the timing of the captured clip.
@@ -65,7 +98,7 @@ namespace Gladiators {
             float cycle=strideAngle*2*Mathf.PI;
             float yaw=Mathf.Lerp(.075f*Mathf.Sin(balance.blade*Mathf.Deg2Rad)+.028f,
                 .023f*Mathf.Cos(cycle-.18f),travelling);
-            float sway=.018f*Mathf.Sin(cycle)*travelling;
+            float sway=carriage.sway*Mathf.Sin(cycle)*travelling;
             var center=(Joint(15)+Joint(9)+Pelvis(0)+Pelvis(1))*.5f;
             var adjust=10f;
             for(int s=0;s<2;s++){
@@ -79,10 +112,9 @@ namespace Gladiators {
                 float ground=Mathf.Clamp(bindPoints[i+2].y,.108f,.148f);
                 float upperLength=Vector3.Distance(bindPoints[i],bindPoints[i+1]);
                 float lowerLength=Vector3.Distance(bindPoints[i+1],bindPoints[i+2]);
-                var mark=FootMark(s,ground,out _);
-                adjust=Mathf.Min(adjust,HipHeight(hip,mark,upperLength,lowerLength)-hip.y);
+                adjust=ContactPair(s,hip,ground,upperLength,lowerLength,hip.y);
             }
-            float goal=Mathf.Clamp(adjust+.009f,-.102f,.29f)*standing;
+            float goal=Mathf.Clamp(adjust+.009f+.001f*travelling,-.102f,.29f)*standing;
             if(dt>0)lastHeightFit=Mathf.MoveTowards(lastHeightFit,goal,dt*1.7f);
             heightFit=lastHeightFit;
         }

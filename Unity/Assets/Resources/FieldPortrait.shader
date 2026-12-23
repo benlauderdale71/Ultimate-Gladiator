@@ -20,6 +20,7 @@ Shader "Gladiators/FieldPortrait" {
       #pragma target 4.0
       #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
       #include "WarriorPass.cginc"
+      #include "Artisan.cginc"
       float4 _Skull,_Cut;
       float _Dress,_Uniform; sampler2D _StudioLinenN;
       UNITY_DECLARE_TEX2DARRAY(_Chasing);
@@ -112,9 +113,12 @@ Shader "Gladiators/FieldPortrait" {
           wet=zone*smoothstep(-blur,blur,lid-p.y);
           float2 upUV=(dy*a.x-dx*b.x)*sign(det)/max(.001,abs(det));
           float2 sampleUV=uv+upUV*clamp(8.25-p.y,0,13);
-          float3 lidColor=tex2Dgrad(_MainTex,sampleUV,dx,dy).rgb;
+          float2 margin=clamp(.5*(abs(dx)+abs(dy)),.0003,.21);
+          float2 bounded=clamp(sampleUV,margin,1-margin);
+          float3 lidColor=tex2Dgrad(_MainTex,bounded,dx,dy).rgb;
           float valid=(1-smoothstep(.026,.067,length(sampleUV-uv)))*
-                      (1-smoothstep(.55,1.1,abs(lidColor.r-color.r)));
+                      (1-smoothstep(.55,1.1,abs(lidColor.r-color.r)))*
+                      (1-smoothstep(.0001,.002,length(sampleUV-bounded)));
           float closing=zone*(1-smoothstep(-blur,blur, p.y-upper))*
                       smoothstep(-blur,blur,p.y-lid)*valid*saturate(_Blink*4);
           float lidSeam=exp2(-1.2*(p.y-lid)*(p.y-lid));
@@ -122,16 +126,27 @@ Shader "Gladiators/FieldPortrait" {
           // Two supplied eye maps contain a blank or an off-centre iris.
           // Replace only the wet opening, leaving lashes and brows intact.
           float repair=max(1-step(.5,abs(_Uniform-62)),1-step(.5,abs(_Uniform-96)));
-          float radius=length(p.xy);
+          // Reproject the existing iris in the measured eye plane. Only
+          // the wet opening moves. UV seams retain the source pigment.
+          float2 gaze=clamp(_FocusOffset/s,-1.55,1.55);
+          float2 inverseX=(dx*b.y-dy*a.y)*sign(det)/max(.001,abs(det));
+          float2 shift=inverseX*gaze.x+upUV*gaze.y;
+          float2 pupilUV=clamp(uv-shift,margin,1-margin);
+          float3 originalIris=tex2Dgrad(_MainTex,pupilUV,dx,dy).rgb;
+          float follow=(1-smoothstep(.004,.018,length(shift)))*
+                       (1-smoothstep(.00015,.001,length(pupilUV-uv+shift)));
+          float radius=length(p.xy-gaze);
+          color=lerp(color,originalIris,wet*follow*(1-smoothstep(5.8,9.6,radius)));
           float3 iris=lerp(float3(.036,.024,.013),float3(.139,.084,.042),smoothstep(1,4,radius));
           iris*=1-.69*(1-smoothstep(1.4,2.8,radius));
           float3 fixedEye=lerp(iris,float3(.43,.395,.355),smoothstep(5.05,6.2,radius));
           color=lerp(color,fixedEye,wet*repair);
-          color*=1-wet*(.15+.26*smoothstep(-1,4,p.y));
-          float2 light=p.xy-key10().xy*3.18;
+          color*=lidTransmission(p.xy,gaze,lid,d,wet);
+          color*=1-wet*(.07+.12*smoothstep(-1,4,p.y));
+          float2 light=p.xy-.54*gaze-key10().xy*3.18;
           float lamp=corneaGlint(light,float2(1,1.55),a,b);
           float tear=corneaGlint(float2(p.x,p.y-lower-.25),float2(.094,2.41),a,b);
-          glint=(lamp*.77+tear*.22)*wet;
+          glint=(lamp*.54+tear*.16)*wet*smoothstep(-.24,.53,dot(n,key10()));
       }
       float grainField(float2 p){
           float3 v=frac(float3(p.xyx)*float3(.1031,.11369,.13787));
@@ -167,7 +182,41 @@ Shader "Gladiators/FieldPortrait" {
           float fold=1-v.surface.g;
           float ridge=2*v.surface.b-1;
           float relief=saturate(.94*fold+max(-ridge,0)*.46);
+          if(abs(_Uniform-49)<.1){
+              // The blue-grey trouser dye bled onto the scanned shoulder.
+              // Restrict the repair to the upper robe, away from skin and sash.
+              float shoulder=smoothstep(1.016,1.166,bind.y)*smoothstep(.067,.138,abs(bind.x));
+              float blue=smoothstep(.59,.94,a.b/max(.006,a.r));
+              float restoreDye=shoulder*blue*(1-saturate(v.visibility.x+v.visibility.y));
+              float value=saturate(dot(a,float3(.21,.71,.08))*2.4);
+              float3 saffron=float3(.69,.228,.009)*(.64+.92*value+.075*ridge);
+              a=lerp(a,saffron,restoreDye);
+              mr.gb=lerp(mr.gb,float2(.77,.0),restoreDye);
+          }
+          float bareLimbs=0;
           if(abs(_Uniform-51)<.1){
+              // A fitted indigo training top and shorts beneath the wrap.
+              // A narrow woven selvage follows the rest-pose leg and sleeve.
+              float hem=.497+.027*cos(15*bind.x);
+              // The widest part of the flank projects beyond the armpit.
+              // Keep the sleeve opening outside the rib cage in bind space.
+              float cuff=abs(bind.x)-.389+.086*(bind.y-1.17)-.076*(1-smoothstep(1.09,1.24,bind.y));
+              float onArm=smoothstep(.68,.93,bind.y)*smoothstep(.19,.31,abs(bind.x));
+              float cut=max(hem-bind.y,cuff-.65*(1-onArm));
+              float openSkin=smoothstep(-.003,.002,cut);
+              float warm=smoothstep(.015,.093,a.r-a.b);
+              float zone=saturate(openSkin*(1-warm));
+              float fabricLight=.89+.28*saturate(5*a.g)+.075*ridge;
+              float tint=fibreField(bind.xy*239+bind.z*83);
+              float3 limb=float3(.487,.253,.166)*fabricLight*(1+.051*tint-.12*fold);
+              a=lerp(a,limb,zone);
+              bareLimbs=openSkin;
+              mr.gb=lerp(mr.gb,float2(.55,0),zone);
+              float welt=(1-smoothstep(.001,.0035+fwidth(cut),abs(cut+.014)));
+              welt+=.68*(1-smoothstep(.001,.003+fwidth(cut),abs(cut+.021)));
+              float panel=smoothstep(.82,.89,bind.y)*(1-saturate(v.visibility.x+v.visibility.y))*(1-openSkin)*(1-warm);
+              a+=panel*float3(.014,.029,.068)*fabricLight*(1+.12*tint);
+              a=lerp(a,float3(.45,.306,.155)*fabricLight,saturate(.78*welt));
               // Sashiko-like crossing threads on a wrapped indigo belt. Its
               // borders and the overlap stay attached to the fitted wrap.
               float edge=bind.y-.106*abs(bind.x)+.015*cos(10*bind.x);
@@ -217,6 +266,7 @@ Shader "Gladiators/FieldPortrait" {
           float palm=anatomy.y;
           float foot=anatomy.z*_Cut.x;
           float exposed=max(max(face,palm),max(foot,anatomy.w*_Cut.y));
+          exposed=max(exposed,bareLimbs);
           if(_Dress>.5){
               float cut=_Dress<1.5?smoothstep(.94,1.04,bind.y):smoothstep(.151,.22,abs(bind.x));
               exposed=max(exposed,max(cut,1-smoothstep(.45,.54,bind.y)));
@@ -301,6 +351,7 @@ Shader "Gladiators/FieldPortrait" {
           float2 microSkin=tex2D(_StudioPores,microUV*8.6).rg*2-1;
           float2 microWeft=tex2D(_StudioLinenN,microUV*3.1).rg*2-1;
           bump+=microSkin*(exposed*.31+hide*.44)+microWeft*fabric*.29;
+          ArtisanField(bind,_Uniform,_FieldKit.x,footprint,fabric,metal,hide,exposed,face,a,bump);
           // Bound imported normals on dislocated UVs at cuffs and collars.
           bump*=rsqrt(1+.54*dot(bump,bump));
           float3 normal=normalize(n*max(.38,s.z)+bump.x*u+bump.y*b);
@@ -339,6 +390,7 @@ Shader "Gladiators/FieldPortrait" {
           dye+=.021*sqrt(a)*fabric*(1-smoothstep(.012,.102,dot(a,float3(.213,.715,.072))));
           float tissue=faceSkin*cover*(1-eye);
           skinDetail(headFrame,bind,faceMM,_Uniform*.132,tissue,exposed,_Effort,dye,normal,rough);
+          facialPlanes(headFrame,faceMM,frac(_Uniform*.618034),tissue,_Effort,_Blink,dye,normal,rough);
           garmentDetail(headFrame,bind,px,py,fabric,metal,relief,dye,rough,normal);
           // Shape the orbital rim, upper eyelid, bridge and cheek with the
           // same facial relief as the founding cast, registered per eye.
@@ -372,19 +424,14 @@ Shader "Gladiators/FieldPortrait" {
           float dark=1-smoothstep(.022,.135,dot(dye,levels));
           float3 bounce=lerp(float3(.047,.032,.022),float3(.076,.097,.125),upLight);
           col+=sqrt(max(0,dye))*ao*bounce*dark*(fabric+.61*hide)*(1-.57*fold);
-          col+=faceSkin*ao*shadow*(.044+.075*bridge)*float3(1,.92,.82)*
-               pow(saturate(dot(normal,normalize(key10()+view10))),88);
           float rim=pow(1-saturate(dot(normal,view10)),3);
           float3 sky=environment>3.5?_FieldSun.rgb:float3(.85,.9,1);
           col+=ao*dye*lerp(float3(.098,.078,.056),float3(.082,.108,.14),upLight);
           col+=ao*rim*shadow*sky*(.046*sqrt(a)*fabric+.039*metal);
-          float terminator=1-smoothstep(.04,.54,abs(dot(normal,key10())));
-          col+=ao*terminator*exposed*sqrt(a)*float3(.078,.028,.018);
-          col+=exposed*ao*sqrt(a)*float3(.062,.026,.014)*saturate(1-dot(n,key10()));
+          float edgeTissue=saturate(.31*palm+faceSkin*smoothstep(40,76,abs(faceMM.x)));
+          col+=skinReturn(dye,n,normal,key10(),rough,exposed,ao,shadow,_Effort,edgeTissue);
           float velvet=pow(1-saturate(dot(normal,view10)),3)*fabric*shadow*ao;
           col+=velvet*sqrt(a)*(.032+.029*max(0,ridge))*sky;
-          float shine=pow(saturate(dot(normal,normalize(key10()+view10))),49);
-          col+=ao*exposed*shadow*shine*float3(.054,.041,.033);
           // Retain local contrast around eye sockets, folds and seams under
           // the brighter inspection key. Dampen broad specular wash on skin.
           float softSkin=exposed*(1-metal);
@@ -403,7 +450,7 @@ Shader "Gladiators/FieldPortrait" {
           // Roll off the brightest skin and fabric highlights in linear space.
           float luminance=dot(col,levels);
           col/=1+max(luminance-.39,0)*(.32*softSkin+.125*fabric);
-          col+=reflection*(.19+.81*shadow)*float3(.86,.926,1);
+          col+=reflection*ao*shadow*float3(.86,.926,1);
           col+=saturate(_Impact)*dye*.17;
           return float4(GammaToLinearSpace(film9(col)),1);
       }

@@ -161,6 +161,7 @@ namespace Gladiators {
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;
                         next.elbow.z*=-1;next.offElbow.z*=-1;
                     }
+                    Phrase(ref next,action,slot,i,t,weight);
                     gripWeight=Ramp(.01f,.55f,Mathf.Abs(t-1));
                     break;
                 }

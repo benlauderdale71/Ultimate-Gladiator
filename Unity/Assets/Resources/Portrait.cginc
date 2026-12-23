@@ -5,6 +5,81 @@ float3 _WearZones;
 
 float falloff2(float2 p){return exp2(-dot(p,p));}
 
+// Pigment is already supplied by the scan. Model the thin capillary layer
+// between iris and lid and the changing shade cast by the descending lid.
+// All distances are measured in the registered eye plane, in millimetres.
+float3 lidTransmission(float2 p,float2 gaze,float top,float pixel,float visible){
+    float radius=length(p-gaze);
+    float outer=smoothstep(5.1,6.6,radius);
+    float corner=smoothstep(7.4,14,abs(p.x))*outer;
+    float gap=max(0,top-p.y);
+    float cast=exp2(-gap*gap/(3.7+pixel*pixel));
+    float thin=1-smoothstep(1.25,3.3,pixel);
+    float2 q=p-gaze;
+    float rim=exp2(-2.6*(radius-5.3)*(radius-5.3));
+    float filaments=sin(atan2(q.y,q.x+.0001)*15.0+radius*2.2);
+    float iris=smoothstep(1.7,2.7,radius)*(1-smoothstep(4.6,5.4,radius));
+    return 1+visible*(thin*(iris*filaments*.069-rim*.11)
+          -corner*float3(.061,.177,.154)-cast*float3(.23,.24,.255));
+}
+
+// Resolve the orbital shelf, malar fat pad, masseter and chin independently.
+// Compression shifts the cheek up and changes the lower lid slope. Broad
+// variation follows the head when it moves across the light. Mask away
+// painted irises and hair before changing the facial planes.
+void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float blink,
+                  inout float3 albedo,inout float3 n,inout float rough){
+    float w=tissue*(1-smoothstep(.0037,.0105,f.pixel));
+    if(w<.006)return;
+    float side=mm.x<0?-1:1;
+    float x=abs(mm.x),y=mm.y;
+    float tighten=saturate(.82*effort+.18*blink);
+    float asymmetry=.74*sin(7*seed+side*1.9);
+    float malarY=y+24.5-2.3*tighten+asymmetry;
+    float malarX=x-39.5-1.6*sin(13*seed);
+    float cheek=falloff2(float2(malarX/20,malarY/15));
+    float chin=falloff2(float2(x/19,(y+80)/12));
+    float jaw=falloff2(float2((x-52)/13,(y+58)/23));
+    float temple=falloff2(float2((x-58)/12,(y-7)/19));
+    float arch=y-13+.009*(x-34)*(x-34)+2.7*tighten;
+    float brow=falloff2(float2((x-29)/18,arch/6.1));
+    float arc=y+7.2-.015*(x-32)*(x-32)-1.26*tighten;
+    float orbital=falloff2(float2((x-32)/13,arc/3.25));
+    float bridge=falloff2(float2(x/9,(y+15)/24));
+    float plane=smoothstep(4.6,10,length(float2(.46*(x-32),y)));
+    float2 xy=cheek*float2(.0052*malarX,.0074*malarY);
+    xy+=float2(.0053*x*chin+.007*(x-52)*jaw*(.3+tighten)+.009*x*bridge,
+               .0088*(y+80)*chin+.024*arch*brow+.034*orbital*arc);
+    xy.x*=side;
+    n=normalize(n+rotate10(f,float3(xy,0))*(w*plane));
+    albedo*=1+w*plane*(cheek*float3(.039,-.009,-.02)*(1+.54*tighten)
+        -.082*temple-.07*orbital+.029*brow);
+    rough+=w*(.044*jaw+.025*temple-.031*cheek-.042*bridge);
+}
+
+// Scatter a little more red across the diffuse terminator than blue.
+// The coarse surface supplies the broad lobe and its fine normal the oil
+// highlight. Replacing stacked highlights avoids a waxy additive veil.
+float3 skinReturn(float3 c,float3 baseN,float3 fineN,float3 lamp,float rough,
+                  float weight,float ao,float shade,float effort,float thin){
+    if(weight<.003)return 0;
+    float diffuse=dot(baseN,lamp);
+    float nv=saturate(dot(baseN,view10));
+    float back=saturate(.19-diffuse);
+    float edge=1-nv;
+    float3 root=sqrt(max(.0001,c));
+    float3 scatter=root*float3(.113,.042,.018)*exp2(-8.1*diffuse*diffuse);
+    scatter+=root*float3(.106,.034,.015)*back*edge*thin;
+    float3 halfRay=lamp+view10;
+    halfRay*=rsqrt(max(.00001,dot(halfRay,halfRay)));
+    float oily=saturate(.45+effort*.38+( .45-rough)*1.4);
+    float nh=saturate(dot(fineN,halfRay));
+    float shine=pow(nh,lerp(81,172,oily))*(.036+.049*oily);
+    float soft=pow(saturate(dot(baseN,halfRay)),28)*.022;
+    float3 film=(shine+soft)*float3(1,.94,.89)*smoothstep(-.04,.34,diffuse);
+    return weight*ao*(scatter*(.39+.61*shade)+film*shade);
+}
+
 // Approximate pixel integration of a millimetre-scale Gaussian eye highlight.
 // The footprint is supplied by the caller before its material branches.
 float corneaGlint(float2 position,float2 width,float2 dx,float2 dy){

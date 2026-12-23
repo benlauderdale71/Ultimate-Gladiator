@@ -29,14 +29,15 @@ Shader "Gladiators/Exposed skin" {
     float3 melanin=lerp(float3(.32,.129,.068),float3(.44,.216,.126),saturate(.45+1.8*(mottled.b-.5)));
     float3 skin=melanin*(1+1.21*pigment+.41*(pore.b-.5));
     // Fine changes in blood supply over contracting muscle and tendons.
-    float freckle=smoothstep(.072,.181,-pigment.g+.12*(pore.b-.5));
+    float resolved=1-smoothstep(.002,.007,length(fwidth(q)));
+    float freckle=smoothstep(.102,.203,-pigment.g+.12*(pore.b-.5))*resolved;
     float2 vessel=abs(frac(float2(3*q.x+.13*sin(8*q.y)+.043*sin(27*q.y),7*q.x-1.4*q.y+.061*sin(q.y*23)))-.5);
     float trace=(1-smoothstep(.004,.032+fwidth(q.x),vessel.x))*smoothstep(.22,.36,q.y)*(1-smoothstep(.61,.86,q.y));
     trace+=.58*(1-smoothstep(.001,.025+fwidth(q.x),vessel.y))*smoothstep(.58,.72,q.y)*(1-smoothstep(.75,.93,q.y));
     skin*=float3(.691,.727,.736)*(1-freckle*float3(.19,.28,.29)-trace*float3(.111,.027,.047));
     float3 spatter=UNITY_SAMPLE_TEX2DARRAY(_Loom,float3(q*float2(2.77,4.93),2)).rgb-.5;
-    float follicle=smoothstep(.13,.237,spatter.b);
-    skin*=1+.32*spatter.b-.17*follicle;
+    float follicle=smoothstep(.13,.237,spatter.b)*resolved;
+    skin*=1+.22*spatter.b-.11*follicle;
     slope+=.17*spatter.rg;
     slope.x+=.065*trace;
     float lowerLeg=1-smoothstep(.07,.19,abs(q.y-1.18));
@@ -57,9 +58,12 @@ Shader "Gladiators/Exposed skin" {
     float clot=smoothstep(.59,.73,mottled.b+.1*pore.b)*saturate(_Stain*4);
     o.Albedo=lerp(skin*shade,float3(.102,.005,.002),clot);
     o.Occlusion=.48+.52*shade;
-    o.Normal=normalize(float3(.93*slope+.37*(pore.rg-.5),1));
-    o.Specular=half3(.032,.027,.024);
-    o.Smoothness=.34+.046*flexion+.052*patella-.09*furrow+.21*clot+.16*(pore.a-.5)-.11*pigment.g;
+    float2 direction=.93*slope+lerp(.04,.32,resolved)*(pore.rg-.5);
+    float2 variation=fwidth(direction);
+    float width=min(.112,.28*dot(variation,variation));
+    o.Normal=normalize(float3(direction,1));
+    o.Specular=lerp(half3(.026,.023,.021),half3(.035,.032,.03),saturate(.41*patella+.55*flexion+clot));
+    o.Smoothness=saturate(.36+.046*flexion+.052*patella-.09*furrow+.21*clot+.16*(pore.a-.5)-.11*pigment.g-width);
     float scatter=pow(1-saturate(dot(o.Normal,normalize(i.viewDir))),2);
     o.Emission=skin*(float3(.098,.035,.019)*scatter+.017)+_Hit*float3(.23,.054,.018);
     o.Alpha=1;

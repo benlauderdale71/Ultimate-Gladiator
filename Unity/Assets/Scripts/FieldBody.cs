@@ -857,14 +857,18 @@ namespace Gladiators {
                         new Vector3(lead?.189f:-.068f,lead?.027f:-.222f,sign*.079f);
                     reach=Vector3.Lerp(reach,cover,driveLeg);
                 }
-                if(v.filmOpponent!=null&&v.dynamicPose&&v.fighter.unarmed){
+                if(v.dynamicPose&&v.fighter.unarmed){
                     // Empty hands have no prop socket. Feed the same capture into
                     // their IK target, keeping the authored fist at full extension.
                     var residual=lead?v.take.guard:v.take.weapon;
                     float spare=Ramp(.52f,.25f,reach.magnitude);
                     reach+=Vector3.ClampMagnitude(residual,.056f)*spare;
                     reach+=new Vector3(lead?.087f:-.018f,.049f*Mathf.Sign(v.filmFeint),.016f*sign)*Mathf.Abs(v.filmFeint)*spare;
-                    reach=Vector3.Lerp(v.EmptyHand(reach,shoulder,lead),reach,driveLeg);
+                    if(v.filmOpponent!=null)reach=Vector3.Lerp(v.EmptyHand(reach,shoulder,lead),reach,driveLeg);
+                    if(identity==55){
+                        float sideBeat=(lead?1:-1)*Mathf.Sin(v.GuardClock);
+                        reach+=v.standing*new Vector3(.036f*sideBeat,.088f*sideBeat,.025f*Mathf.Cos(v.GuardClock));
+                    }
                 }
                 reach=Vector3.Lerp(reach,q*new Vector3(.143f*sign,-.365f,-.14f),drop);
                 if(!warm||dt>.28f)wrist[side]=reach;
@@ -1138,18 +1142,19 @@ namespace Gladiators {
                 float rest=v.standing*(1-driveLeg)*stand;
                 if(rest>0){
                     float wave=Mathf.Sin(v.strideAngle*2*Mathf.PI)*v.travelling;
-                    float blade=Mathf.Lerp(v.balance.blade,8,v.travelling)+wave*4;
+                    float blade=Mathf.Lerp(v.balance.blade,4+v.carriage.advance*v.balance.blade,v.travelling)+wave*v.carriage.turn*.64f;
                     var neutral=Quaternion.AngleAxis(-.42f*v.balance.lean,Vector3.forward)*
                         Quaternion.AngleAxis(-90+blade,Vector3.up);
                     q=Quaternion.Slerp(q,neutral,.91f*rest);
                     pelvis.x=Mathf.Lerp(pelvis.x,.012f+.0017f*v.balance.lean+.009f*wave,rest*.86f);
-                    pelvis.z=Mathf.Lerp(pelvis.z,.019f*wave,rest*.86f);
+                    float lateralBeat=v.carriage.sway*wave;
+                    if(identity==55)lateralBeat-=.066f*Mathf.Sin(v.GuardClock)*(1-v.travelling);
+                    pelvis.z=Mathf.Lerp(pelvis.z,lateralBeat,rest*.92f);
                     float y=float.MaxValue;
                     for(int side=0;side<2;side++){
                         int thigh=leg[side];
                         var fromHip=q*(bind[thigh]-bind[hips]);
-                        var ankle=v.FootMark(side,bind[thigh+2].y,out _);
-                        y=Mathf.Min(y,v.HipHeight(pelvis+fromHip,ankle,legLength[side],shinLength[side])-fromHip.y);
+                        y=v.ContactPair(side,pelvis+fromHip,bind[thigh+2].y,legLength[side],shinLength[side],fromHip.y);
                     }
                     float fitted=Mathf.Lerp(pelvis.y,y,rest);
                     pelvis.y=fitted;
@@ -1162,13 +1167,13 @@ namespace Gladiators {
                 // Turn each spine link around its own rest joint. The hips and
                 // both foot targets keep their original world-space anchors.
                 var chestQ=q;
-                if((v.filmOpponent!=null||rest>0)&&v.dynamicPose){
+                if(v.dynamicPose&&v.clip!=11){
                     float motion=(1-drop)*(v.gear.RifleActive?.22f:1);
                     float yaw=Mathf.Clamp(.57f*v.turn-.25f*v.take.hip,-18,18)*motion;
                     float pitch=Mathf.Clamp(.42f*v.waist-44*v.take.chest.x,-8,8)*motion;
                     float roll=Mathf.Clamp(-65*v.take.chest.z+1.8f*v.filmPivot,-6,6)*motion;
                     pitch=Mathf.Lerp(pitch,-.58f*v.balance.lean+.15f*v.waist,rest);
-                    yaw=Mathf.Lerp(yaw,.18f*v.turn-8f*v.travelling*Mathf.Sin(v.strideAngle*2*Mathf.PI),rest);
+                    yaw=Mathf.Lerp(yaw,.28f*v.turn-v.carriage.turn*v.travelling*Mathf.Sin(v.strideAngle*2*Mathf.PI),rest);
                     chestQ=Quaternion.AngleAxis(yaw,up)*Quaternion.Euler(roll,0,pitch)*q;
                     var parent=body;
                     if(spine>=0)parent=transform[spine]=Place(bind[spine],parent.MultiplyPoint3x4(bind[spine]),Quaternion.Slerp(q,chestQ,.24f));
@@ -1180,7 +1185,7 @@ namespace Gladiators {
                 var pivot=transform[chest].MultiplyPoint3x4(bind[neck]);
                 var face=Quaternion.LookRotation(-Vector3.right,Vector3.up);
                 var glance=Quaternion.Slerp(chestQ,face,.78f*(1-drop));
-                if(v.filmOpponent!=null&&v.dynamicPose)
+                if(v.dynamicPose&&v.clip!=11)
                     glance=Quaternion.Euler(-85*v.take.gaze.z,0,Mathf.Clamp(.31f*v.look-92*v.take.gaze.x,-6,6))*glance;
                 transform[neck]=Place(bind[neck],pivot,Quaternion.Slerp(chestQ,glance,.48f));
                 transform[head]=Place(bind[head],transform[neck].MultiplyPoint3x4(bind[head]),glance);

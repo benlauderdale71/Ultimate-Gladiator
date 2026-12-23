@@ -10,6 +10,7 @@ Shader "Gladiators/Armaments" {
         _Aspis ("Bronze finish",Float)=0
         _Surface ("Material", Float) = 0
         _Workshop ("Finish / grain offset / aging / modern", Vector) = (0,0,0,0)
+        [PerRendererData] _Craft ("Prop / treatment / shield radius / publication", Vector) = (0,0,0,0)
         _Blood ("Staining", Float) = 0
         [PerRendererData] _GripShade ("Contact",Vector)=(0,0,0,0)
     }
@@ -21,7 +22,7 @@ Shader "Gladiators/Armaments" {
         #pragma target 4.0
         sampler2D _MainTex,_WeaveMap,_ArenaMap,_Dermis,_Forging,_Hide;
         half4 _Color;
-        float4 _GripShade,_Workshop;
+        float4 _GripShade,_Workshop,_Craft;
         float _Venue,_Fighter,_Aspis,_DetailUHD;
         half _Metallic,_Glossiness,_Surface,_Blood;
         struct Input {float2 uv_MainTex;float3 local;float3 viewDir;float3 worldRefl;float3 profile;INTERNAL_DATA };
@@ -38,6 +39,13 @@ Shader "Gladiators/Armaments" {
             float2 a=floor(p),t=frac(p);t=t*t*(3-2*t);
             return lerp(lerp(noiseAt(a),noiseAt(a+float2(1,0)),t.x),
                         lerp(noiseAt(a+float2(0,1)),noiseAt(a+1),t.x),t.y);
+        }
+        // Filter by the projected width of the cut. The integrated taper
+        // stops a narrow line from becoming a flat stripe in a wide shot.
+        float scribed(float distanceToCut,float halfWidth,float pixel){
+            float aa=max(.00001,pixel*.57);
+            return (1-smoothstep(max(0,halfWidth-aa),halfWidth+aa,abs(distanceToCut)))*
+                   saturate(1.65*halfWidth/aa);
         }
         void surf(Input i,inout SurfaceOutputStandard o){
             float3 p=i.local;
@@ -372,6 +380,116 @@ Shader "Gladiators/Armaments" {
                     }
                 }
             }
+            // Relief is evaluated in part space. A guard, leather glove and
+            // board may share the same finish without sharing a decorative UV.
+            float role=_Craft.x,tradition=_Craft.y;
+            float inlay=0,channel=0;
+            float3 wireColour=tradition==3?float3(.56,.49,.35):float3(.57,.312,.078);
+            float midKeep=1-smoothstep(.004,.014,width);
+            float seed=frac(.618034*_Craft.w);
+            float bladePixel=max(.001,fwidth(i.profile.x));
+            float alongPixel=max(.001,fwidth(i.profile.y));
+            if(role==1 && abs(i.profile.z-.502)<.015){
+                // Two-sided curves carry a normalized rail coordinate even at
+                // a hooked point. Keep the narrow edge clear of ornament.
+                float across=i.profile.x,along=i.profile.y;
+                float lengthMask=smoothstep(.018,.067,along)*(1-smoothstep(.57,.89,along));
+                float distanceFromFlute=abs(across-.5);
+                if(tradition==2){
+                    // Clouded temper boundary running parallel to the cutting edge.
+                    float tide=.765+.032*sin(34*along+seed*4)+.014*sin(93*along+1.3*stain);
+                    float hazy=scribed(across-tide,.031,bladePixel);
+                    float hard=smoothstep(tide-.08,tide+.065,across);
+                    dye=lerp(dye,dye*float3(1.05,1.10,1.13)+.042*hazy,hard*midKeep);
+                    polished+=midKeep*(.13*hazy-.06*hard);
+                    slope+=float2(.079*hazy,0);
+                }else if(tradition>2){
+                    // Short paired scrolls and punctures on a blade shoulder,
+                    // clear of the bevel. Straight flutes for spear points.
+                    float chord=along*(tradition==4?5:8)+.23*seed;
+                    float pulse=sin(chord*6.283185);
+                    float bloom=smoothstep(.059,.14,along)*(1-smoothstep(.32,.426,along));
+                    float curve=.193+(tradition==4?.014:.063)*pulse*bloom;
+                    float cut=distanceFromFlute-curve;
+                    float border=scribed(cut,.039,bladePixel);
+                    float filigree=scribed(cut,.016,bladePixel);
+                    float mark=length(float2(distanceFromFlute-.19,(frac(chord)-.5)*.34));
+                    float lozenge=scribed(mark-.032,.012,bladePixel+alongPixel);
+                    float visibility=lengthMask*(1-smoothstep(.13,.33,bladePixel));
+                    channel=border*visibility;
+                    inlay=max(filigree,lozenge*bloom)*visibility;
+                    slope.x+=.108*channel*sign(cut)*sign(across-.5);
+                    if(tradition==6)wireColour=float3(.48,.412,.289);
+                }else{
+                    // A subdued satin land next to the ground channel on
+                    // working blades. No decorative stamp on service steel.
+                    float land=scribed(distanceFromFlute-.145,.038,bladePixel)*lengthMask;
+                    dye*=1+.13*land;
+                    polished+=.12*land;
+                    if(tradition==0)polished-=.103*(1-smoothstep(.31,.43,distanceFromFlute));
+                }
+            }
+            if(role==1&&tradition>0&&(_Surface==1||_Surface==5||_Surface==3)&&
+               length(p.xz)<.035&&abs(i.profile.z-.502)>.015){
+                // Cylindrical grip coordinates keep diagonal cuts in register
+                // around the back of the shaft. Repeats span whole turns.
+                float angle=atan2(p.z,p.x+.0000001);
+                float station=abs(p.y);
+                float broad=smoothstep(.044,.068,station)*(1-smoothstep(.134,.185,station));
+                float pitch=tradition==1?.021:tradition==2?.027:.018;
+                float seam=abs(frac(station/pitch+.5)-.5)*pitch;
+                float diamond=abs(seam-(.004+.0027*cos(6*angle+6.283185*seed)));
+                float mark=scribed(diamond,.00087,width)*broad;
+                if(tradition>1){
+                    channel=max(channel,scribed(diamond,.0016,width)*broad);
+                    inlay=max(inlay,mark*.86);
+                }else{
+                    // Unstamped leather and club wood carry compressed bands.
+                    float edge=scribed(seam-.003,.0012,width)*broad;
+                    dye*=1-.21*edge;
+                    slope.y+=.10*edge*sign(seam-.003);
+                    polished+=.07*edge;
+                }
+            }
+            if(role==2&&_Craft.z>.1&&p.z<0){
+                // Recessed border between the central device and the physical
+                // rim. Each repeat closes exactly as the angle wraps at pi.
+                float r=length(p.xy),a=atan2(p.y,p.x+.0000001);
+                float phase=a*(tradition==4?36:tradition==3?18:24)+6.283185*seed;
+                float centre=_Craft.z*(_Fighter==0?.592:_Fighter==3?.642:_Fighter==8?.624:.682);
+                float d=r-centre;
+                float outer=abs(d);
+                float spacing=tradition==4?.010:.018;
+                float rimCut=scribed(outer-spacing,.002,width);
+                float border=scribed(outer-spacing,.00096,width);
+                float wave=spacing*.62*sin(phase);
+                float scroll=abs(d-wave);
+                if(tradition==3||tradition==5){
+                    float under=abs(d+wave);
+                    float gap=1-smoothstep(.0023,.0054,min(scroll,under));
+                    float overlap=cos(phase)>.0?under:scroll;
+                    scroll=lerp(min(scroll,under),overlap,gap);
+                }else if(tradition==4){
+                    float x=abs(frac(phase/6.283185)-.5);
+                    scroll=abs(outer+spacing*(3*x-.68));
+                }
+                float face=_Fighter==0?(_Aspis==1?1:0):(_Surface==3?0:1);
+                float visibleBand=face*midKeep;
+                if(tradition==1){
+                    channel=.61*rimCut*visibleBand;
+                    inlay=0;
+                }else{
+                    channel=visibleBand*max(rimCut,scribed(scroll,.00335,width));
+                    inlay=visibleBand*max(border,scribed(scroll,.00176,width));
+                }
+                slope+=p.xy/max(r,.0001)*(.17*channel*sign(d));
+            }
+            if(role>0){
+                float intact=1-.39*smoothstep(.60,.86,stain+grain*.35);
+                dye*=1-.54*channel;
+                dye=lerp(dye,wireColour*(.79+.29*stain),inlay*intact);
+                polished+=.26*inlay-.12*channel;
+            }
             o.Albedo=lerp(dye*(1+grain*(_Surface==8?.18:.89)),half3(.116,.002,.001),blood);
             o.Normal=normalize(half3(slope*fade,1));
             // Skin is a dielectric, including its highlights. Do not give hands the
@@ -381,6 +499,7 @@ Shader "Gladiators/Armaments" {
             if(_Surface==5)o.Metallic=0;
             if(_Surface==9)o.Metallic=0;
             if(_Surface==8)o.Metallic=0;
+            o.Metallic=lerp(o.Metallic,.72,inlay*(1-blood));
             o.Smoothness=clamp(polished+grain*(_Surface==8?.10:.39),.12,.81);
             half3 view=normalize(i.viewDir);
             // Transform the normal from the local tangent frame before looking

@@ -9,6 +9,7 @@ Shader "Gladiators/Tailored equipment" {
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
  #pragma target 4.0
  #pragma surface surf Standard fullforwardshadows addshadow vertex:vert
+ #include "Artisan.cginc"
  UNITY_DECLARE_TEX2DARRAY(_Loom);
  float _Style,_Wear;
  struct Input {float2 st;float4 part;float3 dye;float facing:VFACE;};
@@ -317,6 +318,55 @@ Shader "Gladiators/Tailored equipment" {
             brass=0;metal=0;rough=.84+.14*detail.a;
         }
         if(abs(job-14)<.1)base*=float3(.93,.55,.48);
+    }
+    // The UV chart carries metres along each strip, independent of the
+    // number of pieces in the suit. Decoration stops before the joint.
+    float fresh=saturate(.89-.52*_Wear+.33*nap+.19*detail.a);
+    float dull=1-smoothstep(.002,.009,px);
+    float edgeRoom=smoothstep(.014,.077,dist.x);
+    if(abs(job-1)<.25||abs(job-8)<.25||abs(job-13)<.25){
+        // Twin engraved grooves with small bosses. Position them inboard of
+        // the existing rolled lip, never across the lacing or return seam.
+        float span=job>12?.163:job>7?.061:_Style==7?.078:_Style==10?.061:_Style==2?.082:.304;
+        float axY=dist.y*span-min(.029,span*.264);
+        float3 chasing=ArtisanBead(uv.x,axY,_Style==10?.0135:_Style==7?.022:.017,px);
+        float engraved=saturate(metal+brass)*fresh*edgeRoom;
+        float inlay=engraved*chasing.x;
+        float canal=engraved*chasing.y;
+        float3 wireTint=_Style==7||_Style==10?float3(.42,.271,.108):float3(.39,.309,.191);
+        base=lerp(base,wireTint*(.79+.37*fresh),.68*inlay);
+        base*=1-.49*canal;
+        rough+=.12*canal-.146*inlay;
+        slope.y+=engraved*.24*chasing.z*sign(.5-p.y);
+        brass=max(brass,inlay);
+    }else if(abs(job-3)<.2||abs(job-10)<.2||abs(job-2)<.2){
+        // A deep pressed line in the leather carries the paired holes of
+        // each sloped saddle stitch. Darken waxed, burnished edges.
+        float side=job>9||abs(job-2)<.2;
+        float across=side?dist.x:dist.y;
+        float run=side?uv.y:uv.x;
+        float edgeTooth=(across-.169)*(job<2.5?.061:.045);
+        float cycle=(frac(run/.0085+.5)-.5)*.0085;
+        float press=ArtisanLine(edgeTooth,.0028,px);
+        float punch=ArtisanLine(length(float2(cycle,edgeTooth)),.0012,px);
+        float cord=ArtisanLine(edgeTooth-.001*sign(cycle)+.21*cycle,.00076,px)*(1-punch);
+        float burnish=1-smoothstep(.01,.132,across);
+        float leatherTrim=(1-metal)*dull;
+        base*=1-leatherTrim*(.26*press+.33*punch+.14*burnish);
+        float3 wax=_Style==3?base*1.39:float3(.231,.148,.077);
+        base=lerp(base,wax,cord*leatherTrim*.65);
+        slope+=(side?float2(1,0):float2(0,1))*leatherTrim*(.139*cord-.095*press)*sign(edgeTooth);
+        rough+=leatherTrim*(.104*punch-.118*burnish);
+    }else if(_Style!=3&&_Style!=13&&(job<.5||abs(job-7)<.2||abs(job-14)<.2)){
+        float offset=job>13?.240:.368;
+        float distanceToHem=p.y*offset-(job>13?.034:.042);
+        float3 knot=ArtisanBraid(uv.x,distanceToHem,_Style==9?.042:.033,px);
+        float threadWeight=fresh*edgeRoom;
+        float3 tint=_Style==6||_Style==16?float3(.251,.201,.142):float3(.34,.172,.064);
+        base*=1-.23*threadWeight*knot.z;
+        base=lerp(base,tint*(1+.31*knot.y),threadWeight*knot.x*.71);
+        slope.y+=.187*knot.y*threadWeight;
+        rough-=.098*threadWeight*knot.x;
     }
     o.Albedo=max(.002,base);
     o.Metallic=max(metal,.71*brass);

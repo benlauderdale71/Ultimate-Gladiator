@@ -128,6 +128,7 @@ namespace Gladiators
         {
             fighter = data;
             balance=WarriorPosture.For(data.number);
+            carriage=FitCarriage();
             cut=Pattern.Load(data.Rig).ForFighter(data);style=MovementStyle.Load(data.Rig);standby=new Combatant(data,1);
             skinJob=SolveMesh;
             root = new GameObject(data.title).transform;
@@ -200,7 +201,7 @@ namespace Gladiators
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
-            WalkMetres=Mathf.Clamp(2*balance.step/balance.cadence,.57f,data.bespoke?1.04f:.92f);
+            WalkMetres=Mathf.Clamp(2*balance.step/balance.cadence,.61f,data.bespoke?.97f:.88f)*(1-.30f*carriage.advance);
             scanDelta=null;
             MapBody();
             Sample(0,0,1);

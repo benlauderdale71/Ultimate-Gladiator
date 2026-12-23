@@ -55,8 +55,10 @@ namespace Gladiators {
             var photo=new Texture2D(buffer.width,buffer.height,TextureFormat.RGB24,false);
             var joints=new Vector3[18];
             var ids=new System.Collections.Generic.HashSet<int>();
-            bool movie=request.StartsWith("walk:",StringComparison.Ordinal);
-            if(movie)request=request.Substring(5);
+            bool strikes=request.StartsWith("fight:",StringComparison.Ordinal);
+            bool movie=strikes||request.StartsWith("walk:",StringComparison.Ordinal);
+            if(strikes)camera.orthographicSize=1.285f;
+            if(movie)request=request.Substring(strikes?6:5);
             bool quick=request=="quick"||request.StartsWith("quick:",StringComparison.Ordinal);
             if(quick && request.Length>5)request=request.Substring(6);
             foreach(string key in request.Split(','))if(int.TryParse(key,out var id))ids.Add(id);
@@ -78,7 +80,7 @@ namespace Gladiators {
                             v.root.position=Vector3.up*40;
                             v.root.rotation=Quaternion.identity;
                             bool snap=ids.Count>0||Array.IndexOf(new[]{1,2,4,13,17,22,33,40,51,55,60,68,70,91,104,114},n)>=0;
-                            for(int i=-7;i<(movie?90:16);i++){
+                            for(int i=-7;i<(strikes?120:movie?90:16);i++){
                                 if(quick && i!= -7 && i!= -4 && i!= -1 && i!=0 && i!=3 && i!=5 && i!=10 && i!=15)continue;
                                 int clip=actor.clip=i<0?0:1;
                                 float distance=movie?i*1.2f/30:v.WalkMetres*i/16f;
@@ -87,11 +89,36 @@ namespace Gladiators {
                                 v.floorX=i<0?0:distance;
                                 actor.vx=i<0?0:f.speed*.66f;
                                 float dt=quick?.1f:i<0?1f/20:movie?1f/30:1f/28;
-                                v.Drive(actor,0,dt);
+                                float age=0;
+                                if(strikes){
+                                    actor.vx=v.floorX=v.stridePhase=0;
+                                    actor.attack=null;
+                                    clip=actor.clip=0;
+                                    phase=Mathf.Repeat((i+7)*2f/v.Ticks(0),1);
+                                    // Record three complete move envelopes. Keep their
+                                    // actual hit-to-recovery ratio and authored clip time.
+                                    int block=i/40,local=i%40-6;
+                                    if(local>=0&&local<31){
+                                        char key="asd"[block];
+                                        var m=f.normals.Get(key);
+                                        int total=m.hit+m.recovery;
+                                        age=total*local/31f;
+                                        actor.attack=new Attack{key=key,path=key.ToString(),hit=m.hit,
+                                            age=(int)age,total=total,move=m,range=m.range,ranged=f.ranged&&key=='d'};
+                                        clip=actor.clip=4+block;
+                                        int span=v.Ticks(clip);
+                                        phase=StrikeAge(f,clip,age*span/total,span)/span;
+                                        dt=total/(31f*60);
+                                    }
+                                }
+                                actor.phase=phase;
+                                v.Drive(actor,age,dt);
                                 v.Animate(clip,phase,dt,0);
                                 if(i< -1)continue;
                                 v.FilmJoints(joints,false);
                                 bool valid=v.ValidFieldPose();
+                                for(int j=0;j<joints.Length;j++)
+                                    if(!((joints[j]-v.root.position).sqrMagnitude<64))valid=false;
                                 for(int s=0;s<2;s++){
                                     int start=9+s*6;
                                     var hip=joints[start]-v.root.position;
@@ -104,7 +131,8 @@ namespace Gladiators {
                                 }
                                 if(snap && (movie||i==-1||i==5||i==10)){
                                     var aim=v.root.position+Vector3.up*.99f;
-                                    camera.transform.rotation=Quaternion.Euler(1.5f,i==-1?-44f:movie?-22f:-9f,0);
+                                    if(strikes)aim+=Vector3.right*.235f;
+                                    camera.transform.rotation=Quaternion.Euler(1.5f,i==-1?-44f:strikes?-31f:movie?-22f:-9f,0);
                                     camera.transform.position=aim-camera.transform.forward*4;
                                     var old=RenderTexture.active;
                                     try{

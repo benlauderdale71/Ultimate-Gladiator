@@ -26,8 +26,9 @@ Shader "Gladiators/Athlete" {
     float3 skin=albedo*float3(.515,.400,.335)*(1+.32*(pore.b-.5)+.235*breakup.b);
     // Separate low-frequency sun exposure from epidermal detail.
     float4 tone=UNITY_SAMPLE_TEX2DARRAY(_Loom,float3(uv*3.7+float2(.12,.24),2))-.5;
-    float fleck=smoothstep(.168,.30,breakup.b+.38*tone.a);
-    skin*=1+tone.b*float3(.35,.49,.56)-fleck*float3(.18,.22,.23);
+    float resolution=1-smoothstep(.0008,.0038,length(fwidth(i.sculpt.xyz)));
+    float fleck=smoothstep(.19,.33,breakup.b+.38*tone.a)*resolution;
+    skin*=1+tone.b*float3(.32,.43,.49)-fleck*float3(.107,.153,.146);
     // Local coordinates run down the upper arm in metres. The two
     // arms carry different surface markings, independent of the UV seam.
     float3 p=i.sculpt.xyz;
@@ -49,9 +50,15 @@ Shader "Gladiators/Athlete" {
     float fold=4*i.color.b*(1-i.color.b);
     skin=lerp(skin,skin*float3(1.13,1.21,1.26),nail)*(1-.22*fold);
     o.Albedo=lerp(skin,skin*float3(.41,.072,.037),stain)*(1+_Hit);
-    o.Normal=normalize(float3(1.33*slopes+.35*(pore.rg-.5)+.083*breakup.rg,1));
-    o.Specular=half3(.028,.024,.022)+.018*nail;
-    o.Smoothness=.32+.12*pore.b+.08*breakup.b+.14*stain+.19*nail;
+    float2 detail=(pore.rg-.5)*.35+.083*breakup.rg;
+    float2 slope=1.24*slopes+detail*lerp(.12,1,resolution);
+    // Transfer unresolved relief into the microfacet width as the hand
+    // moves away from the camera. Keep the nail plate separate from skin.
+    float2 spread=fwidth(slope);
+    float variance=min(.106,.34*dot(spread,spread));
+    o.Normal=normalize(float3(slope,1));
+    o.Specular=lerp(half3(.026,.023,.021),half3(.041,.038,.035),nail);
+    o.Smoothness=saturate(.33+.12*pore.b+.07*breakup.b+.14*stain+.17*nail-.036*fold-variance);
     o.Occlusion=i.color.r*(.93+.07*pore.b);o.Alpha=1;
  }
  ENDCG

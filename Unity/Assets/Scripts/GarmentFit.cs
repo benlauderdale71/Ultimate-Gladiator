@@ -95,7 +95,8 @@ namespace Gladiators {
             // built once at load; the solve never advances a second physics clock.
             struct Stitch {internal int a,b;internal float rest;}
             struct Seam {internal int a,b;}
-            Stitch[] seams;
+            Stitch[] seams,diagonals;
+            float[] mobility;
             Seam[] splits;
             float[] drapeMask;
             int[] folds;
@@ -131,11 +132,14 @@ namespace Gladiators {
                 }
                 for(int i=0;i<source.Length;i++){
                     int s=source[i].x<0?0:1;
-                    Pair(i,arm[s],arm[s]+1,.153f,.014f);
+                    // Restore shoulder and ankle volume at the margins of a sleeve or boot too.
+                    Pair(i,chest,arm[s],.158f,.010f);
+                    Pair(i,leg[s]+1,leg[s]+2,.096f,.008f);
+                    Pair(i,arm[s],arm[s]+1,.153f,.016f);
                     Pair(i,arm[s]+1,arm[s]+2,.092f,.008f);
                     Pair(i,leg[s],leg[s]+1,.174f,.017f);
                     Pair(i,hips,leg[s],.206f,.012f);
-                    if((identity==51||identity==56)&&drapeMask[i]>.01f)affected[i]=true;
+                    if(drapeMask[i]>.02f)affected[welded[i]]=true;
                 }
                 for(int j=0;j<triangles.Length;j+=3){
                     int a=welded[triangles[j]],b=welded[triangles[j+1]],c=welded[triangles[j+2]];
@@ -178,7 +182,10 @@ namespace Gladiators {
                 var shared=new Dictionary<Vector3,int>();
                 var joins=new List<Seam>();
                 var edges=new List<Stitch>();
-                var seen=new HashSet<long>();
+                var seen=new Dictionary<long,int>();
+                var spans=new List<Stitch>();
+                var degree=new int[source.Length];
+                mobility=new float[source.Length];
                 var indices=new List<int>();
                 drapeMask=new float[source.Length];
                 var index=new int[source.Length];
@@ -198,11 +205,24 @@ namespace Gladiators {
                     int a=index[triangles[i+j]],b=index[triangles[i+(j+1)%3]];
                     if((drapeMask[a]+drapeMask[b])<.001f||a==b)continue;
                     long key=((long)Mathf.Min(a,b)<<32)+(uint)Mathf.Max(a,b);
-                    if(!seen.Add(key))continue;
+                    int tip=index[triangles[i+(j+2)%3]];
+                    if(seen.TryGetValue(key,out int previous)){
+                        // One bend constraint across each connected pair of
+                        // panels. Never sew together nearby unrelated layers.
+                        float span=(source[previous]-source[tip]).magnitude;
+                        if(span>.006f&&span<.085f&&drapeMask[previous]*drapeMask[tip]>.06f&&
+                           Vector3.Dot(normal[previous],normal[tip])>.33f)
+                            spans.Add(new Stitch{a=previous,b=tip,rest=span});
+                        continue;
+                    }
+                    seen.Add(key,tip);
+                    degree[a]++;degree[b]++;
                     float rest=(source[a]-source[b]).magnitude;
                     if(rest>.0001f&&rest<.13f)edges.Add(new Stitch{a=a,b=b,rest=rest});
                 }
                 seams=edges.ToArray();splits=joins.ToArray();folds=indices.ToArray();
+                diagonals=spans.ToArray();
+                for(int j=0;j<source.Length;j++)mobility[j]=drapeMask[j]*.86f/Mathf.Max(4,degree[j]);
                 IndexHinges(triangles,index);
             }
             void SettleFolds(Matrix4x4 pelvis){
@@ -218,20 +238,28 @@ namespace Gladiators {
                         if(band>.001f)world[i]=Vector3.Lerp(world[i],pelvis.MultiplyPoint3x4(p),band*.82f);
                     }
                 }
-                int passes=wrap||identity==56?3:1;
+                int passes=wrap||identity==56||identity==49?4:2;
                 for(int pass=0;pass<passes;pass++){
                     foreach(var s in seams){
                         Vector3 d=world[s.b]-world[s.a];
                         float l2=d.sqrMagnitude,rest2=s.rest*s.rest;
-                        if(l2>rest2*.73f&&l2<rest2*1.34f)continue;
+                        if(l2>rest2*.7225f&&l2<rest2*1.2321f)continue;
                         float l=Mathf.Sqrt(l2);
-                        float limit=s.rest*(l2<rest2?.864f:1.149f);
+                        float limit=s.rest*(l2<rest2?.85f:1.11f);
                         Vector3 correction=d*(1-limit/Mathf.Max(.00015f,l));
                         sum[s.a]+=correction;sum[s.b]-=correction;
                     }
+                    if(pass==0)foreach(var span in diagonals){
+                        var d=world[span.b]-world[span.a];
+                        float r=d.sqrMagnitude,base2=span.rest*span.rest;
+                        if(r>base2*.46f&&r<base2*1.44f)continue;
+                        float q=span.rest*(r<base2?.68f:1.2f);
+                        var bend=d*(.24f*(1-q/Mathf.Max(.0005f,Mathf.Sqrt(r))));
+                        sum[span.a]+=bend;sum[span.b]-=bend;
+                    }
                     foreach(int i in folds){
-                        var delta=Vector3.ClampMagnitude(sum[i]*.112f,.009f);
-                        world[i]+=delta*drapeMask[i];sum[i]=Vector3.zero;
+                        var delta=Vector3.ClampMagnitude(sum[i]*mobility[i],.0075f);
+                        world[i]+=delta;sum[i]=Vector3.zero;
                     }
                 }
                 FoldNormals();

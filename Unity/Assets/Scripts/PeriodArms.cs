@@ -23,6 +23,8 @@ namespace Gladiators {
             Wrap(-.084f,.083f,Hide,.0155f);
             Band(-.126f,.015f,.009f,Russet);
             Rod(Iron,Y(h-.032f),Y(h+.032f),.024f,.023f,20);
+            WireRing(Y(h+.032f),Vector3.up,.0209f,.00125f,Steel,32);
+            Rod(wood,Y(h+.032f),Y(h+.033f),.018f,-1,20);
             Block(Iron,V(0,h,-.026f),.039f,.051f,.034f);
             for(int q=0;q<2;q++){
                 float side=q==0?-1:1;
@@ -73,6 +75,12 @@ namespace Gladiators {
             Band(tail+.01f,.015f,.018f,Hide);
             Point(head,h,.019f+.003f*(number%4));
             for(int j=0;j<12;j++)Band(head-.064f+j*.0055f,.0145f,.0049f,j%4==0?Russet:Hide);
+            // Join the binding courses without changing the reach or hand span.
+            for(int s=-1;s<=1;s+=2)for(int j=0;j<11;j++){
+                float y=head-.064f+j*.0055f;
+                float k=(j%2==0?1:-1)*.0037f;
+                Rod(Hide,V(.0141f*s,y,k),V(.0141f*s,y+.0055f,-k),.001f,-1,6);
+            }
         }
         void BuffaloHide(){
             float radius=number==111?.238f:number==32||number==104?.249f:number==103?.295f:.27f;
@@ -115,6 +123,15 @@ namespace Gladiators {
                 if(i%2==0)Rod(0xba8e61,Inside(.932f,b),Inside(1,a)-V(0,0,.004f),.0024f,-1,6);
                 Rod(Hide,Skin(1,a),Skin(1,b),.008f,-1,8);
                 if(i%2==0)Rod(0xc09465,Skin(.933f,a),Skin(1,b)+V(0,0,.009f),.0026f,-1,6);
+                // Rolled hide edge and the return through the lacing holes.
+                // Leave the central field free of invented tribal devices.
+                var lip=V(0,0,.0013f);
+                Rod(Hide,Skin(.908f,a)+lip,Skin(.908f,b)+lip,.00195f,-1,5);
+                if(i%2==0){
+                    var eye=Skin(.933f,a)+V(0,0,.001f);
+                    WireRing(eye,Vector3.back,.0047f,.0013f,Russet,12);
+                    Rod(0xc09465,eye,eye+V(0,0,.0027f),.0024f,-1,6);
+                }
             }
             Rod(Hide,V(0,-.096f,-.119f),V(0,.096f,-.119f),.016f);
             for(int s=-1;s<=1;s+=2){
@@ -196,8 +213,18 @@ namespace Gladiators {
             }else{
                 float width=number==39?.122f:.079f;
                 Rod(guard,V(0,.073f,-width),V(0,.073f,width),.009f,-1,18);
+                for(int s=-1;s<=1;s+=2){
+                    var cap=V(0,.073f,s*(width-.015f));
+                    WireRing(cap,Vector3.forward,.009f,.0015f,hanger?Bronze:Brass,24);
+                    WireRing(cap+V(0,0,-.005f*s),Vector3.forward,.009f,.001f,Steel,24);
+                }
                 for(int s=-1;s<=1;s+=2)Orb(guard,V(0,.073f,s*width),.011f,.011f,.014f);
                 Orb(guard,Y(-.083f),.023f,.028f,.026f);
+                for(int s=-1;s<=1;s+=2){
+                    var rose=V(.0212f*s,-.083f,0);
+                    WireRing(rose,Vector3.right*s,.009f,.00115f,hanger?Bronze:Brass,48,6);
+                    Orb(Brass,V(.023f*s,-.083f,0),.0016f,.0039f,.0039f);
+                }
                 if(number!=39){
                     Vector3 Bow(float u,float edge=0){
                         float rise=S(Mathf.PI*u);

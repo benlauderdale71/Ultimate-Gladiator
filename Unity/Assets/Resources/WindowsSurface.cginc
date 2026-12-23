@@ -322,15 +322,12 @@ float4 fragment10(StageVertex IN):SV_Target {
       d=lerp(d,lidL,coverL*lidValid*(1.0-.23*smoothstep(.32,.72,softnessL)));
       eye=max(eye,apertureL*densityL);
       rough=lerp(rough,.21,eye);
-      float irisL=length(eL-float2(lids10.y,lids10.z));
-      float2 lightL=eL-float2(lids10.y+1.45,lids10.z+1.96);
-      glint=max(glint,eye*(exp(-.83*dot(lightL,lightL))+.23*exp(-.28*dot(eL+float2(2.15,1.15),eL+float2(2.15,1.15)))));
       cornea(eL,mapped,tuL,tvL,sxL,syL,safeL,apertureL,densityL,d,glint);
-      float2 irisAxis=eL-float2(lids10.y,lids10.z);
-      float spokes=sin(atan2(irisAxis.y,irisAxis.x+.0001)*34+irisL*1.3);
-      float limbus=exp2(-2.3*(irisL-5.2)*(irisL-5.2));
-      d*=1.0-eye*(.17*(1-smoothstep(1.6,3.4,irisL))+.22*limbus);
-      d+=eye*(1-smoothstep(4.5,5.6,irisL))*smoothstep(1.7,2.6,irisL)*.028*spokes;
+      float radiusMM=length(eL-_FocusOffset);
+      float footprintMM=max(length(sxL),length(syL));
+      d*=lidTransmission(eL,_FocusOffset,upperL,footprintMM,eye);
+      d*=1-.18*eye*(1-smoothstep(1.6,3.4,radiusMM));
+      glint*=smoothstep(.18,.7,dot(geomN,view10))*(1-smoothstep(3.5,6.5,footprintMM));
     }
  }
 
@@ -565,6 +562,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     // The earlier variance measured the base normal map before the skin,
     // cloth and metal detail layers. Retain that floor and account for
     // final normal variation without counting the same cone twice.
+    facialPlanes(frame,faceMM,complexion.w,flesh*(1-eye),flush,_Blink,albedo,n,rough);
     float3 finishDx=ddx(n),finishDy=upDerivative(n);
     float finalVariance=clamp(.116*(dot(finishDx,finishDx)+dot(finishDy,finishDy)),0.0,.088);
     variance+=max(0.0,finalVariance-variance)*(1.0-saturate(eye));
@@ -643,7 +641,8 @@ float4 fragment10(StageVertex IN):SV_Target {
     col*=1-sheltered*(.21+.26*cloth+.21*metal);
     col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
     col=finish13(col,n,l,faceMM,albedo,skin,flesh,eye,metal,cloth,ao,shelter,shade,rough);
-    col=lerp(col,max(col,albedo*.35),eye)+.57*glint*float3(.92,.95,1.0)*(.38+.62*shade);
+    float eyeLight=smoothstep(-.24,.53,dot(geomN,l))*ao*shade;
+    col=lerp(col,max(col,albedo*lerp(.18,.33,eyeLight)),eye)+.51*glint*float3(.92,.95,1.0)*eyeLight;
     // Dark roots and strands hold their color in backlight. Reduce the
     // diffuse contribution on steel to restore reflected contrast.
     float3 energy=lerp(float3(.58,.60,.67),float3(.97,.94,.91),smoothstep(-.30,.79,dot(geomN,l)));
@@ -652,8 +651,6 @@ float4 fragment10(StageVertex IN):SV_Target {
     float sheen=saturate(1-rough);
     float glintLine=exp2(-abs(dot(reflected,worldAxis(float3(1,-.57,0)))+.28)*lerp(12,56,sheen));
     col+=metal*glintLine*ao*shade*(.11+.45*sheen)*float3(.88,.94,1);
-    float rush=flush*skin*ao;
-    col+=rush*pow(saturate(dot(n,normalize(view10+l))),105)*float3(.073,.058,.044);
     // Suppress baked highlights on the chin's underside. Locate
     // the jaw in bind space so the repair follows a turning head.
     if(role9==18.0||role9==11.0||role9==17.0||role9==19.0){
@@ -677,13 +674,11 @@ float4 fragment10(StageVertex IN):SV_Target {
     float3 rim21=normalize(worldAxis(float3(_Venue==0?-1:1,.58,-.19)));
     float edge21=pow(saturate(dot(n,rim21)),3)*ao*(1-eye);
     col+=edge21*sun21*shade*(.092*metal+.085*albedo);
-    col+=ao*shade*skin*pow(saturate(dot(n,normalize(l+view10))),36)*float3(.099,.071,.057);
+    col+=skinReturn(albedo,geomN,n,l,rough,skin*(1-eye),ao,shade,flush,saturate(through));
     col+=saturate(dot(n,normalize(worldAxis(float3(-.46,.72,.48)))))*ao*albedo*(.078+.062*cloth);
     // Broad reflected fill under the brow and soft transmission at the
     // light terminator. Keep very dark hides and eye whites separate.
     float grazing=pow(1-saturate(dot(n,view10)),3);
-    float transmitted=skin*(1-eye)*ao*smoothstep(-.66,.09,dot(n,l))*(1-smoothstep(.07,.56,dot(n,l)));
-    col+=transmitted*sqrt(albedo)*float3(.123,.047,.026);
     col+=cotton19*ao*grazing*(.056*albedo)*lerp(float3(1,.84,.67),float3(.64,.84,1),coolStage);
     col+=skin*ao*flesh*saturate(.6-.5*n.y)*sqrt(albedo)*float3(.056,.041,.029);
     // Diffuse sky and ground return inherit the fabric or skin pigment.
