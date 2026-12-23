@@ -94,6 +94,9 @@ namespace Gladiators
 
     internal sealed class Attack
     {
+#if JADE_HDRP
+        internal int jadeStroke;
+#endif
         public Passage passage;
         public char key;
         public int age, hit, total, range, struck = -1;
@@ -120,6 +123,10 @@ namespace Gladiators
 
     public sealed class Combatant
     {
+#if JADE_HDRP
+        internal int jadeScore, jadeSide;
+        internal float jadeLoad, jadeExit;
+#endif
         public Fighter fighter;
         public float x, y, hp = 100, armor = 100, energy = 30, guard = 100;
         public int direction, clip, hits, hitFlash, messageTicks, rangeCooldown;
@@ -268,8 +275,14 @@ namespace Gladiators
             first.Remember(left.attack);second.Remember(right.attack);
             left.initialX=left.x;right.initialX=right.x;
             float distance=right.x-left.x;
-            ReadInvitation(left,right,first,second,distance*Units);
-            ReadInvitation(right,left,second,first,distance*Units);
+#if JADE_HDRP
+            if(IsJade)CueJade(distance*Units);
+            else
+#endif
+            {
+                ReadInvitation(left,right,first,second,distance*Units);
+                ReadInvitation(right,left,second,first,distance*Units);
+            }
             // Both measure distance before either step, and both hits are
             // collected before resolving injuries, including simultaneous blows.
             if((filmTick&1)==0){Perform(left,right,first,distance);Perform(right,left,second,distance);}
@@ -458,6 +471,9 @@ namespace Gladiators
                 AdvanceExchange(p,o,c,gap);return;
             }
             float gait=f.speed*(.46f+.14f*f.cpu.rush)*(1-.25f*c.fatigue-.28f*c.hurtLeg);
+#if JADE_HDRP
+            if(IsJade){JadeStep(p,c,gap,gait);return;}
+#endif
             Observe(p,o,c,gap);
             if(c.defend>0){
                 c.defend--;p.blocking=true;p.guardAge++;
@@ -747,6 +763,9 @@ namespace Gladiators
             bool exposedHands=guard&&o.fighter.unarmed&&!p.fighter.unarmed&&a.key=='d'&&!parry;
             int damage=guard?(exposedHands?Math.Max(1,impact.raw/4):0):
                 Math.Max(1,Round(impact.damage*(.86-.27*src.fatigue)*(a.ranged?1.30:1)));
+#if JADE_HDRP
+            if(IsJade&&!guard)damage=JadeDamage(damage);
+#endif
             a.connected=!guard;o.hp=Math.Max(0,o.hp-damage);
             o.armor=Math.Max(0,o.armor-impact.wear);
             if(guard){

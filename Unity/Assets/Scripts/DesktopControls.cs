@@ -64,6 +64,10 @@ namespace Gladiators
             QualitySettings.pixelLightCount=reduced?2:4;
         }
         void ApplyQuality(){
+#if JADE_HDRP
+            high=true; reduced=false;
+            Shader.SetGlobalFloat("_DetailUHD",1);
+#else
             reduced=false;sampleTime=0;samples=lowSamples=fastSamples=0;
             if(grade==3&&!OpenUhd()){Debug.LogWarning("UHD target unavailable. Using Ultra.");grade=1;}
             if(grade!=3)CloseUhd();
@@ -83,6 +87,7 @@ namespace Gladiators
                 if(!Screen.fullScreen)w=Mathf.Min(w,Mathf.Max(960,(int)(Mathf.Min(Display.main.systemWidth,Display.main.systemHeight*16f/9)*.9f)));
                 Screen.SetResolution(w,w*9/16,Screen.fullScreenMode);
             }
+#endif
 #endif
         }
         void LightRig(){

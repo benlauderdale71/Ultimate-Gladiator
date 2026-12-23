@@ -1,0 +1,116 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace Gladiators
+{
+    public sealed partial class JadePlayer
+    {
+        int shot, lastExchange;
+        float cutTime, pan, zoom;
+        Vector3 follow;
+        // Keep eyelines on the same side of the action. Cut at the gather before
+        // a phrase, never in the middle of a bind. Save the reverse for the end.
+        readonly int[] coverage={1,2,4,3,5,2,1,6,4,1,3,5,6,2,4,3,1};
+        void Frame(float dt)
+        {
+            var duel=actors.Match;
+            var a=actors.Face(0);var b=actors.Face(1);
+            var low=actors.Principal(0).root.position;var high=actors.Principal(1).root.position;
+            var centre=(low+high)*.5f;
+            float gap=Vector3.Distance(low,high);
+            int next=shot;
+            if(shot<0)next=0;
+            else if(duel.finished && after>.82f)next=7;
+            else if(!duel.finished && duel.JadeExchange>0 && lastExchange!=duel.JadeExchange &&
+                time-cutTime>1.72f && duel.JadeAccent<.24f){
+                next=coverage[(duel.JadeExchange-1)%coverage.Length];
+                if(next==shot)next=1+(next%6);
+                lastExchange=duel.JadeExchange;
+            }
+            bool edit=shot!=next;
+            if(edit){
+                cutTime=time;shot=next;
+                HDCamera.GetOrCreate(lens).Reset();
+                Debug.Log($"Jade: t={time:F2} shot={shot} exchange={duel.JadeExchange} {duel.JadeBeat} gap={gap:F2}");
+            }
+            float since=time-cutTime,ease=1-Mathf.Exp(-.55f*since);
+            float yaw=0,height=1.1f,rad=3.45f,fov=37,aim=1.05f,bias=0;
+            switch(shot){
+                case 0: // crane down from the ridge
+                    yaw=-21+18*ease;height=2.32f-1.6f*ease;rad=5.55f-1.4f*ease;aim=1.47f-.29f*ease;fov=43;break;
+                case 1: yaw=-24+18*ease;height=.68f+.26f*ease;rad=3.7f-.43f*ease;fov=39;break;
+                case 2: yaw=46-17*ease;height=1.49f+.19f*ease;rad=3.38f;fov=30;aim=1.28f;bias=.14f;break;
+                case 3: yaw=-48+9*ease;height=1.64f-.18f*ease;rad=3.42f;fov=31;aim=1.32f;bias=-.12f;break;
+                case 4: yaw=18-29*ease;height=3.48f-.67f*ease;rad=3.03f;aim=.91f;fov=40;break;
+                case 5: yaw=8+20*ease;height=.44f+.48f*ease;rad=3.05f+.4f*ease;aim=1.03f;fov=43;break;
+                case 6: yaw=-12+21*ease;height=1.32f;rad=3.24f-.38f*ease;aim=1.27f;fov=31;break;
+                case 7: yaw=duel.winner>0?-39+26*ease:39-26*ease;height=.73f+.43f*ease;rad=4.35f-1.12f*ease;aim=.98f+.22f*ease;fov=38;bias=duel.winner>0?-.26f:.26f;break;
+            }
+            Vector3 mid=Vector3.Lerp(centre,(a+b)*.5f,.41f)+(high-low)*bias;
+            mid.y=aim+(shot==2||shot==3||shot==6?Mathf.Clamp(((a.y+b.y)*.5f-1.63f)*.58f,-.29f,.18f):0);
+            float span=1-Mathf.Exp(-dt*6.5f);
+            float width=Mathf.Max(1.96f,gap+1.12f);
+            float distance=Mathf.Max(rad,width/(2*1.77778f*Mathf.Tan(fov*.5f*Mathf.Deg2Rad)));
+            if(edit){follow=mid;pan=actors.RingAngle;zoom=distance;}
+            follow=Vector3.Lerp(follow,mid,span);
+            pan=Mathf.LerpAngle(pan,actors.RingAngle,1-Mathf.Exp(-dt*4));
+            zoom=Mathf.Lerp(zoom,distance,span);
+            Vector3 pos=follow+Quaternion.Euler(0,pan+yaw,0)*Vector3.back*zoom;
+            pos.y=height;
+            lens.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(follow-pos,Vector3.up));
+            lens.fieldOfView=fov;
+            float depth=Vector3.Distance(pos,follow);
+            focus.nearFocusStart.Override(.12f);
+            focus.nearFocusEnd.Override(Mathf.Max(.25f,depth-gap*.55f-.68f));
+            focus.farFocusStart.Override(depth+gap*.51f+.65f);
+            focus.farFocusEnd.Override(depth+9.5f);
+        }
+
+        static Light Sun(string title,Vector3 angles,Color color,float lux,bool shadow)
+        {
+            var lamp=new GameObject(title).AddComponent<Light>();
+            lamp.type=LightType.Directional;
+            var hd=lamp.GetComponent<HDAdditionalLightData>()??lamp.gameObject.AddComponent<HDAdditionalLightData>();
+            lamp.transform.rotation=Quaternion.Euler(angles);
+            lamp.color=color;lamp.lightUnit=LightUnit.Lux;lamp.intensity=lux;
+            lamp.shadows=shadow?LightShadows.Soft:LightShadows.None;
+            if(shadow){hd.angularDiameter=1.7f;hd.SetShadowResolutionOverride(true);hd.SetShadowResolution(4096);}
+            return lamp;
+        }
+        void LightCourt()
+        {
+            lens=new GameObject("Jade Gate | unit camera").AddComponent<Camera>();
+            lens.tag="MainCamera";lens.allowHDR=true; lens.allowMSAA=false;
+            lens.nearClipPlane=.055f;lens.farClipPlane=230; lens.allowDynamicResolution=false;
+            var data=lens.GetComponent<HDAdditionalCameraData>()??lens.gameObject.AddComponent<HDAdditionalCameraData>();
+            data.clearColorMode=HDAdditionalCameraData.ClearColorMode.Sky;
+            data.volumeLayerMask=1;
+            data.antialiasing=HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
+            volume=new GameObject("Dusk | camera negative").AddComponent<Volume>();
+            volume.isGlobal=true;volume.priority=90;
+            var p=volume.profile;
+            p.Add<VisualEnvironment>().skyType.Override((int)SkyType.Gradient);
+            var sky=p.Add<GradientSky>();
+            sky.top.Override(new Color(.055f,.13f,.29f));
+            sky.middle.Override(new Color(.81f,.53f,.39f));
+            sky.bottom.Override(new Color(.24f,.28f,.38f));
+            sky.exposure.Override(6.4f);
+            var exposure=p.Add<Exposure>();exposure.mode.Override(ExposureMode.Fixed);
+            exposure.fixedExposure.Override(7.65f);
+            p.Add<Tonemapping>().mode.Override(TonemappingMode.ACES);
+            var fog=p.Add<Fog>();fog.enabled.Override(true);
+            fog.meanFreePath.Override(58);fog.baseHeight.Override(.65f);fog.maximumHeight.Override(18);
+            fog.tint.Override(new Color(.61f,.74f,.96f));
+            var grade=p.Add<ColorAdjustments>();
+            grade.saturation.Override(-5);grade.contrast.Override(6);
+            var vignette=p.Add<Vignette>();vignette.intensity.Override(.21f);vignette.smoothness.Override(.52f);
+            var glow=p.Add<Bloom>();glow.intensity.Override(.118f);glow.threshold.Override(1.05f);
+            var contact=p.Add<ScreenSpaceAmbientOcclusion>();contact.intensity.Override(1.13f);contact.radius.Override(.34f);
+            focus=p.Add<DepthOfField>();focus.focusMode.Override(DepthOfFieldMode.Manual);
+            RenderSettings.sun=Sun("Cool skylight",new Vector3(42,37,0),new Color(.8f,.89f,1),1260,true);
+            Sun("Last light on lacquer",new Vector3(19,146,0),new Color(1,.68f,.43f),1490,false);
+            Sun("Silk bounce",new Vector3(16,-62,0),new Color(.68f,.79f,1),350,false);
+        }
+    }
+}

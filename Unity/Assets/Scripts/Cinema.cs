@@ -52,11 +52,15 @@ namespace Gladiators {
                 previousGrade=grade;previousArt=illustrated;previousCapture=capture;
                 grade=3;ApplyQuality();illustrated=false;capture=true;
             }
+#if JADE_HDRP
+            inFilm=true;
+#else
             if(!location)CreateSet();
             inFilm=true;location.gameObject.SetActive(true);lens.enabled=true;
             stone.mainTexture=ground.mainTexture=panorama.mainTexture=photo;
             ring.gameObject.SetActive(arena==3||arena==4);
             DressCinemaSet();SetGround();
+#endif
             cutSeed=player*13+cpu*31+arena*7;subjectSide=0;actionTime=-10;parry=legStrike=false;
             plate.gameObject.SetActive(false);
             eye.orthographic=false;eye.nearClipPlane=.055f;eye.farClipPlane=36;
@@ -212,10 +216,12 @@ namespace Gladiators {
             }
             Shader.SetGlobalVectorArray(CastID,castVolumes);
             shadowL.gameObject.SetActive(false);shadowR.gameObject.SetActive(false);
+#if !JADE_HDRP
             for(int i=0;i<4;i++){
                 var f=(i<2?left:right).Sole(i%2);
                 ground.SetVector(marks[i],new Vector4(f.x,f.z,1-Mathf.SmoothStep(0,1,Mathf.Max(0,f.y)/.32f),0));
             }
+#endif
         }
     }
     internal sealed partial class FighterView {

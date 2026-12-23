@@ -1,0 +1,150 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace Gladiators
+{
+    public sealed partial class BattleArena
+    {
+        internal Duel Match => duel;
+        internal FighterView Principal(int i) => i==0 ? left : right;
+        internal Vector3 Face(int i) => Quaternion.Euler(0,axisAngle,0)*Principal(i).surface.joint[5];
+        internal float RingAngle => axisAngle; // World-space orbit reference
+        internal void ScreenTest(int seed,bool mute)
+        {
+            enabled=false;
+            high=true; reduced=false;
+            if(player!=3 || cpu!=1 || arena!=1){
+                player=3;cpu=arena=1;LoadArena();Choose();
+            }
+            // The shared combat model keeps its native 60 Hz contact and root solve.
+            // No projected arena, overlay or arcade lighting reaches the HDRP camera.
+            StartMatch(false,true,false,true,seed);
+            clock=fighterClock=0;
+            eye.enabled=false;eye.tag="Untagged";floorPass.enabled=false;
+            foreach(var light in lamps)light.enabled=false;
+            foreach(var renderer in GetComponentsInChildren<Renderer>(true))
+                if(!renderer.transform.IsChildOf(left.root) && !renderer.transform.IsChildOf(right.root))
+                    renderer.forceRenderingOff=true;
+            fx.muted=mute;
+            intro=129;
+        }
+
+        internal void ShootFrame(int ticks)
+        {
+            // A pending strike must be evaluated against the two dressed surfaces
+            // at its own instant even if several fixed ticks share a video frame.
+            int since=0;
+            accumulator=Tick;
+            for(int i=0;i<ticks;i++){
+                TickDuel();since++;
+                if(duel.PendingFilmHit || i+1==ticks){
+                    clock+=since*Tick;
+                    Present(since*Tick);
+                    since=0;
+                }
+            }
+            if(ticks==0)Present(0);
+        }
+    }
+
+    [DefaultExecutionOrder(100)]
+    public sealed partial class JadePlayer : MonoBehaviour
+    {
+        const int BaseSeed=7139;
+        int seed=BaseSeed, warm, finishFrames;
+        float tickBalance, time, after;
+        bool paused, running;
+        BattleArena actors;
+        PrincipalLook viking, samurai;
+        Camera lens;
+        DepthOfField focus;
+        Volume volume;
+        internal static string Output => Path.GetFullPath(Path.Combine(Application.dataPath,"../Recordings"));
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Premiere()
+        {
+            if(!(GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset)){
+                Debug.LogError("Jade: No HDRP asset bound. Check the prepared High Fidelity quality profile.");return;
+            }
+            var arena=FindAnyObjectByType<BattleArena>();
+            if(!arena)arena=new GameObject("Jade Gate | principals").AddComponent<BattleArena>();
+            arena.gameObject.AddComponent<JadePlayer>().Run(arena);
+        }
+
+        void Run(BattleArena arena)
+        {
+            actors=arena;
+            actors.ScreenTest(seed,false);
+            Application.runInBackground=true;
+            QualitySettings.vSyncCount=0;
+            Application.targetFrameRate=60;
+            QualitySettings.anisotropicFiltering=AnisotropicFiltering.ForceEnable;
+            QualitySettings.globalTextureMipmapLimit=0;
+            CourtSet.Create();
+            LightCourt();
+            actors.ShootFrame(0);
+            viking=new PrincipalLook(actors.Principal(0));
+            samurai=new PrincipalLook(actors.Principal(1));
+            viking.Apply();samurai.Apply();
+            Begin(seed,RecordRequested());
+            running=true;
+            Debug.Log($"Jade: HDRP active, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB. F5 replay, R new seed, Space hold, F8 still, F9 record in editor.");
+        }
+        void Begin(int next,bool record)
+        {
+            EndTake();
+            seed=next;time=after=tickBalance=0;
+            finishFrames=0;warm=18;paused=false;
+            actors.ScreenTest(seed,record);
+            actors.ShootFrame(0);
+            shot=-1;lastExchange=-1;
+            if(record)Record();
+            Frame(0);
+        }
+        void Update()
+        {
+            if(!running)return;
+            if(Input.GetKeyDown(KeyCode.F5)){Begin(seed,false);return;}
+            if(Input.GetKeyDown(KeyCode.R)){Begin(Environment.TickCount,false);return;}
+            if(Input.GetKeyDown(KeyCode.Space))paused=!paused;
+#if UNITY_EDITOR
+            if(Input.GetKeyDown(KeyCode.F9)){Begin(seed,!recording);return;}
+#else
+            if(Input.GetKeyDown(KeyCode.Escape))Application.Quit();
+#endif
+            if(Input.GetKeyDown(KeyCode.F8))Still();
+            if(warm>0){
+                actors.ShootFrame(0);viking.Apply();samurai.Apply();
+                warm--;
+                return;
+            }
+            if(awaitingRead)ReadFrame(); if(paused || warm>0)return;
+            float dt=recording?1f/FrameRate:Mathf.Min(1f/15,Time.unscaledDeltaTime);
+            // Express the recording clock in ticks so frame pacing cannot affect the take.
+            tickBalance+=dt*60;
+            int ticks=Mathf.FloorToInt(tickBalance+.00001f);
+            if(ticks==0)return;
+            tickBalance-=ticks;
+            actors.ShootFrame(ticks);
+            time+=ticks/60f;
+            viking.Apply();samurai.Apply();
+            if(actors.Match.finished){
+                after+=ticks/60f;
+                if(++finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {actors.Match.JadeExchange} exchanges, seed {seed}");
+            }
+            Frame(ticks/60f);
+            if(recording)WriteFrame();
+            else if(after>3.5f || time>100)Begin(seed,false);
+        }
+        void OnDestroy()
+        {
+            running=false;
+            EndTake();
+            viking?.Dispose();samurai?.Dispose();
+            if(volume && volume.HasInstantiatedProfile())Destroy(volume.profile);
+        }
+    }
+}

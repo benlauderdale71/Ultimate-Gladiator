@@ -368,7 +368,9 @@ namespace Gladiators
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
             lamps[0].shadowCustomResolution=grade==3?4096:grade==1?3072:-1;
             lamps[0].shadowBias=grade==3?.009f:.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.82f;
+#if !JADE_HDRP
             if(inFilm)Direct(dt);
+#endif
             floorPass.enabled=!inFilm&&!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }

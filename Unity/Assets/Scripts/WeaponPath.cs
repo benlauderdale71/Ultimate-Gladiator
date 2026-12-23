@@ -253,6 +253,9 @@ namespace Gladiators
             float release=Ramp(a.total, a.hit+recover*(heavy?.63f:.49f),age);
             mix=Ramp(0,gather,age)*release;
             var load=Chamber(line,point,beat,linked);
+#if JADE_HDRP
+            if(a.jadeStroke!=0)load=JadeChamber(load,a.jadeStroke);
+#endif
             float level=(high?1.55f:low?.69f:1.146f)*filmOpponent.fighter.stature/fighter.stature;
             float raise=Mathf.Clamp((level-chest.y)*(knife?.86f:point?.57f:.42f),-.34f,.185f);
             float extend=beat?.323f:gear.ForwardHand?.29f:

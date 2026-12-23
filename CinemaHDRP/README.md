@@ -1,0 +1,32 @@
+# Jade Gate • Phase 1
+
+The pilot pairs the Viking and Samurai in a three-dimensional courtyard. This is a separate Unity project. The 114-fighter game stays in Unity/. Its shared combat hooks compile only with JADE_HDRP. Keep the pilot on cinema/phase-one-jade-gate until it passes the review below.
+
+## Run the duel
+
+1. Use Windows, Unity Hub, Unity 6000.5.7f1 with its HD template and a full checkout including work/heroes9 and Unity/Assets. From the repository root run `pwsh -File .\CinemaHDRP\Prepare.ps1`. Pass -UnityEditor with the path to Unity.exe if installed elsewhere. This stages the existing GLBs, rig data, scene and common scripts and extracts settings from Unity's installed HD template. Run it again after changes to shared files. Edit the originals, since Assets/Shared is generated.
+2. Add CinemaHDRP from disk in Unity Hub. Allow the initial HDRP import to finish. Use **Gladiators → Open Jade Gate** if a different scene is open. Enter Play and focus the Game view. The courtyard, actors, lighting, and tracking camera are assembled in Play mode.
+3. **F5** repeats the seed. **R** starts another fight. **Space** holds the action. **F8** takes a 3840 × 2160 still. Use **Gladiators → Record Jade Gate in UHD** from Edit mode or **F9** in Play to start a silent 30 fps MP4 in Recordings/. Keep the Game view visible and let the fight and final hold finish. F9 cancels an active take. The live preview uses the viewport's resolution. The encoder uses its own native UHD target with dynamic resolution disabled.
+4. For a standalone build use **Gladiators → Build Jade Gate Windows x64**. This prepares the runtime material variants and targets Builds/JadeGate/JadeGate.exe. Install matching Windows Build Support, the compiler and SDK for the selected backend if needed. Escape exits the player. The recorder uses the Editor media API.
+
+Run `pwsh -File .\CinemaHDRP\Tests\CheckJade.ps1` for 400 deterministic logic trials and replay checks. This excludes rendered contacts. It cannot certify foot planting, framing, hit distance, historical fidelity or safe stage combat.
+
+## What changes on screen
+
+* The 3D set replaces the painted panorama in the pilot. Inspect roof parallax, gates, the low stone course, inlaid paving, foliage, and pools of lantern light during the opening descent.
+* HDRP Lit handles the two existing principals. The adaptation separates cloth, leather, metal, exposed skin and hair response. It retains the current body topology and original deformation system. The portrait data is a surface reference. New scanned heads and facial performances are still needed.
+* The duel uses 12 paired phrases, including a shield press, a feint into a low attack, an overhand bind and a broken-rhythm point invitation. Entries, counters and recoveries use different timing. The simulation checks the dressed geometry on contact. An offer can be avoided, blocked, parried or land. Motion still includes shared source clips, authored poses and procedural corrections.
+* The camera follows the action line. It delays cuts during impacts and frames the outcome after the final movement. Recording advances two 60 Hz steps per frame, resolving a pending hit before moving past it.
+
+## Production and review plan
+
+| Stage | Specific work | Evidence required before expanding |
+| --- | --- | --- |
+| 1. Pilot | Compare the same seed in UHD and a clear wide view. Review the approach, shield edge, katana grip, knees under load, release after each bind and grounded finish. | Record the seed, exchange, frame and camera for each defect. Compare against the same edit after fixing it. Confirm neither actor drops a prop or snaps during a camera cut. |
+| 2. Independent review | Give a stage combat coordinator and practitioners familiar with both traditions annotated front, side and overhead footage. Review measure, feet, balance, intent, deflections, recoil and equipment. | Collect marked frames and written feedback. Repeat flagged passages, track disagreements and obtain independent sign-off. This review is pending. |
+| 3. Individual performances | Work from approved shot lists with two performers and a qualified coordinator. Record synchronized body, hand, prop, head and reference cameras with inert props. Include advances, retreats, fatigue, alternate misses, check and break, and both outcomes. | Verify usage rights. Clean and retarget each performer separately. Align both takes to a common origin and preserve contact frames through transitions. Validate hand, heel and toe locks against witness footage. Keep deterministic decision logic. |
+| 4. Hero assets | Replace weakest head, hands, costume and hair geometry first. Use licensed or self-produced anatomy scans, eye and mouth geometry, facial shapes, calibrated albedo, roughness, micro-normal and thickness. Refit lacing and cloth with deformation correctives. | Compare neutral-light turntables, extreme poses and final camera close-ups. Reject visible neck seams, eyelid drift, glove intersections and cloth collapse. |
+| 5. Final photography | Refine arena surfaces from scale references, foliage variation, contact shadows, bounce, wind response and wet materials. Record location sound, cloth, breath and prop foley timed to actual contacts. | Inspect 4K frames for aliasing, temporal ghosts, clipped highlights, focus hunting and background repetition. Verify the final audio and picture together. Measure real-time frame times separately from offline render speed. |
+| 6. Expansion | Test one contrasting pair with different body proportions, then roll out by weapon family. Keep per-fighter stance, signature clips, gear and review records. | Test both sides of each matchup and keep arcade controls and the full roster under regression tests. Promote only after review. |
+
+No paid captures, external services, credits or asset licenses are part of this pilot. Obtain approval for specific costs before any such commitment.

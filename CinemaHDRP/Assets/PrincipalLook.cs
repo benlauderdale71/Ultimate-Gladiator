@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+using Object = UnityEngine.Object;
+
+namespace Gladiators
+{
+    internal sealed partial class FighterView
+    {
+        internal Material PrincipalSkin => skin;
+        internal Vector4 PrincipalEyes => eyes;
+        internal float SecondDepth => otherEye;
+        internal float PrincipalSole => shoeCut;
+        internal Vector3[] GroomAxes => directions;
+    }
+
+    // The source rig retains its material references for texture streaming and
+    // simulation. Only switch the rendering slots of this performance.
+    internal sealed class PrincipalLook : IDisposable
+    {
+        readonly FighterView actor;
+        readonly Shader lit;
+        readonly Material bake;
+        readonly Dictionary<Renderer, Material[]> slots = new();
+        readonly Dictionary<Material, Material> finishes = new();
+        readonly Dictionary<Mesh, Vector2[]> savedUV = new();
+        readonly Dictionary<Mesh, int[]> savedTriangles = new();
+        readonly Dictionary<int,Material> equipment = new();
+        readonly List<MeshFilter> dynamicSurfaces = new();
+        Mesh groom;
+        Vector4[] groomDirections;
+        readonly List<Object> owned = new();
+        readonly RenderTexture[] skinMaps = new RenderTexture[4];
+        static readonly string[] maps = { "_BaseColorMap", "_MaskMap", "_NormalMap", "_SubsurfaceMaskMap" };
+        Material face, complexion;
+        bool complete;
+
+        internal PrincipalLook(FighterView actor)
+        {
+            this.actor = actor;
+            lit = Shader.Find("HDRP/Lit");
+            var shader = Resources.Load<Shader>("PrincipalAtlas");
+            if (!lit || !shader || !shader.isSupported)
+                throw new InvalidOperationException("Missing HDRP character shader or atlas passes.");
+            bake = Own(new Material(shader));
+            bake.SetFloat("_Rig", actor.fighter.Rig);
+            bake.SetTexture("_Portrait", Scan("PortraitDetail",768));
+            bake.SetTexture("_Relief", Scan("FacialRelief",384));
+            bake.SetTexture("_Pores", StudioArt.Map("Pores"));
+            string weave = actor.fighter.Rig == 3 ? "Twill" : "Linen";
+            bake.SetTexture("_Weave",StudioArt.Map(weave));
+            bake.SetTexture("_WeaveNormal",StudioArt.Map(weave+"N"));
+            bake.SetTexture("_Leather",StudioArt.Map("Hide"));
+            bake.SetTexture("_LeatherN",StudioArt.Map("HideGrain"));
+            bake.SetTexture("_Etching",FighterView.DetailRoll());
+            bake.SetTexture("_Loom", actor.PrincipalSkin.GetTexture("_Loom"));
+        }
+
+        Texture2D Scan(string name, int size)
+        {
+            var scan = Shader.GetGlobalTexture(name == "PortraitDetail" ? "_PortraitMap" : "_ScanRelief") as Texture2D;
+            if (scan) return scan;
+            scan = Own(new Texture2D(size,size,TextureFormat.RGBA32,true,true)
+                { name = name, wrapMode = TextureWrapMode.Clamp });
+            scan.SetPixelData(DesktopAssets.Bytes(name),0);
+            scan.Apply(true,true);
+            return scan;
+        }
+
+        T Own<T>(T item) where T : Object
+        {
+            owned.Add(item);
+            return item;
+        }
+
+        internal void Apply()
+        {
+            if (slots.Count == 0)
+                foreach (var r in actor.root.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var f = r.GetComponent<MeshFilter>();
+                    if (!f || !f.sharedMesh) continue;
+                    var originals = r.sharedMaterials;
+                    slots.Add(r, originals);
+                    if (actor.fighter.Rig == 3 && f.sharedMesh.name == "Shield")
+                        ChartShield(f.sharedMesh, originals);
+                    var applied = (Material[]) originals.Clone();
+                    for (int i = 0; i < applied.Length; ++i)
+                        if (originals[i]) applied[i] = Convert(originals[i], f);
+                    if (r.transform == actor.root && complexion && f.sharedMesh.subMeshCount == 2)
+                        applied = new[] { face, complexion };
+                    r.sharedMaterials = applied;
+                }
+            if (face && complete != actor.FullMaps) FitBody(actor.root.GetComponent<MeshFilter>().sharedMesh);
+            if (groom)
+            {
+                groom.RecalculateNormals();
+                var axes = actor.GroomAxes;
+                for (int i = 0; i < axes.Length; i++)
+                {
+                    var axis = axes[i];
+                    groomDirections[i] = new Vector4(axis.x,axis.y,axis.z,1);
+                }
+                groom.SetTangents(groomDirections);
+            }
+            foreach (var f in dynamicSurfaces)
+                if (f && f.gameObject.activeInHierarchy && f.sharedMesh) f.sharedMesh.RecalculateTangents();
+        }
+
+        Material Convert(Material source, MeshFilter filter)
+        {
+            string name = source.shader.name;
+            var mesh = filter.sharedMesh;
+            bool clothing = name == "Gladiators/Tailored equipment";
+            if (source == actor.PrincipalSkin || clothing || name == "Gladiators/Lamellar" || name == "Gladiators/BootLeather")
+                dynamicSurfaces.Add(filter);
+            if (!clothing && finishes.TryGetValue(source, out Material cached)) return cached;
+
+            Material result = Own(new Material(lit) { name = actor.fighter.title + " / " + source.name });
+            if (!clothing) finishes[source] = result;
+            result.SetFloat("_DoubleSidedEnable", 1);
+            result.SetFloat("_DoubleSidedNormalMode", 1);
+            result.SetFloat("_EnableGeometricSpecularAA", 1);
+            result.SetFloat("_SpecularAAScreenSpaceVariance", .12f);
+            result.SetFloat("_SpecularAAThreshold", .16f);
+            result.SetFloat("_NormalMapSpace", 0);
+            result.SetColor("_BaseColor", Color.white);
+            if (source == actor.PrincipalSkin)
+            {
+                face = result;
+                complexion = Complexion();
+                FitBody(mesh);
+            }
+            else if (name == "Gladiators/Lamellar")
+                Atlas(result, Texture2D.whiteTexture, 1, 1024);
+            else if (clothing)
+            {
+                var palette = Textile(mesh);
+                bake.SetTexture("_Textile", palette);
+                Atlas(result, Texture2D.whiteTexture, 2, 2048);
+                Object.Destroy(palette);
+            }
+            else if (name == "Gladiators/BootLeather")
+            {
+                // Hedeby supplies an authored leather chart. The other fitted
+                // last uses the measured local width and heel-to-toe axis.
+                var uv = mesh.uv;
+                savedUV[mesh] = (Vector2[])uv.Clone();
+                var historic = mesh.uv3;
+                if (historic.Length == uv.Length) mesh.uv = historic;
+                else
+                {
+                    for (int i = 0; i < uv.Length; i++) uv[i].x = .5f + uv[i].x*5.6f;
+                    mesh.uv = uv;
+                }
+                Atlas(result,Texture2D.whiteTexture,3,1024);
+            }
+            else if (name == "Gladiators/Armaments" && source.HasProperty("_Surface"))
+                Hardware(source,result);
+            else if (name == "Gladiators/Fibres") Groom(mesh,result);
+            else
+            {
+                Color tint = source.HasProperty("_Color") ? source.color : new Color(.22f,.19f,.16f);
+                float metal = source.HasProperty("_Metallic") ? source.GetFloat("_Metallic") : 0;
+                float polish = source.HasProperty("_Glossiness") ? source.GetFloat("_Glossiness") : .34f;
+                result.SetColor("_BaseColor", tint);
+                result.SetFloat("_Metallic", metal);
+                result.SetFloat("_Smoothness", polish);
+            }
+            HDMaterial.ValidateMaterial(result);
+            return result;
+        }
+
+        void Groom(Mesh mesh, Material result)
+        {
+            // The simulation supplies seven points per ribbon. Give each
+            // guide its own root pigment and a directional root-to-tip ramp.
+            groom = mesh;
+            groomDirections = new Vector4[mesh.vertexCount];
+            var uv = mesh.uv;
+            savedUV[mesh] = (Vector2[])uv.Clone();
+            var arc = new List<Vector3>();
+            mesh.GetUVs(1,arc);
+            int columns = Mathf.NextPowerOfTwo(Mathf.CeilToInt(Mathf.Sqrt(mesh.vertexCount / 7f)));
+            var palette = new Texture2D(columns,columns,TextureFormat.RGBAHalf,false,true)
+                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            for (int v = 0; v < mesh.vertexCount; v += 7)
+            {
+                int row = (v / 7) / columns, col = (v / 7) % columns;
+                palette.SetPixel(col,row,new Color(uv[v].x,uv[v].y,arc[v].y,arc[v].z));
+                for (int k = v; k < v + 7; k++)
+                    uv[k] = new Vector2((col + .5f) / columns,
+                        (row + .14f + .72f * Mathf.Clamp01(arc[k].x)) / columns);
+            }
+            palette.Apply(false,true);
+            mesh.uv = uv;
+            bake.SetTexture("_Textile", palette);
+            bake.SetTexture("_Strands", StudioArt.Map("Strands"));
+            bake.SetTexture("_Gloss", StudioArt.Map("Gloss"));
+            bake.SetFloat("_Columns", columns);
+            Atlas(result,actor.PrincipalSkin.mainTexture,8,columns);
+            Object.Destroy(palette);
+            result.SetFloat("_MaterialID",2);
+            result.SetFloat("_Anisotropy",.62f);
+            result.SetFloat("_Smoothness",.48f);
+            result.SetFloat("_Metallic",0);
+        }
+
+        Material Complexion()
+        {
+            var template = Resources.Load<Material>("LitVariants/Complexion");
+            if (template) return Own(new Material(template) { name = actor.fighter.title + " / Skin" });
+            Debug.LogWarning("Missing the Skin diffusion profile. Using standard HDRP Lit on exposed faces.");
+            return null;
+        }
+
+        // Retain ankle overlap while removing the original shoe underneath.
+        // A second submesh on the live skinned surface isolates the face for
+        // HDRP diffusion. The armour and weapon materials remain metallic.
+        void FitSurfaces(Mesh mesh)
+        {
+            if (savedTriangles.ContainsKey(mesh)) return;
+            var bind = new List<Vector3>();
+            mesh.GetUVs(1,bind);
+            var original = mesh.triangles;
+            var kept = new List<int>(original.Length);
+            var exposed = new List<int>();
+            var eyes = actor.PrincipalEyes;
+            var centre = new Vector3(.5f*(eyes.x+eyes.y), eyes.z, -.5f*(eyes.w+actor.SecondDepth));
+            float scale = 64f/Mathf.Max(1,eyes.y-eyes.x);
+            float cut = actor.fighter.Rig == 1 ? -18 : -58;
+            for (int i = 0; i < original.Length; i += 3)
+            {
+                int a = original[i], b = original[i+1], c = original[i+2];
+                if (Mathf.Max(bind[a].y, Mathf.Max(bind[b].y, bind[c].y)) < actor.PrincipalSole) continue;
+                var p = ((bind[a]+bind[b]+bind[c])*(1000f/3f)-centre)*scale;
+                bool skin = complexion && Mathf.Abs(p.x) < 65 && p.y > cut && p.y < 38 && p.z > -42 && p.z < 34;
+                var target = skin ? exposed : kept;
+                target.Add(a); target.Add(b); target.Add(c);
+            }
+            savedTriangles.Add(mesh, original);
+            mesh.subMeshCount = exposed.Count > 0 ? 2 : 1;
+            mesh.SetTriangles(kept, 0, false);
+            if (exposed.Count > 0) mesh.SetTriangles(exposed,1,false);
+            Debug.Log($"Jade: {actor.fighter.title} fitted {exposed.Count/3} facial triangles for HDRP skin diffusion.");
+        }
+
+        // Paint and board joints cross the seams between shield wedges.
+        void ChartShield(Mesh mesh, Material[] parts)
+        {
+            var p = mesh.vertices;
+            var uv = mesh.uv;
+            savedUV[mesh] = (Vector2[])uv.Clone();
+            for (int k = 0; k < parts.Length; k++)
+            {
+                var part = parts[k];
+                if (!part || !part.HasProperty("_Surface") || part.GetFloat("_Surface") != 2) continue;
+                foreach (int i in mesh.GetTriangles(k))
+                    uv[i] = new Vector2(.5f+p[i].x/.8f, .5f+p[i].y/.8f);
+            }
+            mesh.uv = uv;
+            mesh.RecalculateTangents();
+        }
+
+        void Hardware(Material source, Material result)
+        {
+            int finish = Mathf.RoundToInt(source.GetFloat("_Surface"));
+            int part = finish == 1 ? 4 : finish == 2 ? 5 : finish == 3 ? 7 : 6;
+            bool edge = source.GetFloat("_Glossiness") > .75f;
+            int key = edge ? -part : part;
+            if (equipment.TryGetValue(key, out var swatch))
+            {
+                for (int i = 0; i < 3; i++) result.SetTexture(maps[i], swatch.GetTexture(maps[i]));
+            }
+            else
+            {
+                bake.SetFloat("_Honed", edge ? 1 : 0);
+                Atlas(result, source.mainTexture, part, part == 5 ? 1536 : 512);
+                equipment.Add(key, result);
+            }
+            var tint = source.color;
+            if (part == 7)
+            {
+                // Dark ferrous pieces still return a substantial specular lobe.
+                tint = Color.Lerp(tint, new Color(.66f,.68f,.71f),.39f);
+                if (edge) tint = new Color(.916f,.93f,.95f);
+            }
+            result.SetColor("_BaseColor",tint);
+        }
+
+        void FitBody(Mesh mesh)
+        {
+            var skin = actor.PrincipalSkin;
+            var source = skin.mainTexture;
+            bake.SetTexture("_MR", skin.GetTexture("_Metal"));
+            bake.SetTexture("_Tangent", skin.GetTexture("_Detail"));
+            bake.SetFloat("_OtherEye", actor.SecondDepth);
+            bake.SetVector("_Eyes", actor.PrincipalEyes);
+            FitSurfaces(mesh);
+            var chart = RenderTexture.GetTemporary(2048,2048,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
+            try
+            {
+                using (var cb = new CommandBuffer { name = "Bind surface to character atlas" })
+                {
+                    cb.SetRenderTarget(chart);
+                    cb.ClearRenderTarget(false, true, Color.clear);
+                    for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                        cb.DrawMesh(mesh, Matrix4x4.identity, bake, sub, 0);
+                    Graphics.ExecuteCommandBuffer(cb);
+                }
+                bake.SetTexture("_Body",chart);
+                Atlas(face, source, 0, Mathf.Clamp(source.width,2048,4096));
+                if (complexion) HDMaterial.ValidateMaterial(complexion);
+                complete = actor.FullMaps;
+            }
+            finally
+            {
+                bake.SetTexture("_Body",null);
+                RenderTexture.ReleaseTemporary(chart);
+            }
+        }
+
+        void Atlas(Material output, Texture tex, int part, int resolution)
+        {
+            bake.SetFloat("_Part", part);
+            var previous = RenderTexture.active;
+            bool srgb = GL.sRGBWrite;
+            try
+            {
+                int count = part == 8 ? 1 : part == 0 && complexion ? 4 : 3;
+                for (int i = 0; i < count; i++)
+                {
+                    int size = i == 0 ? resolution : Math.Min(2048,resolution);
+                    var format = i == 3 ? RenderTextureFormat.R8 : RenderTextureFormat.ARGB32;
+                    var map = Own(new RenderTexture(size,part == 8 ? size * 4 : size,0,format,
+                        i == 0 ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear)
+                    {
+                        name = output.name + " " + maps[i],
+                        wrapMode = part == 4 || part == 6 || part == 7 ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,
+                        useMipMap = part != 8, autoGenerateMips = part != 8,
+                        anisoLevel = part == 8 ? 1 : 8,
+                        filterMode = part == 8 ? FilterMode.Bilinear : FilterMode.Trilinear
+                    });
+                    bake.SetFloat("_Mode", i);
+                    GL.sRGBWrite = map.sRGB;
+                    Graphics.Blit(tex, map, bake, 1);
+                    if (i < 3) output.SetTexture(maps[i], map);
+                    if (part != 0) continue;
+                    if (complexion) complexion.SetTexture(maps[i], map);
+                    if (skinMaps[i]) Object.Destroy(skinMaps[i]);
+                    skinMaps[i] = map;
+                }
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                GL.sRGBWrite = srgb;
+            }
+        }
+
+        Texture2D Textile(Mesh mesh)
+        {
+            var palette = new Texture2D(8,8,TextureFormat.RGBA32,false,true)
+                { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var uv = mesh.uv;
+            savedUV[mesh] = (Vector2[])uv.Clone();
+            var panels = new List<Vector4>();
+            mesh.GetUVs(1,panels);
+            var colours = mesh.colors32;
+            var bins = new Dictionary<Color32,int>();
+            for (int i = 0; i < uv.Length; i++)
+            {
+                Vector4 p = panels[i];
+                Color32 c = colours[i];
+                c.a = (byte)Mathf.RoundToInt(p.z + 8 * p.w);
+                if (!bins.TryGetValue(c, out int index))
+                {
+                    bins.Add(c, index = Math.Min(bins.Count, 63));
+                    palette.SetPixel(index % 8, index / 8, c);
+                }
+                uv[i] = new Vector2((index % 8 + .025f + .95f * Mathf.Clamp01(p.x)) / 8,
+                                    (index / 8 + .025f + .95f * Mathf.Clamp01(p.y)) / 8);
+            }
+            palette.Apply(false,true);
+            mesh.uv = uv;
+            return palette;
+        }
+
+        public void Dispose()
+        {
+            foreach (var p in slots) if (p.Key) p.Key.sharedMaterials = p.Value;
+            foreach (var p in savedUV) if (p.Key) p.Key.uv = p.Value;
+            foreach (var p in savedTriangles)
+                if (p.Key) { p.Key.subMeshCount = 1; p.Key.SetTriangles(p.Value,0,false); }
+            foreach (var item in owned) if (item) Object.Destroy(item);
+            owned.Clear();
+        }
+    }
+}

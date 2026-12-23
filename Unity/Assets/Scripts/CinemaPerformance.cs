@@ -247,6 +247,9 @@ namespace Gladiators {
             }
             // The body is filtered in Choreograph. The independent hand
             // targets must also ease when a follow-up interrupts a block.
+#if JADE_HDRP
+            if(actor.jadeScore!=0)JadePartner(actor,age,ref next);
+#endif
             float k=1-Mathf.Exp(-dt*39);
             next.shield=Vector3.Lerp(partner.shield,next.shield,k);
             next.beat=Mathf.Lerp(partner.beat,next.beat,k);
