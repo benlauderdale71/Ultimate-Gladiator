@@ -8,3 +8,4 @@ work/base9.html binary
 work/heroes9/*.json binary
 work/v10motion.js -text
 *.bytes binary
+*.part binary

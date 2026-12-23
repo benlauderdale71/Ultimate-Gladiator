@@ -1,0 +1,92 @@
+[
+  {
+    "filename": "Gladiators_Hair_Material_Stage.zip",
+    "sha256": "6a42e00d8f17f8754e102193787e0447b3eb81745cf45cf94eccc22524708991",
+    "family": "hair-materials",
+    "staging_readme": "# Gladiators: Bloodlines of War — hair card material staging\nOriginal dark-brown procedural hair atlas. These are neutral material/geometry swatches, not a hairstyle or a replacement for a specific fighter. Use only after evaluating the current project's skinned mesh, hairstyles and render pipeline. No third-party assets or paid generation used.\n \n- Hair_Atlas_DarkBrown_RGBA.png: 4096×4096 straight alpha, sRGB color. Four U regions (0–.25, .25–.5, .5–.75, .75–1) contain dense body, accent, swept wisp, and flyaway groups. Root is image bottom / UV V=0; tip is image top / V=1. 877 individually varied strand paths.\n- Hair_Atlas_Roughness.png: 4096×4096 linear roughness; invert to Unity smoothness if using a standard metallic/smoothness texture. Dielectric hair; do not set metallic.\n- Hair_Atlas_Tangent_RGB.png: 4096×4096 linear encoded direction; R=0.5+0.5*du, G=0.5+0.5*dv, B=0.5. It is NOT a normal map. Use only with an appropriate anisotropic hair shader after validating tangent conventions, otherwise omit.\n- Hair_Card_Staging.blend: editable demonstration featuring two layered tresses, 48 subdivided cards (7,680 triangles), packed color and roughness images and two-sided render. All units in meters. Not rigged or bound to a head. \n- Hair_Card_Swatches.glb: portable 7,680-triangle transparent mesh with 2 embedded maps, glTF 2.0; optional specular, anisotropy and IOR extensions require importer support. Raw source maps remain available.\n- Hair_Tress_Render.png: actual Blender material preview (not a game screenshot).\n- Validation.json: verified image dimensions, coverage and group regions.\n- generate_hair.py / stage_hair.py / export_hair.py: editable regeneration sources.\n\nUnity integration checklist: import RGBA as sRGB with Alpha Is Transparency; import directional and roughness textures as linear data. Test mip coverage and clipping threshold with existing renderer at gameplay distance and at portrait distance. Keep opaque scalp base mesh; dense root cards first, accent/flyaways last. Avoid hard front-facing planes and alpha sorting artifacts. Profile overdraw with several fighters visible at native 4K. Do not share this swatch's orientation/layout as a hair style across distinct fighters. Align cards to researched hairstyle silhouette and existing head/helmet rig; test movement, headgear collision, LODs, and close-up from multiple angles before merging. No current Unity checkout accessible in this stage, so no claim of in-game improvement.\n",
+    "parts": [
+      "Gladiators_Hair_Material_Stage.zip.001.part"
+    ]
+  },
+  {
+    "filename": "Gladiators_Hand_Anatomy_Stage.zip",
+    "sha256": "5857b21937053523dc35a7b9b2b83cb0aa7b49b792eb9f982a003e99a631da4e",
+    "family": "hands",
+    "staging_readme": "# Gladiators: anatomical hand candidate\nHigh-resolution original sculpt by **Dan Ulrich / Blender Studio**, as distributed via the Blender Human Base Meshes bundle. Source identified and verified by Wikimedia Commons metadata:\nhttps://commons.wikimedia.org/wiki/File:Hand_realistic_by_Dan_Ulrich_(CC0).stl\nOriginal CC0 source download:\nhttps://upload.wikimedia.org/wikipedia/commons/1/1a/Hand_realistic_by_Dan_Ulrich_%28CC0%29.stl\nLicense: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). The Commons source credits Blender Studio, Dan Ulrich, Paul Kotelevets, Tonatiuh de San Julián and Julien Kaspar. SHA1 verified against file description: 65eec629fb595c16fb0e455ea53ea0dc42d202ab.\n\nThis is an actual anatomically sculpted model, not a scan. Source mesh: 1,688,576 triangles. Candidate decimated to approximately 48k triangles (actual count in Hand_Validation.json), centered for review while preserving source scale; GLB and Blender file supplied; counterpart mirrored geometrically with normals corrected and no negative scale. Both are manifold and have no degenerate faces. Neutral clay assigned to show geometry without hiding issues behind textures. The source mesh is an STL sculpt with no UVs, finger weights or skeleton; **not a drop-in rigged hand replacement**. Use as a sculpt reference/high-poly bake source for retopology or as a geometry candidate. Before integration, use current individual fighter hand measurements (wrist-to-tip length relative to character head size, breadth relative to forearm, knuckle placement) rather than scaling all warriors identically. Pose and rigging must be validated on the actual fighter mesh; establish anatomical handedness, align wrist and each finger, perform new UV/normal bake and finger weight mapping, and test open palm, relaxed pose, grasp, transitions and all camera angles. Do not directly replace the current hand skin until deformation and scaling have been validated. Monitor performance by using lower gameplay LODs.\n\nNo paid tools were used. Preview renders are from the supplied sculpt, not the current Unity game.\n",
+    "parts": [
+      "Gladiators_Hand_Anatomy_Stage.zip.001.part"
+    ]
+  },
+  {
+    "filename": "Gladiators_Roman_Arena_Vaulted_Gallery.zip",
+    "sha256": "788ecb952de8d0c010a6b3277b76ae30c0d94e80921910e2233bff264cb1f818",
+    "family": "roman-gallery",
+    "staging_readme": "# Roman amphitheatre radial gallery staging\nNîmes' documented system of vaults and radial stairs inspired this modular background architecture. Reference: https://www.nimes.fr/que-faire-a-nimes/patrimoine/les-monuments-romains/les-arenes-de-nimes ; compare the Colosseum's vaulted ambulatories: https://colosseo.it/en/southern-ambulatories/. This is an inspired fictional training arena, not a surveyed reconstruction.\nThe original camera, 87 visible mesh objects, 291,280 triangles, and fighting surface are unchanged. The 20 new galleries share one mesh and one set of stone/mortar materials. Continuous mortar backing prevents sky leaking through the segmented vault stones; the rear wall defines an annular gallery boundary while side circulation remains open. All geometry is outside the combat bowl. The GLB is an additive scene asset at original arch placements; no gameplay colliders, AI navigation or active fighter scene changes are included.\nFor Unity: import the additive GLB as world-space staging, verify scale and orientation, align the arena coordinate origin, preserve mesh and material instancing, check clipping behind existing arches, add collider proxies only if galleries will be traversable, bake occlusion and light probes, profile GPU and shadow passes during gameplay. The packed Blender scene has the previously verified photographic HDR sky and scanned rock material. The preview is actual staging render, not from the active Unity build; no claim of AAA or production integration.\n",
+    "parts": [
+      "Gladiators_Roman_Arena_Vaulted_Gallery.zip.001.part",
+      "Gladiators_Roman_Arena_Vaulted_Gallery.zip.002.part",
+      "Gladiators_Roman_Arena_Vaulted_Gallery.zip.003.part"
+    ]
+  },
+  {
+    "filename": "Gladiators_Roman_Arena_Photographic_Sky.zip",
+    "sha256": "d6d20251ece94195b8abd51a795ec69f217d16484a85caefcd61085e8225b045",
+    "family": "roman-lighting",
+    "staging_readme": "# Roman arena lighting staging candidate\nA 4096x2048 CC0 photographic high-dynamic-range sky, Qwantani Noon Pure Sky (Greg Zaal / Jarod Guest, Poly Haven), replaces the procedural sky and synthetic key light in a research staging scene. Source: https://polyhaven.com/a/qwantani_noon_puresky; source file checksum verified against the publisher's official API. \nThe camera framing and 87 rendered mesh objects / 291,280 rendered triangles are identical to the prior material candidate. 128 sample Cycles preview is an actual render; no artificial retouch. The photographic illumination yields realistic neutral sunlight and a dark blue sky, with stronger shadows. The staging scene exposure is -0.9 EV; for interactive gameplay, test exposure compensation and characters' readability rather than treating this as final lighting. \nUnity integration: import the HDR as an equirectangular HDR cubemap, configure a cubemap skybox or HDRP HDRI Sky, rotate 48 degrees as a starting point, ensure the sun direction does not introduce a duplicate shadow, calibrate environment exposure, reflection probe and ambient intensity against neutral gray/skin, then check silhouettes, shadows, exposure and performance in actual fighter camera. Use either the HDR sky or a calibrated directional light; avoid double counting solar energy. No production build or active roster checkout was available. The scene is portable staging, not a shipped AAA result.\n",
+    "parts": [
+      "Gladiators_Roman_Arena_Photographic_Sky.zip.001.part",
+      "Gladiators_Roman_Arena_Photographic_Sky.zip.002.part",
+      "Gladiators_Roman_Arena_Photographic_Sky.zip.003.part"
+    ]
+  },
+  {
+    "filename": "Gladiators_4K_Skin_Detail_Stage.zip",
+    "sha256": "d2a6902693105cb8f621378d8e3b1f880cbffed768fec40ca9bec9c9d75f8165",
+    "family": "skin",
+    "staging_readme": "# Gladiators: character skin detail material stage\nShare Textures Human Skin 3 was downloaded as a public CC0 4K source. All seven original 4096² JPEG maps passed ZIP CRC and image decode; the source is not described as a scan, so do not claim one. The five derived PNG maps are lossless 4K outputs. Refer to README_source.md for origin and license. Original underlying texture scale is undocumented; the rendered 60 mm patch is a deliberately chosen material calibration swatch, not measured physical scale.\n\n- SkinDetail_NormalDX and SkinDetail_NormalGL: source normal orientation inferred from negative red/height-x and negative green/height-image-y gradient correlation; explicitly flipped green for GL. RGB channels validated.\n- SkinDetail_Roughness: artist-calibrated .40–.65 range, centered at .53; the original source smoothness would create overly rough skin. \n- SkinDetail_MetallicSmoothness: zero metallic in RGB, alpha=1-roughness, verified against separate roughness.\n- SkinDetail_NeutralAlbedo: micro-detail only, neutral luminance centered ~0.5 so it can overlay each fighter's unique base pigmentation. Do not replace full facial/body coloration with a single skin swatch.\n- Skin_Detail_Staging.blend: three illustrative base tones with dielectric skin material, moderate subsurface scattering, and fine pore detail texture; not head or hand geometry. Actual Blender renders included to inspect material and macro. Sculpt/rig integrations require real current project access.\n- Skin_Validation.json and Skin_Derived_Validation.json contain hashes, image dimensions and map conversion checks.\n\nUnity: use normal map import with convention appropriate to current pipeline; confirm green channel orientation on known raised/recessed detail. Import roughness/smoothness/neutral detail as linear data. Use no metallic for skin. Preserve per-character face/skin textures, localized complexion, pores, scars, lips, nails and hair. Blend the pore detail with the current shader's detail normal, tune physical tile scale in model space to avoid huge or invisible pores, and use SSS only if pipeline supports it. Do not apply this common tile uniformly to palms, eyes, lips, nails or all fighters. View in current build under multiple arenas and near/far cameras; profile overdraw, material texture memory and LOD. No claim of in-game appearance until integrated and tested.\n",
+    "parts": [
+      "Gladiators_4K_Skin_Detail_Stage.zip.001.part",
+      "Gladiators_4K_Skin_Detail_Stage.zip.002.part",
+      "Gladiators_4K_Skin_Detail_Stage.zip.003.part",
+      "Gladiators_4K_Skin_Detail_Stage.zip.004.part"
+    ]
+  },
+  {
+    "filename": "Gladiators_Hedeby_Footwear_Asset.zip",
+    "sha256": "2d3d8392712062257dced0f70c5b5882055ad6c3940e4c21afcba0c121ffb73c",
+    "family": "viking-footwear",
+    "staging_readme": "# Hedeby type-6-inspired footwear asset stage\nOriginal procedural mesh with distinct mirrored anatomically based left/right footprints, narrowed heels and broad rounded toe boxes, separate 4.5 mm sole and flexible upper, ankle fastening straps, no modern outsole or metal eyelets. Foot length about 290 mm, width ~110 mm, shaft height 170 mm. The raw dimensions, folds, lace arrangement and colors are artistic approximations, not scans of archaeological artifacts or exact wearable-fit samples. \nHistorical reference: National Museum of Denmark, Fashioning the Viking Age, From Analysis to Reconstruction (2023), pp.69, 137–139: low boots inspired by Hedeby type 6 from the 10th century, vegetable-tanned reddish calfskin, separate 4.5 mm cattle leather soles, side-seam construction with no exposed outside stitching, leather fastening thongs. https://natmus.dk/fileadmin/user_upload/Editor/natmus/oldtiden/Fashioning_the_Viking_Age/From_Analysis_to_Reconstruction_-_high_resolution.pdf#page=70 and #page=138 . The research team themselves describe their reconstructed boot as an approximation to the known range rather than a replica of one specific find.\nCurrent staged Blender shader is procedural, portable baked textures not yet generated. No actual athlete body or current Unity mesh fit has been verified. Attach to correct foot bones only after measuring selected fighter, check toe and heel clearance in all stances, and test gait/planting/ankle bending. No current game build modified.\nFinal portable checkpoint: GLB with 16 separate meshes (both soles, two uppers, four wraps, eight capped lace ends), 37,768 triangles, zero nonmanifold edges and zero degenerate faces in Blender pre-export validation; embedded 5 4096×4096 PBR maps. Upper UV is continuous around toe/instep with its seam at the heel; wraps follow evaluated leather surface using ray casting and lace ends are capped and welded. Actual portable shader preview included. Original staging Blender file retains procedural material; portable Blender file and GLB use generated leather textures. Image maps use sRGB BaseColor and linear Roughness/NormalGL; use normal-map import and mipmaps. Geometry is intentionally high-quality stage, not rigged, and has not been tested in the active Unity game. \n",
+    "parts": [
+      "Gladiators_Hedeby_Footwear_Asset.zip.001.part",
+      "Gladiators_Hedeby_Footwear_Asset.zip.002.part",
+      "Gladiators_Hedeby_Footwear_Asset.zip.003.part",
+      "Gladiators_Hedeby_Footwear_Asset.zip.004.part"
+    ]
+  },
+  {
+    "filename": "Gladiators_Viking_Textile_Materials.zip",
+    "sha256": "ce2e7cb602e2923259a2c3d805e04b8286c568ac92e54c415c843cccc2f86a2a",
+    "family": "viking-materials",
+    "staging_readme": "# Viking-era textile material staging\nTwo **procedural, not scanned** 4096×4096 PBR materials: unbleached flax-like tabby and natural-brown 2/2 wool-like twill. Explicit crossing pattern, directional fiber relief, per-yarn irregularity, natural color variability. Each map tiles over 128 mm of cloth. BaseColor sRGB; Roughness and Height16 linear; NormalGL tangent normal (import as normal map, no sRGB; invert Y only if target shader expects DirectX). In Unity URP Lit, use base map, normal map, metallic zero and invert roughness to smoothness. Set object UV scale to 7.8125 repeats per metre of textile. Start with modest normals and inspect close and distant render; avoid excess specular, moiré or UV stretch. Height may be omitted in real-time gameplay. Use a mipmapped, anisotropic-compressed normal. No proprietary scans or credits used. Color, yarn density and drape are artistic approximations, not measured artifacts or exact reconstructed dyes. No changes to current fighter geometry, clothing physics or Windows Unity build.\nHistorical scope: Danish National Museum documents wool/flax clothing and leather footwear: https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-people/clothes-and-jewellery/ . Historical Museum Oslo documents tabby-woven wool and linen/wool undergarments: https://www.historiskmuseum.no/english/exhibitions/exhibitions-archive/fashioning-the-viking-age/index.html . University of Copenhagen and Danish museum clothing reconstruction documents linen tunic and wool kirtle: https://ctr.hum.ku.dk/research-programmes-and-projects/previous-programmes-and-projects/fashioning-the-viking-age/ . The 2/2 twill is an artistic textile analogue; not an attribution to a specific excavated garment. Reusable material stage only.\n\nDirect archaeological support for the 2/2 twill weave choice: the Danish National Museum project report (page 2) identifies Hedeby H2 as a hose fragment with a 2/2 twill weave; H14 as tabby and H39AB as diamond/herringbone twill. https://natmus.dk/fileadmin/user_upload/Editor/natmus/antikken/billeder/CTR_hjemmeside/ViV_final_report_2023_til_web.pdf#page=2 . This establishes technique and garment context; it does not establish these generated colors or yarn dimensions.\nUnity metallic/smoothness RGBA maps included: metallic R=0, smoothness alpha=1−roughness; G/B zero. Import as linear/default texture, assign to metallic map in Metallic workflow and choose Metallic Alpha for smoothness, scale 1. The ten files were decoded and checked for exact resolution, content/ranges and SHA-256. Three actual Cycles previews rendered with corrected studio illumination: overview and two macro closeups. No active Unity project render or fighter fit check yet.\n",
+    "parts": [
+      "Gladiators_Viking_Textile_Materials.zip.001.part",
+      "Gladiators_Viking_Textile_Materials.zip.002.part",
+      "Gladiators_Viking_Textile_Materials.zip.003.part",
+      "Gladiators_Viking_Textile_Materials.zip.004.part",
+      "Gladiators_Viking_Textile_Materials.zip.005.part",
+      "Gladiators_Viking_Textile_Materials.zip.006.part",
+      "Gladiators_Viking_Textile_Materials.zip.007.part"
+    ]
+  },
+  {
+    "filename": "Warrior-HD-Review.html",
+    "family": "review",
+    "sha256": "952e3456549782ec196243f99a5009284e593cabb2326bc6a975235e7d68e0f1",
+    "parts": [
+      "Warrior-HD-Review.html.001.part",
+      "Warrior-HD-Review.html.002.part",
+      "Warrior-HD-Review.html.003.part",
+      "Warrior-HD-Review.html.004.part"
+    ]
+  }
+]
