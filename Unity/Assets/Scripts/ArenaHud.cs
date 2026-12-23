@@ -10,7 +10,21 @@ namespace Gladiators
         static readonly Color Gold = RGB(246, 198, 111), Bronze = RGB(139, 104, 59);
         static readonly Color Steel = RGB(158, 213, 244), Crimson = RGB(145, 40, 34);
         static readonly Color Haze = RGB(5, 6, 9, 153), Glint = RGB(255, 249, 217, 63);
-        static readonly string[] Stages = { "VALLEY OF ASH", "JADE GATE", "RAVEN FJORD", "RED AMPHITHEATRE" };
+        internal static readonly string[] Stages = { "VALLEY OF ASH", "JADE GATE", "RAVEN FJORD", "RED AMPHITHEATRE",
+            "THE COLOSSEUM",
+            "THERMOPYLAE",
+            "SAMURAI CASTLE",
+            "VIKING LONGHOUSE",
+            "EGYPTIAN TEMPLE",
+            "MONGOLIAN STEPPE",
+            "AZTEC PYRAMID",
+            "MEDIEVAL CASTLE",
+            "GREAT WALL OF CHINA",
+            "AFRICAN SAVANNAH",
+            "SCOTTISH HIGHLANDS",
+            "PERSIAN PALACE",
+            "SHAOLIN TEMPLE",
+            "THE ARENA OF TIME" };
         static readonly string[] Keys = { "A", "S", "D", "E", "F" };
         static readonly GUIContent Content = new GUIContent();
         static readonly string[] Counts = MakeCounts();
@@ -144,7 +158,8 @@ namespace Gladiators
                 for(int i=zones.Count-1;i>=0;i--){
                     var item=zones[i];
                     if(!item.bounds.Contains(e.mousePosition))continue;
-                    if(item.fighter>=0)game.Select(item.fighter,e.button==1);
+                    if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
+                    else if(item.fighter>=0)game.Select(item.fighter,e.button==1);
                     else game.Action(item.key);
                     e.Use();break;
                 }
@@ -161,8 +176,9 @@ namespace Gladiators
             {
                 Prepare();
                 GUI.contentColor = Color.white;
+                if(game.history>=0){Chronicle();return;}
                 if (game.armory) Armory(roster.fighters[player]);
-                else if (match == null) Selection(roster, player, cpu, arena);
+                else if (match == null) { Selection(roster,player,cpu,arena);return; }
                 else
                 {
                     Fight(roster, player, cpu, match, practice);
@@ -170,118 +186,13 @@ namespace Gladiators
                     if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
                 }
                 Tools(match==null||paused);
+                if(match==null)Chip(width-358,66,336,"P     "+(player>=20?"FIGHTER PROFILE":roster.fighters[player].title+" PROFILE"),KeyCode.P,true);
             }
             finally
             {
                 GUI.color = previous;
                 GUI.contentColor = contentColor;
             }
-        }
-
-        static void Selection(Roster roster, int player, int cpu, int arena)
-        {
-            float cx = width * .5f;
-            Paint(0, 0, width, 207, Black, shade);
-            Paint(0, 0, width, 3, Bronze, metal);
-            Type("GLADIATORS", cx - 285, 11, 570, 81, 68, Parchment, serif, TextAnchor.MiddleCenter, true);
-            Paint(cx - 238, 92, 476, 1, Bronze);
-            Plate(cx - 211, 85, 422, 39, RGB(105, 26, 23), Bronze);
-            Type("B L O O D L I N E S   O F   W A R", cx - 205, 85, 410, 39, 20, Parchment, serif);
-            foreach (int side in Sides)
-            {
-                float edge = cx + side * 265;
-                Paint(side > 0 ? edge : edge - 33, 52, 33, 1, Bronze);
-                Stud(edge, 52, 16, Gold);
-                Stud(edge, 52, 9, Crimson);
-                Stud(edge + side * 32, 52, 7, Bronze);
-                Stud(cx + side * 224, 92, 10, Gold);
-            }
-
-            Dossier(roster, player, false);
-            Dossier(roster, cpu, true);
-            float seal = height * .446f;
-            Stud(cx, seal, 119, Haze);
-            Stud(cx, seal, 109, Bronze);
-            Stud(cx, seal, 104, Ink);
-            Stud(cx, seal, 94, Crimson);
-            Stud(cx, seal, 90, RGB(51, 24, 21));
-            Type("VS", cx - 42, seal - 24, 84, 48, 31, Gold, serif);
-            float stageY = height * .667f;
-            Plate(cx - 136, stageY - 25, 272, 64, RGB(27, 26, 27), Bronze);
-            Type(Stages[Mathf.Clamp(arena, 0, 3)], cx - 123, stageY - 18, 246, 30, 19, Parchment, serif);
-            for (int i = 0; i < 4; i++)
-                Stud(cx + (i - 1.5f) * 18, stageY + 23, i == arena ? 12 : 8, i == arena ? Gold : Bronze);
-
-            // Leave the two model columns and their feet completely unobstructed.
-            float shelf = height - 202;
-            Paint(0, shelf, width, 202, RGB(18, 17, 19), metal);
-            Paint(0, shelf, width, 2, Bronze);
-            Paint(0, shelf + 4, width, 1, Glint);
-            float step = Mathf.Min(181, (width - 60) / 10);
-            for (int i = 0; i < 20; i++)
-            {
-                float x = cx + (i % 10 - 5) * step + 3, y = shelf + 15 + (i / 10) * 56;
-                float w = step - 6;
-                bool p = i == player, c = i == cpu;
-                Color accent = p ? Gold : c ? Steel : RGB(87, 78, 65);
-                Paint(x, y, w, 51, accent);
-                Paint(x + 1, y + 1, w - 2, 49, p ? Gold : c ? RGB(36, 67, 88) : RGB(42, 40, 38), metal);
-                string label = roster.fighters[i].title;
-                if (label.Length > 10) label = label.Replace(' ', '\n');
-                if(!faces[i]) faces[i]=DesktopAssets.ImageMap(DesktopAssets.Bytes("Portrait"+i));
-                Paint(x+2,y+2,45,47,Color.white,faces[i]);
-                Type(label, x + 49, y + 3, w - 53, 45, 17, p ? Ink : c ? Parchment : Sand);
-                Zone(x,y,w,51,KeyCode.None,i);
-                if (p || c)
-                {
-                    if (p && c) Paint(x, y + 47, w, 4, Steel);
-                    Stud(x + w / 2, y, 13, Ink);
-                    Stud(x + w / 2, y, 9, c ? Steel : Gold);
-                }
-            }
-            float keyY = height - 49;
-            Paint(cx - 5 * step, keyY - 15, step * 10, 1, RGB(91, 73, 47));
-            Hint("LEFT / RIGHT", "Your fighter", cx - 585, keyY, 128, 250);
-            Hint("Q", "Opponent", cx - 295, keyY, 31, 150);
-            Hint("J", "Arena", cx - 103, keyY, 31, 120);
-            Hint("T", "Practice", cx + 60, keyY, 31, 134);
-            Plate(cx + 248, keyY - 12, 337, 50, Gold, Bronze);
-            Key("ENTER", cx + 271, keyY, 76, Ink);
-            Type("FIGHT", cx + 358, keyY - 8, 205, 42, 26, Ink, serif);
-            Zone(cx-295,keyY-8,150,42,KeyCode.Q);Zone(cx-103,keyY-8,120,42,KeyCode.J);
-            Zone(cx-136,stageY-25,272,64,KeyCode.J);Zone(cx+60,keyY-8,134,42,KeyCode.T);
-            Zone(cx+248,keyY-12,337,50,KeyCode.Return);
-            Chip(cx-106,161,212,"V    ARMORY",KeyCode.V);
-            Chip(cx-106,204,212,ctx.compare?"X    MOVE LIST":"X    COMPARE",KeyCode.X);
-        }
-
-        static readonly int[] Sides = { -1, 1 };
-        static void Dossier(Roster roster, int id, bool cpu)
-        {
-            var f = roster.fighters[id];
-            float w = Mathf.Min(300, width * .171f), x = (cpu ? .895f : .105f) * width - w * .5f;
-            float y = height * .46f - 187;
-            Color accent = cpu ? Steel : Gold;
-            Plate(x, y, w, 374, RGB(26, 24, 25), Bronze);
-            Paint(x + 4, y + 4, w - 8, 36, cpu ? RGB(39, 66, 82) : RGB(96, 38, 26), metal);
-            Type(cpu ? "CPU   /   OPPONENT" : "P1   /   YOUR FIGHTER", x + 14, y + 4, w - 28, 36, 16, accent);
-            Type(f.title, x + 12, y + 52, w - 24, 35, 27, Parchment, serif);
-            Type(f.style + "   /   " + f.prop, x + 11, y + 86, w - 22, 27, 18, Sand, body);
-            Paint(x + 17, y + 125, w - 34, 1, Bronze);
-            Stud(x + w * .5f, y + 125, 9, accent);
-            if(ctx.compare){Attributes(f,x,y+138,w,accent);return;}
-            for (int i = 0; i < 5; i++)
-            {
-                float row = y + 139 + 34 * i;
-                Key(Keys[i], x + 19, row, 31, i == 4 ? accent : Bronze);
-                var move = i < 3 ? f.moves[i] : i == 3 ? f.distance.name : f.specialName;
-                Type(move, x + 63, row, w - 80, 26, i == 4 ? 16 : 18,
-                    i == 4 ? accent : Parchment, bold, TextAnchor.MiddleLeft);
-            }
-            Paint(x + 17, y + 314, w - 34, 1, Bronze);
-            Type("COMBOS", x + 18, y + 326, 72, 32, 15, Sand, bold, TextAnchor.MiddleLeft);
-            Type(f.combos[0].keys.ToUpperInvariant() + "   /   " + f.combos[1].keys.ToUpperInvariant(),
-                x + 94, y + 326, w - 112, 32, 18, accent, bold, TextAnchor.MiddleRight);
         }
 
         static void Gauge(float x, float y, float w, float h, float value, bool reverse, Color color)
@@ -300,7 +211,7 @@ namespace Gladiators
             float x = width / 2 + (right ? 90 : -90 - w);
             var align = right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             Color accent = right ? Steel : Gold;
-            Type(right ? "CPU" : "P1", x + (right ? w - 52 : 0), 12, 52, 30, 20, accent, bold, align, true);
+            Type(right ? "CPU" : "YOU", x + (right ? w - 52 : 0), 12, 52, 30, 20, accent, bold, align, true);
             Type(name, x + 62, 9, w - 124, 35, 24, Parchment, serif, align, true);
             Type(Counts[Mathf.Clamp(Mathf.CeilToInt(f.hp), 0, 100)], x + (right ? 0 : w - 55), 11, 55, 33,
                 23, Parchment, bold, right ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, true);

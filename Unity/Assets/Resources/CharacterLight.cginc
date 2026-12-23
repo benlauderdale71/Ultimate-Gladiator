@@ -113,7 +113,7 @@ float3 finish13(float3 color,float3 n,float3 light,float3 face,float3 dye,float 
                 gauss11(float2(face.x/18,(face.y+57)/4));
     color+=ao*skin*(1-eye)*(float3(.29,.069,.032)*sqrt(dye)*wrap+
            lobe*shade*(.038+.13*tZone*flesh)*float3(1,.94,.87));
-    color+=ao*(1-shadow)*fresnel*(.056*skin+.093*cloth+.11*metal)*float3(.67,.81,1);
+    color+=ao*(1-shadow)*fresnel*(.013*skin+.021*cloth+.044*metal)*float3(.67,.81,1);
     color*=1-shadow*lerp(float3(.29,.31,.33),float3(.135,.224,.26),skin);
     // A gentle toe holds deep blacks while preserving the hue of metal.
     float value=dot(color,float3(.2126,.7152,.0722));

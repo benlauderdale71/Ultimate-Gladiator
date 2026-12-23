@@ -48,28 +48,41 @@ function fibers10(T,r,mesh,pt,no,uv,mat){
     if(hairV.z<.5&&((dye.r-dye.b>.22&&dye.r>.61)||l<.05))discard;
     vec3 tint=studio>1.5?vec3(1.23,.86,.68):vec3(1.03,1.02,1.04);
     vec3 tone=mix(dye,vec3(l),.17)*(.89+.35*hairV.x)*hairV.y;
-    gl_FragColor=vec4(tint*(tone+vec3(.12,.107,.09)*hairV.x*hairV.x),1.);
+    gl_FragColor=vec4(tint*(tone+vec3(.052,.044,.033)*hairV.x*hairV.x),1.);
    }`})
  const sh=new T.Mesh(g,shader)
  sh.frustumCulled=false;sh.visible=false;mesh.add(sh)
  const sideVec=new T.Vector3(),flow=new T.Vector3(),dst=xyz.array
+ let then=-1,owner,previous=0
+ const deflection=new Float32Array(48),speed=new Float32Array(48)
  return function comb(time){
-  sh.visible=mat.uniforms.armory.value>.5&&typeof modelZoom!=='undefined'&&modelZoom>0
+  sh.visible=mat.uniforms.armory.value<.5||typeof modelZoom!=='undefined'&&modelZoom>0
   if(!sh.visible)return
   sideVec.set(1,0,0).applyQuaternion(r.head.quaternion)
   flow.set(0,-.94,.36).applyQuaternion(r.head.quaternion)
-  const wind=.039*sin(.062*time+id)+(r.m?.hurt||0)*.42
+  const wind=.027*sin(.062*time+id)+(r.m?.hurt||0)*.23
+  const dt=Math.min(2,Math.max(0,time-then)),speedX=r.head.position.x
+  if(owner!==r.secondaryActor||then<0||time<then||time-then>4){
+   deflection.fill(0);speed.fill(0);previous=speedX;owner=r.secondaryActor
+  }
+  if(dt>0)for(let b=0;b<speed.length;b++){
+   const t=b/48
+   const goal=wind+.048*sin(b*3.8+time*(.063+.024*t))
+   speed[b]=(speed[b]+(goal-deflection[b])*(.11+.13*t)*dt-(speedX-previous)*(.42+.49*t))*Math.pow(.74,dt)
+   deflection[b]=clamp(deflection[b]+dt*speed[b],-.38,.38)
+  }
+  previous=speedX;then=time
   for(let i=0,j=0;i<root.length;i+=11,j+=15){
    const a=root[i],b=root[i+1],c=root[i+2],s=root[i+3],t=root[i+4],h=root[i+5],length=root[i+6],phase=root[i+8],width=root[i+9],fur=root[i+10]
-   const wave=sin(phase+time*.048),bend=root[i+7]+.055*wave+wind
+   const wave=sin(phase+time*.048),bend=root[i+7]+.029*wave+deflection[Math.abs(phase*13|0)%48]*(fur?.41:1)
    for(let k=0;k<3;k++){
     const pos=P[a+k]*s+P[b+k]*t+P[c+k]*h,nn=N[a+k]*s+N[b+k]*t+N[c+k]*h
     const dir=flow.getComponent(k),across=sideVec.getComponent(k)
     const span=width*across
-    const mid=pos+length*(.52*dir+nn*(fur?.38:.21)+across*(.42*bend+.04*wave))
+    const mid=pos+length*((.52-.08*bend*bend)*dir+nn*(fur?.38:.21)+across*(.42*bend+.04*wave))
     dst[j+k]=pos-span-nn*.00041;dst[j+k+3]=pos+span-nn*.00041
     dst[j+k+6]=mid-.5*span;dst[j+k+9]=mid+.5*span
-    dst[j+k+12]=pos+length*(dir+nn*(fur?.32:.16)+across*bend)
+    dst[j+k+12]=pos+length*((1-.33*bend*bend)*dir+nn*(fur?.32:.16)+across*bend)
    }
   }
   xyz.needsUpdate=true

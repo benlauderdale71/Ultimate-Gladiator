@@ -18,23 +18,32 @@ namespace Gladiators
         internal string SpeedLabel=>demoSpeed==1?"FULL":demoSpeed<.4f?"1/4":"SLOW";
         internal float fps;
         internal string Textures=>illustrated?"Illustrated":Original?"Classic":high&&left.FullMaps?"Full maps":high?"Streaming / optimized":"Optimized";
-        readonly bool[] classic=new bool[20];
+        bool[] classic;
         // Negated source yaw angles convert the original camera convention to Unity.
         static readonly float[,] angles={
             {.53f,.51f,.97f,.76f,.53f,.53f,.95f,-.32f,-.11f,.53f,.53f,.53f,.23f,.29f,.18f,.53f,.53f,.53f,.53f,.07f},
             {.76f,.76f,1.14f,1.04f,.76f,.76f,.95f,-.31f,1.06f,.76f,.76f,.76f,.23f,.29f,.18f,.67f,.76f,.76f,.76f,1.11f},
             {.84f,1,1.28f,1.19f,1.1f,.89f,1.11f,1.47f,1.1f,.95f,1.11f,1.11f,1.17f,1.51f,1.17f,1.33f,1.11f,1.11f,1.11f,1.17f}
         };
-        float ReviewAngle=>angles[zoom,player]*Mathf.Rad2Deg;
+        float ReviewAngle=>roster.fighters[player].Rig==0?(zoom==0?42:zoom==1?9:54):angles[zoom,roster.fighters[player].Rig]*Mathf.Rad2Deg;
         float angle=31,demoAge=-1,demoTotal=1,wait,still,drag;
         bool rotating;
         KeyCode click;
         internal void Action(KeyCode key)=>click=key;
         internal void Select(int id,bool opponent){
+            query=null;
             if(duel!=null)return;
-            if(opponent){cpu=id;if(player==cpu)player=(player+1)%20;}
-            else{player=(id+20)%20;if(player==cpu)cpu=(cpu+1)%20;}
-            Choose();demoStep=0;angle=ReviewAngle;still=1.6f;fx.Tone(318+player*11);
+            if((uint)id>=(uint)roster.fighters.Length)return;
+            if(opponent){
+                if(player==id)player=cpu;
+                cpu=id;
+            }else{
+                if(cpu==id)cpu=player;
+                player=id;
+                sheet=Bloodlines.Page(roster.fighters[id].number);
+            }
+            Choose();demoStep=0;angle=ReviewAngle;still=1.6f;
+            fx.Tone(318+roster.fighters[player].Rig*11);
         }
         bool Press(KeyCode k)=>Input.GetKeyDown(k)||click==k;
         float sampleTime;
@@ -56,27 +65,44 @@ namespace Gladiators
         }
         void ApplyQuality(){
             reduced=false;sampleTime=0;samples=lowSamples=fastSamples=0;
-            high=grade==1||grade==0&&SystemInfo.graphicsMemorySize>=3500;
+            if(grade==3&&!OpenUhd()){Debug.LogWarning("UHD target unavailable. Using Ultra.");grade=1;}
+            if(grade!=3)CloseUhd();
+            high=grade==3||grade==1||grade==0&&SystemInfo.graphicsMemorySize>=3500;
+            Shader.SetGlobalFloat("_DetailUHD",grade==3?1:grade==1?.78f:high?.53f:0);
+            QualitySettings.anisotropicFiltering=high?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Enable;
+            QualitySettings.shadowResolution=high?ShadowResolution.VeryHigh:ShadowResolution.Medium;
             eye.allowMSAA=grade!=2;
             QualitySettings.antiAliasing=grade==1?8:grade==2?0:4;
             QualitySettings.vSyncCount=1;
             QualitySettings.pixelLightCount=grade==2?2:4;
 #if UNITY_STANDALONE && !UNITY_EDITOR
-            if(grade!=0||Time.frameCount>1){
-                int w=grade==2?1280:grade==1?2560:1920;
+            if(!verifying&&(grade!=0||Time.frameCount>1)){
+                // Let Ultra use a 4K display while retaining window and aspect limits.
+                int native=Mathf.Min(Display.main.systemWidth,Display.main.systemHeight*16/9);
+                int w=grade==2?1280:grade==3?Mathf.Min(native,3840):grade==1?Mathf.Clamp(native,2560,3840):Mathf.Clamp(native,1280,1920);
                 if(!Screen.fullScreen)w=Mathf.Min(w,Mathf.Max(960,(int)(Mathf.Min(Display.main.systemWidth,Display.main.systemHeight*16f/9)*.9f)));
                 Screen.SetResolution(w,w*9/16,Screen.fullScreenMode);
             }
 #endif
         }
         void LightRig(){
-            bool fire=armory&&studio==2||!armory&&arena==0;
+            bool fire=armory&&studio==2||!armory&&(arena==0||arena==7);
             bool day=armory&&studio==1||!armory&&arena==2;
-            lamps[0].color=fire?new Color(1,.54f,.31f):day?new Color(.93f,.96f,1):new Color(1,.83f,.68f);
-            lamps[0].intensity=fire?1.43f+.12f*Mathf.Sin(clock*8):1.38f;
-            lamps[1].intensity=fire?.54f:day?1.18f:.76f;
-            lamps[2].intensity=fire?1.58f:day?1.04f:1.19f;
-            lamps[2].color=day?new Color(.65f,.81f,1):new Color(1,.67f,.41f);
+            // Separate fill from key on the hoplite. Two lights from
+            // the shield side used to flatten the upper arm and hand.
+            bool hoplite=armory&&player==0&&studio==0;
+            lamps[1].transform.rotation=hoplite?Quaternion.Euler(16,46,0):Quaternion.Euler(23,-53,0);
+            lamps[0].color=fire?new Color(1,.80f,.61f):day?new Color(.93f,.96f,1):new Color(1,.83f,.68f);
+            lamps[0].intensity=fire?1.18f+.08f*Mathf.Sin(clock*8):1.38f;
+            lamps[1].intensity=fire?.54f:day?1.18f:hoplite?.43f:.76f;
+            lamps[2].intensity=fire?1.03f:day?.81f:hoplite?1.02f:.93f;
+            if(!armory&&arena>=4){
+                var sun=VenueLight[arena-4];
+                lamps[0].color=new Color(sun.r,sun.g,sun.b);
+                lamps[1].intensity=arena==11?.49f:.69f;
+                lamps[0].intensity*=sun.a;
+            }
+            lamps[2].color=hoplite?new Color(.87f,.895f,1):day?new Color(.65f,.81f,1):new Color(1,.81f,.64f);
         }
         // Preview the same cancel windows and accelerated links used in Duel.
         static float LinkedTime(float age,int hit,int originalHit){
@@ -107,7 +133,7 @@ namespace Gladiators
             char key=end!=null?end.keys[end.keys.Length-1]:"asdef"[track-4];
             var move=key=='e'?f.distance:f.normals.Get(key);
             var a=new Attack{key=key,move=move,finisher=end,special=key=='f'?f.special:null,
-                ranged=key=='e'||f.ranged&&(key=='f'||key=='d'),path=demoClip>=12?f.combos[demoClip-12].keys.Substring(0,demoStep+1):key.ToString()};
+                ranged=key=='e'&&!f.unarmed||f.ranged&&(key=='f'||key=='d'),path=demoClip>=12?f.combos[demoClip-12].keys.Substring(0,demoStep+1):key.ToString()};
             a.hit=a.special!=null?f.special.beats[0]:end!=null?Mathf.Min(move.hit,8):
                 demoStep==0?move.hit:Mathf.Min(move.hit,6);
             a.total=a.LastBeat+(a.special!=null?a.special.recovery:move.recovery);
@@ -157,7 +183,86 @@ namespace Gladiators
             if(rotating){angle+=(Input.mousePosition.x-drag)*360/Screen.width;drag=Input.mousePosition.x;still=3;}
             else if(!Previewing&&!repeat&&(still-=dt)<0&&zoom==0)angle+=dt*18;
         }
+        // Each page is shared with the offline illustrated history.
+        [System.Serializable] internal class Chronicle {
+            public int id=-1;
+            public string title="",period="",reference="",additional="";
+            public Chapter[] chapters=null;
+        }
+        [System.Serializable] internal class Chapter {
+            public string title="",section="",body="",notes="";
+        }
+        internal int history=-1;
+        internal Chronicle account;
+        Chronicle[] archive;
+        internal void OpenProfile(int index){
+            if(duel!=null)return;
+            int count=roster.fighters.Length;
+            int id=(index+count)%count;
+            if(archive==null)archive=new Chronicle[count];
+            if(archive[id]==null){
+                var item=ReadAccount(id);
+                if(item.id!=id||item.title!=roster.fighters[id].title||item.chapters==null||item.chapters.Length==0)
+                    throw new System.InvalidOperationException("Incorrect fighter profile "+id);
+                archive[id]=item;
+            }
+            account=archive[id];
+            history=0;
+        }
+        internal void ReadPage(int index){
+            if(history<0||account==null)return;
+            history=Mathf.Clamp(index,0,account.chapters.Length-1);
+        }
+        bool Browse(){
+            if(duel!=null){history=-1;return false;}
+            if(Press(KeyCode.P)){
+                if(history>=0)history=-1;else OpenProfile(player);
+                return true;
+            }
+            if(history<0)return false;
+            if(Press(KeyCode.Escape))history=-1;
+            else if(history<account.chapters.Length-5&&Press(KeyCode.O)&&!string.IsNullOrEmpty(account.reference))Application.OpenURL(account.reference);
+            else if(history<account.chapters.Length-5&&Press(KeyCode.B)&&!string.IsNullOrEmpty(account.additional))Application.OpenURL(account.additional);
+            else if(Press(KeyCode.LeftBracket))OpenProfile(Relative(account.id,-1));
+            else if(Press(KeyCode.RightBracket))OpenProfile(Relative(account.id,1));
+            else if(Press(KeyCode.PageDown)||Press(KeyCode.RightArrow)||Press(KeyCode.DownArrow))ReadPage(history+1);
+            else if(Press(KeyCode.PageUp)||Press(KeyCode.LeftArrow)||Press(KeyCode.UpArrow))ReadPage(history-1);
+            else if(Press(KeyCode.Home))ReadPage(0);
+            else if(Press(KeyCode.End))ReadPage(account.chapters.Length-1);
+            return true;
+        }
+        internal string query;
+        internal bool opponentCursor;
+        internal bool Matches(Fighter f){
+            if(string.IsNullOrEmpty(query))return true;
+            var flags=System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace;
+            var search=System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+            return search.IndexOf(f.title,query,flags)>=0||search.IndexOf(Homeland(f)??"",query,flags)>=0;
+        }
+        bool FindFighter(){
+            if(duel!=null||history>=0||armory){query=null;return false;}
+            if(Press(KeyCode.Tab)){opponentCursor=!opponentCursor;return true;}
+            if(Press(KeyCode.Slash)){query=query==null?"":null;return true;}
+            if(query==null)return false;
+            if(click!=KeyCode.None){query=null;return false;}
+            if(Press(KeyCode.Escape)){query=null;return true;}
+            if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter)){
+                for(int i=0;i<roster.fighters.Length;i++){
+                    var index=GridSlot(i);
+                    if(query.Length>0&&Matches(roster.fighters[index])){
+                        Select(index,opponentCursor);break;
+                    }
+                }
+                return true;
+            }
+            foreach(char ch in Input.inputString){
+                if(ch=='\b'){if(query.Length>0)query=query.Substring(0,query.Length-1);}
+                else if(query.Length<32&&(char.IsLetterOrDigit(ch)||ch==' '||ch=='-'||ch=='\''))query+=ch;
+            }
+            return true;
+        }
         void Controls(float dt){
+            if(FindFighter()||Browse())return;
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
             if(Press(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(Press(KeyCode.I))stats=!stats;
@@ -165,37 +270,57 @@ namespace Gladiators
                 gore=(gore+2)%3;
                 if(gore==0){left.weaponBlood=right.weaponBlood=0;fx.ClearBlood();}
             }
-            if(Press(KeyCode.O)){grade=(grade+1)%3;ApplyQuality();}
+            if(Press(KeyCode.O)){grade=grade==1?3:grade==3?2:grade==2?0:1;ApplyQuality();}
+            if(Press(KeyCode.F12)){grade=grade==3?0:3;ApplyQuality();}
             if(Press(KeyCode.C)&&!paused)capture=!capture;
             if(Press(KeyCode.G)){armory=false;illustrated=!illustrated;}
-            if(Press(KeyCode.J)&&(duel==null||practice||paused)){arena=(arena+1)%4;LoadArena();}
-            if(Press(KeyCode.Escape)){armory=compare=false;Choose();return;}
+            if(duel==null||practice||paused){
+                bool previous=Press(KeyCode.Comma);
+                if(previous||Press(KeyCode.J))CycleVenue(previous?-1:1);
+            }
+            if(Press(KeyCode.Escape)){armory=compare=opponentCursor=false;ArenaHud.ClearMoves();Choose();return;}
             if(duel==null){
                 if(Press(KeyCode.V)){
                     armory=!armory;illustrated=false;zoom=pose=0;angle=ReviewAngle;still=1.6f;
                     hideGear=repeat=rotating=false;demoAge=-1;
                 }
-                if(Press(KeyCode.X)&&!armory)compare=!compare;
+                if(Press(KeyCode.X)&&!armory){compare=!compare;ArenaHud.ClearMoves();}
+                if(Press(KeyCode.L)&&!armory){compare=false;ArenaHud.ToggleMoves();}
                 int change=(Press(KeyCode.RightArrow)?1:0)-(Press(KeyCode.LeftArrow)?1:0);
-                if(Press(KeyCode.DownArrow))change+=5;
-                if(Press(KeyCode.UpArrow))change-=5;
-                if(Press(KeyCode.PageUp)||Press(KeyCode.PageDown))change+=10;
-                if(change!=0)Select(player+change,false);
-                for(int i=0;i<10;i++)if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(i,false);
-                if(Press(KeyCode.Q))Select((cpu+1+(player==(cpu+1)%20?1:0))%20,true);
+                int columns=armory?(PageSize+1)/2:ArenaHud.CourtColumns;
+                if(Press(KeyCode.DownArrow))change+=columns;
+                if(Press(KeyCode.UpArrow))change-=columns;
+                bool choosePage=false;
+                if(Press(KeyCode.PageUp)){Turn(-1);choosePage=true;}
+                if(Press(KeyCode.PageDown)){Turn(1);choosePage=true;}
+                if(!armory)for(int i=0;i<Bloodlines.Pages.Length;i++)
+                    if(Press((KeyCode)((int)KeyCode.F1+i))){sheet=i;choosePage=true;}
+                if(choosePage)Select(At(0),false);
+                if(change!=0){
+                    bool opponent=!armory&&opponentCursor;
+                    Select(Relative(opponent?cpu:player,change),opponent);
+                }
+                for(int i=0;i<Mathf.Min(10,PageSize);i++)
+                    if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(At(i),false);
+                if(Press(KeyCode.Q)){
+                    int other=Relative(cpu,1);
+                    if(other==player)other=Relative(other,1);
+                    Select(other,true);
+                }
                 if(armory)Preview(dt);
                 if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))StartMatch(false);
                 else if(Press(KeyCode.T))StartMatch(true);
+                else if(!armory&&Press(KeyCode.W))WatchMatch();
                 return;
             }
             if(Press(KeyCode.R)||Ended&&result==0&&(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))){
                 string last=Readout;bool block=dummyGuard,half=slow;
-                StartMatch(practice);
+                StartMatch(practice,true,watched!=null);
                 if(practice){intro=0;Readout=last;dummyGuard=block;slow=half;}
                 return;
             }
             if(Press(KeyCode.P)&&!duel.finished){paused=!paused;input=default;}
-            if(paused||duel.finished)return;
+            if(paused||duel.finished||watched!=null)return;
             if(practice&&Press(KeyCode.B))dummyGuard=!dummyGuard;
             if(practice&&Press(KeyCode.L))slow=!slow;
             // Preserve quick presses that begin and end between simulation ticks.
@@ -219,6 +344,7 @@ namespace Gladiators
             float dt=Mathf.Min(.1f,Time.deltaTime);
             fps=Mathf.Lerp(fps,1/Mathf.Max(.001f,Time.unscaledDeltaTime),.08f);
             Controls(dt);click=KeyCode.None;
+            if(history>=0)return;
             if(intro>0) {
                 Duel.Buffer(duel.left,input);
                 input=default;

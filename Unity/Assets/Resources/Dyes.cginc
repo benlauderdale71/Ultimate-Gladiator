@@ -71,20 +71,20 @@ float3 relight12(float3 col,float3 albedo,float3 n,float3 lightDir,float3 viewDi
     float3 diffuse=albedo*bounce*(.48+.78*terminator);
     col*=.89+.11*shade;
     col+=ao*diffuse*(1-.71*metal);
-    col+=ao*root*(.012+.074*flank*flank+.046*under)*fill;
+    col+=ao*root*(.004+.032*flank*flank+.018*under)*fill;
     // Broad skin diffusion and a tight sheen at grazing angles.
     float3 h=normalize(viewDir+lightDir);
     float ndh=saturate(dot(n,h));
     float highlight=pow(ndh,lerp(88,19,rough));
     float3 tissue=albedo*float3(.37,.118,.071)*(.12+.72*terminator+.48*through);
     col+=skin*ao*(tissue+.105*highlight*shade*float3(1,.94,.89));
-    col+=cloth*ao*glancing*(.045+.17*root)*(.43+.57*flank);
+    col+=cloth*ao*glancing*(.012+.06*albedo)*(.43+.57*flank);
     // Separate narrow polished edges from broad, rough forged faces.
     float lineA=reflected.y+.19*reflected.x-.61;
     float lineB=reflected.x+.33*reflected.y-.13;
     float sheen=exp2(-lineA*lineA/(.004+.054*rough*rough));
     float gold=exp2(-lineB*lineB/(.012+.092*rough*rough));
-    col+=metal*ao*(.21+.79*shade)*(.82-.57*rough)*(.33+root)*
+    col+=metal*ao*(.21+.79*shade)*(.58-.46*rough)*(.24+root)*
          (sheen*float3(.61,.8,1)+gold*warm*.53+exposed*.24);
     float luminance=dot(col,float3(.2126,.7152,.0722));
     float chroma=1.075-.085*skin-.052*metal-.07*eye;

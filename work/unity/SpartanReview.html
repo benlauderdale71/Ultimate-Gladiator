@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Spartan · Gladiators</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ecc191;--rule:#584435;--ink:#f1e8d9}
+body{margin:0;background:radial-gradient(100% 42rem at 30% 0,#2c211d,transparent),#0e1013;color:var(--ink);font:15px/1.45 system-ui}
+main{width:min(97%,1360px,145vh);margin:0 auto;padding:24px 12px}
+header,nav,footer,.row,.timing{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+small,.stamp{font-size:11px;letter-spacing:.17em;text-transform:uppercase;color:var(--gold);font-weight:600}
+h1{font:normal clamp(32px,4vw,48px) Georgia;margin:4px 0 12px}
+nav{border-top:1px solid var(--rule);padding:12px 0;gap:5px}
+button,select{font:inherit;font-size:14px;cursor:pointer;color:inherit;border:1px solid transparent;padding:8px 12px;border-radius:4px;background:#ffffff09}
+button:hover,select:hover{border-color:#bc9166}button[aria-pressed=true],.main{background:var(--gold);color:#211811;font-weight:600}
+select{background:#2a2521}
+#stage{background:#070706;position:relative;overflow:hidden;aspect-ratio:16/9;border:1px solid var(--rule);isolation:isolate;--split:50%;touch-action:pan-y;cursor:ew-resize}
+#stage img,#stage video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#stage.paired{aspect-ratio:32/9;cursor:default}
+#stage.paired[data-view="Equipped"]{aspect-ratio:2.55}
+#stage.paired :is(img,video){width:50%;left:50%;clip-path:none}
+#stage.paired[data-view="Equipped"] img{object-fit:cover}
+#stage.paired .old{left:0;border-right:1px solid var(--rule)}
+#stage.paired #bar{display:none}
+@media(max-width:720px){
+ #stage.paired{aspect-ratio:8/9}
+ #stage.paired[data-view="Equipped"]{aspect-ratio:.68}
+ #stage.paired :is(img,video){width:100%;height:50%;left:0;top:50%}
+ #stage.paired .old{top:0;border-right:none;border-bottom:1px solid var(--rule)}
+ #stage.paired #now{left:12px;right:auto;top:calc(50% + 12px)}
+}
+#bar{position:absolute;top:0;bottom:0;width:2px;background:var(--gold);left:var(--split)}
+#bar:after{content:'‹  ›';white-space:pre;position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);background:#1c1612;border:1px solid var(--gold);border-radius:100%;color:var(--gold);padding:7px;font:bold 18px system-ui}
+.stamp{position:absolute;top:12px;padding:7px 11px;background:#120d09da;border:1px solid #e9bd8836;border-radius:3px}
+#earlier{left:12px}#now{right:12px}
+input{accent-color:var(--gold);min-width:80px;flex:1;cursor:pointer}
+.timing,.row{margin:12px 0}
+.timing output{font:14px ui-monospace,monospace;color:var(--gold)}
+footer{border-top:1px solid var(--rule);padding:13px 0;color:#cdbdae;font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:720px){main{padding:14px 4px}button,select{padding:6px 8px;font-size:12px}nav{gap:4px}small,.stamp{font-size:9px}.timing input{order:-1;flex:1 0 95%}.row input{order:3;flex-basis:94%}}
+summary{color:var(--gold);cursor:pointer;padding:14px 0}details p{max-width:75ch;color:#cdbdae}table{width:100%;font-variant-numeric:tabular-nums;text-align:right;border-collapse:collapse}th,td{padding:7px 12px;border-bottom:1px solid var(--rule)}tr th:first-child{text-align:left}thead{color:var(--gold)}.less{color:#a7cfbc}.more{color:#efa987}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px}figure{margin:0}figure img{width:100%;height:auto}figcaption{color:var(--gold);letter-spacing:.14em;font-size:12px;margin:4px 0 14px}details{border-top:1px solid var(--rule)}
+
+.enlarge{display:block;cursor:zoom-in;padding:0;width:100%;overflow:hidden}
+.enlarge img{display:block}
+dialog{background:#0d0c0a;color:var(--gold);padding:7px;border:1px solid var(--rule);width:min(96vw,1920px);max-width:96vw}
+dialog::backdrop{background:#090705e8}
+dialog img{width:100%;max-height:84vh;object-fit:contain;cursor:zoom-out}
+dialog form{text-align:right;padding-bottom:6px}
+#hands{display:block;margin:12px auto 20px;width:100%;max-height:68vh;background:#090705}
+</style>
+<main>
+<header><div><small>Gladiators &nbsp; / &nbsp; Bloodlines of War</small><h1>The Spartan &nbsp; / &nbsp; Spear guard</h1></div><small>Unity &nbsp; · &nbsp; 1920 × 1080 &nbsp; · &nbsp; 60 fps</small></header>
+<nav id="shots" aria-label="Camera angles and actions"></nav>
+<section id="stage" aria-label="Drag horizontally to compare captures">
+<video id="newClip" muted loop playsinline preload="auto"></video><video class="old" id="oldClip" muted loop playsinline preload="auto"></video>
+<img id="newImage" alt="Updated Spartan" hidden><img id="oldImage" class="old" alt="Previous Spartan" hidden>
+<div id="bar"></div><span id="earlier" class="stamp">Before</span><span id="now" class="stamp">After</span>
+</section>
+<div class="timing" id="timing">
+<button class="main" id="play">Play</button><button id="prev" title="Previous frame" aria-label="Previous frame">−1</button><button id="next" title="Next frame" aria-label="Next frame">+1</button>
+<input id="seek" type="range" min="0" max="599" value="0" aria-label="Frame number">
+<output id="counter">0.00 s</output>
+<select id="rate" aria-label="Playback speed"><option value="1">1× speed</option><option value=".5">0.5× speed</option><option value=".25">0.25× speed</option></select>
+<button id="fight">Combat</button><button id="impact">Impact</button><button id="jump">Leap</button></div>
+<div class="row"><button id="before">Before</button><input type="range" id="divider" min="0" max="100" value="50" aria-label="Portion showing the previous build"><button id="split">Split</button><button id="pair">Side by side</button><button id="after">After</button></div>
+<footer><span id="note">Drag the divider across the fighter to inspect the changes.</span><span>In-game frames &nbsp; · &nbsp; No post-processing outside Unity</span></footer>
+<!--RESULTS-->
+<dialog id="lightbox" aria-label="Full-size close-up"><form method="dialog"><button autofocus>Close</button></form><img id="detail" alt=""></dialog>
+</main>
+<script>
+const {runs,shots}=/*RECORDINGS*/;
+const get=id=>document.getElementById(id);
+for(const b of document.querySelectorAll('button.enlarge'))b.onclick=()=>{
+ const img=b.querySelector('img');
+ get('detail').src=img.src;get('detail').alt=img.alt;pause();get('lightbox').showModal()
+};
+get('detail').onclick=()=>get('lightbox').close();
+const videos=[get('oldClip'),get('newClip')],images=[get('oldImage'),get('newImage')];
+const master=videos[1],stage=get('stage'),slider=get('divider');
+videos.forEach((v,i)=>{v.muted=true;v.poster=runs[i].images.Back;v.src=runs[i].video});
+const seek=get('seek');
+function pause(){videos.forEach(v=>v.pause());get('play').textContent='Play'}
+function showFrame(){
+ const f=Math.min(599,Math.round(master.currentTime*60));
+ seek.value=f;get('counter').textContent=(f/60).toFixed(2)+' s';
+}
+function go(f){
+ pause();
+ const time=(Math.min(599,Math.max(0,f))+.01)/60;
+ videos.forEach(v=>v.currentTime=time);showFrame()
+}
+function flip(){
+ if(!master.paused){pause();return}
+ videos[0].currentTime=master.currentTime;
+ Promise.all(videos.map(v=>v.play())).then(()=>get('play').textContent='Pause').catch(()=>{pause();get('note').textContent='For video playback, open this file in a browser with H.264 support.'})
+}
+function tick(){
+ if(!master.paused){
+  const old=videos[0];
+  if(!old.seeking&&Math.abs(old.currentTime-master.currentTime)>.05)old.currentTime=master.currentTime;
+  showFrame()
+ }
+ requestAnimationFrame(tick)
+}
+get('play').onclick=flip;get('fight').onclick=()=>go(300);get('impact').onclick=()=>go(356);get('jump').onclick=()=>go(454);
+get('prev').onclick=()=>go(+seek.value-1);get('next').onclick=()=>go(+seek.value+1);
+get('rate').onchange=e=>videos.forEach(v=>v.playbackRate=+e.target.value);
+seek.oninput=()=>go(+seek.value);
+function choose(id){
+ pause();
+ stage.dataset.view=id;
+ const motion=id==='Motion';
+ get('timing').hidden=!motion;
+ videos.forEach(v=>v.hidden=!motion);
+ images.forEach((img,i)=>{img.hidden=motion;if(!motion)img.src=runs[i].images[id]});
+ for(const b of get('shots').children)b.setAttribute('aria-pressed',b.dataset.id===id);
+ get('note').textContent=motion?'Combat begins at 5 seconds. Space plays or pauses. Arrow keys step one frame.':'Choose After for the new pose at full width. Use Split to drag across the two captures.'
+}
+for(const [id,name] of Object.entries({Motion:'Motion',...shots})){
+ const b=document.createElement('button');b.dataset.id=id;b.textContent=name;b.onclick=()=>choose(id);get('shots').append(b);
+}
+function position(x){
+ stage.classList.remove('paired');get('pair').setAttribute('aria-pressed','false');
+ slider.value=x;x=+slider.value;
+ stage.style.setProperty('--split',x+'%');
+ get('bar').hidden=x===0||x===100;get('earlier').hidden=x<19;get('now').hidden=x>81;
+ for(const mode of ['before','after','split'])get(mode).setAttribute('aria-pressed',mode===(x===0?'after':x===100?'before':'split'));
+}
+function drag(e){const r=stage.getBoundingClientRect();position(100*(e.clientX-r.left)/r.width)}
+function pair(){
+ stage.classList.add('paired');get('earlier').hidden=get('now').hidden=false;
+ for(const mode of ['before','after','split','pair'])get(mode).setAttribute('aria-pressed',mode==='pair');
+}
+get('pair').onclick=pair;
+stage.onpointerdown=e=>{if(stage.classList.contains('paired'))return;stage.setPointerCapture(e.pointerId);drag(e)};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))drag(e)};
+stage.ondragstart=()=>false;
+get('before').onclick=()=>position(100);get('after').onclick=()=>position(0);
+get('split').onclick=()=>position(50);slider.oninput=()=>position(slider.value);
+document.addEventListener('keydown',e=>{
+ if(get('lightbox').open||e.altKey||e.ctrlKey||e.metaKey||e.target.matches('button,input,select'))return;
+ if(e.key==='1')position(100);
+ if(e.key==='2')position(0);
+ if(e.key==='3')position(50);
+ if(get('timing').hidden)return;
+ if(e.key===' '){e.preventDefault();flip()}
+ if(e.key==='ArrowRight'){e.preventDefault();go(+seek.value+1)}
+ if(e.key==='ArrowLeft'){e.preventDefault();go(+seek.value-1)}
+});
+const reel=get('hands'),attacks=Array.from(document.querySelectorAll('button.attack'));
+let endAt=Infinity;
+function soloFrame(){
+ if(reel.paused)return;
+ if(reel.currentTime>=endAt){
+  const last=endAt;endAt=Infinity;reel.pause();reel.currentTime=last;return
+ }
+ requestAnimationFrame(soloFrame)
+}
+reel.onplay=()=>{pause();requestAnimationFrame(soloFrame)};
+master.onplay=()=>reel.pause();
+reel.onpause=()=>{if(!reel.seeking)endAt=Infinity};
+attacks.forEach((button,i)=>button.onclick=()=>{
+ pause();reel.currentTime=(+button.dataset.frame+.01)/30;
+ endAt=i+1<attacks.length?(+attacks[i+1].dataset.frame-.7)/30:Infinity;
+ reel.play().catch(()=>{endAt=Infinity});
+});
+choose('Equipped');pair();tick();
+</script></html>

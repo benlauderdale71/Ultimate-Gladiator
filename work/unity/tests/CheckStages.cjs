@@ -28,7 +28,8 @@ async function check(){
    }
  }
  assert.deepEqual([...ids].sort((a,b)=>a-b),Array.from({length:20},(_,i)=>i))
- const b=fs.readFileSync(dir+'StageStudy.mp4')
+ const clip=text.slice(end).match(/^STAGE_STUDY_COMPLETE (StageStudy-\d{8}-\d{6}\.mp4)/)?.[1]||'StageStudy.mp4'
+ const b=fs.readFileSync(dir+clip)
  const size=b.lastIndexOf(Buffer.from('stsz'))
  const clock=b.lastIndexOf(Buffer.from('mdhd'))
  const avc=b.lastIndexOf(Buffer.from('avc1'))

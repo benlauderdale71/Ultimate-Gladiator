@@ -270,19 +270,19 @@
     {
       "id": 2,
       "title": "NAVY SEAL",
-      "prop": "Carbine",
-      "style": "Mobile pressure",
-      "tip": "A long dash closes space. Your special chains five rapid hits.",
+      "prop": "Combat knife",
+      "style": "Close assault",
+      "tip": "Dash in for five knife strikes. Fire the rifle with E.",
       "color": "#70e7db",
       "moves": [
         "Check",
         "Kick",
-        "Carbine"
+        "Knife"
       ],
       "trait": "burst",
-      "fx": "streak",
-      "ranged": true,
-      "approach": 0,
+      "fx": "sweep",
+      "ranged": false,
+      "approach": 3,
       "speed": 5.57,
       "dash": 10,
       "dashSpeed": 15.6,
@@ -305,7 +305,7 @@
         },
         "s": {
           "pose": 5,
-          "hit": 9,
+          "hit": 7,
           "recovery": 16,
           "range": 171,
           "damage": 7,
@@ -315,20 +315,20 @@
         },
         "d": {
           "pose": 6,
-          "hit": 14,
-          "recovery": 22,
-          "range": 1170,
+          "hit": 10,
+          "recovery": 16,
+          "range": 163,
           "damage": 10,
           "stun": 17,
           "push": 22,
-          "type": "shot"
+          "type": "cut"
         }
       },
       "combos": [
         {
           "keys": "saa",
           "name": "RIPTIDE",
-          "pose": 4,
+          "pose": 6,
           "damage": 14,
           "push": 41,
           "lift": 2,
@@ -337,7 +337,7 @@
         {
           "keys": "ada",
           "name": "UNDERTOW",
-          "pose": 9,
+          "pose": 10,
           "damage": 11,
           "push": 87,
           "lift": 4,
@@ -348,17 +348,17 @@
       "special": {
         "beats": [
           10,
-          16,
-          22,
-          29,
-          38
+          18,
+          26,
+          34,
+          45
         ],
         "poses": [
           6,
+          10,
           6,
-          6,
-          6,
-          10
+          10,
+          6
         ],
         "damage": [
           3,
@@ -367,16 +367,16 @@
           4,
           10
         ],
-        "close": 0,
+        "close": 13,
         "knock": 73,
         "lift": 3,
         "recovery": 21,
-        "reach": 1200
+        "reach": 179
       },
       "cpu": {
         "delay": 10,
         "guard": 0.15,
-        "space": 245,
+        "space": 142,
         "attack": 0.87088,
         "rush": 0.52964
       },
@@ -386,14 +386,14 @@
         "agility": 87,
         "armor": 77,
         "skill": 90,
-        "material": "Ballistic vest",
+        "material": "Plate carrier",
         "head": 65,
         "torso": 87,
         "legs": 26
       },
-      "styleTip": "Stay inside 300 units to keep the carbine at full power.",
+      "styleTip": "Use D for a quick knife cut. E fires a single rifle round.",
       "distance": {
-        "name": "Aimed shot",
+        "name": "Assault rifle",
         "kind": "bullet",
         "hit": 21,
         "damage": 11,
@@ -545,20 +545,20 @@
     },
     {
       "id": 4,
-      "title": "MONGOL ARCHER",
-      "prop": "Recurve bow",
-      "style": "Moving volley",
-      "tip": "Fast retreats create room for a three-part volley.",
+      "title": "MONGOL WARRIOR",
+      "prop": "Saber",
+      "style": "Riding cut",
+      "tip": "Close quickly and chain short shield checks into a sweeping saber cut.",
       "color": "#ffc588",
       "moves": [
-        "Check",
+        "Shield",
         "Kick",
-        "Bow"
+        "Saber"
       ],
-      "trait": "retreat",
-      "fx": "arrow",
-      "ranged": true,
-      "approach": 0,
+      "trait": "rush",
+      "fx": "sweep",
+      "ranged": false,
+      "approach": 3.7,
       "speed": 5.15,
       "dash": 8,
       "dashSpeed": 14.3,
@@ -580,24 +580,24 @@
           "type": "blunt"
         },
         "s": {
-          "pose": 6,
+          "pose": 5,
           "hit": 9,
           "recovery": 16,
-          "range": 171,
+          "range": 173,
           "damage": 8,
           "stun": 15,
           "push": 19,
           "type": "blunt"
         },
         "d": {
-          "pose": 10,
+          "pose": 6,
           "hit": 13,
           "recovery": 19,
-          "range": 1170,
-          "damage": 11,
+          "range": 189,
+          "damage": 12,
           "stun": 17,
           "push": 28,
-          "type": "pierce"
+          "type": "cut"
         }
       },
       "combos": [
@@ -620,7 +620,7 @@
           "bonus": 9
         }
       ],
-      "specialName": "HORIZON VOLLEY",
+      "specialName": "KHAN'S EDGE",
       "special": {
         "beats": [
           13,
@@ -628,8 +628,8 @@
           38
         ],
         "poses": [
-          10,
-          10,
+          4,
+          6,
           10
         ],
         "damage": [
@@ -637,16 +637,16 @@
           8,
           11
         ],
-        "close": 0,
+        "close": 11,
         "knock": 90,
         "lift": 4,
         "recovery": 18,
-        "reach": 1200
+        "reach": 200
       },
       "cpu": {
         "delay": 10,
         "guard": 0.17,
-        "space": 317,
+        "space": 155,
         "attack": 0.8775999999999999,
         "rush": 0.5078
       },
@@ -661,19 +661,19 @@
         "torso": 84,
         "legs": 52
       },
-      "styleTip": "Back away before firing D for a stronger parting shot.",
+      "styleTip": "Dash into D for a stronger saber cut.",
       "distance": {
-        "name": "Flight arrow",
-        "kind": "arrow",
+        "name": "Light javelin",
+        "kind": "spear",
         "hit": 15,
-        "damage": 12,
+        "damage": 9,
         "recovery": 14,
-        "range": 1180,
-        "speed": 39,
-        "cooldown": 136,
-        "arc": 44,
+        "range": 765,
+        "speed": 27,
+        "cooldown": 201,
+        "arc": 98,
         "type": "pierce",
-        "pose": 10,
+        "pose": 6,
         "stun": 13,
         "push": 37
       }
@@ -2294,20 +2294,20 @@
     },
     {
       "id": 17,
-      "title": "NUBIAN ARCHER",
-      "prop": "Longbow",
-      "style": "Distance control",
-      "tip": "A deliberate windup sends one powerful shot across the arena.",
+      "title": "NUBIAN SPEARMAN",
+      "prop": "Spear",
+      "style": "Shield and spear",
+      "tip": "Keep a shield between exchanges, then step into a double thrust.",
       "color": "#f4d987",
       "moves": [
-        "Check",
-        "Punch",
-        "Bow"
+        "Bash",
+        "Kick",
+        "Spear"
       ],
-      "trait": "longbow",
-      "fx": "arrow",
-      "ranged": true,
-      "approach": 0,
+      "trait": "reach",
+      "fx": "fall",
+      "ranged": false,
+      "approach": 3.4,
       "speed": 4.31,
       "dash": 8,
       "dashSpeed": 13.2,
@@ -2332,7 +2332,7 @@
           "pose": 5,
           "hit": 8,
           "recovery": 16,
-          "range": 172,
+          "range": 175,
           "damage": 10,
           "stun": 15,
           "push": 19,
@@ -2342,7 +2342,7 @@
           "pose": 6,
           "hit": 12,
           "recovery": 20,
-          "range": 1170,
+          "range": 211,
           "damage": 12,
           "stun": 17,
           "push": 44,
@@ -2369,27 +2369,30 @@
           "bonus": 9
         }
       ],
-      "specialName": "GOLDEN HORIZON",
+      "specialName": "KUSHITE ADVANCE",
       "special": {
         "beats": [
+          10,
           22
         ],
         "poses": [
+          4,
           6
         ],
         "damage": [
-          29
+          8,
+          21
         ],
-        "close": 0,
+        "close": 11,
         "knock": 140,
         "lift": 5,
         "recovery": 24,
-        "reach": 1200
+        "reach": 222
       },
       "cpu": {
         "delay": 13,
         "guard": 0.22,
-        "space": 384,
+        "space": 166,
         "attack": 0.8910399999999999,
         "rush": 0.46412
       },
@@ -2404,17 +2407,17 @@
         "torso": 66,
         "legs": 38
       },
-      "styleTip": "Fire E from beyond 400 units for more armor penetration.",
+      "styleTip": "Land D near the end of your spear for extra damage.",
       "distance": {
-        "name": "Heavy arrow",
-        "kind": "arrow",
+        "name": "Throwing spear",
+        "kind": "spear",
         "hit": 21,
-        "damage": 17,
+        "damage": 13,
         "recovery": 22,
-        "range": 1190,
-        "speed": 37,
-        "cooldown": 195,
-        "arc": 62,
+        "range": 897,
+        "speed": 27,
+        "cooldown": 202,
+        "arc": 88,
         "type": "pierce",
         "pose": 6,
         "stun": 13,

@@ -5,9 +5,9 @@ const {runtime}=require('./BakeMotion.cjs'),fs=require('node:fs'),path=require('
 const {gzipSync}=require('node:zlib'),assert=require('node:assert/strict')
 const out=path.resolve(__dirname,'../../Unity/Assets/Resources/Desktop')
 function instrument(src){
- function hook(key,code){assert(src.includes(key),key);src=src.replace(key,code+'\n'+key)}
+ function hook(key,code){assert(src.includes(key),key);src=src.replace(key,';'+code+'\n'+key)}
  hook('const M=rotations,p=data',`(r.arcs??=[])[j]={data,rotations,elbow,u,v,D,E,flex,muscle}`)
- hook('for(let j=0;j<list.length;j+=8)',`r.lower={list,M0,M1,lift,flex,rise,full,pivot};return;`)
+ hook('// Export solved rings',`r.lower={list,M0,M1,lift,flex,rise,full,pivot};return;`)
  hook('const A=pos.array,B=norm.array,m=mats',`arms[0](...sleeves[0]);arms[1](...sleeves[1]);fixLegs10();return mats;`)
  hook('const M=rotations,p=data','return;')
  hook('const root=Float32Array.from(roots)',`r.fiberData={roots,tex,attr}`)

@@ -18,16 +18,16 @@ namespace Gladiators
         readonly Vector4 complexion;
         internal bool SurfaceReady {get;private set;}
         internal bool Curved => skin.shader==detailShader;
-        void ReadAnatomy(){
-            using(var r=DesktopAssets.Reader("Anatomy"+fighter.id)){
+        void ReadAnatomy(out Color32[] colors,out Vector4[] field){
+            using(var r=DesktopAssets.Reader("Anatomy"+fighter.Rig)){
                 int n=rest.Length;
                 if(r.ReadInt32()!=0x31424f41||r.ReadInt32()!=n||r.BaseStream.Length!=8+2*n)
                     throw new InvalidDataException("Surface data for "+fighter.title);
-                var colors=new Color32[n];
+                colors=new Color32[n];
                 byte[] edges;
                 using(var artist=DesktopAssets.Reader("Ridges")){
                     if(artist.ReadInt32()!=0x31524757)throw new InvalidDataException("Ridge format");
-                    artist.BaseStream.Position=4+fighter.id*4;
+                    artist.BaseStream.Position=4+fighter.Rig*4;
                     int start=artist.ReadInt32(),end=artist.ReadInt32();
                     if(end-start!=n)throw new InvalidDataException("Ridge count for "+fighter.title);
                     artist.BaseStream.Position=start;
@@ -53,11 +53,11 @@ namespace Gladiators
                 // the packed values would produce discontinuities at the lower pole.
                 using(var input=DesktopAssets.Reader("Visibility")){
                     if(input.ReadInt32()!=0x31534956)throw new InvalidDataException("Visibility format");
-                    input.BaseStream.Position=4+fighter.id*4;
+                    input.BaseStream.Position=4+fighter.Rig*4;
                     int start=input.ReadInt32(),end=input.ReadInt32();
                     if(end-start!=4*n||end>input.BaseStream.Length)throw new InvalidDataException("Visibility count "+fighter.title);
                     input.BaseStream.Position=start;
-                    var field=new Vector4[n];
+                    field=new Vector4[n];
                     for(int i=0;i<n;i++){
                         float x=input.ReadByte()*(2f/255)-1,y=input.ReadByte()*(2f/255)-1;
                         float z=1-Mathf.Abs(x)-Mathf.Abs(y);
@@ -108,7 +108,7 @@ namespace Gladiators
             scanDelta=new Vector3[rest.Length];
             using(var r=DesktopAssets.Reader("ScanFit")){
                 if(r.ReadInt32()!=0x31544946)throw new InvalidDataException("Scan fit format");
-                r.BaseStream.Position=4+fighter.id*4;
+                r.BaseStream.Position=4+fighter.Rig*4;
                 int start=r.ReadInt32(),end=r.ReadInt32();
                 if(start<88||end-start!=6*rest.Length||end>r.BaseStream.Length)
                     throw new InvalidDataException("Scan fit "+fighter.title);
@@ -127,25 +127,27 @@ namespace Gladiators
         public FighterView(Fighter data, Transform parent)
         {
             fighter = data;
+            cut=Pattern.Load(data.Rig).ForFighter(data);style=MovementStyle.Load(data.Rig);standby=new Combatant(data,1);
             skinJob=SolveMesh;
             root = new GameObject(data.title).transform;
             root.SetParent(parent, false);
             mesh = new Mesh { name=data.title };
             mesh.MarkDynamic();
-            using (var r = Read("Models/" + data.id)) {
+            int[] triangles;Vector2[] uv;Color32[] colors;Vector4[] visibility;
+            using (var r = Read("Models/" + data.Rig)) {
                 if (r.ReadUInt32()!=0x31574247) throw new InvalidDataException("Mesh format");
                 int count = r.ReadInt32();
                 bones = r.ReadInt32();
                 int indexCount = (r.ReadInt32()-count*40)/2;
                 rest = new Vector3[count]; normal = new Vector3[count];
                 points = new Vector3[count]; normals = new Vector3[count];
-                var uv = new Vector2[count];
+                uv = new Vector2[count];
                 for (int i=0; i<count; ++i) rest[i]=Point(r);
                 for (int i=0; i<count; ++i) normal[i]=Point(r);
                 for (int i=0; i<count; ++i) uv[i]=new Vector2(r.ReadSingle(),1-r.ReadSingle());
                 joints = r.ReadBytes(4*count);
                 weights = r.ReadBytes(4*count);
-                var triangles = new int[indexCount];
+                triangles = new int[indexCount];
                 for (int i=0; i<indexCount; i+=3) {
                     triangles[i]=r.ReadUInt16();
                     triangles[i+2]=r.ReadUInt16();
@@ -160,7 +162,7 @@ namespace Gladiators
                 mesh.SetUVs(1,rest);
                 mesh.triangles=triangles;
                 mesh.SetUVs(2,normal);
-                ReadAnatomy();
+                ReadAnatomy(out colors,out visibility);
                 for (int i=0; i<3; ++i) {
                     var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
                     if (!tex.LoadImage(r.ReadBytes(r.ReadInt32()),true)) throw new InvalidDataException(data.title);
@@ -169,7 +171,7 @@ namespace Gladiators
                     tex.wrapMode=TextureWrapMode.Clamp;
                 }
             }
-            RefineMesh();BindPlates();
+            RefineMesh(triangles,uv,colors,visibility);BindPlates();
             bodyFilter=root.gameObject.AddComponent<MeshFilter>();
             bodyFilter.sharedMesh=mesh;
             basicShader=Resources.Load<Shader>("Forge");
@@ -184,7 +186,8 @@ namespace Gladiators
 
             int[] atlas={0,6,1,3,6,0,0,2,7,0,7,2,0,1,6,0,1,2,5,4};
             float[] relief={.97f,.73f,.8f,1.22f,1,1.12f,.86f,.71f,.91f,1.17f,.84f,1.02f,.91f,1.14f,.89f,.98f,.82f,.59f,.53f,.68f};
-            complexion=new Vector4(atlas[data.id]%4,atlas[data.id]/4,relief[data.id],0);
+            complexion=new Vector4(atlas[data.Rig]%4,atlas[data.Rig]/4,relief[data.Rig],0);
+            MakeShoes();
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
@@ -196,10 +199,12 @@ namespace Gladiators
                 sockets[k]=new GameObject(names[k]).transform;
                 sockets[k].SetParent(root,false);
             }
-            Tailor();
-            gear=new Equipment(data.id,sockets[0],sockets[1]);
+            Tailor();Dress();CutCuffs();BuildAnatomy();CutUnderlayers();
+            gear=new Equipment(data.Rig,sockets[0],sockets[1],data.number,data.cloth);
             gear.Bind(pose[bones+2].GetColumn(3).y>.01f?sockets[2]:null,
                       pose[bones+3].GetColumn(3).y>.01f?sockets[3]:null);
+            if(data.bespoke)
+                fieldBody=new FieldBody(this);
             Animate(0,0,1,0);
         }
 
@@ -208,6 +213,7 @@ namespace Gladiators
             Sample(next,phase,dt);
             PositionBody(dt);
             SeatCarbine();
+            SeatKnife();
             for(int k=0;k<4;++k) {
                 var m=pose[bones+k];
                 sockets[k].localPosition=m.GetColumn(3);
@@ -221,6 +227,11 @@ namespace Gladiators
                 action=4+"asdef".IndexOf(keys[keys.Length-1]);
             }
             gear.Pose(action,phase);
+            if(fighter.Rig==2){
+                var head=pose[headIndex];var chest=pose[3];
+                if(dynamicPose){head=skull*head;chest=upper*chest;}
+                gear.FitKit(head,chest,dynamicPose?upper*pose[0]:pose[0],!illustrated&&!classic,dt);
+            }
             if(!BeginPose(phase,dt,flash))return;
             skinDelta=dt;skinFlash=flash;
             if(overlap){pendingSkin=Task.Run(skinJob);return;}
@@ -260,11 +271,11 @@ namespace Gladiators
                 MeasureFeet();
                 Plant(0,skinDelta);Plant(1,skinDelta);
             }
-            ApplyBody();
+            ApplyBody();FitCuffs();
             Deform(skinDelta,skinFlash);
             // Resolve both sleeves against the barrel in the final gun frame,
             // before the renderer chooses a surface or welds duplicate UVs.
-            if(fighter.id==2&&!sourcePose){
+            if(gear.RifleActive&&!sourcePose){
                 var gun=pose[bones+2];var local=gun.inverse;
                 foreach(int i in wrists){
                     var q=local.MultiplyPoint3x4(points[i]);
@@ -279,8 +290,13 @@ namespace Gladiators
                     }
                 }
             }
+            if(bindPoints!=null&&!sourcePose&&!classic&&clip!=11){
+                ClearGround(0);ClearGround(1);
+            }
+            FitUnderlay();
             if(FullSurface)ResolveSurface();
             MeasureFeet();
+            PoseShoes();
         }
         // Linear dye target with strength, then reflection tint for the metal.
         static readonly Vector4[] pigments={
@@ -296,20 +312,59 @@ namespace Gladiators
             new Vector4(.57f,.031f,.047f,.48f),new Vector4(.077f,.147f,.346f,.49f)
         };
         void BindSurface(){
-            int id=fighter.id;
+            int id=fighter.Rig;
             bool bronze=id==0||id==6||id==8||id==9||id==10;
             skin.SetVector("_Pigment",pigments[id]);
+            skin.SetFloat("_ShoeCut",shoeCut);
+            if(bindPoints!=null){
+                SetSoleFrame();
+            }
             skin.SetVector("_Alloy",bronze?new Vector4(1.4f,.99f,.59f,.7f):
                 id==2?new Vector4(.72f,.84f,.96f,.82f):new Vector4(.83f,.99f,1.22f,.58f));
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
-            skin.SetFloat("_Fighter",fighter.id);
+            skin.SetFloat("_Fighter",fighter.Rig);BindLoom(skin);
             int tile=portrait[id];
             skin.SetVector("_PortraitTile",new Vector4((tile%2)*.5f,(tile/2)*.5f,0,0));
             skin.SetVector("_Complexion",complexion);
         }
+        // Use the rendered boot endpoints for original costumes. The Spartan
+        // hides the generic glove under a separately articulated palm.
+        internal bool GuardInRange(){
+            if(fieldBody!=null)return fieldBody.Supported();
+            for(int s=0;s<2;s++){
+                float heading=SoleAngle(s);
+                if(!(heading>-37&&heading<43))return false;
+                float angle=HeroOn?Vector3.Angle(wristCenter[s]-elbows[s],palmAxis[s]):
+                    Vector3.Angle(-SleeveAxis(s),gear.PalmBack(s));
+                if(!(angle<57))return false;
+            }
+            return true;
+        }
+        internal string FitReport(){
+            string report=fighter.number+" "+fighter.title;
+            if(fieldBody!=null)return report+fieldBody.Measurements();
+            for(int side=0;side<2;side++){
+                if(HeroOn){
+                    report+=$" | yaw={SoleAngle(side):F0} bend={Vector3.Angle(wristCenter[side]-elbows[side],palmAxis[side]):F0}";
+                    continue;
+                }
+                var grip=sockets[1-side];
+                var back=gear.PalmBack(side);
+                var axis=grip.localRotation*Vector3.up;
+                var rail=SleeveAxis(side);
+                var hip=Joint(side==0?15:9);
+                var heel=hingeAnkle[side]+support[side].ankle;
+                report+=$" | {hip:F2}/{hingeKnee[side]:F2}/{heel:F2} yaw={SoleAngle(side):F0} hand={grip.localPosition:F2} up={axis:F2} rail={rail.normalized:F2} bend={Vector3.Angle(-rail,back):F0}";
+            }
+            return report;
+        }
         void Upload(){
-            DrapeMantle();
+            if(fieldBody!=null){if(bindPoints!=null)fieldBody.Update(this);return;}
+            UploadShoes();
+            UpdateClothes();DrapeMantle();UploadCuffs();
+            // Preserve the refined body for instant gear and source-pose
+            // changes even while the equipped Spartan hides its renderer.
             Comb(skinFlash);
             if(shikoro)FitNeckGuard();
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
@@ -321,8 +376,10 @@ namespace Gladiators
         }
         public void Dispose()
         {
+            fieldBody?.Release();
             ReleaseViews();
-            ReleaseMantle();
+            ReleaseShoes();
+            ReleaseSpartan();ReleaseMantle();ReleaseClothes();Object.Destroy(bracers);
             ReleaseFibres();
             gear.Dispose();
             Object.Destroy(root.gameObject);

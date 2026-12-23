@@ -76,6 +76,8 @@ function bake(read){
  return out.flatMap(a=>a||Array(33*35).fill(0))
 }
 
+module.exports={windows}
+if(require.main!==module)return
 const {decode}=require('./BakeCapture.cjs')
 const source=process.argv[2]
 const values=bake(id=>decode(fs.readFileSync(path.join(source,id.split('_')[0].padStart(3,'0'),id+'.bvh'),'utf8')))

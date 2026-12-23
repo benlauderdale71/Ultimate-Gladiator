@@ -10,6 +10,12 @@ namespace Gladiators
     [Serializable] public class Fighter
     {
         public int id, dash, stride, cooldown;
+        [NonSerialized] public int number, model;
+        [NonSerialized] public string cloth, sash;
+        [NonSerialized] public bool unarmed, bespoke;
+        [NonSerialized] public float build;
+        [NonSerialized] public float[] guardPose;
+        public int Rig { get { return id < 20 ? id : model; } }
         public float approach, speed, dashSpeed, jump, stature, accel, back, endurance;
         public bool ranged;
         public string title, prop, style, tip, color, trait, fx, styleTip, specialName;
@@ -174,10 +180,14 @@ namespace Gladiators
 
         readonly List<Contact> contacts = new List<Contact>(6);
         readonly Random random;
-        InputFrame aiHeld;
-        int read;
-        bool counter;
-        char learned;
+        sealed class Controller {
+            internal InputFrame held;
+            internal int read;
+            internal bool counter;
+            internal char learned;
+        }
+        readonly Controller away=new Controller(),home=new Controller();
+        bool watching;
 
         public Duel(Fighter left, Fighter right) : this(left, right, Environment.TickCount) { }
 
@@ -194,6 +204,14 @@ namespace Gladiators
         // Local versus, training and tests share the exact same combat rules.
         public void Step(InputFrame input, InputFrame opponent) { Tick(input, opponent, false); }
 
+        // Both controllers see the same pre-contact state, with independent
+        // guard memory. Human play continues to request only the away controller.
+        public void Spectate(){
+            watching=true;
+            try{Tick(default(InputFrame),default(InputFrame),true);}
+            finally{watching=false;}
+        }
+
         void Tick(InputFrame input, InputFrame opponent, bool cpu)
         {
             if (finished) return;
@@ -202,7 +220,11 @@ namespace Gladiators
             if (freeze > 0) { freeze--; return; }
             if (cpu)
             {
-                opponent = Computer();
+                if(watching){
+                    input=Computer(left,right,home);
+                    Buffer(left,input);
+                }
+                opponent = Computer(right,left,away);
                 Buffer(right, opponent);
             }
             left.initialX = left.x;
@@ -353,7 +375,8 @@ namespace Gladiators
             }
             a.total = (a.step == 0 ? 0 : 4) + a.LastBeat + (key == 'f' ? f.special.recovery : a.move.recovery);
             a.range = key == 'f' ? f.special.reach : a.move.range + (link == null ? 0 : 23);
-            a.ranged = key == 'e' || (f.ranged && (key == 'f' || key == 'd'));
+            a.ranged = (key == 'e' && !f.unarmed) || (f.ranged && (key == 'f' || key == 'd'));
+            if(key=='e' && f.unarmed) p.rangeCooldown=f.distance.cooldown;
             a.origin = p.x;
             a.dashed = p.driveTime > 0;
             a.running = a.dashed || (link != null ? p.attack != null && p.attack.running : p.vx * p.direction > .58 * f.speed);
@@ -510,6 +533,8 @@ namespace Gladiators
                 }
             }
             if (a.Chain > 1 && a.age <= a.hit) CloseGap(p, enemyX, 128, f.trait == "flow" ? 17 : 14);
+            if (a.key == 'e' && f.unarmed && a.age <= a.hit)
+                CloseGap(p, enemyX, 117, 9f * (float)Math.Sin(Math.PI * a.age / a.hit));
             if (a.key == 'd' && a.age < a.hit && !f.ranged) CloseGap(p, enemyX, 136, f.approach);
             Combo link = NextLink(p);
             if (link != null && a.connected && a.age >= a.hit + 3)
@@ -624,14 +649,14 @@ namespace Gladiators
             if (special && !a.ranged && (pose == 4 || pose == 5)) type = "blunt";
             bool cut = type == "cut", blunt = type == "blunt", shot = type == "shot";
             bool high = (pose == 10 && (special || finish)) || (key == 'd' && (id == 3 || id == 5 || id == 13));
-            bool low = (key == 's' && LowSecondary(id))
+            bool low = (key == 's' && LowSecondary(f.Rig))
                 || (special && pose == 9);
             float y = hit.shot != null ? 550 - (hit.shot.y - o.y) * Units :
                 (high ? 299 : low ? 447 : key == 'a' ? 359 : 376) - (p.y - o.y) * Units;
             bool head = y < 328, legs = y > 420;
             int power = special ? a.special.damage[beat] : finish ? a.finisher.damage : a.move.damage;
             double gap = Math.Abs(o.x - a.origin) * Units;
-            double falloff = key == 'e' ? .72 + .28 * Smooth(110, 290, gap) - .12 * Smooth(.72 * a.range, a.range, gap) :
+            double falloff = key == 'e' && a.ranged ? .72 + .28 * Smooth(110, 290, gap) - .12 * Smooth(.72 * a.range, a.range, gap) :
                 far && !special ? (shot ? .68 : .76) : 1;
             double form = shot ? att.skill : blunt ? .64 * att.strength + .36 * att.agility :
                 cut ? .58 * att.strength + .42 * att.skill : .27 * att.strength + .73 * att.skill;
@@ -642,9 +667,16 @@ namespace Gladiators
                 factor += .165;
                 if ((id == 1 && key == 'd') || (id == 8 && key == 's') || (id == 14 && key == 'a')) factor += .155;
             }
+            if (f.id>=20 && beat==0) {
+                if (f.trait=="wall" && a.answer && key=='a') factor+=.18;
+                if (f.trait=="rush" && a.dashed) factor+=.14;
+                if (f.trait=="parry" && a.riposte) factor+=.12;
+                if (f.trait=="exit" && a.withdrawing) factor+=.11;
+                if (f.trait=="flow" && a.Chain>1) factor+=.06;
+            }
             if (a.answer && id == 0 && key == 'a') factor += .29;
-            if (a.dashed && ((id == 7 && key == 's') || (id == 15 && key == 'd'))) factor += .18;
-            if (a.withdrawing && ((id == 4 && key == 'd') || (id == 12 && key == 'e'))) factor += .14;
+            if (a.dashed && ((id == 7 && key == 's') || ((id == 4 || id == 15) && key == 'd'))) factor += .18;
+            if (a.withdrawing && id == 12 && key == 'e') factor += .14;
             if (id == 10 && key == 'd' && p.y > 0 && p.vy < 0) factor += .17;
             if (id == 19 && finish && a.running) factor += .19;
             if (key == 'd' && !a.ranged)
@@ -665,7 +697,6 @@ namespace Gladiators
             if (target == 3 || target == 5 || target == 8) stop += cut ? .064 : blunt ? -.067 : -.036;
             if ((target == 10 || target == 12 || target == 15) && blunt) stop += .08;
             if (id == 6 && key == 'e') stop *= .55;
-            if (id == 17 && key == 'e' && gap >= 400) stop *= .43;
             double aim = (att.skill - 80) * (blunt ? .0007 : .0022);
             double absorption = Math.Max(.08, Math.Min(.54, stop - aim)) * def.armor * .01 * coverage * o.armor * .01;
             int prevented = Round(raw * absorption);
@@ -714,7 +745,7 @@ namespace Gladiators
                     if (a.finisher != null)
                     {
                         p.window = 0;
-                        if (cpu && p == left) learned = a.path[0];
+                        if (cpu && (watching||p==left)) (p==left?away:home).learned = a.path[0];
                         p.Show(a.finisher.name, 64);
                     }
                     else p.window = 24;
@@ -772,7 +803,7 @@ namespace Gladiators
                 o.guard = Math.Min(100, o.guard + 15);
                 o.counterTime = 20;
                 if (!far) Halt(p, 20);
-                if (cpu && o == right) { read = 0; counter = true; }
+                if (cpu && (watching||o==right)) { var brain=o==right?away:home; brain.read=0;brain.counter=true; }
                 return;
             }
             int id = p.fighter.id;
@@ -805,74 +836,76 @@ namespace Gladiators
             {
                 if (i > 1) { y = Math.Max(0, y + vy / Units); vy -= Gravity; }
                 float gain = f.accel * (y > 0 ? .35f : 1) * (.77f + f.stats.agility * .003f);
-                vx += Clamp(-f.speed - vx, -gain, gain);
+                vx += Clamp(target.direction*f.speed - vx, -gain, gain);
                 x += vx / Units;
                 int distance = Math.Min(shot.distance + i * shot.speed, shot.attack.range);
                 float dx = (x - shot.x) * Units - shot.direction * (distance - shot.distance);
                 if (Math.Abs(dx) < 42 && Intersects(shot, Height(shot, distance), y)) return false;
-                if (dx < -42 || distance >= shot.attack.range) break;
+                if (dx*shot.direction < -42 || distance >= shot.attack.range) break;
             }
             return true;
         }
 
-        InputFrame Computer()
+        InputFrame Computer(Combatant p,Combatant rival,Controller brain)
         {
-            Combatant p = right;
+
             Fighter f = p.fighter;
             Cpu cpu = f.cpu;
             float gap = (right.x - left.x) * Units;
             int elapsed = RoundTicks - ticksRemaining;
             bool dash = false, jump = false;
             bool idle = p.attack == null && p.stun == 0 && p.buttons.Count == 0 && p.dash == 0;
-            if (elapsed % cpu.delay == 0 && read == 0)
+            if (elapsed % cpu.delay == 0 && brain.read == 0)
             {
-                aiHeld = new InputFrame();
+                brain.held = new InputFrame();
                 double roll = random.NextDouble();
                 double limit = f.ranged ? 990 : f.special.reach + f.special.close * f.special.beats[0] * .8;
                 if (idle && p.energy == 100 && p.shots.Count == 0 && elapsed >= 110 && gap <= limit && roll < cpu.rush * .81)
                     Plan(p, "f");
-                else if (idle && p.rangeCooldown == 0 && p.shots.Count == 0 && gap > Math.Max(282, f.normals.s.range + 105) &&
+                else if (idle && f.unarmed && p.rangeCooldown == 0 && gap>151 && gap<213 && roll<cpu.rush)
+                    Plan(p, "e");
+                else if (idle && !f.unarmed && p.rangeCooldown == 0 && p.shots.Count == 0 && gap > Math.Max(282, f.normals.s.range + 105) &&
                     gap < f.distance.range && roll < (f.ranged ? .35 : f.trait == "rush" ? .27 : f.trait == "reach" ? .39 : .45))
                     Plan(p, "e");
                 else if (idle && f.ranged && gap > 205 && p.entry == 'd' && p.streak >= 2 && roll < .71)
                 {
-                    if (roll < .18 && p.guard > 24) aiHeld.guard = true;
-                    else if (roll < .34 && p.x < 480 / Units) aiHeld.right = true;
-                    else { aiHeld.left = true; dash = gap > 290; }
+                    if (roll < .18 && p.guard > 24) brain.held.guard = true;
+                    else if (roll < .34 && -p.direction*p.x < 480 / Units) brain.held.right = true;
+                    else { brain.held.left = true; dash = gap > 290; }
                 }
                 else if (idle && f.ranged && gap > 220 && p.shots.Count == 0 && roll < .54) Plan(p, "d");
                 else if (gap > cpu.space)
                 {
-                    aiHeld.left = true;
+                    brain.held.left = true;
                     dash = idle && gap > 278 && roll < cpu.rush * .52;
                 }
                 else if (idle)
                 {
-                    if (roll < cpu.guard && p.guard > 24) aiHeld.guard = true;
+                    if (roll < cpu.guard && p.guard > 24) brain.held.guard = true;
                     else if (roll < cpu.attack)
                     {
                         string keys = f.combos[random.NextDouble() < .55 ? 0 : 1].keys;
                         char first = gap > f.normals.Get(keys[0]).range ? 'd' : keys[0];
                         Plan(p, first == keys[0] && random.NextDouble() < .38 ? keys : first.ToString());
                     }
-                    else aiHeld.right = true;
+                    else brain.held.right = true;
                 }
             }
             // React to visible telegraphs and travelling shots, never future input.
-            if (idle && read == 0 && p.buttons.Count == 0 && p.guard > 20)
+            if (idle && brain.read == 0 && p.buttons.Count == 0 && p.guard > 20)
             {
-                Attack a = left.attack;
+                Attack a = rival.attack;
                 if (a != null && a.age == 8 && gap < 230 && a.Chain == 1 && a.key != 'f')
                 {
-                    if (a.key == learned || left.streak >= 3)
+                    if (a.key == brain.learned || rival.streak >= 3)
                     {
-                        if (random.NextDouble() < .51) read = 13;
+                        if (random.NextDouble() < .51) brain.read = 13;
                     }
-                    else learned = '\0';
+                    else brain.learned = '\0';
                 }
                 if (a != null && a.key == 'f' && a.age == 9 && elapsed > 105 && gap < 346 && random.NextDouble() < cpu.guard + .07)
-                    read = 17;
-                foreach (Projectile z in left.shots)
+                    brain.read = 17;
+                foreach (Projectile z in rival.shots)
                 {
                     float distance = Math.Abs(z.x - p.x) * Units;
                     if (z.age != 4 || distance >= Math.Min(z.speed * 27, 800)) continue;
@@ -881,22 +914,25 @@ namespace Gladiators
                     if (roll < .30 && flight > 10 && p.y == 0 && ClearsShot(z, p))
                     {
                         jump = true;
-                        aiHeld = new InputFrame { left = true };
+                        brain.held = new InputFrame { left = true };
                     }
-                    else if (roll < .72) read = 3 + (int)Math.Ceiling(flight);
+                    else if (roll < .72) brain.read = 3 + (int)Math.Ceiling(flight);
                     break;
                 }
             }
-            if (read > 0) { read--; return new InputFrame { guard = true }; }
-            if (counter && p.stun == 0)
+            if (brain.read > 0) { brain.read--; return new InputFrame { guard = true }; }
+            if (brain.counter && p.stun == 0)
             {
-                counter = false;
+                brain.counter = false;
                 Plan(p, gap <= 145 ? f.combos[0].keys : "d");
                 return new InputFrame();
             }
-            InputFrame input = aiHeld;
+            InputFrame input = brain.held;
             input.dash = dash;
             input.jump = jump;
+            if(p==left){
+                bool previous=input.left;input.left=input.right;input.right=previous;
+            }
             return input;
         }
 

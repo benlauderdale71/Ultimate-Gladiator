@@ -52,8 +52,29 @@ function splitOnce(source, marker) {
   if (parts.length !== 2) throw Error('Expected exactly one ' + marker)
   return parts
 }
-const order = 'mapping base spec combat draw effects menu arena panels forge heads hair armour gear body capture motion throw muscle cloth occlusion grip anim surface life arms legs strain fibers heroes stage hud'
-const game = 'const desktopAssets10='+desktop+';\n'+order.split(' ').map(name => read('v10' + name + '.js')).join('\n\n')
+const order = 'mapping base spec combat draw effects menu arena panels forge heads hair armour gear body capture motion throw muscle cloth occlusion grip anim surface life arms lasts legs strain fibers dress heroes stage hud'
+const motionStyles = require('../Unity/Assets/Resources/MovementStyles.json').styles
+if(motionStyles.length!==20)throw Error("Movement roster")
+const cuts=require('../Unity/Assets/Resources/Patterns.json').kits
+// Use the same per-fighter movement keys and sleeve cuts as the Windows
+// renderer. Fail the assembly if an author adds a malformed performance.
+const armSource=read('../Unity/Assets/Scripts/ArmDress.cs')
+const motionSource=read('../Unity/Assets/Scripts/StrikePerformance.cs')
+const cuffs=Array.from(armSource.matchAll(/new ArmDress\((\d+),(\d+),(\d+),"([0-9a-f]{6})"\)/g),m=>[+m[1],+m[2],+m[3],m[4]])
+const actions=Array.from(motionSource.matchAll(/new Sequence\((.*)\)/g),m=>Array.from(m[1].matchAll(/PoseKey\(([^)]*)\)/g),a=>a[1].split(',').map(Number)))
+if(cuffs.length!==20||actions.length!==20||actions.some(a=>a.length!==4||a.some(p=>p.length!==4||!p.every(Number.isFinite))))throw Error('Incomplete sleeve or strike profile')
+cuts.forEach((p,i)=>{p.arm=cuffs[i];p.actions=actions[i]})
+const outfits=roster.map(i=>fs.readFileSync(local('wardrobe10/'+i+'.bin')).toString('base64'))
+const bolts=fs.readFileSync(local('../Unity/Assets/Resources/Loom.bytes'))
+const webBolt=Buffer.alloc(256*256*6*4)
+for(let y=0;y<256*6;y++)for(let x=0;x<256;x++)for(let c=0;c<4;c++){
+ let value=0
+ for(let j=0;j<4;j++)for(let i=0;i<4;i++)value+=bolts[((4*y+j)*1024+4*x+i)*4+c]
+ webBolt[(y*256+x)*4+c]=Math.round(value/16)
+}
+const dress='const patterns10='+JSON.stringify(cuts)+',suitData10='+JSON.stringify(outfits)+',loomData10="'+webBolt.toString('base64')+'";\n'
+const game = dress+'const gaitStyles10='+JSON.stringify(motionStyles)+';\nconst desktopAssets10='+desktop+';\n'+order.split(' ').map(name => read('v10' + name + '.js')).join('\n\n')
+  .replace('/* STRIKE_LIBRARY */',()=> 'Object.assign(motionTakes,'+JSON.stringify(require('./unity/WebStrikes.cjs')(actions))+');')
   .replace('LION_PACKED_BYTES', () => fs.readFileSync(local('arena8/lion.bin'), 'base64'))
   .replace('LION_VIS_BYTES', () => fs.readFileSync(local('arena8/casts.bin'), 'base64'))
   .replace('/* MATERIAL_DETAIL_9 */', () => read('v10material.glsl'))

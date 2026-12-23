@@ -17,7 +17,7 @@ namespace Gladiators
         void AddShortHair(ref float[] tex,ref float[] attr){
             using(var r=DesktopAssets.Reader("Groom")){
                 if(r.ReadInt32()!=0x314d5247)throw new InvalidDataException("Groom signature");
-                r.BaseStream.Position=4+fighter.id*4;
+                r.BaseStream.Position=4+fighter.Rig*4;
                 int first=r.ReadInt32(),count=r.ReadInt32()-first,old=anchors.Length/11;
                 if(count==0)return;
                 if(count<0||old+count>30000)throw new InvalidDataException("Groom count");
@@ -37,7 +37,7 @@ namespace Gladiators
                         float bridge=Ramp(.184f,.129f,eyePoint.y-level);
                         length=.022f+.045f*pick+bridge*(.033f+.022f*pick);
                     }
-                    if(style==4)length=.006f+(fighter.id==13?.023f:.011f)*pick;
+                    if(style==4)length=.006f+(fighter.Rig==13?.023f:.011f)*pick;
                     if(style==3)length=.005f+.006f*pick;
                     if(style==5)length=.0026f+.0042f*pick;
                     if(style==6)length=.007f+.016f*pick;
@@ -67,6 +67,13 @@ namespace Gladiators
             int n=anchors.Length/11;
             if(tex.Length!=10*n||attr.Length!=15*n)throw new InvalidDataException("Hair guides");
             locks=new Vector3[7*n];directions=new Vector3[7*n];
+            clumpIndex=new byte[n];
+            for(int i=0;i<n;i++){
+                var p=rest[(int)anchors[i*11]/3]-eyePoint;
+                int col=Mathf.Clamp((int)((p.x+.114f)*52),0,11);
+                int row=Mathf.Clamp((int)((p.y+.25f)*16),0,5);
+                clumpIndex[i]=(byte)(row*12+col);
+            }
             var lookup=new Vector2[7*n];var arc=new Vector3[7*n];var indices=new int[15*n];
             int[] strip={0,1,2,1,3,2,2,3,4,3,5,4,4,5,6};
             for(int j=0;j<n;j++){
@@ -94,6 +101,33 @@ namespace Gladiators
             hair=child.AddComponent<MeshRenderer>();hair.sharedMaterial=strandMaterial;
             hair.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+        // Independent spring guides across the brow, beard and scalp.
+        // Rotation feeds the ends of a beard differently from the temples.
+        byte[] clumpIndex;
+        readonly Vector3[] tuft=new Vector3[72],tuftRate=new Vector3[72],lastPin=new Vector3[72];
+        bool combPrimed;
+        void AdvanceGroom(Matrix4x4 head){
+            float dt=skinDelta;
+            int ticks=Mathf.Clamp(Mathf.CeilToInt(dt*120),1,15);
+            float h=dt/ticks;
+            for(int i=0;i<tuft.Length;i++){
+                float x=(i%12-5.5f)*.019f,y=(i/12+.5f)/16-.25f;
+                var pin=head.MultiplyPoint3x4(eyePoint+new Vector3(x,y,.018f));
+                var move=pin-lastPin[i];lastPin[i]=pin;
+                if(!combPrimed||dt>.12f||move.sqrMagnitude>.04f){
+                    tuftRate[i]=tuft[i]=Vector3.zero;continue;
+                }
+                if(dt<=0)continue;
+                float frequency=17f+1.75f*(i/12)+1.8f*Mathf.Sin(i*.83f);
+                var breeze=new Vector3(-.004f*flow,.0011f*Mathf.Sin(time*4+41*x),.0027f*Mathf.Sin(time*3.7f+31*x+11*y));
+                for(int j=0;j<ticks;j++){
+                    tuft[i]-=move/ticks;
+                    tuftRate[i]+=h*((breeze-tuft[i])*(frequency*frequency)-tuftRate[i]*(1.37f*frequency));
+                    tuft[i]=Vector3.ClampMagnitude(tuft[i]+h*tuftRate[i],.047f);
+                }
+            }
+            combPrimed=true;
+        }
         Vector3 lastRoot,hairDrift,hairSpeed;
         bool trackingHair;
         void FollowHead(Vector3 root){
@@ -120,10 +154,11 @@ namespace Gladiators
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
             FollowHead(head.MultiplyPoint3x4(eyePoint));
+            AdvanceGroom(head);
             var side=head.MultiplyVector(Vector3.right);
             var vertical=head.MultiplyVector(Vector3.up);
             var down=head.MultiplyVector(new Vector3(0,-.94f,-.36f));
-            float wind=.039f*Mathf.Sin(time*3.72f+fighter.id)+.42f*Mathf.Clamp01(flash*.15f);
+            float wind=.039f*Mathf.Sin(time*3.72f+fighter.Rig)+.42f*Mathf.Clamp01(flash*.15f);
             var p=anchors;
             var follicle=FullSurface?surfacePoints:points;
             var roots=FullSurface?surfaceNormals:normals;
@@ -162,9 +197,9 @@ namespace Gladiators
                     if(curled)mid+=side*(.0022f*Mathf.Cos(p[i+8]));
                     if(cropped||swept){
                         float rx=rest[a].x;
-                        float part=fighter.id==18?.012f:0;
+                        float part=fighter.Rig==18?.012f:0;
                         float outwards=Mathf.Clamp((rx-part)*62,-1,1);
-                        var strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.id==13?.8f:-.76f);
+                        var strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.Rig==13?.8f:-.76f);
                         if(cropped)strand=side*Mathf.Sin(p[i+8])+vertical*Mathf.Cos(p[i+8]);
                         pointing=Vector3.ProjectOnPlane(strand,nn).normalized;
                         span=Vector3.Cross(pointing,nn).normalized*p[i+9]*(cropped?1.23f:.84f);
@@ -180,7 +215,17 @@ namespace Gladiators
                 }
                 Vector3 tip=locks[j+4];
                 float loose=(fur?.16f:p[i+10]==-3?.93f:.54f)*Ramp(.011f,.096f,len);
-                var trail=Vector3.ProjectOnPlane(hairDrift,nn)*loose;
+                var guide=tuft[clumpIndex[i/11]];
+                var trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
+                float scatter=Mathf.Sin(p[i+8]*15.34f);
+                trail+=side*(len*.052f*scatter)+nn*(len*.026f*Mathf.Cos(p[i+8]*3.58f));
+                trail.y-=loose*len*.085f;
+                // Constrain the tip to its styled length. Project inward
+                // motion away from the surface to avoid burying a clump.
+                var arc=tip-pos;
+                var bent=Vector3.ClampMagnitude(arc+trail,arc.magnitude*1.025f);
+                bent+=nn*Mathf.Max(0,-Vector3.Dot(bent,nn)-.001f);
+                trail=bent-arc;
                 trail+=side*(loose*.0042f*Mathf.Sin(p[i+8]+time*4.6f));
                 mid+=trail*.23f;
                 locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;

@@ -7,7 +7,12 @@ using UnityEngine;
 public sealed class WindowsContent : BuildPlayerProcessor
 {
     [MenuItem("Gladiators/Build Windows x64")]
-    public static void WindowsPlayer()
+    public static void WindowsPlayer()=>Build("Windows");
+
+    [MenuItem("Gladiators/Build expanded roster %&F9")]
+    public static void RosterPlayer()=>Build("RosterPreview");
+
+    static void Build(string output)
     {
         var target=NamedBuildTarget.Standalone;
         var variations=Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines","WindowsStandaloneSupport","Variations");
@@ -18,7 +23,7 @@ public sealed class WindowsContent : BuildPlayerProcessor
             PlayerSettings.SetScriptingBackend(target,ScriptingImplementation.IL2CPP);
             AssetDatabase.SaveAssets();
         }
-        string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Builds/Windows"));
+        string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Builds",output));
         Directory.CreateDirectory(folder);
         var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes=new[]{"Assets/Scenes/Gladiators.unity"},

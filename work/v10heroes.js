@@ -34,6 +34,9 @@ function makeHero9(T,r,data,images){
  pos.setUsage(T.DynamicDrawUsage);norm.setUsage(T.DynamicDrawUsage)
  const mat=fabric9(T,r,images),mesh=new T.Mesh(geo,mat)
  mesh.frustumCulled=false;r.root.add(mesh)
+ const suit=typeof dress10==='function'?dress10(T,r,mesh,pos.array,n):null
+ const kit=r.navalKit?.()
+ if(kit)mesh.add(kit.helm,kit.vest,kit.belt)
  const V=T.Vector3,Q=T.Quaternion,M=T.Matrix4
  const src={},start={},mats=new Float32Array(16*joints.length)
  joints.forEach(([name,x,y,z],i)=>{src[name]=new V(x,y,z);start[name]=i*16})
@@ -60,7 +63,7 @@ function makeHero9(T,r,data,images){
  }
  const movable=[r.chest,r.waist,r.head,r.cape,...r.shoulders,...r.limbs.flatMap(L=>[L.thigh,L.shin,L.foot,L.arm,L.lower])]
  const deferred=joints.map(([k])=>[start[k],start[k.startsWith('Left')?'LeftForeArm':k.startsWith('Right')?'RightForeArm':'Head']]).filter(([i])=>/Hand|headfront|HeadTop/.test(joints[i/16][0]))
- const parts={T,r,geo,pt,no,ji,wt,src,joints,n,pivot}
+ const parts={T,r,mesh,geo,pt,no,ji,wt,src,joints,n,pivot}
  const comb=fibers10(T,r,mesh,pt,no,uv,mat)
  const arms=upper10(parts),fixLegs10=legs10(parts),settle=strain10(parts),live=lifelike10(T,r,mat)
  const sleeves=[null,null]
@@ -77,6 +80,13 @@ function makeHero9(T,r,data,images){
   }
   place('Neck',headBase,neck,turn.clone().slerp(r.head.quaternion,.45))
   place('Head',headBase,neck,r.head.quaternion)
+  if(kit){
+   kit.helm.matrix.fromArray(mats,start.Head)
+   kit.vest.matrix.fromArray(mats,start.Spine2)
+   kit.belt.matrix.fromArray(mats,start.Hips)
+   kit.follow(dt,r.secondaryActor)
+   kit.helm.matrixWorldNeedsUpdate=kit.vest.matrixWorldNeedsUpdate=kit.belt.matrixWorldNeedsUpdate=true
+  }
   for(let L of r.limbs){
    const s=L.sign===1?'Left':'Right',arm=s+'Arm',fore=s+'ForeArm',thigh=s+'UpLeg',leg=s+'Leg',feet=s+'Foot'
    const base=L.arm.position.clone().lerp(src[arm].clone().sub(pivot).applyQuaternion(turn).add(hip),.45)
@@ -112,13 +122,30 @@ function makeHero9(T,r,data,images){
    A[i]=xx;A[i+1]=yy;A[i+2]=zz;B[i]=nx;B[i+1]=ny;B[i+2]=nz
   }
   arms[0](...sleeves[0]);arms[1](...sleeves[1])
-  fixLegs10()
+  if(kit&&!r.throwing){
+   // Use the same wrist centre and roll for the weapon and glove.
+   const arm=r.limbs.find(l=>l.sign<0),hand=arm.hand
+   const fore=hand.position.clone().sub(arm.lower.position).normalize()
+   const shaft=axis.clone().applyQuaternion(r.weapon.quaternion)
+   const across=shaft.clone().projectOnPlane(fore),upright=axis.clone().projectOnPlane(fore)
+   if(upright.lengthSq()<.01)upright.set(1,0,0).projectOnPlane(fore)
+   const weight=smooth5(.15,.73,across.length())*(p?.atk?1:.54)
+   const dir=upright.normalize().lerp(across.normalize(),weight).normalize()
+      .addScaledVector(fore,clamp(shaft.dot(fore),-.24,p?.atk ? .73 : .35)).normalize()
+   const lateral=dir.clone().cross(fore).normalize()
+   if(lateral.lengthSq()>.9){
+    hand.quaternion.setFromRotationMatrix(tmp.makeBasis(lateral,dir,lateral.clone().cross(dir)))
+    r.weapon.quaternion.copy(hand.quaternion)
+   }
+  }
+  fixLegs10(true)
   settle(now,dt,p)
   live(now,dt,p)
   comb(now)
+  suit?.fit()
   pos.needsUpdate=norm.needsUpdate=true
  }
- function dispose(){for(const child of mesh.children)child.material?.dispose();for(const k of ['dye9','bump9','metal9'])mat.uniforms[k].value.dispose();mat.dispose()}
+ function dispose(){suit?.dispose();fixLegs10.dispose?.();for(const child of mesh.children)child.material?.dispose();for(const k of ['dye9','bump9','metal9'])mat.uniforms[k].value.dispose();mat.dispose()}
  return {mesh,movable,fit,dispose}
 }
 // Only materialize the selected fighters' large maps. Inactive characters
@@ -168,6 +195,7 @@ function warmPair9(){
  try{heroMaps9(pick);heroMaps9(rival)}catch(e){console.warn('Preload deferred',e)}
 }
 function updateHero9(H,r,p){
+ r.visibleRig=true
  const src=heritage9[r.id]
  if(!src||r.skipHero9)return
  try{

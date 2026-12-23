@@ -36,7 +36,7 @@ namespace Gladiators
         // Avoid changing helmet ridges, covered mouths and the jaguar mask.
         static float BellCurve(float x,float y)=>Mathf.Exp(-x*x-y*y);
         float Profile(float x,float y){
-            int id=fighter.id;
+            int id=fighter.Rig;
             float w=Mathf.Abs(x),q=w-32;
             bool covered=id==0||id==1||id==3||id==6||id==12;
             float age=id==3||id==5||id==9||id==13?1.13f:id==17||id==18?.63f:.86f;
@@ -82,35 +82,88 @@ namespace Gladiators
             x=Mathf.Clamp(x+80,0,159.99f);y=Mathf.Clamp(y+120,0,191.99f);
             int u=(int)x,v=(int)y,k=v*161+u;
             float Depth(short[] a,int i)=>.01f*Mathf.Lerp(Mathf.Lerp(a[i],a[i+1],x-u),Mathf.Lerp(a[i+161],a[i+162],x-u),y-v);
-            float fitted=Depth(portraitDepth,k+portrait[fighter.id]*161*193);
-            return Mathf.Lerp(Depth(facialDepth,k),fitted,fighter.id>=18?.88f:.74f);
+            float fitted=Depth(portraitDepth,k+portrait[fighter.Rig]*161*193);
+            return Mathf.Lerp(Depth(facialDepth,k),fitted,fighter.Rig>=18?.88f:.74f);
         }
         // Refit the front shell only. The eye openings, corners of the
         // mouth and beard boundaries stay anchored to the original UVs.
         static readonly float[] noseWidth={1,.96f,1,1.03f,1,1,.94f,1.18f,1,1,1,1.12f,.96f,1,.98f,.97f,1,1.12f,.91f,1.14f};
         float CapturedDepth(float x,float y){
             float wing=BellCurve(x/24,(y+31)/26);
-            float u=x*Mathf.Lerp(1,1/noseWidth[fighter.id],wing);
-            float v=y+(fighter.id==18?-2:fighter.id==13?4:0)*BellCurve(x/28,(y+60)/21);
+            float u=x*Mathf.Lerp(1,1/noseWidth[fighter.Rig],wing);
+            float v=y+(fighter.Rig==18?-2:fighter.Rig==13?4:0)*BellCurve(x/28,(y+60)/21);
             return .86f*Scan(u,v)+.14f*Scan(-u,v);
         }
+        // Brow, malar prominence, nasal projection, jaw width, chin,
+        // asymmetry and crease depth in millimetres at 64 mm eye spacing.
+        static readonly float[,] likeness={
+            {2.7f,1.8f,1.9f,2.8f,2f,0.7f,1.2f},
+            {1.5f,1.1f,0.8f,0.8f,0.4f,-0.5f,0.3f},
+            {2.5f,1.4f,2.6f,4.2f,2.8f,-1.2f,1.4f},
+            {3.1f,2.4f,1.2f,4f,2.3f,0.9f,1.8f},
+            {1.7f,3.6f,-1.8f,2.7f,0.6f,-0.6f,0.6f},
+            {2.9f,-0.9f,3.3f,1.8f,2.5f,1.1f,2.2f},
+            {1.6f,2.2f,2.9f,3.5f,1.6f,-0.8f,0.5f},
+            {2.3f,3.1f,-0.8f,3.2f,2.4f,1.3f,1f},
+            {2f,2.8f,3.7f,-1.7f,1.9f,-1.1f,1.2f},
+            {3.3f,2.1f,3.1f,2.2f,2f,0.9f,1.6f},
+            {1.8f,1.3f,0f,0f,0f,-0.4f,0.6f},
+            {3.6f,2.3f,0.5f,4.4f,2.1f,-1.4f,1.7f},
+            {2.5f,1.1f,2f,2.4f,2.2f,0.7f,1.1f},
+            {2.9f,-0.4f,2.5f,3.2f,3.5f,1.4f,2.1f},
+            {1.1f,3.2f,1.7f,-1.1f,0.9f,-1.2f,1.5f},
+            {1.7f,1.7f,3.7f,3.2f,1.3f,1.4f,1.8f},
+            {1.6f,2.4f,3.2f,-2f,2f,-1.1f,1.4f},
+            {1.8f,3.4f,-0.5f,-1.6f,0.5f,0.9f,0.6f},
+            {0.4f,2.6f,-1.5f,-3.7f,-0.8f,-0.6f,0.4f},
+            {1f,3.8f,-0.9f,1.3f,1.4f,0.8f,0.9f},
+        };
+        Vector3 SculptLikeness(float x,float y){
+            int id=fighter.Rig;
+            float w=Mathf.Abs(x),s=x/Mathf.Sqrt(x*x+36);
+            float bias=likeness[id,5],q=w-32;
+            float brow=BellCurve(q/21,(y-13+.009f*q*q-s*bias)/7.8f);
+            float orbital=BellCurve(q/17,(y+1)/10);
+            float malar=BellCurve((w-42)/18,(y+23+s*bias)/17);
+            float nose=BellCurve((x-bias)/10,(y+25)/21);
+            float jaw=BellCurve((w-49)/19,(y+69)/23);
+            float chin=BellCurve(x/24,(y+86)/14);
+            float crease=BellCurve((w-19+.43f*(y+41))/4,(y+49)/14);
+            float hollow=BellCurve((w-45)/16,(y+48)/14);
+            float depth=likeness[id,0]*(brow-.61f*orbital)+likeness[id,1]*malar+
+                likeness[id,2]*nose+likeness[id,4]*chin-likeness[id,6]*(crease+.83f*hollow);
+            float width=s*(likeness[id,3]*jaw+.59f*likeness[id,1]*malar)+bias*nose;
+            float height=bias*s*(brow-.72f*malar)-.45f*likeness[id,4]*chin;
+            float mask=Ramp(71,53,w)*Ramp(31,18,y)*Ramp(-108,-87,y);
+            if(id==1||id==10)mask*=Ramp(-18,-8,y)*Ramp(21,11,y)*Ramp(11,24,w);
+            if(id==0||id==3||id==6||id==12)mask*=Ramp(60,44,w)*Ramp(-64,-26,y)*Ramp(14,23,w);
+            if(id==5||id==9||id==13)mask*=Ramp(-75,-44,y);
+            mask*=1-.91f*BellCurve(q/14,y/5.2f);
+            return mask*new Vector3(width,height,-depth);
+        }
         void BindFace(List<Feature> list,int i,Vector3 p){
-            if(fighter.id==10)return;
             float scale=(eyes.y-eyes.x)/64000;
             var mm=(p-eyePoint)/scale;
             float x=mm.x,y=mm.y,w=Mathf.Abs(x);
             if(w>75||y>32||y< -108||mm.z>36||mm.z< -41)return;
             float mask=Ramp(75,55,w)*Ramp(32,19,y)*Ramp(-108,-84,y)*Ramp(36,11,mm.z)*Ramp(-41,-31,mm.z);
+            if(fighter.Rig==10){
+                // Only the inset orbital recess is exposed through the jaguar.
+                if(Mathf.Abs(w-32)>16||Mathf.Abs(y)>11||Mathf.Abs(mm.z)>14)return;
+                var orbit=SculptLikeness(x,y)*scale*.46f;
+                list.Add(new Feature{vertex=i,offset=orbit,normalDelta=Vector3.zero,blink=Vector3.zero});
+                return;
+            }
             float h=Profile(x,y)*mask;
             float sx=(Profile(x+1,y)-Profile(x-1,y))*.5f*mask;
             float sy=(Profile(x,y+1)-Profile(x,y-1))*.5f*mask;
             float allow=Ramp(63,43,w)*Ramp(-97,-77,y)*Ramp(30,19,y);
             allow*=Ramp(3,11,Mathf.Sqrt((w-32)*(w-32)*.29f+y*y));
             allow*=1-.94f*BellCurve(x/23,(y+60)/5);
-            if(fighter.id==1)allow*=Ramp(-17,-8,y);
-            if(fighter.id==3||fighter.id==4||fighter.id==5||fighter.id==7||fighter.id==8||
-               fighter.id==9||fighter.id==12||fighter.id==13||fighter.id==16)allow*=Ramp(-49,-31,y);
-            if(fighter.id==3)allow*=Ramp(9,19,w);
+            if(fighter.Rig==1)allow*=Ramp(-17,-8,y);
+            if(fighter.Rig==3||fighter.Rig==4||fighter.Rig==5||fighter.Rig==7||fighter.Rig==8||
+               fighter.Rig==9||fighter.Rig==12||fighter.Rig==13||fighter.Rig==16)allow*=Ramp(-49,-31,y);
+            if(fighter.Rig==3)allow*=Ramp(9,19,w);
             float depth=CapturedDepth(x,y);
             float fit=.90f*mask*allow*Ramp(32,13,Mathf.Abs(mm.z+depth));
             h+=fit*Mathf.Clamp(depth+mm.z-h,-10,10);
@@ -120,15 +173,19 @@ namespace Gladiators
             Vector3 scanned=new Vector3(dx,dy,-1).normalized;
             float lid=BellCurve((w-32)/13,(y-5)/4.5f)*mask;
             if(Mathf.Abs(h)+Mathf.Abs(sx)+Mathf.Abs(sy)+lid<.016f)return;
-            list.Add(new Feature{vertex=i,offset=Vector3.back*(h*scale),
-                normalDelta=new Vector3(-sx,-sy,0)*Mathf.Max(.07f,.85f-fit)+(scanned-surfaceNormals[i])*fit,blink=new Vector3(0,-2.4f,-.73f)*(lid*scale)});
+            float surface=Ramp(37,14,Mathf.Abs(mm.z));
+            var shape=SculptLikeness(x,y)*surface;
+            float nx=(SculptLikeness(x-1,y).z-SculptLikeness(x+1,y).z)*.5f;
+            float ny=(SculptLikeness(x,y-1).z-SculptLikeness(x,y+1).z)*.5f;
+            list.Add(new Feature{vertex=i,offset=(Vector3.back*h+shape)*scale,
+                normalDelta=new Vector3(nx,ny,0)*surface*.81f+new Vector3(-sx,-sy,0)*Mathf.Max(.07f,.85f-fit)+(scanned-surfaceNormals[i])*fit,blink=new Vector3(0,-2.4f,-.73f)*(lid*scale)});
         }
         static long Pair(int a,int b)=>((long)Math.Min(a,b)<<32)|(uint)Math.Max(a,b);
         internal int PatchedLoops {get;private set;}
         // Only close isolated pinholes. Preserve intended openings at the
         // eyes, mouth, visor and collar, and never bridge distant UV islands.
         int[] PatchSkin(int[] index,int[] welded,Vector2[] uv){
-            if(fighter.id==10)return index;
+            if(fighter.Rig==10)return index;
             var edges=new Dictionary<long,int>();
             for(int j=0;j<index.Length;j++){
                 int a=welded[index[j]],b=welded[index[j%3==2?j-2:j+1]];
@@ -171,18 +228,25 @@ namespace Gladiators
             }
             return result.ToArray();
         }
-        void RefineMesh(){
+        // Subdivide from the validated source buffers. The base Unity mesh
+        // keeps its own copies, so refinement can expand these arrays in place.
+        void RefineMesh(int[] index,Vector2[] uv,Color32[] colors,Vector4[] field){
             int n=rest.Length;
             var welded=new int[n];
             for(int i=0;i<n;i++)welded[i]=i;
-            foreach(var pair in seams)welded[pair.x]=pair.y;
+            if(index.Length%3!=0||uv.Length!=n||normal.Length!=n||field.Length!=n||colors.Length!=n)
+                throw new System.IO.InvalidDataException("Incomplete surface buffers for "+fighter.title);
+            foreach(int vertex in index)
+                if((uint)vertex>=(uint)n)throw new System.IO.InvalidDataException("Invalid triangle for "+fighter.title+" at "+vertex);
+            foreach(var pair in seams){
+                if((uint)pair.x>=(uint)n||(uint)pair.y>=(uint)n)throw new System.IO.InvalidDataException("Invalid seam for "+fighter.title);
+                welded[pair.x]=pair.y;
+            }
             var edges=new Dictionary<long,int>();
             var physical=new Dictionary<long,int>();
             var extra=new List<Split>();
             var fit=new List<int>();
             var contours=new List<Feature>();
-            var uv=mesh.uv;
-            var index=mesh.triangles;
             OriginalFaces=index.Length/3;
             index=PatchSkin(index,welded,uv);
             var faces=new List<int>(index.Length*4);
@@ -221,13 +285,13 @@ namespace Gladiators
             splits=extra.ToArray();
             int count=n+splits.Length;
             surfacePoints=new Vector3[count];surfaceNormals=new Vector3[count];
-            var colors=mesh.colors32;var field=new List<Vector4>(count);mesh.GetUVs(3,field);
+            Array.Resize(ref field,count);
             Array.Resize(ref uv,count);Array.Resize(ref colors,count);
             Array.Copy(rest,surfacePoints,n);Array.Copy(normal,surfaceNormals,n);
             for(int i=n;i<count;i++){
                 var e=splits[i-n];int a=e.a,b=e.b;
                 uv[i]=(uv[a]+uv[b])*.5f;
-                field.Add((field[a]+field[b])*.5f);
+                field[i]=(field[a]+field[b])*.5f;
                 var c=Color32.Lerp(colors[a],colors[b],.5f);
                 c.b=Math.Min(colors[a].b,colors[b].b);
                 colors[i]=c;
@@ -259,7 +323,7 @@ namespace Gladiators
             Matrix4x4 left=pose[bones],right=pose[bones+1];
             var invLeft=left.inverse;var invRight=right.inverse;
             foreach(int i in wrists){
-                if(fighter.id==2)continue;
+                if(gear.RifleActive)continue;
                 bool l=rest[i].x>0;
                 Vector3 p=(l?invLeft:invRight).MultiplyPoint3x4(points[i]);
                 float radial=Mathf.Sqrt(p.x*p.x+p.y*p.y);

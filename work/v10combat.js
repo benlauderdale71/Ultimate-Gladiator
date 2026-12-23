@@ -96,7 +96,7 @@ function poseFor(p){
     if(a.kind==='f'&&kit.ranged)return p.id===2?6:14
     if(p.y<-1)return 3
     if(i&&a.age-a.beats[i-1]<7&&until>5)return 15
-    if(a.kind==='d'&&p.id===17&&until>9)return 10
+
     if(a.kind==='d'||a.finish||i)return 14
     if(a.poses[i]===10||a.kind==='d'&&kit.trait==='brace')return 8
     if(a.chain>1&&until>3)return 9
@@ -258,8 +258,8 @@ function strikeValue(p,o,a,beat,profile,far,guard,parry,armored){
     if(p.id===1&&a.kind==='d'||p.id===8&&a.kind==='s'||p.id===14&&a.kind==='a')factor+=.155
   }
   if(a.answer&&p.id===0&&a.kind==='a')factor+=.29
-  if(a.dashed&&(p.id===7&&a.kind==='s'||p.id===15&&a.kind==='d'))factor+=.18
-  if(a.withdrawing&&(p.id===4&&a.kind==='d'||p.id===12&&a.kind==='e'))factor+=.14
+  if(a.dashed&&(p.id===7&&a.kind==='s'||(p.id===15||p.id===4)&&a.kind==='d'))factor+=.18
+  if(a.withdrawing&&(p.id===12&&a.kind==='e'))factor+=.14
   if(p.id===10&&a.kind==='d'&&p.y<0&&p.v>0)factor+=.17
   if(p.id===19&&a.finish&&a.running)factor+=.19
   if(a.kind==='d'&&!a.rangeCast){
@@ -279,7 +279,7 @@ function strikeValue(p,o,a,beat,profile,far,guard,parry,armored){
   if([3,5,8].includes(o.id))stop+=cut?.064:blunt?-.067:-.036
   if([10,12,15].includes(o.id)&&blunt)stop+=.08
   if(p.id===6&&a.kind==='e')stop*=.55
-  if(p.id===17&&a.kind==='e'&&gap>=400)stop*=.43
+
   // Skilled placement matters more to edged and pointed weapons than to a bash.
   const aim=(att.skill-80)*(blunt?.0007:.0022)
   const integrity=o.armorHP*.01

@@ -23,12 +23,12 @@ namespace Gladiators
             new Stroke(K(-22,42,-5,6),K(-63,81,-18,-8),K(37,31,0,-4),K(-54,34,-9,2),-4,12,.46f),
             // Center guard, two-hand cut and check the point in front.
             new Stroke(K(18,-23,0,-10),K(-7,52,4,10),K(9,-7,0,-2),K(-14,-42,1,-6),3,0,.61f),
-            // Carbine held close with a short stock impulse.
-            new Stroke(K(-14,-17,0,0),K(14,9,0,0),K(0,0,0,0),K(-27,6,1,0),0,0,.22f),
+            // Close knife guard and compact draw cut.
+            new Stroke(K(4,19,0,5),K(-38,21,-19,-6),K(28,4,0,2),K(-16,-27,36,-8),-9,0,.44f),
             // Shield leads as the axe travels outside and over.
             new Stroke(K(-15,19,-24,7),K(-43,48,-48,10),K(11,-7,0,-3),K(17,-55,42,-14),-17,15,.57f),
-            // Compact, canted draw with a quick return.
-            new Stroke(K(0,-35,8,0),K(12,4,-15,0),K(0,0,0,0),K(5,-19,16,0),-6,0,.26f),
+            // Reverse through a short diagonal after a shield entry.
+            new Stroke(K(9,17,-16,4),K(-22,42,-36,9),K(16,-4,1,-3),K(-43,-28,39,-9),-19,14,.45f),
             // High diagonal carried to a low guard.
             new Stroke(K(-9,26,-4,10),K(-34,50,34,8),K(9,-4,0,-2),K(-13,-45,-36,-10),13,0,.55f),
             // Gladius returns behind the shield without a wide backswing.
@@ -53,15 +53,15 @@ namespace Gladiators
             new Stroke(K(-26,-14,-5,-8),K(-34,-49,-19,-9),K(18,0,1,3),K(17,53,20,13),-9,0,.31f),
             // Extend the rapier before committing the shoulders.
             new Stroke(K(48,3,-3,-16),K(35,13,14,-7),K(62,1,0,0),K(-29,8,-4,2),2,0,.18f),
-            // Taller bow, firm forward hand, quiet release.
-            new Stroke(K(8,-19,0,0),K(14,20,0,0),K(0,0,0,0),K(9,4,1,0),1,0,.51f),
+            // Drive past the rim and recover behind cover.
+            new Stroke(K(-9,15,-9,-6),K(-58,17,9,-3),K(48,3,0,0),K(-32,1,-9,3),3,9,.39f),
             // Move both hands together through a broad naginata sweep.
             new Stroke(K(10,-42,-13,-9),K(-29,-31,-49,4),K(14,-5,0,0),K(-7,-18,58,-5),-24,0,.58f),
             // Fast alternating short-blade returns.
             new Stroke(K(7,23,-12,5),K(-15,23,-32,10),K(18,3,0,-1),K(-17,-26,36,-9),-16,0,.35f)
         };
         Vector4 handPath;
-        float swingPlane,shieldLead,drawHand;
+        float swingPlane,shieldLead;
         int linkStartup;
 
         // Start a linked strike on the exit line of the previous blow.
@@ -86,10 +86,10 @@ namespace Gladiators
         }
         void TraceStroke(Combatant actor,float age,float dt){
             if(dt<=0)return;
-            int id=fighter.id;
+            int id=fighter.Rig;
             var profile=strokes[id];
             var a=actor.attack;
-            float cover=actor.blocking?1.5f:.62f,plane=0,draw=0;
+            float cover=actor.blocking?1.5f:.62f,plane=0;
             float free=a==null?1:a.Chain>1&&age<a.hit?0:1-Ramp(0,Mathf.Min(a.hit*.57f,6),age)*Ramp(a.total,a.LastBeat+2,age);
             Vector4 path=profile.ready*(free*(actor.stun>0||actor.y>0?0:actor.blocking?.42f:1));
             if(a!=null)for(int j=0;j<a.Count;j++){
@@ -104,10 +104,8 @@ namespace Gladiators
                 int pose=a.special!=null?a.special.poses[j]:a.finisher!=null?a.finisher.pose:a.move.pose;
                 bool blade=a.special!=null||a.finisher!=null?pose==6||pose==10:a.key=='d';
                 if(a.ranged){
-                    if(id==2||id==4||id==17){
-                        follow=Ramp(0,1.8f,t)*Ramp(Mathf.Min(10,after),1.8f,t);
-                        draw=(id==4||id==17)?follow:0;
-                    }else continue;
+                    if(id==2){path.x-=27*Ramp(0,1.8f,t)*Ramp(10,1.8f,t);continue;}
+                    continue;
                 }else if(!blade){
                     if(gear.HasShield&&(a.special!=null?pose==4:id==8?a.key=='s':a.key=='a'))
                         cover+=1.72f*strike-.43f*prep;
@@ -126,7 +124,6 @@ namespace Gladiators
             handPath=Vector4.LerpUnclamped(handPath,path,mix);
             swingPlane=Mathf.LerpUnclamped(swingPlane,plane,mix);
             shieldLead=Mathf.LerpUnclamped(shieldLead,cover*profile.close,mix);
-            drawHand=Mathf.LerpUnclamped(drawHand,draw,mix);
         }
     }
 }

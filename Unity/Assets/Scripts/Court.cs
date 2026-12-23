@@ -1,0 +1,168 @@
+using UnityEngine;
+
+namespace Gladiators
+{
+    public static partial class ArenaHud
+    {
+        internal const int CourtColumns=19;
+        static Texture2D icons,laurels,challenge,dusk,halo;
+        static readonly Color Night=RGB(9,12,16),Amber=RGB(255,192,86),Azure=RGB(113,213,255);
+        static bool techniques;
+        static Texture2D Art(string name){
+            var file=Resources.Load<TextAsset>(name);
+            var tex=new Texture2D(2,2,TextureFormat.RGBA32,true);
+            if(!file||!ImageConversion.LoadImage(tex,file.bytes,true))throw new System.IO.InvalidDataException(name);
+            tex.hideFlags=HideFlags.HideAndDontSave;
+            tex.filterMode=FilterMode.Trilinear;
+            tex.wrapMode=TextureWrapMode.Clamp;
+            Resources.UnloadAsset(file);
+            return tex;
+        }
+        static void CourtArt(){
+            if(!icons)icons=Art("CourtPortraits");
+            if(!laurels)laurels=Art("Laurels");
+            if(!challenge)challenge=Art("Challenge");
+            if(!dusk)dusk=Texture(1,128,(x,y)=>new Color(1,1,1,Mathf.SmoothStep(1,0,y/127f)));
+            if(!halo)halo=Texture(128,128,(x,y)=>{
+                float u=(x-63.5f)/64f,v=(y-63.5f)/64f;
+                return new Color(1,1,1,Mathf.Pow(Mathf.Clamp01(1-u*u-v*v),2));
+            });
+        }
+        static bool Hot(float x,float y,float w,float h)=>Box(x,y,w,h).Contains(Event.current.mousePosition);
+        static void Hairline(float center,float y,float w,Color color){
+            Paint(center-w/2,y,w,1,color);
+            Stud(center-w/2,y,5,color);Stud(center+w/2,y,5,color);
+        }
+        static void Command(float x,float y,float w,string key,string label,KeyCode action,bool active=false){
+            bool over=Hot(x,y,w,38);
+            if(over||active)Paint(x,y-9,w,58,RGB(177,104,38,154),halo);
+            Type(key,x+1,y,32,38,17,Gold,serif);
+            Paint(x+33,y+12,1,14,Bronze);
+            Type(label,x+43,y,w-46,38,16,over||active?Gold:Parchment,bold,TextAnchor.MiddleLeft,true);
+            if(over)Paint(x+7,y+36,w-14,1,Gold);
+            Zone(x,y,w,38,action);
+        }
+        static void Standard(Fighter f,float x,float seam,bool enemy){
+            Color tone=enemy?Azure:Amber;
+            float w=Mathf.Min(width*.45f,710);
+            Paint(x-w*.5f,seam-149,w,181,enemy?RGB(19,67,100,153):RGB(107,46,14,155),halo);
+            Type(enemy?"O P P O N E N T":"Y O U R   F I G H T E R",x-160,seam-105,320,22,15,tone,bold,TextAnchor.MiddleCenter,true);
+            Hairline(x-164,seam-94,100,tone);Hairline(x+164,seam-94,100,tone);
+            Type(f.title,x-w*.5f,seam-87,w,55,44,Parchment,serif,TextAnchor.MiddleCenter,true);
+            Type(ctx.Homeland(f)+"     /     "+f.prop,x-w*.5f,seam-33,w,27,18,Sand,body,TextAnchor.MiddleCenter,true);
+            if(!ctx.compare&&!techniques)return;
+            float fx=enemy?width-303:20,top=seam-344;
+            Plate(fx,top,283,233,Night,Bronze);
+            if(ctx.compare){Attributes(f,fx,top+3,283,tone);return;}
+            for(int i=0;i<5;i++){
+                Key(Keys[i],fx+12,top+12+i*35,32,tone);
+                Type(i<3?f.moves[i]:i==3?f.distance.name:f.specialName,fx+55,top+12+i*35,214,28,17,Parchment,bold,TextAnchor.MiddleLeft);
+            }
+            Paint(fx+14,top+188,255,1,Bronze);
+            Type("COMBOS    "+f.combos[0].keys.ToUpperInvariant()+"   /   "+f.combos[1].keys.ToUpperInvariant(),fx+12,top+192,259,35,16,tone);
+        }
+        static void Medal(Fighter f,float x,float y,float w,float h,bool first,bool second,bool over){
+            Color color=first?Amber:second?Azure:over?Parchment:RGB(117,92,66);
+            float rim=first||second?3:over?2:1;
+            Paint(x,y,w,h,color);
+            int id=f.number-1;
+            GUI.color=(over||first||second)?Color.white:RGB(224,221,216);
+            // Inset the atlas lookup to exclude adjacent portraits at fractional DPI.
+            GUI.DrawTextureWithTexCoords(Box(x+rim,y+rim,w-2*rim,h-2*rim),icons,
+                new Rect((id%19+.012f)/19f,1-(id/19+.981f)/6f,.976f/19f,.962f/6f));
+            Paint(x+rim,y+h*.70f,w-2*rim,h*.30f-rim,RGB(4,6,11,125),dusk);
+            if(first||second){
+                Paint(x,y+h-17,first?25:36,17,color);
+                Type(first?"P1":"CPU",x,y+h-17,first?25:36,17,13,Ink);
+                Stud(x+w-4,y+4,9,Parchment);
+            }
+        }
+        static void Selection(Roster roster,int player,int cpu,int arena){
+            CourtArt();
+            float cx=width*.5f,t=Time.unscaledTime;
+            int count=roster.fighters.Length,rows=(count+CourtColumns-1)/CourtColumns;
+            float step=Mathf.Min((width-52)/CourtColumns,96),row=Mathf.Min(62,(height*.385f)/rows);
+            float start=cx-step*CourtColumns*.5f,baseY=height-91,top=baseY-rows*row,seam=top-53;
+            Paint(0,0,width,166,RGB(3,5,9,235),shade);
+            Paint(0,0,width,2,Bronze,metal);
+            Paint(cx-390,-220,780,670,RGB(1,3,8,209),halo);
+            Paint(0,seam-175,width,176,Night,dusk);
+            Paint(0,seam,width,height-seam,Night);
+            Command(19,9,184,"O",levels[ctx.grade],KeyCode.O);
+            Command(194,9,143,"H",blood[ctx.gore],KeyCode.H);
+            Command(335,9,132,"M",ctx.Muted?"MUTED":"SOUND",KeyCode.M);
+            Command(width-551,9,108,"/",ctx.query==null?"FIND":"CLOSE",KeyCode.Slash,ctx.query!=null);
+            Command(width-438,9,113,"G",ctx.illustrated?"ARTWORK":"3D",KeyCode.G);
+            Command(width-322,9,182,"C",ctx.capture?"MOCAP":"AUTHORED",KeyCode.C);
+            Command(width-136,9,120,"I","INFO",KeyCode.I,ctx.stats);
+            if(ctx.stats){
+                Paint(24,55,346,31,Black);
+                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     F12   4K",26,55,342,31,16,Gold);
+            }
+            Type("GLADIATORS",cx-235,8,470,71,58,Parchment,serif,TextAnchor.MiddleCenter,true);
+            Type("B L O O D L I N E S   O F   W A R",cx-180,76,360,26,17,Gold,serif,TextAnchor.MiddleCenter,true);
+            Hairline(cx-192,89,70,Bronze);Hairline(cx+192,89,70,Bronze);
+            float sy=seam*.523f;
+            Paint(cx-161,sy-155,322,310,RGB(174,70,22,(byte)(121+20*Mathf.Sin(t*1.8f))),halo);
+            Paint(cx-78,sy-71,156,142,Color.white,laurels);
+            Type("VS",cx-37,sy-26,74,52,34,Parchment,serif,TextAnchor.MiddleCenter,true);
+            Standard(roster.fighters[player],width*.25f,seam,false);
+            Standard(roster.fighters[cpu],width*.75f,seam,true);
+            float vy=seam-82;
+            Paint(cx-156,vy,312,62,RGB(9,10,13,215));
+            Hairline(cx,vy,308,Bronze);Hairline(cx,vy+62,308,Bronze);
+            Type("A R E N A",cx-90,vy+4,180,21,13,Gold);
+            Type(Stages[arena],cx-113,vy+21,226,34,21,Parchment,serif);
+            Type("<",cx-155,vy,43,62,29,Hot(cx-156,vy,47,62)?Parchment:Gold,body);
+            Type(">",cx+112,vy,43,62,29,Hot(cx+109,vy,47,62)?Parchment:Gold,body);
+            Zone(cx-156,vy,47,62,KeyCode.Comma);Zone(cx-109,vy,265,62,KeyCode.J);
+            Hairline(cx,seam,width-36,Bronze);
+            Paint(start,seam+1,step*CourtColumns,46,RGB(24,24,26),metal);
+            Type("LEFT CLICK    /    PLAYER",start+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
+            Type("OPPONENT    /    RIGHT CLICK",width-start-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
+            // The arrows and search results follow this explicit cursor. The mouse
+            // always keeps left for the player and right for the opponent.
+            string side=ctx.opponentCursor?"CPU":"P1";
+            Color mark=ctx.opponentCursor?Azure:Amber;
+            float tag=ctx.opponentCursor?width-start-360:start+283;
+            Paint(tag-5,seam+14,1,20,Bronze);
+            Paint(tag+82,seam+14,1,20,Bronze);
+            Type("TAB   "+side,tag,seam+1,77,46,14,mark,bold);
+            Zone(tag,seam+1,77,46,KeyCode.Tab);
+            int hover=-1,found=0;
+            for(int slot=0;slot<count;slot++){
+                int index=ctx.GridSlot(slot);
+                float x=start+slot%CourtColumns*step,y=top+slot/CourtColumns*row;
+                bool hot=Hot(x,y,step,row);
+                if(hot)hover=index;
+                Medal(roster.fighters[index],x+2,y+2,step-4,row-4,index==player,index==cpu,hot);
+                if(ctx.query!=null){
+                    if(ctx.Matches(roster.fighters[index]))found++;
+                    else if(!hot)Paint(x+2,y+2,step-4,row-4,RGB(6,8,14,182));
+                }
+                Zone(x,y,step,row,KeyCode.None,index);
+            }
+            string label=hover<0?(ctx.opponentCursor?"CHOOSE OPPONENT     /     ":"CHOOSE YOUR FIGHTER     /     ")+count+" WARRIORS":roster.fighters[hover].title+"     /     "+ctx.Homeland(roster.fighters[hover]);
+            if(ctx.query!=null&&hover<0)label=ctx.query.Length==0?"TYPE A NAME OR REGION     /     ESC TO CLOSE":ctx.query.ToUpperInvariant()+"     /     "+found+" FOUND     /     ENTER FOR "+side;
+            Type(label,cx-380,seam+1,760,46,22,hover<0?Parchment:Gold,serif);
+            Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
+            float bar=baseY+25;
+            Hairline(cx,baseY+8,width-48,Bronze);
+            Command(cx-752,bar,172,"P","PROFILE",KeyCode.P);
+            Command(cx-564,bar,172,"V","ARMORY",KeyCode.V);
+            Command(cx-382,bar,166,"X","COMPARE",KeyCode.X,ctx.compare);
+            Command(cx+232,bar,166,"T","PRACTICE",KeyCode.T);
+            Command(cx+410,bar,197,"W","WATCH TRIAL",KeyCode.W);
+            Command(cx+626,bar,145,"L","MOVES",KeyCode.L,techniques);
+            bool fight=Hot(cx-190,bar-16,380,70);
+            Paint(cx-241,bar-33,482,107,RGB(230,131,39,(byte)(fight?182:82)),halo);
+            Paint(cx-190,bar-16,380,70,fight?Color.white:RGB(239,223,203),challenge);
+            Type("FIGHT",cx-107,bar-6,128,47,32,Ink,serif);
+            Paint(cx+27,bar+5,1,29,RGB(95,52,24));
+            Type("ENTER",cx+32,bar-3,81,43,17,Ink);
+            Zone(cx-190,bar-16,380,70,KeyCode.Return);
+        }
+        internal static void ToggleMoves(){techniques=!techniques;}
+        internal static void ClearMoves(){techniques=false;}
+    }
+}

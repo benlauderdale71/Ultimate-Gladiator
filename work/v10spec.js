@@ -10,8 +10,8 @@ function hero(title,prop,style,tip,color,moves,body,d,combos,specialName,fin,tra
  const [speed,dash,dashSpeed,jump,stride,stature,accel,back]=body
  const [reach,fast,windup,damage,rest,push,approach,wait,guard,endurance]=d
  const [beats,poses,points,close,knock,lift,recovery]=fin
- const ranged=[2,4,17].includes(id)
- const alt=id===4||id===15
+ const ranged=false
+ const alt=id===15
  const normals={
   a:{pose:4,hit:fast,recovery:10+fast,range:145+Math.round(speed*1.75),damage:fast,stun:13,push:10},
   s:{pose:alt?6:5,hit:Math.ceil(windup*.56)+1,recovery:11+fast,range:157+Math.round(reach*.085),damage:Math.round(damage*.44)+3,stun:15,push:19},
@@ -32,18 +32,18 @@ hero('SAMURAI','Katana','Precision counter','A guard timed just before impact br
  ['Check','Kick','Katana'],[4.76,7,15.4,15.6,17,0.995,1.2,0.9],[199,5,12,10,17,29,2.4,32,0.3,1],
  [['aad','RISING MOON',10,16,53,9],['dsa','FALLING PETALS',5,10,69,3]],
  'HONOR OF THE FALLEN',[[9,18,30],[4,6,10],[7,7,12],16,62,9,17],'parry','rise')
-hero('NAVY SEAL','Carbine','Mobile pressure','A long dash closes space. Your special chains five rapid hits.','#70e7db',
- ['Check','Kick','Carbine'],[5.57,10,15.6,15.1,15,0.973,1.4,0.83],[170,5,14,10,22,22,0,29,0.15,0.95],
- [['saa','RIPTIDE',4,14,41,2],['ada','UNDERTOW',9,11,87,4]],
- 'MIDNIGHT TIDE',[[10,16,22,29,38],[6,6,6,6,10],[3,3,4,4,10],0,73,3,21],'burst','streak')
+hero('NAVY SEAL','Combat knife','Close assault','Dash in for five knife strikes. Fire the rifle with E.','#70e7db',
+ ['Check','Kick','Knife'],[5.57,10,15.6,15.1,15,0.973,1.4,0.83],[163,5,10,10,16,22,3,29,0.15,0.95],
+ [['saa','RIPTIDE',6,14,41,2],['ada','UNDERTOW',10,11,87,4]],
+ 'MIDNIGHT TIDE',[[10,18,26,34,45],[6,10,6,10,6],[3,3,4,4,10],13,73,3,21],'burst','sweep')
 hero('VIKING','Axe','Heavy advance','Your special resists a hit and ends with a heavy knockback.','#ffb65e',
  ['Shield','Boot','Axe'],[3.64,8,12.8,14.7,23,1.064,0.81,0.7],[201,6,13,15,19,43,2.9,44,0.21,1.12],
  [['dsd','FJORD BREAKER',6,6,124,3],['ass','IRON TIDE',10,14,65,6]],
  'NORTH SEA FURY',[[12,26,44],[4,10,6],[7,9,14],14,137,5,27],'brace','fall')
-hero('MONGOL ARCHER','Recurve bow','Moving volley','Fast retreats create room for a three-part volley.','#ffc588',
- ['Check','Kick','Bow'],[5.15,8,14.3,16.1,16,0.958,1.2,1.12],[167,5,13,11,19,28,0,34,0.17,0.96],
+hero('MONGOL WARRIOR','Saber','Riding cut','Close quickly and chain short shield checks into a sweeping saber cut.','#ffc588',
+ ['Shield','Kick','Saber'],[5.15,8,14.3,16.1,16,0.958,1.2,1.12],[189,5,13,12,19,28,3.7,34,0.17,0.96],
  [['aas','STEPPE WIND',6,17,98,3],['dass','DUST TRAIL',10,8,78,4]],
- 'HORIZON VOLLEY',[[13,25,38],[10,10,10],[8,8,11],0,90,4,18],'retreat','arrow')
+ "KHAN'S EDGE",[[13,25,38],[4,6,10],[8,8,11],11,90,4,18],'rush','sweep')
 hero('CRUSADER','Longsword','Armored sweep','Take reduced damage from the first hit as your special winds up.','#ffdcb5',
  ['Bump','Kick','Sword'],[3.39,7,12.2,14.05,24,1.046,0.73,0.67],[221,6,13,14,22,47,2.1,47,0.36,1.14],
  [['dda','STONE GATE',4,6,78,4],['asdd','CITADEL',10,6,117,6]],
@@ -92,10 +92,10 @@ hero('MUSKETEER','Rapier','Lunge and evade','Fast retreats and a timed guard giv
  ['Feint','Step','Rapier'],[5.48,9,16.2,15.68,16,0.991,1.52,1.07],[217,5,13,9,19,29,3.4,30,0.3,0.94],
  [['sds','BLUE SASH',5,9,71,3],['adad','SILVER LINE',6,10,92,4]],
  'ROYAL FLOURISH',[[8,17,29],[6,4,10],[6,6,12],23,93,3,16],'parry','line')
-hero('NUBIAN ARCHER','Longbow','Distance control','A deliberate windup sends one powerful shot across the arena.','#f4d987',
- ['Check','Punch','Bow'],[4.31,8,13.2,15.89,20,1.025,1.11,1.04],[180,5,12,12,20,44,0,42,0.22,1.02],
+hero('NUBIAN SPEARMAN','Spear','Shield and spear','Keep a shield between exchanges, then step into a double thrust.','#f4d987',
+ ['Bash','Kick','Spear'],[4.31,8,13.2,15.89,20,1.025,1.11,1.04],[211,5,12,12,20,44,3.4,42,0.22,1.02],
  [['dds','RIVER BEND',5,6,93,4],['saad','NILE CURRENT',10,14,116,4]],
- 'GOLDEN HORIZON',[[22],[6],[29],0,140,5,24],'longbow','arrow')
+ 'KUSHITE ADVANCE',[[10,22],[4,6],[8,21],11,140,5,24],'reach','fall')
 hero('ONNA-BUGEISHA','Naginata','Sweeping arcs','Your longest sweep lifts the rival and opens the distance.','#ffacc7',
  ['Tap','Kick','Sweep'],[4.57,7,15,15.95,19,0.984,1.23,0.96],[238,5,11,14,16,43,1.6,37,0.26,1],
  [['sad','PLUM BLOSSOM',6,14,90,7],['dasd','WINTER MOON',10,6,121,6]],
@@ -112,9 +112,9 @@ const roster=styles.map(s=>[s.title,s.style,s.tip,s.color]),names=styles.map(s=>
 const fighterRatings=[
  [84,64,84,85,'Bronze cuirass',87,96,60,'pierce'],
  [74,82,75,97,'Lacquered iron',85,89,43,'cut'],
- [70,87,77,90,'Ballistic vest',65,87,26,'shot'],
+ [70,87,77,90,'Plate carrier',65,87,26,'cut'],
  [96,57,76,77,'Riveted mail',75,89,27,'cut'],
- [66,91,56,93,'Leather scales',64,84,52,'pierce'],
+ [66,91,56,93,'Leather scales',64,84,52,'cut'],
  [94,49,91,81,'Padded mail',96,97,65,'cut'],
  [81,67,89,86,'Segmented iron',84,97,38,'pierce'],
  [86,96,25,82,'Rawhide',7,22,33,'pierce'],
@@ -137,9 +137,9 @@ const fighterRatings=[
 const rangeLoadouts=[
  ['Javelin','spear',20,13,20,905,27,202,95],
  ['Iron dart','dart',13,8,14,716,30,128,74],
- ['Aimed shot','bullet',21,11,20,1200,51,216,4],
+ ['Assault rifle','bullet',21,11,20,1200,51,216,4],
  ['Throwing axe','axe',22,16,23,766,21,243,146],
- ['Flight arrow','arrow',15,12,14,1180,39,136,44],
+ ['Light javelin','spear',15,9,14,765,27,201,98],
  ['War javelin','spear',23,14,22,887,26,215,105],
  ['Pilum','spear',21,15,23,832,24,238,116],
  ['Isijula','spear',16,12,16,939,29,168,89],
@@ -152,16 +152,16 @@ const rangeLoadouts=[
  ['Flying dart','dart',15,10,16,799,33,152,66],
  ['Flint pistol','bullet',23,16,24,1002,45,295,20],
  ['Pistol shot','bullet',22,15,21,1066,48,271,16],
- ['Heavy arrow','arrow',21,17,22,1190,37,195,62],
+ ['Throwing spear','spear',21,13,22,897,27,202,88],
  ['Thrown blade','knife',14,11,14,762,33,146,99],
  ['Hunting spear','spear',17,12,17,914,27,173,97]
 ]
 const tacticalNotes=[
  'Block a strike, then tap A for a stronger shield check.',
  'Parry, then answer with D for a decisive draw cut.',
- 'Stay inside 300 units to keep the carbine at full power.',
+ 'Use D for a quick knife cut. E fires a single rifle round.',
  'Hit guard with D to drain extra stamina with the axe.',
- 'Back away before firing D for a stronger parting shot.',
+ 'Dash into D for a stronger saber cut.',
  'Your padded mail softens one strike as F winds up.',
  'Throw E at a guarded rival. The pilum punishes shields.',
  'Dash into S for a stronger close knee strike.',
@@ -174,7 +174,7 @@ const tacticalNotes=[
  'Parry and tap A for a stronger close counter.',
  'A dash into D adds force to the short blade.',
  'Time D at the tip of the rapier, especially after a parry.',
- 'Fire E from beyond 400 units for more armor penetration.',
+ 'Land D near the end of your spear for extra damage.',
  'Catch the rival at the outer edge of D to maximize its sweep.',
  'Keep moving forward. Combo finishers hit harder on the run.'
 ]
@@ -185,7 +185,7 @@ for(const s of styles){
  s.normals.a.type='blunt'
  s.normals.s.type=s.id===13||s.id===14?type:'blunt'
  s.normals.d.type=type
- // Both the longbow grip and naginata butt can deliver a forceful short
+ // Both the shield rim and naginata butt can deliver a forceful short
  // strike. These provide an option when a longer weapon is crowded.
  if(s.id===17){s.normals.s.damage+=2;s.normals.a.damage++}
  if(s.id===18)s.normals.a.damage++

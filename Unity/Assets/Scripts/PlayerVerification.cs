@@ -11,14 +11,67 @@ namespace Gladiators
         // renderer itself, independently of Unity's joint and matrix decoder.
         internal float CheckReference(string file){
             // Check the original decoder before the new carbine, boot and fabric passes.
+            // The armory now plays a live guard. The binary fixture stores
+            // the unlayered clip, so release its springs and sole anchors first.
+            BeginRound();
             sourcePose=true;
             try{return CheckSource(file);}finally{sourcePose=false;}
         }
+        // Visit the actual pre-fight loop and its wrap at 60 Hz. Probe the
+        // sleeve center used by ShapeLimbs, not only the much steadier handle.
+        internal bool IndependentAttack=>lastTrack==clip+Tracks;
+#if UNITY_EDITOR
+        internal void ProbeHands(int track,float phase,float dt){
+            Sample(track,phase,dt);PositionBody(dt);time+=dt;
+        }
+#endif
+        internal bool CheckReadyArms(){
+            float bakedPeak=0,cleanPeak=0,peak=0,wrist=0,bounce=0;
+            const float dt=1f/60;
+            var last=new Vector3[4];var velocity=new Vector3[2];
+            foreach(int track in new[]{0,14}){
+                BeginRound();
+                int span=Ticks(track),index=track+(capture?0:Tracks);
+                var clean=RestingTrack(index);
+                var original=tracks[index];
+                int elbow=sectionOffset+66*12+5+9*12;
+                float Step(short[] data,int offset){
+                    int prev=offset-frame.Length;
+                    return new Vector3(data[offset]-data[prev],data[offset+1]-data[prev+1],data[offset+2]-data[prev+2]).magnitude/8192;
+                }
+                for(int t=1;t<=span;t++)for(int side=0;side<2;side++){
+                    int indexOfPoint=t*frame.Length+elbow+120*side;
+                    bakedPeak=Mathf.Max(bakedPeak,Step(original,indexOfPoint));
+                    cleanPeak=Mathf.Max(cleanPeak,Step(clean,indexOfPoint));
+                }
+                for(int tick=-66;tick<Mathf.Max(span+2,Mathf.CeilToInt(cut.period/dt));tick++){
+                    Drive(standby,0,dt);
+                    Sample(track,Mathf.Repeat((float)tick/span,1),dt);
+                    PositionBody(dt);SeatKnife();
+                    for(int side=0;side<2;side++){
+                        var center=V(elbow+120*side);
+                        // The sleeve exporter lists right, then left.
+                        var point=side==0?rightArm.MultiplyPoint3x4(center)+rBend:leftArm.MultiplyPoint3x4(center)+lBend;
+                        Vector3 grip=pose[bones+1-side].GetColumn(3);
+                        var step=point-last[side];
+                        if(tick>=0){
+                            peak=Mathf.Max(peak,step.magnitude);
+                            bounce=Mathf.Max(bounce,(step-velocity[side]).magnitude);
+                            wrist=Mathf.Max(wrist,(grip-last[2+side]).magnitude);
+                        }
+                        velocity[side]=step;last[side]=point;last[2+side]=grip;
+                    }
+                }
+            }
+            Debug.Log($"READY {fighter.id} source={1000*bakedPeak:F2} loop={1000*cleanPeak:F2} elbow={1000*peak:F2} change={1000*bounce:F2} hand={1000*wrist:F2}");
+            BeginRound();
+            return cleanPeak<.008f&&peak<.02f&&bounce<.013f&&wrist<.024f;
+        }
         internal bool CheckGarment(){
             if(fabric.Count==0)return false;
-            for(int j=0;j<Columns;j++)if(drape[j]!=Vector3.zero)return false;
+            for(int j=0;j<Columns;j++)if(drape[j]!=Vector3.zero||drape[j+Sheet]!=Vector3.zero)return false;
             for(int j=Columns;j<drape.Length;j++)
-                if(!((drape[j]-drape[j-Columns]).sqrMagnitude<.0311f*.0311f))return false;
+                if(j/Columns!=Rows&&!((drape[j]-drape[j-Columns]).sqrMagnitude<.0311f*.0311f))return false;
             return true;
         }
 #if UNITY_EDITOR
@@ -54,7 +107,7 @@ namespace Gladiators
                         writer.Write((sbyte)Mathf.Clamp(Mathf.RoundToInt(v[k]*(k==2?-scale:scale)),-127,127));
                 }
                 Pack(n,127);Pack(delta,8000);Pack(tilt,128);
-                foreach(int index in refined.triangles)writer.Write(index);
+                foreach(int index in detailIndex)writer.Write(index);
             }
         }
 #endif
@@ -88,6 +141,7 @@ namespace Gladiators
             RelaxFabric(1);clothSway=default;lastSpeed=flow=0;
         }
         internal Vector3 GripCenter=>pose[bones+2].MultiplyPoint3x4(new Vector3(0,.04f,-.15f));
+        internal bool RifleDrawn => gear.RifleActive;
         internal int RailIntersections(){
             int count=0;
             var inv=pose[bones+2].inverse;
@@ -134,28 +188,70 @@ namespace Gladiators
 #if UNITY_EDITOR
         const string VerifyKey="Gladiators.VerifyNextPlay";
         [UnityEditor.MenuItem("Gladiators/Verify arena and fighters")]
-        static void VerifyInEditor(){
+        static void VerifyInEditor()=>QueueVerification(-1);
+        [UnityEditor.MenuItem("Gladiators/Verify SEAL loadout")]
+        static void VerifySeal()=>QueueVerification(2);
+        [UnityEditor.MenuItem("Gladiators/Review HD roster")]
+        static void ReviewHD()=>QueueVerification(-2);
+        [UnityEditor.MenuItem("Gladiators/Check two-handed weapons")]
+        static void CheckHilts()=>QueueVerification(-3);
+        static void QueueVerification(int only){
             if(UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)return;
+            UnityEditor.SessionState.SetInt(VerifyKey+".fighter",only);
             UnityEditor.SessionState.SetBool(VerifyKey,true);
             UnityEditor.EditorApplication.EnterPlaymode();
         }
 #endif
+        System.Collections.IEnumerator PortraitProof(){
+            Application.runInBackground=true;fx.muted=true;
+            grade=3;ApplyQuality();
+            for(int i=0;i<38;i++)yield return null;
+            yield return new WaitForEndOfFrame();
+            var texture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+            texture.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);texture.Apply();
+            int bright=0;
+            for(int y=10;y<texture.height;y+=19)for(int x=10;x<texture.width;x+=19)
+                if(texture.GetPixel(x,y).maxColorComponent>.33f)bright++;
+            if(bright<30){Debug.LogError("Menu proof requires a windowed player with a readable back buffer.");Destroy(texture);Application.Quit(2);yield break;}
+            var folder=System.IO.Path.Combine(Application.dataPath,"..","Checks");
+            System.IO.Directory.CreateDirectory(folder);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"FighterSelect.png"),texture.EncodeToPNG());
+            Debug.Log("COURT "+texture.width+"x"+texture.height);
+            Destroy(texture);Application.Quit(0);
+        }
+        int verifyFighter=-1;
         void Start(){
 #if UNITY_EDITOR
+            if(UnityEditor.SessionState.GetBool(PhotographKey,false)){
+                UnityEditor.SessionState.EraseBool(PhotographKey);
+                verifying=true;Application.runInBackground=true;
+                StartCoroutine(Photograph());return;
+            }
             if(UnityEditor.SessionState.GetBool(ReplayKey,false)){
                 UnityEditor.SessionState.EraseBool(ReplayKey);
                 verifying=true;Application.runInBackground=true;
-                StartCoroutine(RecordReplay());return;
+                StartCoroutine(UnityEditor.SessionState.GetBool(SpartanKey,false)?SpartanStudy():RecordReplay());return;
             }
             if(!UnityEditor.SessionState.GetBool(VerifyKey,false))return;
             UnityEditor.SessionState.EraseBool(VerifyKey);
+            verifyFighter=UnityEditor.SessionState.GetInt(VerifyKey+".fighter",-1);
+            UnityEditor.SessionState.EraseInt(VerifyKey+".fighter");
 #else
-            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-gladiatorsVerify")<0)return;
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-courtStill")>=0){StartCoroutine(PortraitProof());return;}
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-wardrobeStudy")>=0)verifyFighter=-15;
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-testRoster")>=0)verifyFighter=-4;
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-gripStudy")>=0)verifyFighter=-15;
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-checkAnatomy")>=0)verifyFighter=-14;
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-gladiatorsVerify")<0)return;
 #endif
             verifying=true;
             Application.runInBackground=true;
             Application.logMessageReceived+=Fault;
             fx.muted=true;
+            if(verifyFighter>=-15&&verifyFighter<=-4){StartCoroutine(RosterTrial());return;}
+#if UNITY_EDITOR
+            if(verifyFighter==-3){StartCoroutine(VerifyHilts());return;}
+#endif
             StartCoroutine(Verify());
         }
         void Fault(string message,string trace,LogType type){
@@ -192,6 +288,8 @@ namespace Gladiators
             }
         }
         void CaptureWarrior(int id){
+            string captureDir=Path.GetFullPath(Path.Combine(Application.dataPath,verifyFighter==-2?"../Logs/HD":"../Logs"));
+            Directory.CreateDirectory(captureDir);
             if(!proof)proof=new Texture2D(5*Tile,4*Tile,TextureFormat.RGB24,false);
             var old=RenderTexture.active;
             var full=RenderTexture.GetTemporary(2*Tile,2*Tile,24,RenderTextureFormat.ARGB32);
@@ -210,7 +308,7 @@ namespace Gladiators
                     RenderTexture.active=full;
                     var portrait=new Texture2D(2*Tile,2*Tile,TextureFormat.RGB24,false);
                     portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
-                    File.WriteAllBytes(Path.Combine(Application.dataPath,"../Logs/Portrait-"+id+".jpg"),portrait.EncodeToJPG(97));
+                    File.WriteAllBytes(Path.Combine(captureDir,"Portrait-"+id+".jpg"),portrait.EncodeToJPG(97));
                     // Check the silhouette with side light on both sides.
                     for(int side=-1;side<=1;side+=2){
                         angle=side*61;studio=side<0?0:2;
@@ -219,28 +317,29 @@ namespace Gladiators
                         eye.Render();
                         RenderTexture.active=full;
                         portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
-                        File.WriteAllBytes(Path.Combine(Application.dataPath,$"../Logs/Profile-{id}-{side}.jpg"),portrait.EncodeToJPG(93));
+                        File.WriteAllBytes(Path.Combine(captureDir,$"Profile-{id}-{side}.jpg"),portrait.EncodeToJPG(93));
                     }
                     hideGear=false;
+                    for(int warm=0;warm<22;warm++)Present(Tick);
                     foreach(int view in new[]{-1,1}){
                         angle=view*43;zoom=0;Present(Tick);
                         eye.targetTexture=full;eye.aspect=1;eye.orthographicSize=1.155f;
                         eye.Render();RenderTexture.active=full;
                         portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
-                        File.WriteAllBytes(Path.Combine(Application.dataPath,$"../Logs/Kit-{id}-{view}.jpg"),portrait.EncodeToJPG(96));
+                        File.WriteAllBytes(Path.Combine(captureDir,$"Kit-{id}-{view}.jpg"),portrait.EncodeToJPG(96));
                     }
                     if(id==2){
                         for(int pose=0;pose<3;pose++){
                             angle=pose==2?-16:38;
                             zoom=1;Present(Tick);
-                            left.Animate(pose==0?0:6,pose==0?0:.44f,1,0);
+                            left.Animate(pose==0?6:7,pose==0?10f/26:21f/41,1,0);
                             var aim=left.root.TransformPoint((Vector3)left.GripCenter);
                             var cameraPosition=eye.transform.position;
                             eye.transform.position=new Vector3(aim.x,aim.y,cameraPosition.z);
                             eye.orthographicSize=.44f;
                             eye.Render();RenderTexture.active=full;
                             portrait.ReadPixels(new Rect(0,0,2*Tile,2*Tile),0,0,false);
-                            File.WriteAllBytes(Path.Combine(Application.dataPath,$"../Logs/Carbine-{pose}.jpg"),portrait.EncodeToJPG(98));
+                            File.WriteAllBytes(Path.Combine(captureDir,$"Carbine-{pose}.jpg"),portrait.EncodeToJPG(98));
                             eye.transform.position=cameraPosition;
                         }
                     }
@@ -253,7 +352,7 @@ namespace Gladiators
                     proof.Apply(false);
                     var dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
                     Directory.CreateDirectory(dir);
-                    File.WriteAllBytes(Path.Combine(dir,"Warriors.jpg"),proof.EncodeToJPG(94));
+                    File.WriteAllBytes(Path.Combine(captureDir,"Warriors.jpg"),proof.EncodeToJPG(94));
                     Destroy(proof);
                 }
             }finally{
@@ -291,7 +390,7 @@ namespace Gladiators
             return varied&&prior==span;
         }
         void VerifyTechnique(int id){
-            float accelerationSum=0,slide=0,path=0;
+            float accelerationSum=0,slide=0,path=0,wristSum=0,peakWrist=0,originalSum=0;
             int samples=0,plants=0;
             foreach(int track in new[]{4,5,6,7,8,12,13}){
                 left.BeginRound();
@@ -302,12 +401,17 @@ namespace Gladiators
                 Vector3 previous=Vector3.zero,firstTip=Vector3.zero;
                 float travel=0;
                 Vector3 priorDelta=Vector3.zero,tip=Vector3.zero;
-                Vector3[] feet=new Vector3[2];
+                Vector3[] feet=new Vector3[2],wrists=new Vector3[2],vel=new Vector3[2],oldWrist=new Vector3[2],oldVel=new Vector3[2];
                 for(int tick=0;tick<=span;tick++){
                     float phase=StrikeAge(left.fighter,track,tick,span)/span;
                     left.Drive(demonstrator,tick,Tick);
                     left.Animate(track,phase,Tick,0);
-                    if(id==2){
+#if UNITY_EDITOR
+                    if(id==0)left.AuditHoplite(track,tick);
+#endif
+                    if(tick==0)Check(left.IndependentAttack,"Independent attack "+id+"/"+track);
+                    if(id==2)Check(left.RifleDrawn==(track==7),"SEAL loadout "+track+"/"+tick);
+                    if(id==2&&track==7){
                         Check(left.WristError<.0002f,"Carbine wrist "+track+"/"+tick);
                         Check(left.RailIntersections()==0,"Sleeve in handguard "+track+"/"+tick);
                     }
@@ -325,6 +429,14 @@ namespace Gladiators
                         samples++;
                     }
                     for(int foot=0;foot<2;foot++){
+                        var grip=left.solvedGrip[foot];
+                        var raw=left.rawGrip[foot];
+                        var rawStep=raw-oldWrist[foot];
+                        if(tick>1)originalSum+=(rawStep-oldVel[foot]).sqrMagnitude;
+                        oldWrist[foot]=raw;oldVel[foot]=rawStep;
+                        var step=grip-wrists[foot];
+                        if(tick>1){wristSum+=(step-vel[foot]).sqrMagnitude;peakWrist=Mathf.Max(peakWrist,step.magnitude);}
+                        wrists[foot]=grip;vel[foot]=step;
                         var now=left.Sole(foot);
                         if(tick>0&&now.y<.022f&&feet[foot].y<.022f){
                             slide+=Mathf.Abs(now.x-feet[foot].x);plants++;
@@ -345,6 +457,8 @@ namespace Gladiators
             // not a measure of historical accuracy or frame rate.
             Check(Mathf.Sqrt(accelerationSum/samples)<.035f,"Head continuity "+id);
             Check(slide/plants<.0045f,"Low foot travel "+id);
+            Check(peakWrist<.30f&&Mathf.Sqrt(wristSum/(2*samples))<.036f,"Wrist continuity "+id);
+            Debug.Log($"GRIP {id} source={1000*Mathf.Sqrt(originalSum/(2*samples)):F2} delta={1000*Mathf.Sqrt(wristSum/(2*samples)):F2} peak={1000*peakWrist:F2}");
             Debug.Log($"MOTION {id} headDelta={1000*Mathf.Sqrt(accelerationSum/samples):F3} slide={1000*slide/plants:F3} travel={path:F3} planted={plants}");
             demoAge=-1;
             left.BeginRound();
@@ -462,13 +576,76 @@ namespace Gladiators
             tired.Step(new InputFrame{a=true,attackAxis=1},default);
             Check(tired.left.attack?.step==0,"Low guard fallback "+id);
         }
+#if UNITY_EDITOR
+        // Fast movement regression using the same seven attacks and final
+        // grip transforms as the Windows suite. Skip the per-frame skinning work.
+        IEnumerator VerifyHilts(){
+            foreach(int id in new[]{1,5,11,13,18}){
+                armory=true;Select(id,false);
+                float sum=0,peak=0;int samples=0;
+                foreach(int track in new[]{4,5,6,7,8,12,13}){
+                    left.BeginRound();
+                    Demo(track,track<12?0:left.fighter.combos[track-12].keys.Length-1);
+                    int span=left.Ticks(track);
+                    var p=new Vector3[2];var v=new Vector3[2];
+                    for(int tick=0;tick<=span;tick++){
+                        left.Drive(demonstrator,tick,Tick);
+                        left.ProbeHands(track,StrikeAge(left.fighter,track,tick,span)/span,Tick);
+                        for(int j=0;j<2;j++){
+                            var now=left.solvedGrip[j];
+                            var step=now-p[j];
+                            if(tick>1){
+                                sum+=(step-v[j]).sqrMagnitude;
+                                peak=Mathf.Max(peak,step.magnitude);samples++;
+                            }
+                            p[j]=now;v[j]=step;
+                        }
+                    }
+                }
+                float rms=Mathf.Sqrt(sum/samples);
+                Check(rms<.036f&&peak<.30f,"Two-handed motion "+id);
+                Debug.Log($"HILT {id} delta={1000*rms:F2} peak={1000*peak:F2}");
+                yield return null;
+            }
+            Application.logMessageReceived-=Fault;
+            Debug.Log("GLADIATORS_HILT_COMPLETE errors="+faults);
+            if(Application.isBatchMode)UnityEditor.EditorApplication.Exit(faults==0?0:1);
+            else UnityEditor.EditorApplication.ExitPlaymode();
+        }
+#endif
         IEnumerator Verify(){
             high=true;
             var references=Path.GetFullPath(Path.Combine(Application.dataPath,
                 Application.isEditor?"../Logs/WindowsReference":"../../../Logs/WindowsReference"));
             bool comparePoses=Directory.Exists(references);
             Debug.Log("GLADIATORS_VERIFY_START reference="+comparePoses);
-            foreach(var name in new[]{"Forge","Sculpt","Lamellar","Fibres","Armaments","Pigment","Mantle","Guardian","WetFloor","ArenaPlate","Sparks"}){
+            var profileNames=new System.Collections.Generic.HashSet<string>();
+            for(int i=0;i<roster.fighters.Length;i++){
+                int selected=player;
+                player=i;
+                Action(KeyCode.P);
+                Check(Browse()&&history==0&&account.id==i&&account.title==roster.fighters[i].title,"Profile opening "+i);
+                Check(profileNames.Add(account.title)&&account.period.Length>4&&account.chapters.Length==(i<20?24:Bloodlines.Page(roster.fighters[i].number)==9?18:10),"Distinct profile "+i);
+                for(int page=0;page<account.chapters.Length;page++){
+                    ReadPage(page);
+                    var c=account.chapters[page];
+                    Check(history==page&&c.title.Length>2&&c.section.Length>4&&c.body.Length>=(i<20?195:70)&&c.notes.Length>12,
+                        "Incomplete fighter profile "+i+" chapter "+(page+1));
+                }
+                Debug.Log("PROFILE_OK "+i+" "+account.title+" chapters="+account.chapters.Length);
+                Action(KeyCode.RightBracket);
+                Check(Browse()&&history==0&&account.id==Relative(i,1),"Next profile "+i);
+                Action(KeyCode.LeftBracket);
+                Check(Browse()&&history==0&&account.id==i&&player==i,"Return to profile "+i);
+                Action(KeyCode.Escape);
+                Check(Browse()&&history==-1,"Close profile "+i);
+                click=KeyCode.None;
+                player=selected;
+            }
+            Debug.Log("PROFILES_COMPLETE fighters="+profileNames.Count);
+
+
+            foreach(var name in new[]{"Hoplite","AthleteSkin","Dermis","Wardrobe","BootLeather","Forge","Sculpt","Lamellar","Fibres","Armaments","Pigment","Mantle","Guardian","WetFloor","ArenaPlate","Sparks"}){
                 if(name=="Sculpt"&&!SystemInfo.supportsTessellationShaders)continue;
                 var shader=Resources.Load<Shader>(name);
                 Check(shader&&shader.isSupported,name);
@@ -477,22 +654,89 @@ namespace Gladiators
 #endif
             }
             for(int i=0;i<20;i++){
+                if(verifyFighter>=0&&i!=verifyFighter)continue;
                 armory=true;Select(i,false);
                 if(i<4){arena=i;LoadArena();}
                 float deadline=Time.realtimeSinceStartup+35;
                 while(!left.FullMaps&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
                 Check(left.FullMaps,"Full maps for "+i);
+                if(i==4||i==17){
+                    var kit=roster.fighters[i];
+                    Check(!kit.ranged&&kit.normals.d.range<250&&kit.special.reach<260&&kit.cpu.space<200&&kit.distance.kind=="spear"&&left.Gear.HasShield,"Melee loadout "+i);
+                    Debug.Log("MELEE_OK "+kit.title+" / "+kit.prop+" / "+kit.specialName);
+                }
 #if UNITY_EDITOR
                 left.ExportShell();
+                if(verifyFighter==-2)left.ExportClothes();
                 CaptureWarrior(i);
 #endif
                 Check(left.Refined&&left.AddedVertices>0&&left.DrawFaces>=4*left.OriginalFaces&&left.Projected>100,"Topology "+i);
                 Check(left.FoldRemainder==0,"Folded projection "+i);
                 Debug.Log($"PROJECTION {i} risks={left.FoldRepairs} remaining={left.FoldRemainder}");
                 Debug.Log($"SHELL {i} projected={left.Projected} core={left.ScanCore}");
-                Debug.Log($"SURFACE {i} extra={left.AddedVertices} source={left.OriginalFaces} drawn={left.DrawFaces} facial={left.Contours} closed={left.PatchedLoops}");
+                Debug.Log($"SURFACE {i} extra={left.AddedVertices} source={left.OriginalFaces} drawn={left.DrawnBodyFaces} culled={left.CoveredFaces} facial={left.Contours} closed={left.PatchedLoops}");
+                Check(left.DressedOK(),"Tailoring "+i);
+                float rearYaw=left.SoleAngle(0),frontYaw=left.SoleAngle(1);
+                Debug.Log($"SOLE {i} rear={rearYaw:F2} front={frontYaw:F2}");
+                Check(Mathf.Abs(rearYaw)<50&&Mathf.Abs(frontYaw)<28,"Sole direction "+i);
+                Check(left.SleeveFaces>0&&(i==7?left.BootFaces==0:left.BootFaces>0),"Covered regions "+i);
+                if(i==0)Check(left.CheckSpartanRig(),"Spartan final joint continuity");
+                Check(left.CheckReadyArms(),"Pre-fight arm continuity "+i);
+                Debug.Log($"DRESS {i} vertices={left.TailoredCount} boot={left.BootFaces} cuff={left.SleeveFaces}");
                 Check(left.SurfaceReady,"Surface channels "+i);
                 if(SystemInfo.supportsTessellationShaders)Check(left.Curved,"Curved surface "+i);
+                if(verifyFighter==-2){
+                    left.TestStride();
+                    left.BeginRound();
+                    var driver=new Duel(left.fighter,left.fighter,71).left;
+                    float worst=0,small=10,big=0,shoeMin=0;
+                    Check(i==7?left.ShoeVertices==0:left.ShoeVertices>=800,"Footwear geometry "+i);
+                    foreach(int motion in new[]{0,1,2,5,6,8}){
+                        int count=motion==1?12:5;
+                        for(int t=0;t<=count;t++){
+                            driver.clip=motion;driver.blocking=motion==2;
+                            left.stridePhase=motion==1?(float)t/count:0;
+                            driver.vx=motion==1?left.fighter.speed:0;
+                            left.Drive(driver,0,Tick);
+                            left.Animate(motion,(float)t/count,Tick,0);
+                            Check(left.ValidPose(),"HD pose "+i+"/"+motion);
+                            shoeMin=Mathf.Min(shoeMin,left.ShoeLow);
+                            if(i==2)Check(left.KnifeAngle>=52&&left.KnifeAngle<=108,"Knife wrist "+motion);
+                            for(int foot=0;foot<2;foot++){
+                                float contact=left.ContactWidth(foot);
+                                small=Mathf.Min(small,contact);big=Mathf.Max(big,contact);
+                                worst=Mathf.Min(worst,left.Sole(foot).y);
+                            }
+                        }
+                    }
+                    left.BeginRound();
+                    var probe=new Duel(left.fighter,left.fighter,71);
+                    float peakY=0;
+                    for(int t=0;t<74;t++){
+                        probe.Step(new InputFrame{right=t<12,jump=t==17},default);
+                        var p=probe.left;
+                        peakY=Mathf.Max(peakY,p.y);
+                        left.floorY=p.y*DrawScale;
+                        left.stridePhase=p.clip==1?p.phase:0;
+                        left.jumpPhase=p.clip==3?p.phase:0;
+                        left.Drive(p,0,Tick);
+                        left.Animate(p.clip,p.phase,Tick,0);
+                        Check(left.ValidPose()&&left.CheckGarment()&&left.DressedOK()&&left.MantleReady(),"Flight rig "+i+"/"+t);
+                    }
+                    Check(peakY>.2f&&probe.left.y==0,"Flight and landing "+i);
+                    Debug.Log($"FLIGHT {i} height={peakY:F3}");
+                    left.floorY=left.jumpPhase=0;left.BeginRound();
+                    Debug.Log($"FITTING {i} vertices={left.ShoeVertices} sole={shoeMin*1000:F1}mm");
+                    Check(shoeMin>-.005f,"Replacement shoe below ground "+i);
+                    Debug.Log($"HD_ROSTER {i} ground={worst*1000:F1}mm projected={small:F3}..{big:F3}");
+                    Check(worst>-.005f,"Ground penetration "+i);
+                    Check(small>.10f&&big<.40f,"Foot projection "+i);
+                    yield return null;
+                    armory=false;
+                    Choose();
+                    if(i%4==3)yield return Resources.UnloadUnusedAssets();
+                    continue;
+                }
                 if(comparePoses){
                     Check(left.CheckReference(Path.Combine(references,i+".bin"))<10,"Windows pose drift "+i);
                 }
@@ -590,7 +834,7 @@ namespace Gladiators
             }
             Check(Ended&&wins==2&&round==2,"First to two");
             yield return null;
-            Debug.Log("GLADIATORS_VERIFY_COMPLETE errors="+faults);
+            Debug.Log((verifyFighter==-2?"GLADIATORS_HD_COMPLETE":verifyFighter<0?"GLADIATORS_VERIFY_COMPLETE":"GLADIATORS_LOADOUT_COMPLETE "+verifyFighter)+" errors="+faults);
             Application.logMessageReceived-=Fault;
 #if UNITY_EDITOR
             if(Application.isBatchMode)UnityEditor.EditorApplication.Exit(faults==0?0:1);

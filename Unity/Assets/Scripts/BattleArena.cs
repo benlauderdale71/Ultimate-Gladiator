@@ -57,6 +57,7 @@ namespace Gladiators
             }
         }
         LastPose priorL,priorR;
+        bool distant;
         float Alpha=>Mathf.Clamp01(accumulator/Tick);
         float VisualX(LastPose p)=>Mathf.Lerp(p.oldShown,p.shown,Alpha);
         float PositionX(float x)=>ScreenX(x,VisualX(priorL),VisualX(priorR),illustrated);
@@ -91,7 +92,9 @@ namespace Gladiators
             projection=PositionX;
             overlapFighters=SystemInfo.processorCount>=4;
             roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
-            if (roster.fighters.Length!=20) throw new System.IO.InvalidDataException("Expected twenty fighters");
+            book=Bloodlines.Load(roster);
+            classic=new bool[roster.fighters.Length];
+            sheet=Bloodlines.Page(roster.fighters[player].number);
             eye=Make("Ring camera").gameObject.AddComponent<Camera>();
             eye.tag="MainCamera";
             eye.orthographic=true;
@@ -124,18 +127,39 @@ namespace Gladiators
             Choose();
             Present(0);
         }
+        // RGB is the light falling on the fighter. Alpha is relative intensity.
+        static readonly Color[] VenueLight={
+            new Color(1,.91f,.78f,1.06f),new Color(1,.92f,.84f,1.04f),
+            new Color(1,.74f,.61f,1),new Color(.78f,.87f,1,.96f),
+            new Color(1,.79f,.52f,1.10f),new Color(1,.98f,.91f,1.06f),
+            new Color(.80f,.94f,1,.91f),new Color(.69f,.83f,1,.89f),
+            new Color(.92f,.94f,1,1),new Color(1,.68f,.39f,1.02f),
+            new Color(.88f,.96f,1,.98f),new Color(1,.80f,.62f,.97f),
+            new Color(.86f,.99f,.96f,1),new Color(1,.84f,.63f,1.08f)
+        };
+        void CycleVenue(int step){
+            int count=ArenaHud.Stages.Length;
+            arena=(arena+step+count)%count;
+            LoadArena();
+        }
         void LoadArena()
         {
+            var source=Resources.Load<TextAsset>("Arenas/"+arena);
+            if(!source)throw new System.IO.InvalidDataException("Missing venue "+ArenaHud.Stages[arena]);
+            var plateMap=new Texture2D(2,2,TextureFormat.RGB24,true);
+            if(!plateMap.LoadImage(source.bytes,true))throw new System.IO.InvalidDataException("Stage photo "+arena);
+            Resources.UnloadAsset(source);
             if(photo!=null)Destroy(photo);
-            photo=new Texture2D(2,2,TextureFormat.RGB24,true);
-            photo.LoadImage(Resources.Load<TextAsset>("Arenas/"+arena).bytes,true);
+            photo=plateMap;
+            photo.anisoLevel=12;
+            photo.filterMode=FilterMode.Trilinear;
             photo.wrapMode=TextureWrapMode.Clamp;
             backdrop.mainTexture=photo;
             fx.Venue(arena,photo);
         }
         void Choose()
         {
-            duel=null; paused=practice=dummyGuard=slow=false;
+            watched=null;duel=null; paused=practice=dummyGuard=slow=false;
             fx.Reset();demoAge=-1;intro=result=0;Readout="";
             input=default(InputFrame); accumulator=0;
             if(left==null || left.fighter.id!=player) {
@@ -149,14 +173,21 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
         }
-        void StartMatch(bool drill,bool first=true)
+        internal MatchTrials watched;
+        internal void WatchMatch(){
+            watched=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
+            StartMatch(false,true,true);
+        }
+        void StartMatch(bool drill,bool first=true,bool watch=false)
         {
             if(first){round=1;wins=losses=0;dummyGuard=slow=false;Readout="";}
             armory=false;practice=drill;fx.Reset();
-            duel=new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill};
+            if(first&&!watch)watched=null;
+            duel=watched!=null?MatchTrials.Open(roster.fighters[player],roster.fighters[cpu],watched.replaySeed+round-1):
+                new Duel(roster.fighters[player],roster.fighters[cpu]){training=drill};
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
-            priorL=priorR=default;
+            priorL=priorR=default;distant=false;
             priorL.Reset(duel.left);priorR.Reset(duel.right);
             stopped=false;
             if(drill)duel.left.energy=100;
@@ -181,6 +212,10 @@ namespace Gladiators
             priorL.Save(duel.left);priorR.Save(duel.right);
             stopped=duel.freeze>0&&!duel.finished;
             StepDuel();
+            AdvancePresentation();
+        }
+        void AdvancePresentation(){
+            distant=duel.right.x-duel.left.x>(distant?2.42f:2.68f);
             if(!stopped){
                 priorL.Advance(duel.left);priorR.Advance(duel.right);
                 // Project the endpoints before stepping the gait. The spacing
@@ -208,6 +243,7 @@ namespace Gladiators
                 input.guard|=Input.GetKey(KeyCode.DownArrow);
             }
             if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
+            else if(watched!=null)duel.Spectate();
             else duel.Step(input);
             input=default;
             if(duel.finished){
@@ -218,7 +254,7 @@ namespace Gladiators
         void Sound(Combatant p,float distance){
             if(duel.freeze>0)return;
             var model=p==duel.left?left:right;
-            fx.ActionSound(p,p==duel.left?0:1,model.WalkMetres,model.root.position.x,distance);
+            fx.ActionSound(p,p==duel.left?0:1,model.WalkMetres,model.root.position.x,distance,model);
             if(p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
         }
         void OnApplicationFocus(bool focused)
@@ -228,6 +264,7 @@ namespace Gladiators
         void Present(float dt)
         {
             bool menu=duel==null;
+            if(uhd)eye.aspect=(float)Screen.width/Mathf.Max(1,Screen.height);
             float aspect=eye.aspect;
             float x=0,y=.86f,halfH=Mathf.Max(1.69f,2.65f/aspect);
             if(!menu){
@@ -236,7 +273,11 @@ namespace Gladiators
                 halfH=Mathf.Max(1.59f,2.79f/aspect);
                 y=halfH*.695f;
             }
-            float offset=halfH*aspect*.421f;
+            // The gallery camera composes two live half-length portraits above the ranks.
+            // Armory, combat and the diagnostic body camera remain full length.
+            bool gallery=menu&&!armory&&!verifying;
+            if(gallery){halfH=.99f*Mathf.Max(1,1.77778f/aspect); y=2.105f-halfH;}
+            float offset=halfH*aspect*(gallery?.473f:.421f);
             right.root.gameObject.SetActive(!armory);
             shadowR.gameObject.SetActive(!armory);
             bool hitStop=!menu&&!duel.finished&&stopped;
@@ -251,9 +292,14 @@ namespace Gladiators
                 Vector3 face=left.root.TransformPoint(left.FaceCenter);
                 float crest=Mathf.Max(0,left.CrownHeight-.19f);
                 halfH=zoom==0?1.43f:zoom==1?.81f:.385f+crest*.54f;
+                if(left.ShowPortrait){
+                    face=left.PortraitCenter;
+                    halfH=zoom==0?1.235f:zoom==1?.61f:.263f;
+                }
                 halfH*=Mathf.Max(1,1.45f/aspect);
                 x=zoom==0?0:face.x*(zoom==1?.6f:1);
                 y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
+                if(left.ShowPortrait&&zoom!=0)y=face.y+(zoom==2?.014f:-.287f);
             }
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x,y,-7);
@@ -261,8 +307,8 @@ namespace Gladiators
             plate.localScale=new Vector3(48,24,1);
             plate.localPosition=new Vector3(0,0,4);
             // Keep the horizon pinned to the lane, including in portrait windows.
-            float unit=armory?3.13f:2*halfH;
-            backdrop.SetVector("_StageSize",new Vector4(unit*Mathf.Clamp(aspect,1.65f,1.92f),unit,menu&&!armory?.22f:.1525f,0));
+            float unit=armory?3.13f:gallery?2.89f:2*halfH;
+            backdrop.SetVector("_StageSize",new Vector4(unit*Mathf.Clamp(aspect,1.65f,1.92f),unit,gallery?.149f:menu&&!armory?.22f:.1525f,0));
             backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.54f,.54f,.57f):new Color(.90f,.90f,.94f));
             Shader.SetGlobalFloat("_ContactQuality",grade==2||reduced?0:1);
             Shader.SetGlobalFloat("_Preview",armory?1:0);
@@ -285,9 +331,19 @@ namespace Gladiators
             Vector3 key=armory?(studio==2?new Vector3(-.83f,.26f,-.35f):studio==1?new Vector3(-.73f,.54f,-.53f):new Vector3(.76f,.56f,-.58f)):
                 arena==1?new Vector3(-.48f,.81f,-.44f):arena==2?new Vector3(.74f,.69f,-.35f):
                 arena==3?new Vector3(-.74f,.84f,-.38f):new Vector3(.45f,.83f,-.43f);
+            if(!armory&&arena>=4){
+                bool west=arena==5||arena==6||arena==9||arena==10||arena==13||arena==14||arena==16;
+                float elevation=arena==6||arena==13?.39f:arena==4||arena==8?.87f:.69f;
+                key=new Vector3(west?.71f:-.71f,elevation,-.48f);
+                var sun=VenueLight[arena-4];
+                float flash=arena==11?Mathf.Pow(Mathf.Max(0,Mathf.Cos(clock*.79f)),180)*.31f:0;
+                Shader.SetGlobalVector("_FieldSun",new Vector4(sun.r,sun.g,sun.b,sun.a+flash));
+            }
+            Shader.SetGlobalVector("_FieldKey",new Vector4(key.x,key.y,-key.z,0));
             lamps[0].transform.rotation=Quaternion.LookRotation(-key);
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
-            lamps[0].shadowBias=.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.82f;
+            lamps[0].shadowCustomResolution=grade==3?4096:grade==1?3072:-1;
+            lamps[0].shadowBias=grade==3?.009f:.017f;lamps[0].shadowNormalBias=.12f;lamps[0].shadowStrength=.82f;
             floorPass.enabled=!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }
@@ -300,7 +356,9 @@ namespace Gladiators
                 if(!active)continue;
                 float weight=1-Mathf.SmoothStep(0,1,Mathf.Max(0,foot.y)/.21f);
                 shadow.localPosition=new Vector3(foot.x,-.004f,1.35f);
-                shadow.localScale=new Vector3(.49f*view.fighter.stature*weight,.058f*weight,1);
+                float span=view.ContactWidth(i);
+                shadow.localScale=new Vector3((span>0?span*1.58f:.49f)*view.fighter.stature*weight,
+                    (.044f+.024f*(1-weight))*weight,1);
             }
         }
         static int Cel(Combatant a){
@@ -345,18 +403,23 @@ namespace Gladiators
             if(age<=start||age>=end)return age;
             float t=(age-start)/(end-start);
             float weight=clip==7?.12f:clip==4?.18f:clip==5?.26f:combo?.38f:clip==8?.32f:.42f;
-            // Speed up near a contact without moving its simulation tick.
-            weight*=.5f+1.42f*FighterView.rhythm[fighter.id].pause;
+            // The captured hand paths already have pronounced acceleration.
+            // Leave a small individual tempo accent without skipping the release.
+            weight*=(combo||clip==7?.18f:.36f)*(.5f+1.42f*FighterView.rhythm[fighter.Rig].pause);
             float slope=(start>0?1-t:0)-(end<span?t:0);
             return age+weight*(end-start)*t*(1-t)*slope;
         }
         void Show(FighterView view,Transform shadow,int side,Combatant actor,float x,float dt)
         {
+            // A hit-stop frame has zero elapsed pose time. Re-solving against
+            // the raw capture here bypasses the grip follower and moves the
+            // hand while the rest of the character is still frozen.
+            if(actor!=null&&dt==0&&stopped&&view.ShowPortrait)return;
             var last=side==1?priorL:priorR;
             float height=actor==null?0:Mathf.Lerp(last.y,actor.y,Alpha)*DrawScale;
             if(actor!=null)x=PositionX(VisualX(last));
             float scale=view.fighter.stature;
-            view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory;
+            view.capture=capture;view.classic=classic[view.fighter.id];view.illustrated=illustrated&&!armory&&view.fighter.id<20&&view.fighter.id!=4&&view.fighter.id!=17;
             view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;
             view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
             view.gearHidden=armory&&hideGear;
@@ -365,24 +428,37 @@ namespace Gladiators
             view.velocity=actor==null?0:actor.vx*side*.16f;
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
             view.root.localPosition=new Vector3(x,height,0);
-            view.root.localScale=new Vector3(side*scale,scale,scale);
-            view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,armory?angle:view.illustrated?0:actor==null?side*Mathf.Clamp(angles[0,view.fighter.id]*Mathf.Rad2Deg,14,44):side*1.89f,0);
+            float girth=view.FieldModel?1:view.fighter.build>0?view.fighter.build:1;
+            // A reflection swaps the sword arm and shield arm, reverses thumb
+            // chirality and changes the winding of every triangle. Only flat
+            // illustrated sprites should ever be reflected. Turn a 3D body
+            // around its vertical axis, including its dressed grip sockets.
+            bool turn=side<0&&!view.illustrated;
+            view.root.localScale=new Vector3((view.illustrated?side:1)*scale*girth,scale,scale*girth);
+            float yaw=armory?angle:view.illustrated?0:actor==null?side*Mathf.Clamp(angles[0,view.fighter.Rig]*Mathf.Rad2Deg,14,44):side*1.89f;
+            if(actor==null&&!verifying&&!armory&&!view.illustrated){
+                view.root.localPosition+=Vector3.up*(1.691f-EyeLine(view));
+                yaw=side*PortraitYaw(view);
+            }
+            if(turn)yaw+=180;
+            view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,yaw,0);
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
                 if(actor.hp<=0&&!practice)clip=11;
                 else if(clip==9&&view.FoldOnHit&&!view.classic&&!view.illustrated)clip=0;
                 else if(actor.dash>0&&actor.attack==null&&actor.stun==0)clip=10;
                 else if(actor.attack?.finisher!=null)clip=actor.attack.finisher==actor.fighter.combos[0]?12:13;
-                else if(clip==0&&duel.right.x-duel.left.x>2.55f)clip=14;
+                else if(clip==0&&distant)clip=14;
             }
             if(armory)clip=demoAge>=0?demoClip:pose;
             float phase=Mathf.Repeat(fighterClock*60/view.Ticks(clip)+(side<0?.31f:0),1);
             if(armory&&demoAge>=0)PreviewPose(out clip,out phase);
             if(actor!=null){
                 float t=duel.freeze>0||last.clip!=actor.clip||actor.attack!=last.attack?1:Alpha;
-                if(clip==1){
+                if(clip==2)phase=Mathf.Lerp(last.clip==2?last.phase:0,actor.phase,t);
+                else if(clip==1){
                     float travel=last.travel;
-                    phase=Mathf.Repeat(last.stride-travel*(1-t),1);
+                    phase=view.StepTime(Mathf.Repeat(last.stride-travel*(1-t),1));
                 }else if(clip==10){
                     phase=(actor.fighter.dash-Mathf.Lerp(last.dash>0?last.dash:actor.dash,actor.dash,t)+1)/view.Ticks(10);
                 }else if(clip==11)phase=Mathf.Clamp01((105-result+Alpha)/view.Ticks(11));
@@ -413,7 +489,10 @@ namespace Gladiators
             // Use the displayed, distance-driven stride for the pelvis as well
             // as the soles. Actor phase runs on a different simulation clock.
             view.stridePhase=clip==1?phase:0;
-            view.Drive(preview?demonstrator:actor,preview?demoAge:actionAge,motionDt);
+            view.jumpPhase=clip==3?phase:0;
+            var driver=preview?demonstrator:actor;
+            if(driver==null&&clip==0)driver=view.Standby;
+            view.Drive(driver,preview?demoAge:actionAge,motionDt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);
                 phase=StrikeAge(view.fighter,clip,phase*span,span)/span;
@@ -425,6 +504,7 @@ namespace Gladiators
         void OnGUI(){if(roster!=null)ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);}
         void OnDestroy()
         {
+            CloseUhd();
             left?.Dispose();right?.Dispose();fx?.Dispose();ArenaHud.Release();
             Destroy(photo);Destroy(backdrop);Destroy(shade);
         }

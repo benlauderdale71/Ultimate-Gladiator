@@ -4,7 +4,7 @@ function makeGrasp10(H,g,id,j,P,build,surface){
  const {T,mat,ball,rod}=H,side=j?1:-1,pi=Math.PI,sin=Math.sin,cos=Math.cos
  const width=1+(build-1)*.6,gloved=[1,2,3,5,12].includes(id)
  const offFree=j&&![0,1,2,3,4,5,6,7,8,11,13,17,18].includes(id)
- const archer=[4,17].includes(id),draw=archer&&!j,shield=j&&[0,3,6,7,8].includes(id)
+ const archer=false,draw=archer&&!j,shield=j&&[0,3,4,6,7,8,17].includes(id)
  const R=draw?.009:offFree?.012:shield?.016:
   [19,18,21,19,19,17,17,19,17,19,17,18,17,17,18,17,15,19,17,17][id]*.001
  const wide=id===2&&j
@@ -56,7 +56,9 @@ function makeGrasp10(H,g,id,j,P,build,surface){
    const outside=cos(a),pad=rad*(1+.092*Math.max(0,-outside))
    const lift=.0018*joint+.0013*bell((v-.105)/.107)
    const tint=.89+.087*outside-.16*fold-.09*Math.abs(sin(a))**6+.043*joint
-   return [side*c*(X+r*.86+pad*outside+lift),y+rad*sin(a)+.0025*s*s-.0016*v,s*(Z+.86*r+pad*outside+lift),tint]
+   const reach=f===3?.86:f===2?.965:f===1?1.035:1
+   const tuck=(.0037*f-.0036)*v+.0015*s*s
+   return [side*c*(X+r*.86+pad*outside+lift-.0011*f*s*s),y+rad*sin(a)*(1-.09*fold)+tuck,s*(Z+.86*r+pad*outside+lift)*reach,tint]
   }
   skin(palm,27,14,(a,v)=>p(v,a),100+f)
   const kx=knuckle+side*.0028
@@ -64,9 +66,14 @@ function makeGrasp10(H,g,id,j,P,build,surface){
   if(gloved){
    const m=id===5||id===1?plate:dark
    ball(g,m,kx+side*.009,y,.003,.004,r*.94,.0124,9)
+   if(id===2){
+    const end=.011-.0013*f*f
+    ball(g,leather,side*(.039-.001*f),y,end,.0069,.0084,.0145-.0013*f,12)
+    for(let k=-1;k<=1;k++)rod(g,dark,[side*.045,y-.005,end+.004*k],[side*.045,y+.005,end+.004*k],.0009,.0009,6)
+   }
    for(let n=0;n<2;n++){
-    const q=.292+n*.31,t=angle(q),x=side*cos(t)*(X+r*1.94),z=sin(t)*(Z+r*1.94)
-    const guard=ball(g,id===5?plate:dark,x*.977,y+.0013,z*.977,.0023,r*.781,.007,9)
+    const q=.292+n*.31,t=angle(q),[x,h,z]=p(q,0)
+    const guard=ball(g,id===5?plate:dark,x*.977,h,z*.977,.0023,r*.781,.007,9)
     guard.rotation.y=-side*t;tag(guard,100+f)
    }
   }else{

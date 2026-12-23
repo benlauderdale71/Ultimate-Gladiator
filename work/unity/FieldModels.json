@@ -1,0 +1,2672 @@
+{
+  "geometry": "meshy-smart-topology-latest",
+  "texture": "meshy-7",
+  "rig": "mixamo",
+  "format": "glb",
+  "models": [
+    {
+      "number": 2,
+      "fighter": "Athenian Hoplite",
+      "asset": "Assets/StreamingAssets/Expansion/2.bytes",
+      "source": "work/Expansion/2.glb",
+      "tasks": [
+        {
+          "id": "01a29ce0-99cb-702d-8bca-702b1b963700",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce1-7689-7049-b74b-8dbee8d84d70",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce2-6a38-7514-8828-c493c91ccf00",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce2-e224-76de-8864-178a73181794",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "fighter": "Roman Gladiator",
+      "asset": "Assets/StreamingAssets/Expansion/4.bytes",
+      "source": "work/Expansion/4.glb",
+      "tasks": [
+        {
+          "id": "01a29ce0-b96a-768f-8cfc-c655da65e543",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce1-abd6-77b3-a536-f64e64a89f34",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce2-f718-7560-a402-1e9ae14a0d4c",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce3-7593-7730-b50c-b4c986b8cf5c",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "fighter": "Egyptian Medjay",
+      "asset": "Assets/StreamingAssets/Expansion/6.bytes",
+      "source": "work/Expansion/6.glb",
+      "tasks": [
+        {
+          "id": "01a29ddd-185d-71e3-a8b2-d0d14119b142",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddd-f0d9-7463-9bcc-c1b43608cc07",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dde-ceae-7600-a82c-c9b56f4ad831",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-2089-71ff-a90a-b9361ac55059",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "fighter": "Macedonian Phalangite",
+      "asset": "Assets/StreamingAssets/Expansion/7.bytes",
+      "source": "work/Expansion/7.glb",
+      "tasks": [
+        {
+          "id": "01a29ddd-61c7-7316-9a80-88744896acdd",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dde-4390-7489-af11-9519452560c4",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-2757-7505-a233-5352bc6bbe3d",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-6db3-7609-9d7c-0b66814114bd",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "fighter": "Carthaginian Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/8.bytes",
+      "source": "work/Expansion/8.glb",
+      "tasks": [
+        {
+          "id": "01a29ddd-2d31-74b6-9c73-0af84866f70b",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dde-1340-74af-a3df-e30dfc38271a",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-4d6b-76f1-8de7-0a7280b29cc9",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-7d87-708a-8653-ea9edc6ab333",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "fighter": "Celtic Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/9.bytes",
+      "source": "work/Expansion/9.glb",
+      "tasks": [
+        {
+          "id": "01a29ddd-428d-7353-8b0c-258bf1761848",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dde-2ab7-71cf-97c4-b178180f0eea",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-1b91-72ac-9dc7-e9fe6f13f43e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ddf-bbf1-75b3-8d6e-b560d480cab5",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "fighter": "Assyrian Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/10.bytes",
+      "source": "work/Expansion/10.glb",
+      "tasks": [
+        {
+          "id": "01a29de0-9f18-76dd-8945-cc99803225fc",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de1-d132-76a7-87f3-98a70ba31738",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-fda0-7366-aad4-a296a5375d96",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-5f6d-7436-b656-40e2671ce5a9",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "fighter": "Scythian Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/11.bytes",
+      "source": "work/Expansion/11.glb",
+      "tasks": [
+        {
+          "id": "01a29de0-8505-73ed-a68a-0fd268906ab2",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de1-b3fa-7183-94a2-2e030094ed3c",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-1b32-72d4-8195-04dc47b0b12e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-5054-76ed-bad8-d9e65f9d89bb",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "fighter": "Thracian Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/12.bytes",
+      "source": "work/Expansion/12.glb",
+      "tasks": [
+        {
+          "id": "01a29de0-6c01-7043-97fb-0a5dde6f1ddf",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de0-f6de-724a-99a3-112e75225023",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-cc46-7669-afb7-da4f3dea6075",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-fd3d-721a-b9c2-a02493a258fa",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "fighter": "Knights Templar",
+      "asset": "Assets/StreamingAssets/Expansion/15.bytes",
+      "source": "work/Expansion/15.glb",
+      "tasks": [
+        {
+          "id": "01a29de0-e074-72ce-b063-e25ea5285c72",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-0081-7276-958d-ced57c4c5f78",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-f21f-70f9-ae9e-1546f0100e4f",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-9654-778e-9652-cca0696f4ef8",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "fighter": "Teutonic Knight",
+      "asset": "Assets/StreamingAssets/Expansion/16.bytes",
+      "source": "work/Expansion/16.glb",
+      "tasks": [
+        {
+          "id": "01a29de0-f37e-722f-8727-a30954d600e8",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-1a16-74e0-ae16-638c657d6bc7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-3bac-76df-8a14-7d87a8549242",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de4-3029-72b8-a90e-66146bd3cf1f",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 18,
+      "fighter": "Ninja",
+      "asset": "Assets/StreamingAssets/Expansion/18.bytes",
+      "source": "work/Expansion/18.glb",
+      "tasks": [
+        {
+          "id": "01a29de1-3cfa-7734-93e8-a4ee4566ffe4",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-1444-7756-966f-b278c7b5896a",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-2f96-736f-ac16-5a256a65f57b",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-5367-7394-ad2e-ebe6bedca4de",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 22,
+      "fighter": "Varangian Guard",
+      "asset": "Assets/StreamingAssets/Expansion/22.bytes",
+      "source": "work/Expansion/22.glb",
+      "tasks": [
+        {
+          "id": "01a29de1-1089-70f6-b9b3-ef6ae1a1d049",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de1-b77a-77fe-af9f-d4b9195144a2",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-1142-7113-a752-7718a572191c",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-a769-728d-ba30-e8fedc931944",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 24,
+      "fighter": "English Billman",
+      "asset": "Assets/StreamingAssets/Expansion/24.bytes",
+      "source": "work/Expansion/24.glb",
+      "tasks": [
+        {
+          "id": "01a29de1-26bc-75ca-849b-38b090b7972b",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de1-e20b-743f-b4fa-772c1d1630c7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de2-d9cc-7578-bd8f-9d7b00f7438e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29de3-10b6-71f2-b5c6-c2e8b60da634",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 28,
+      "fighter": "Aztec Eagle Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/28.bytes",
+      "source": "work/Expansion/28.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-153d-75ac-b11e-e29c24aa4559",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df0-a610-77ef-972a-486f9d06ba00",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-8a6e-7046-b7ac-aecca57b7731",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df3-0002-743a-9241-6a4c985fd0f5",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 29,
+      "fighter": "Inca Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/29.bytes",
+      "source": "work/Expansion/29.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-39ff-7413-b678-b9044018918c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-1733-7735-9fbc-2b01a3872aa3",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-83a6-77be-9b6d-0bbe8c21df20",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df3-5fd4-7041-b9d4-f5bc43d2971a",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 30,
+      "fighter": "Maya Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/30.bytes",
+      "source": "work/Expansion/30.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-6a29-7128-9d91-a0a5a29f1977",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-388f-72ac-bf90-93dbd5d7e0bd",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-973e-7706-9c34-7c07db4780e2",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df3-3f95-7786-958c-bdbfa37ca25f",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 31,
+      "fighter": "Apache Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/31.bytes",
+      "source": "work/Expansion/31.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-5339-75f4-9bb0-c9c559ad8c0b",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-bcae-7750-a6fe-5a96dd90c657",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-c694-75ef-a646-bf28f622aa4b",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-ed03-71a4-80af-9b25545a2e49",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 32,
+      "fighter": "Comanche Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/32.bytes",
+      "source": "work/Expansion/32.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-3d51-749c-8553-5955345c5896",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-01c0-77aa-befb-7601daf868a2",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-ed90-73a9-b724-9e61343e20a5",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-e65c-70a8-9309-12c9053a6c33",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 33,
+      "fighter": "Lakota Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/33.bytes",
+      "source": "work/Expansion/33.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-5419-7700-9eb3-11b6054b8648",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-dce8-7229-a79b-cef1f82a8f3f",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df3-4f19-70ef-bdac-7c31a8bb58af",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df3-85aa-7759-a29a-2c8504a846df",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 35,
+      "fighter": "Hawaiian Koa Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/35.bytes",
+      "source": "work/Expansion/35.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-1c4a-72b1-b9cc-c25ced5be16a",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df0-bb29-7611-93bd-744b887ef4d5",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-8011-7505-84cb-c0d1efd53628",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-a530-7309-bda1-e66524748eef",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 37,
+      "fighter": "Maasai Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/37.bytes",
+      "source": "work/Expansion/37.glb",
+      "tasks": [
+        {
+          "id": "01a29df0-75bf-716e-947e-4bb59cb025d3",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df1-d793-7651-8b15-b711ab2a758d",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df2-ae4b-73b8-a8c0-45840bd0f5cc",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df3-fcaa-770f-8c68-bd2375ad3abb",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 39,
+      "fighter": "Spanish Conquistador",
+      "asset": "Assets/StreamingAssets/Expansion/39.bytes",
+      "source": "work/Expansion/39.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-6bf0-73a3-8c31-9077e5119406",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-98b2-74fb-b3ae-272648ca3ca0",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df8-6d60-73e7-ace7-6c11bd173745",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df8-976d-7077-8cd6-a8e519918b6d",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 41,
+      "fighter": "Polish Winged Hussar",
+      "asset": "Assets/StreamingAssets/Expansion/41.bytes",
+      "source": "work/Expansion/41.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-cdf2-72e8-ab42-01e4e282d970",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-c356-74e5-a2a4-8c4cca284800",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df8-ab17-7366-ac79-40beef8fe900",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-02ac-77d2-b771-dbfaaac7c4f6",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 42,
+      "fighter": "Swiss Guard",
+      "asset": "Assets/StreamingAssets/Expansion/42.bytes",
+      "source": "work/Expansion/42.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-99c6-77cf-bd21-f2c937807f40",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-de44-71e4-88c5-1631821e1aaf",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-f060-7442-9ae9-bb18254b2b09",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-13c7-7713-9ce2-fc86c48277d0",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 43,
+      "fighter": "Caribbean Pirate",
+      "asset": "Assets/StreamingAssets/Expansion/43.bytes",
+      "source": "work/Expansion/43.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-b5c9-75f8-8d18-f36f7f84564c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-e445-72bb-8dfa-91cc6d2ae7d7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-144b-738e-8158-8e729969ed8f",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-c9a7-7225-9fda-95633ed6181a",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 44,
+      "fighter": "Cossack",
+      "asset": "Assets/StreamingAssets/Expansion/44.bytes",
+      "source": "work/Expansion/44.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-82fb-70ba-977c-52f408ecc8d4",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df8-2e9f-761d-b5c2-7f60ed156858",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-1cf7-71a2-a6fb-50b086dda353",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-5567-75cb-9d63-676e85a3b36a",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 45,
+      "fighter": "American Gunslinger",
+      "asset": "Assets/StreamingAssets/Expansion/45.bytes",
+      "source": "work/Expansion/45.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-7abb-7655-acea-5ea4e962a763",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-c0ad-7760-8c5e-955f6e4b3b86",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-6523-76a5-8cc7-c59d8a73861f",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-2d55-71c4-831d-bcaded98efad",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 46,
+      "fighter": "American Revolutionary Soldier",
+      "asset": "Assets/StreamingAssets/Expansion/46.bytes",
+      "source": "work/Expansion/46.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-d15d-72f1-a1af-6e6be9e962ae",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-ad2c-7299-b034-4448e5ab58b7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-5b89-7669-a0ca-5edbafcc4a82",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-924c-73e2-aa06-9b8115347724",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 47,
+      "fighter": "British Redcoat",
+      "asset": "Assets/StreamingAssets/Expansion/47.bytes",
+      "source": "work/Expansion/47.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-9236-7247-a8a0-3b4f786fbb1d",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-d0a6-70bf-8751-889272dd6747",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df9-6fef-771a-a4b7-e91d90dd7232",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-a8c3-709a-b8ae-e704461b5b90",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 48,
+      "fighter": "Napoleonic Imperial Guard",
+      "asset": "Assets/StreamingAssets/Expansion/48.bytes",
+      "source": "work/Expansion/48.glb",
+      "tasks": [
+        {
+          "id": "01a29df6-b1b6-776d-adc8-17519d026c10",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29df7-f717-73b3-9d9a-520b18664307",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfa-1ee7-77a4-a1d6-90f3bd742d9e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dfb-42d6-7314-9590-00984e133072",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 49,
+      "fighter": "Shaolin Monk",
+      "asset": "Assets/StreamingAssets/Expansion/49.bytes",
+      "source": "work/Expansion/49.glb",
+      "tasks": [
+        {
+          "id": "01a29cc9-902f-73c1-9632-a1a7344f49bc",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ccc-e36f-7369-a7e7-8f870783abff",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cce-57fa-7465-90af-0fc29f6b05cc",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cce-8a34-77ce-ab5b-d350be8cf848",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 50,
+      "fighter": "Muay Thai Fighter",
+      "asset": "Assets/StreamingAssets/Expansion/50.bytes",
+      "source": "work/Expansion/50.glb",
+      "tasks": [
+        {
+          "id": "01a29cd6-716d-7157-8591-2dd4a11e385d",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd7-a715-74d1-b009-42c95b893399",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd9-6674-7515-88b3-752d937f8e04",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cda-0ef4-76a0-9685-a73f4222d175",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 51,
+      "fighter": "Sumo Wrestler",
+      "asset": "Assets/StreamingAssets/Expansion/51.bytes",
+      "source": "work/Expansion/51.glb",
+      "tasks": [
+        {
+          "id": "01a29cd6-8584-7755-afed-e4c69f6e0416",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd7-c309-7447-93fe-4d3fe22ad1f6",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd8-d57c-74de-a796-436b94d1e7c1",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd9-71ba-74ca-abfd-bcbdb9e63119",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 52,
+      "fighter": "Judo Master",
+      "asset": "Assets/StreamingAssets/Expansion/52.bytes",
+      "source": "work/Expansion/52.glb",
+      "tasks": [
+        {
+          "id": "01a29cd6-9944-7792-b9b6-6b576e22980c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd7-d7b0-72c9-8d70-b59ca5cd370c",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd8-e28d-722f-80f3-911336c6ec62",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd9-8a22-71ca-b110-2ca033ef8397",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 53,
+      "fighter": "Karate Master",
+      "asset": "Assets/StreamingAssets/Expansion/53.bytes",
+      "source": "work/Expansion/53.glb",
+      "tasks": [
+        {
+          "id": "01a29cd6-b3af-73c5-ab91-d6d856733bfe",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd7-ee6f-77b0-8cd8-cc5f3f04f11f",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd8-f946-766c-98f0-a833c0b559fe",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cd9-9c67-72e9-b0ff-96de147d9d51",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 54,
+      "fighter": "Brazilian Jiu-Jitsu Fighter",
+      "asset": "Assets/StreamingAssets/Expansion/54.bytes",
+      "source": "work/Expansion/54.glb",
+      "tasks": [
+        {
+          "id": "01a29cda-2402-7717-b2d6-a6ca82446729",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdb-40ae-724f-a53c-ee28df098dd7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdc-922c-76b6-86b6-3777c825c7d0",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdd-27c9-7489-9d8c-f3d1ea816efd",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 55,
+      "fighter": "Capoeira Fighter",
+      "asset": "Assets/StreamingAssets/Expansion/55.bytes",
+      "source": "work/Expansion/55.glb",
+      "tasks": [
+        {
+          "id": "01a29cda-a1c9-7147-9b1f-8690666b3156",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdb-63d4-76e3-bba6-1fe426ef695b",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdc-9c09-7762-a71d-6d9006a29bd4",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdd-3934-71e8-8f71-5e92c00d6ec9",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 56,
+      "fighter": "Taekwondo Master",
+      "asset": "Assets/StreamingAssets/Expansion/56.bytes",
+      "source": "work/Expansion/56.glb",
+      "tasks": [
+        {
+          "id": "01a29cda-be9b-72b4-b1f1-1d45b22c01f3",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdb-8516-726b-b2c8-dc24e95ce054",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdd-5466-77d5-8d8e-4b1acaf7f762",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdd-c5f9-73c2-8125-11e8db9197a3",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 57,
+      "fighter": "Pankration Fighter",
+      "asset": "Assets/StreamingAssets/Expansion/57.bytes",
+      "source": "work/Expansion/57.glb",
+      "tasks": [
+        {
+          "id": "01a29dd8-5d3c-711a-9a23-c772e0817ff4",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dd9-a612-77c4-9efb-142fd3fa009f",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dda-6a6a-71e6-b33f-2712f1e8cbc1",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dda-8d38-7051-aff7-001f109c697e",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ],
+      "earlierAttempts": [
+        {
+          "id": "01a29cdb-a056-7071-b8a6-ea20352b1e25",
+          "type": "text-to-3d-preview",
+          "status": "FAILED",
+          "error": "Meshy T3 Preview generation failed. Please retry."
+        }
+      ]
+    },
+    {
+      "number": 58,
+      "fighter": "Bare-Knuckle Boxer",
+      "asset": "Assets/StreamingAssets/Expansion/58.bytes",
+      "source": "work/Expansion/58.glb",
+      "tasks": [
+        {
+          "id": "01a29cdc-1880-72ca-b1ac-fab4231dd0d2",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdc-a923-737c-8e27-1dbc4e1bb760",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cde-5815-7594-a51d-02667d960075",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cde-efc7-7063-8cca-3be599ede63b",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 59,
+      "fighter": "Catch Wrestler",
+      "asset": "Assets/StreamingAssets/Expansion/59.bytes",
+      "source": "work/Expansion/59.glb",
+      "tasks": [
+        {
+          "id": "01a29cdd-d5d0-773f-9566-fee9d7fb1592",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cde-672f-7708-ae1d-9e2f93c26e4f",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdf-63cb-74c0-976b-e91df1e07243",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29cdf-d155-7229-8225-39402a02aaaf",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 60,
+      "fighter": "Lethwei Fighter",
+      "asset": "Assets/StreamingAssets/Expansion/60.bytes",
+      "source": "work/Expansion/60.glb",
+      "tasks": [
+        {
+          "id": "01a29dd8-4654-73e3-b404-367faa699678",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dd9-00f2-73ac-8eee-81058dc41340",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dd9-cf98-71c9-a10b-ada1cb6e256d",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dd9-f379-70c3-b4f3-edb6a4944e37",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ],
+      "earlierAttempts": [
+        {
+          "status": "INVALID_ARGUMENT"
+        }
+      ]
+    },
+    {
+      "number": 61,
+      "fighter": "WWI Doughboy",
+      "asset": "Assets/StreamingAssets/Expansion/61.bytes",
+      "source": "work/Expansion/61.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-6638-7621-8307-94a817f93646",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-e67b-70cb-84b5-457cd8e33246",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-6263-7491-8406-7c4612a678c9",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e02-ab51-720d-8e89-4d191f9d2e90",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 62,
+      "fighter": "British Tommy",
+      "asset": "Assets/StreamingAssets/Expansion/62.bytes",
+      "source": "work/Expansion/62.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-8f3b-70f8-81c6-19497c438345",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-66eb-74cf-8f3e-2ee84da790ed",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e00-8c36-7635-9a1d-791cafaad1dc",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e00-bb5d-77ab-a125-226745c77bff",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 63,
+      "fighter": "WWII Army Ranger",
+      "asset": "Assets/StreamingAssets/Expansion/63.bytes",
+      "source": "work/Expansion/63.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-adcc-7640-8c16-f66cb810987c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-a198-7052-ad9c-480652390336",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-8427-77f6-a3da-07fd980c16f8",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e02-b9aa-75df-bb40-887f48de672e",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 64,
+      "fighter": "WWII Marine Raider",
+      "asset": "Assets/StreamingAssets/Expansion/64.bytes",
+      "source": "work/Expansion/64.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-c72e-7306-9007-034670c4dab4",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-937c-7593-adf5-163e13d57a20",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-73bf-7022-98b9-82e97f6f5707",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e02-9c81-7484-9fb6-fa7516b3c534",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 65,
+      "fighter": "British Commando",
+      "asset": "Assets/StreamingAssets/Expansion/65.bytes",
+      "source": "work/Expansion/65.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-e045-73b3-addc-98925630e892",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-fcec-734c-aa16-76f90075dbe7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-df91-7209-a526-aa9884f3772b",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e02-184a-7115-aa3b-d63698138cdb",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 66,
+      "fighter": "Soviet Red Army Soldier",
+      "asset": "Assets/StreamingAssets/Expansion/66.bytes",
+      "source": "work/Expansion/66.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-6fd1-769f-8b69-3b6459c950fe",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-6c1c-7340-92ee-5e091892a545",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e00-af1d-70a4-a054-cc49f87ab15f",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-b40d-71e1-88c4-e016d449e21c",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 67,
+      "fighter": "German Fallschirmjäger",
+      "asset": "Assets/StreamingAssets/Expansion/67.bytes",
+      "source": "work/Expansion/67.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-b205-743d-9f5a-93e8bf6f47cf",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-b825-70b9-907d-bb7bdf21a218",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-0267-7453-9d68-e2fc3a408c8e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-4947-728b-b5a0-9718ee72f21b",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 68,
+      "fighter": "Japanese Imperial Soldier",
+      "asset": "Assets/StreamingAssets/Expansion/68.bytes",
+      "source": "work/Expansion/68.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-929b-7235-b5c6-9eeb0e91abae",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-7ae6-72fa-9db1-b8f76e30aeb3",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-9f28-7227-98d3-7007c9014fe6",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-dc05-7662-b21c-016e6acca0b6",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 69,
+      "fighter": "French Resistance Fighter",
+      "asset": "Assets/StreamingAssets/Expansion/69.bytes",
+      "source": "work/Expansion/69.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-cd7c-7512-9fb2-73ee5bf6c6c0",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-cb8a-71d5-9842-73e51827ce0a",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-0fb8-7669-82e0-96a15af6d34e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-bc01-77ad-803b-b2678af016e4",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 70,
+      "fighter": "Gurkha",
+      "asset": "Assets/StreamingAssets/Expansion/70.bytes",
+      "source": "work/Expansion/70.glb",
+      "tasks": [
+        {
+          "id": "01a29dfe-f38c-726a-bb50-71560fb5ff3a",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29dff-af7b-775c-a98b-830471ff23b2",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-1348-7245-878a-109b9210bcf6",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e01-cc74-748b-8bb8-b1a81b519932",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 72,
+      "fighter": "Delta Force",
+      "asset": "Assets/StreamingAssets/Expansion/72.bytes",
+      "source": "work/Expansion/72.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-3fdd-704c-9675-59f9d48c13a4",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-7187-7272-9948-0c0aa0ca597b",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-ba36-77be-bf53-1c29a0239bd5",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-c5c2-7417-b55d-49e4906fa93d",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 73,
+      "fighter": "Green Beret",
+      "asset": "Assets/StreamingAssets/Expansion/73.bytes",
+      "source": "work/Expansion/73.glb",
+      "tasks": [
+        {
+          "id": "01a29e03-bbe5-7421-90f2-2618b86265fb",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e04-6fbf-77fd-9267-f5d990befc83",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-05db-75b2-8186-127dce6df72e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-ac59-7712-99a6-095cb3bda75b",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 74,
+      "fighter": "Army Ranger",
+      "asset": "Assets/StreamingAssets/Expansion/74.bytes",
+      "source": "work/Expansion/74.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-0f8f-7534-9b07-3e653ac11249",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-3a9e-73d8-a57b-b8da7ac7088a",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-b465-76bb-a63a-fb21f6ae214a",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-68d9-7144-891b-e9c3024000d8",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 75,
+      "fighter": "Marine Raider",
+      "asset": "Assets/StreamingAssets/Expansion/75.bytes",
+      "source": "work/Expansion/75.glb",
+      "tasks": [
+        {
+          "id": "01a29e03-f219-7525-bec6-7f0074f34b2d",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-4777-71e7-b9ba-87731c5bcbd5",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-981d-77db-9132-5b8758d2537b",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-a202-75ec-8d58-1af4716b4beb",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 76,
+      "fighter": "Air Force Pararescue",
+      "asset": "Assets/StreamingAssets/Expansion/76.bytes",
+      "source": "work/Expansion/76.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-5a12-7270-a6fc-edc996846be0",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-9474-7523-b780-9dd1ae05c5c7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-435b-77ad-9df3-40a7d2e5f559",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-a777-756c-a81a-1a981d01bf9c",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 77,
+      "fighter": "SAS",
+      "asset": "Assets/StreamingAssets/Expansion/77.bytes",
+      "source": "work/Expansion/77.glb",
+      "tasks": [
+        {
+          "id": "01a29ce0-e279-740e-ac2e-413fc5df4ce3",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce1-e9fe-740e-90b5-e95bab4d51a4",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce3-070c-7160-8230-d772bfd12fd8",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29ce3-8cfa-7437-8992-ca08247a8530",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 78,
+      "fighter": "SBS",
+      "asset": "Assets/StreamingAssets/Expansion/78.bytes",
+      "source": "work/Expansion/78.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-285d-7688-8bc4-2dccc0f31f35",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-6f7d-7493-b3a5-80abf0ddf34b",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-cf6f-74db-b374-4819a26468ef",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-e009-7185-b5ee-45a9c11c2ce3",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 79,
+      "fighter": "Spetsnaz",
+      "asset": "Assets/StreamingAssets/Expansion/79.bytes",
+      "source": "work/Expansion/79.glb",
+      "tasks": [
+        {
+          "id": "01a29e03-dbc4-75e4-92a5-f9e8cecfa34c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e04-7b90-7511-bbc9-8d7c399ae0eb",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-67bf-7631-b45e-314d75d2c855",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-b54b-71d6-b607-f5fb7e6157b4",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 80,
+      "fighter": "GIGN",
+      "asset": "Assets/StreamingAssets/Expansion/80.bytes",
+      "source": "work/Expansion/80.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-94ea-73ee-9528-550f3a40cdba",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-3bfb-7188-9c7f-5eb451c26141",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-aac2-773f-acbc-f2735b657b8f",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-858b-70d0-a2ce-b81d727aed31",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 81,
+      "fighter": "GSG 9",
+      "asset": "Assets/StreamingAssets/Expansion/81.bytes",
+      "source": "work/Expansion/81.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-c7ea-70dc-a331-66ca46a62d8e",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-70d0-75db-96d8-385d9c126431",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-d0df-73fc-b485-d1e074dc3765",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-c65d-74d2-9bee-2cb64868094a",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 82,
+      "fighter": "JTF 2",
+      "asset": "Assets/StreamingAssets/Expansion/82.bytes",
+      "source": "work/Expansion/82.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-a929-7601-88f1-7255b9f3a525",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-2582-7434-9cb0-e9a320be22b7",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-9445-76ae-acde-89522a1e34a3",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e08-54c5-71e1-8180-eaeefcc296e0",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 83,
+      "fighter": "SASR",
+      "asset": "Assets/StreamingAssets/Expansion/83.bytes",
+      "source": "work/Expansion/83.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-deff-723f-aab9-02ac87a5291e",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e05-85d3-7306-b6a1-4fbf46bf1145",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-e1e7-7732-9570-90da1ca8a0b3",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e08-034d-741a-b580-b610edd6c14f",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 84,
+      "fighter": "Sayeret Matkal",
+      "asset": "Assets/StreamingAssets/Expansion/84.bytes",
+      "source": "work/Expansion/84.glb",
+      "tasks": [
+        {
+          "id": "01a29e04-f34d-7061-98bf-7f5d98d1a76d",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-449b-7799-b5a8-2d6eb16d6f4d",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e07-c746-7575-b0f0-de3e76ade70e",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e08-7c23-7419-b747-6b5736411246",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 85,
+      "fighter": "GROM",
+      "asset": "Assets/StreamingAssets/Expansion/85.bytes",
+      "source": "work/Expansion/85.glb",
+      "tasks": [
+        {
+          "id": "01a29e05-055d-7582-8c22-89b7bd1d6259",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e06-5e91-7457-8ccf-f754ba470bc9",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e08-5e15-7536-a82c-27a29c270dfd",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e09-18bb-7165-84c9-a3ce67b421d7",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 86,
+      "fighter": "KSK",
+      "asset": "Assets/StreamingAssets/Expansion/86.bytes",
+      "source": "work/Expansion/86.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-0f67-7537-91cd-280076c1065f",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e09-a95f-7639-a1c8-7dce99b80dfe",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-2823-7037-b6b1-8961f64eb7e2",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-8dc7-74ad-9dc9-b37953f49934",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 87,
+      "fighter": "MARCOS",
+      "asset": "Assets/StreamingAssets/Expansion/87.bytes",
+      "source": "work/Expansion/87.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-546c-7617-bfe7-d06393393d9f",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-bc16-73c0-ac2a-c374943a3917",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-a699-71d5-a6dc-a207dc3da980",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-805d-7715-8692-6cc121baf7af",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 88,
+      "fighter": "Para SF",
+      "asset": "Assets/StreamingAssets/Expansion/88.bytes",
+      "source": "work/Expansion/88.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-412c-7128-96c1-69d7ad05532b",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e09-e1b2-76df-977d-33986e29a1f8",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-ac9d-747d-8cb4-77dbb56c2e21",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-a3de-7295-be19-f2b424c393aa",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 89,
+      "fighter": "BOPE",
+      "asset": "Assets/StreamingAssets/Expansion/89.bytes",
+      "source": "work/Expansion/89.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-9112-7577-bb84-618e5fb24e65",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-3a87-776a-a882-77d7e7ad6c74",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-2088-7186-889b-c626f69d8d0c",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-b4eb-716c-8820-6d5fd35233eb",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 90,
+      "fighter": "UDT/SEAL",
+      "asset": "Assets/StreamingAssets/Expansion/90.bytes",
+      "source": "work/Expansion/90.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-75f7-7622-a2b8-0db1f297c494",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-911e-72a1-b8f0-09816c3c2909",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-756b-749b-a36b-1f973c2fba4f",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-6fbb-7108-b181-486685239a18",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 91,
+      "fighter": "Special Forces Group",
+      "asset": "Assets/StreamingAssets/Expansion/91.bytes",
+      "source": "work/Expansion/91.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-a8ed-7507-a813-28bc676cc831",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-6409-70ef-a9b6-65949dd11fc9",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-5140-766e-bb8a-099cd2e536b5",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-bf8e-734d-b636-a54b0caaf5a3",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 92,
+      "fighter": "NZSAS",
+      "asset": "Assets/StreamingAssets/Expansion/92.bytes",
+      "source": "work/Expansion/92.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-2e5d-7458-9ee0-50964e72328d",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e09-ce2e-7102-ad0e-bc2a03e18070",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-bb21-73e6-8a46-b79d450c53b4",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-ae86-738a-a27a-0a07b2136c95",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 93,
+      "fighter": "Kopassus",
+      "asset": "Assets/StreamingAssets/Expansion/93.bytes",
+      "source": "work/Expansion/93.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-8ec3-7240-833c-4c56489a474c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-afab-75d8-9f72-7b52440ea6b6",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-96a5-702f-8794-2c28c6cf5782",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-dc84-7368-a809-7e0d2cfb15c8",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 94,
+      "fighter": "COMSUBIN",
+      "asset": "Assets/StreamingAssets/Expansion/94.bytes",
+      "source": "work/Expansion/94.glb",
+      "tasks": [
+        {
+          "id": "01a29e0a-03bd-743a-90e1-b9c1bef0dda0",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-9256-71f2-b1c6-857a98ff2dd2",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-cf4e-74c0-b48f-4ea9606cea55",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-eed6-7267-bcd7-2b2964797262",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 95,
+      "fighter": "Jægerkorpset",
+      "asset": "Assets/StreamingAssets/Expansion/95.bytes",
+      "source": "work/Expansion/95.glb",
+      "tasks": [
+        {
+          "id": "01a29e0e-5abe-7582-9b4f-5cc9537d4f9a",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0e-f263-70b8-9df4-7a4a3c07bc97",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0f-f2cf-716b-afde-f3365838d4cf",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e10-5454-75f4-aaeb-ff0c5085b584",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ],
+      "earlierAttempts": [
+        {
+          "id": "01a29e09-be7a-70ed-b42c-94138b03b04a",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-d73f-75eb-86e9-08782afd0257",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-6533-7606-91b6-c4c3ae83be47",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        }
+      ],
+      "note": "First mesh rejected by the rig check for multiple figures. A separate single figure is used."
+    },
+    {
+      "number": 96,
+      "fighter": "FSK",
+      "asset": "Assets/StreamingAssets/Expansion/96.bytes",
+      "source": "work/Expansion/96.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-eac9-746b-84ae-921968216b13",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-996a-7657-b440-9fb9d69503cf",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-97a0-75f5-960a-8c08bf5c270a",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-d158-75e5-8d21-91e32af644e8",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 97,
+      "fighter": "SOG",
+      "asset": "Assets/StreamingAssets/Expansion/97.bytes",
+      "source": "work/Expansion/97.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-d375-7604-8808-9840946c44a8",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-c391-7535-a486-550bd1cd2673",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-6478-712e-8da3-93c576822ce0",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-86e4-767f-a44a-9682512ee219",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 98,
+      "fighter": "Special Forces Brigade",
+      "asset": "Assets/StreamingAssets/Expansion/98.bytes",
+      "source": "work/Expansion/98.glb",
+      "tasks": [
+        {
+          "id": "01a29e09-a929-7742-96d7-109e76498a5c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0a-4a94-7793-812a-e2a00aabc056",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-2aa6-74e6-b9b2-58e98c0a8276",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-a365-77a1-a61a-22661a06532c",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 99,
+      "fighter": "Snow Leopard Commando Unit",
+      "asset": "Assets/StreamingAssets/Expansion/99.bytes",
+      "source": "work/Expansion/99.glb",
+      "tasks": [
+        {
+          "id": "01a29e0e-6d95-7259-b441-6ba34b564b9c",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0f-0342-751b-872f-32372095cd70",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e10-4f83-7590-b234-da96b0680715",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e10-7f3f-7627-a1f5-2c69a2b1f239",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ],
+      "note": "Uniform concept declined by generator. Uses a padded close-combat training outfit instead of operational dress."
+    },
+    {
+      "number": 100,
+      "fighter": "Special Service Group",
+      "asset": "Assets/StreamingAssets/Expansion/100.bytes",
+      "source": "work/Expansion/100.glb",
+      "tasks": [
+        {
+          "id": "01a29e0a-3a71-77d9-b740-fcc4ec549e04",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0b-9649-719f-a664-856c57631802",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-a1dd-70b3-b528-643e1eadb4b0",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e0c-e9c8-7561-ae7d-d5ff6fdf0af6",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 103,
+      "fighter": "Cheyenne Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/103.bytes",
+      "source": "work/Expansion/103.glb",
+      "tasks": [
+        {
+          "id": "01a29e6b-9534-74c1-9b38-cae3600d7e9f",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6d-1661-74d7-be34-537e321386eb",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6e-81db-70a6-9144-8b433ac81270",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-590f-779b-a36b-241d2176962e",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 104,
+      "fighter": "Kiowa Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/104.bytes",
+      "source": "work/Expansion/104.glb",
+      "tasks": [
+        {
+          "id": "01a29e6c-dfbf-709c-8a20-3ed17f166348",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6d-f692-7329-86ff-23c61a87d09a",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-64aa-7445-b2fb-340aa73f5524",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-25fb-700e-8409-2b85df485579",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 105,
+      "fighter": "Shawnee Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/105.bytes",
+      "source": "work/Expansion/105.glb",
+      "tasks": [
+        {
+          "id": "01a29e6c-f638-71da-a54c-11913fb4e592",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6d-e287-773c-b118-f6576bf99b78",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-57ad-7160-b7cc-0efe4e62274a",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-9e2f-7262-87e9-059f783cde6c",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 106,
+      "fighter": "Mohawk Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/106.bytes",
+      "source": "work/Expansion/106.glb",
+      "tasks": [
+        {
+          "id": "01a29e6d-b89d-778d-9b82-8d18c6d0ce3f",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6e-8fa6-7044-b710-c5c75564fbc9",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-fb8d-71c8-ba66-163ac39600f8",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-ba59-7095-9812-5d83d35c2ae7",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 107,
+      "fighter": "Cherokee Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/107.bytes",
+      "source": "work/Expansion/107.glb",
+      "tasks": [
+        {
+          "id": "01a29e6d-610b-7431-a341-ba36ad757a2d",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6e-4b81-759a-8660-a9ae7dff6c27",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-062f-70b9-a87c-3b763803bae8",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-db60-72a2-9b65-3dd9e144880c",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 108,
+      "fighter": "Chickasaw Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/108.bytes",
+      "source": "work/Expansion/108.glb",
+      "tasks": [
+        {
+          "id": "01a29e6d-8a8e-70ef-9a77-511e3a33381b",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6e-8d50-76de-bca1-396e794c6979",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-bba0-77fc-8d58-d225f9518728",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-e3d6-715e-a6b8-fa8d9ed0a714",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 109,
+      "fighter": "Seminole Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/109.bytes",
+      "source": "work/Expansion/109.glb",
+      "tasks": [
+        {
+          "id": "01a29e6d-a37b-74ae-a151-45a673d66e36",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-33c7-7357-a914-513225c39015",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-cc6a-71e3-9ba4-e7bc45ae3ae0",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e71-7ef0-7538-b9ca-101dcd62e41f",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 110,
+      "fighter": "Blackfeet Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/110.bytes",
+      "source": "work/Expansion/110.glb",
+      "tasks": [
+        {
+          "id": "01a29e6d-7757-773c-a15c-27ee9bd7ad06",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6e-66c7-76f1-9b89-9495edf10190",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-fc31-770c-a42a-ed0d2030e678",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-cd0e-76e7-adbd-8d939974fbd7",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 111,
+      "fighter": "Crow Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/111.bytes",
+      "source": "work/Expansion/111.glb",
+      "tasks": [
+        {
+          "id": "01a29e6e-72e2-70a1-99c2-d7c66aff7a4e",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-ce41-771f-9995-72227d7d8ebb",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e71-4e4f-7409-9249-d9e8dcbf0460",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e71-b543-76b4-89d6-6fd0624066cf",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 112,
+      "fighter": "Pawnee Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/112.bytes",
+      "source": "work/Expansion/112.glb",
+      "tasks": [
+        {
+          "id": "01a29e6e-8ce2-760a-bbf6-1637efbe20de",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-2eac-70a9-ae47-d4542af97d85",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-4c6a-7217-a421-dc319364fa66",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-6cc5-7657-9979-64f9eecc23f2",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 113,
+      "fighter": "Osage Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/113.bytes",
+      "source": "work/Expansion/113.glb",
+      "tasks": [
+        {
+          "id": "01a29e6e-a41c-73e2-b1df-b6420bba0f91",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-fd9b-7525-a88c-192a595f589a",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e71-649f-7159-84ac-c52d4a103564",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e72-1bea-70ab-aa60-4f1351c0fc31",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "number": 114,
+      "fighter": "Nez Perce Warrior",
+      "asset": "Assets/StreamingAssets/Expansion/114.bytes",
+      "source": "work/Expansion/114.glb",
+      "tasks": [
+        {
+          "id": "01a29e6e-5dec-7721-9dbf-afbd9a473acd",
+          "type": "text-to-3d-preview",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e6f-0329-77a7-81cd-2bab7df37bbc",
+          "type": "text-to-3d-refine",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e70-ae99-71ba-a99c-3e0baadf48f3",
+          "type": "rig-check",
+          "status": "SUCCEEDED"
+        },
+        {
+          "id": "01a29e71-78dc-7500-80fc-8b8925cd5281",
+          "type": "rigging",
+          "status": "SUCCEEDED"
+        }
+      ]
+    }
+  ]
+}

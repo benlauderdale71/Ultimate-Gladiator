@@ -54,12 +54,13 @@ namespace Gladiators
                 case 1: // Centred two-hand cut, edge returns to the centre.
                     m.Add(w,-2,2,0,3,4,17,0,7);m.Add(f,1,-3,1,-4,-7,-15,0,-9);
                     m.Add(r,-2,1,0,1,4,8);break;
-                case 2: // Shoulder-mounted recoil is applied on each discharge.
-                    m.Add(w,2,-1,0,-2,0,0);m.Add(f,-3,0,0,2,1,3);break;
+                case 2: // Draw the knife across the ribs, then return to guard.
+                    m.Add(w,-2,1,1,3,5,9);m.Add(e,3,-1,0,-2,-2,-6);
+                    m.Add(f,1,-2,-1,-3,-6,-10);break;
                 case 3: // Axe comes around the shield, then falls past the hip.
                     m.Add(w,-3,2,3,4,8,14,8,8,11);m.Add(f,3,-4,-3,-6,-9,-18,4,-12,-12);
                     m.Add(r,-2,-1,1,3,4,-6,11);break;
-                case 4: m.Add(w,-3,-2,3,3,-5,3);m.Add(f,-2,0,-2,2,5,2);break;
+                case 4: m.Add(w,-4,1,-4,5,6,11);m.Add(e,5,-3,4,-4,-7,-12);m.Add(f,2,-1,2,-2,4,-6);break;
                 case 5: // Two-handed descending diagonal, recover under control.
                     m.Add(w,-2,1,-2,1,8,12,0,6,-9);m.Add(f,1,-2,2,-3,-8,-11,0,-6,10);break;
                 case 6: // Short thrust from behind the scutum.
@@ -91,7 +92,7 @@ namespace Gladiators
                 case 16: // Rapier point travels first, torso catches up on extension.
                     m.Add(w,-1,0,0,2,-6,-1,-12);m.Add(e,6,-3,0,-3,0,0,-16);
                     m.Add(f,-4,2,0,3,-5,1,-8);break;
-                case 17: m.Add(w,0,1,0,1,-7,0);m.Add(f,0,1,0,1,5,1);break;
+                case 17: m.Add(w,-4,1,0,4,6,4);m.Add(e,6,-2,1,-5,-8,-4);m.Add(f,-2,0,-1,1,4,3);break;
                 case 18: // Naginata sweep, broad horizontal return.
                     m.Add(w,-3,-2,3,1,13,9,0,6,14);m.Add(f,1,-3,-3,-2,-14,-6,0,-7,-15);
                     m.Add(r,-2,1,1,2,5,7);break;
@@ -150,7 +151,7 @@ namespace Gladiators
         }
 
         Motion Technique(Combatant actor,float age,float gait,float phase,float ready){
-            int id=fighter.id;
+            int id=fighter.Rig;
             var pace=rhythm[id];
             var m=new Motion();
             var a=actor.attack;
@@ -190,10 +191,6 @@ namespace Gladiators
                         m.Add(w,2,-1,0,-1,0,-2);
                         m.Add(kick*power,-4,1,0,3,-2,7);
                         m.Add(r,1,-1,0,-1,2,-2);
-                    }else if(id==4||id==17){
-                        // The string and hands stay in the same frame throughout the draw.
-                        Weapon(ref m,id,w,e,f,r,side);
-                        m.Add(kick,0,0,0,0,id==4?4:2,id==4?-4:-2);
                     }else{
                         bool shaft=a.move.type=="pierce";
                         m.Add(w,-3,1,pace.step*.1f,3,9,shaft?11:16,-4);

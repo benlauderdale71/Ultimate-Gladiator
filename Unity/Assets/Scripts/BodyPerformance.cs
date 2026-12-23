@@ -76,16 +76,16 @@ namespace Gladiators {
             // Blend one complete weight transfer into a raised guard. On
             // release, ease out from the current phase without reversing time.
             if(capture&&actor.blocking&&action==null&&actor.stun<=0){
-                float tempo=1.36f+.25f*rhythm[fighter.id].tempo;
+                float tempo=1.36f+.25f*rhythm[fighter.Rig].tempo;
                 guardAge=Mathf.Min(2,guardAge+dt*tempo);
                 float gain=.58f*Ramp(0,.35f,guardAge)*Ramp(2,1.51f,guardAge);
-                next=ReadTake(fighter.id,guardAge,gain,guardSamples);
+                next=ReadTake(fighter.Rig,guardAge,gain,guardSamples);
                 next.root*=.71f;next.shoulder*=.62f;next.hip*=.68f;
                 // Preserve the existing weapon line and keep both soles grounded.
                 next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
                 next.front=next.rear=Vector3.zero;
             }else guardAge=0;
-            if(capture&&action!=null&&(!action.ranged||action.key=='d')){
+            if(capture&&action!=null){
                 for(int i=0;i<action.Count;i++){
                     float contact=action.Beat(i);
                     float before=i==0?0:(contact+action.Beat(i-1))*.5f;
@@ -97,16 +97,43 @@ namespace Gladiators {
                         slot=pose==6||pose==10?2:0;
                     }
                     bool primary=slot==2||action.ranged;
-                    if(slot==2&&(fighter.id==2||fighter.id==4||fighter.id==17))slot=0;
+                    bool hasTake=!action.ranged&&!(slot==2&&(fighter.Rig==2||fighter.Rig==4||fighter.Rig==17));
                     float t=age<contact?Mathf.InverseLerp(before,contact,age):1+Mathf.InverseLerp(contact,after,age);
                     float weight=Ramp(0,.4f,t)*Ramp(2,1.6f,t)*(action.Chain>1?.86f:1);
                     // Return strokes reverse the sweep around the spine without
                     // flipping the support leg or swapping the gripping hand.
-                    if(!action.ranged)next=ReadTake(3*fighter.id+slot,t,weight);
-                    if(primary){
+                    // Authored weight transfer replaces the reused upper body
+                    // take. Preserve the calibrated step and support contacts.
+                    next=Perform(primary?2:slot,action.ranged,t,weight);
+                    // Each melee slot has its own recording. Mix its shoulder,
+                    // knee and elbow phrasing into the authored line. Leave
+                    // weapon contact and the grip separation to the rig.
+                    if(hasTake){
+                        var actorTake=ReadTake(3*fighter.Rig+slot,t,weight);
+                        next.front=actorTake.front;next.rear=actorTake.rear;
+                        if(fighter.Rig!=0){
+                            next.elbow+=actorTake.elbow*.36f;
+                            next.offElbow+=actorTake.offElbow*.32f;
+                            next.knee+=actorTake.knee*.32f;next.backKnee+=actorTake.backKnee*.28f;
+                            next.chest+=actorTake.chest*.24f;next.root+=actorTake.root*.21f;
+                            next.shoulder+=actorTake.shoulder*.31f;
+                            next.hip+=actorTake.hip*.28f;
+                        }
+                    }
+                    if(fighter.Rig==0&&primary){
+                        // Keep measured weight transfer under the authored spear
+                        // and throwing motions. Only hip and supporting leg data
+                        // enter this layer. No blending of the hand or arm arcs.
+                        var feet=ReadTake(0,t,weight,weaponSamples);
+                        var transfer=Vector3.ClampMagnitude(feet.root,.065f)*.22f;
+                        next.root+=transfer;
+                        next.hip+=.18f*feet.hip;
+                        next.backKnee+=.24f*feet.backKnee;
+                        StudyMotion+=transfer.magnitude;
+                    }else if(primary&&(!action.ranged||action.key=='d')){
                         // Synchronize the generated weapon study to each hit.
                         // Retain calibrated wrist paths and actual foot plants.
-                        var study=ReadTake(fighter.id,t,weight,weaponSamples);
+                        var study=ReadTake(fighter.Rig,t,weight,weaponSamples);
                         float mix=action.ranged?.43f:.61f;
                         float load=Ramp(0,.67f,Mathf.Abs(t-1));
                         study.weapon=next.weapon;
@@ -133,7 +160,7 @@ namespace Gladiators {
                 }
             }
             FollowCapture(next,gripWeight,dt);
-            take.Blend(next,1-Mathf.Exp(-dt*37));
+            take.Blend(next,1-Mathf.Exp(-dt*(action!=null?30:37)));
         }
         // Rotate the bend plane without altering the two segment lengths.
         // This preserves both ends of a grip or a planted leg.

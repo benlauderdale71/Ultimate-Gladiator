@@ -24,15 +24,20 @@ namespace Gladiators
         internal Vector3 Wear=>wear;
         internal float lookHeight;
         internal void BeginRound(){
-            ResetDynamics();wear=Vector3.zero;gaze=Vector2.zero;
+            if(anatomy){
+                System.Array.Clear(armPole,0,armPole.Length);
+                System.Array.Clear(armVelocity,0,armVelocity.Length);
+                ResetGrasps();shieldShift=Vector3.zero;crestReady=false;
+            }
+            stripsLive=tabReady=false;priorAnchor=Vector3.zero;ResetDynamics();wear=Vector3.zero;gaze=Vector2.zero;
         }
         void UpdateExpression(float dt){
             // Short eye movements with a dwell between targets. Keep the
             // displacement in millimetres so different eye spacing is safe.
-            float cycle=(time+.171f*fighter.id)*.88f;
+            float cycle=(time+.171f*fighter.Rig)*.88f;
             float beat=Mathf.Floor(cycle);
-            float dx=.91f*Mathf.Sin(beat*5.91f+fighter.id*1.14f);
-            float dy=.41f*Mathf.Sin(beat*2.91f+fighter.id*1.72f);
+            float dx=.91f*Mathf.Sin(beat*5.91f+fighter.Rig*1.14f);
+            float dy=.41f*Mathf.Sin(beat*2.91f+fighter.Rig*1.72f);
             var aim=new Vector2(dx,Mathf.Clamp(dy+lookHeight,-1.55f,1.55f));
             gaze=Vector2.LerpUnclamped(gaze,aim,1-Mathf.Exp(-39*dt));
             skin.SetVector("_FocusOffset",new Vector4(gaze.x,gaze.y,0,0));
@@ -55,7 +60,7 @@ namespace Gladiators
         // compresses the stance while a rising contact lifts the chin.
         static Vector2 ContactLine(Duel.ContactReport hit){
             if(hit.ranged||hit.source==null)return Vector2.zero;
-            int id=hit.source.fighter.id;
+            int id=hit.source.fighter.Rig;
             bool weapon=hit.special||hit.finisher?hit.pose==6||hit.pose==10:hit.key=='d';
             if(!weapon){
                 bool low=hit.key=='s'&&Duel.LowSecondary(id);
@@ -83,6 +88,7 @@ namespace Gladiators
         }
         void MeasureFeet(){
             for(int side=0;side<2;side++){
+                if(bindPoints!=null&&!sourcePose){LocateSole(side);continue;}
                 float low=10;
                 foreach(int i in soles[side])low=Mathf.Min(low,points[i].y);
                 float sum=0,x=0,z=0;
@@ -141,7 +147,10 @@ namespace Gladiators
             }
         }
         internal void Drive(Combatant actor,float age,float dt){
-            if(actor==null||classic||illustrated||actor.hp<=0){ResetDynamics();return;}
+            if(actor==null||classic||illustrated||actor.hp<=0){
+                if(engaged||dynamicPose)ResetDynamics();
+                return;
+            }
             Choreograph(actor,age,dt);
             var attack=actor.attack;
             float pulse=0,rotation=0,drop=0;
@@ -180,24 +189,25 @@ namespace Gladiators
         static Matrix4x4 Around(Vector3 point,Quaternion q,Vector3 translation){
             return Matrix4x4.TRS(point+translation-q*point,q,Vector3.one);
         }
-        Vector3 headTarget,headFollow,headVelocity,headCorrection,torsoCorrection,carriedHead;
+        Vector3 headTarget,headFollow,headVelocity,headCorrection,torsoCorrection,carriedHead,displayHead;
         bool trackingHead;
         // Follow the moving target with a critically damped mass. Integrating
         // a linear ramp instead of a held sample keeps the lag consistent on
         // 30, 60 and 120 Hz displays. Keep the neck inside a short range.
         void BalanceHead(float dt){
+            bool striking=clip>=4&&clip<=8||clip==12||clip==13;
             Vector3 correction=skull.MultiplyVector(capturedOffset);
             Vector3 target=skull.MultiplyPoint3x4(pose[headIndex].MultiplyPoint3x4(eyePoint))+correction;
             if(!trackingHead||dt>.12f){
                 trackingHead=true;
-                carriedHead=headTarget=headFollow=target;
+                displayHead=carriedHead=headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
             }else if(dt>0){
                 // If lag builds on a fast return, start catching up before the
                 // spine reaches its travel limit. A hard stop there caused a
                 // single-frame jump on the Immortal's second spear thrust.
                 float tension=Ramp(.176f,.29f,headCorrection.magnitude);
-                float omega=30.5f-7*rhythm[fighter.id].pause+9*tension;
+                float omega=30.5f-7*rhythm[fighter.Rig].pause+9*tension;
                 Vector3 speed=(target-headTarget)/dt;
                 Vector3 offset=headFollow-headTarget+speed*(2/omega);
                 Vector3 slope=headVelocity-speed+omega*offset;
@@ -232,13 +242,40 @@ namespace Gladiators
                     var overflow=Vector3.ClampMagnitude(lag,.314f)-lag;
                     headCorrection=lag+Vector3.ClampMagnitude(overflow,dt*.37f);
                 }
-                carriedHead=basePoint+headCorrection;
+                // Integrate the final speed-limited trajectory as a linear ramp.
+                // This removes the sharp acceleration when the limit releases
+                // without feeding a delayed head back into the contact solve.
+                var sample=basePoint+headCorrection;
+                // Fast light guards recover sooner. Broad, loaded stances
+                // distribute shoulder reversals over a little more time.
+                // Deep spring returns need more time for the eyes to settle
+                // while the hips reverse. The support profile sets the damping.
+                float recovery=striking?Ramp(42,48,style.land):0;
+                // Carry the mass of the Corinthian helmet through a reversal.
+                // The same linear-ramp integration handles variable frame rates.
+                float helmetLoad=fighter.Rig==0&&striking?.82f:1;
+                float k=dt*helmetLoad*(striking?.83f-.18f*recovery:1)*Mathf.Lerp(47,37,Mathf.InverseLerp(16,48,style.land)),fade=Mathf.Exp(-k);
+                float weight=k<.001f?1-k*.5f:(1-fade)/k;
+                displayHead=sample+(displayHead-carriedHead)*fade-(sample-carriedHead)*weight;
+                carriedHead=sample;
             }
             // The chest takes most of the correction. Carry the hands with
             // it, but leave the intended line of contact at the hit beat.
-            torsoCorrection=headCorrection-Vector3.ClampMagnitude(headCorrection*.35f,.028f);
+            var settling=displayHead-carriedHead;
+            float length=settling.magnitude;
+            // During a cut the chest carries the extra displacement. Increasing
+            // the travel budget here avoids pinning the head to its hard stop.
+            float onsetDistance=striking?.054f+.009f*Ramp(42,48,style.land):.032f;
+            float allowance=striking?.033f+.008f*Ramp(42,48,style.land):.014f;
+              if(fighter.Rig==0&&striking){onsetDistance+=.009f;allowance+=.009f;}
+            if(length>onsetDistance){
+                float eased=onsetDistance+allowance*(1-Mathf.Exp(-(length-onsetDistance)/allowance));
+                settling*=eased/length;
+            }
+            var follow=headCorrection+settling;
+            torsoCorrection=follow-Vector3.ClampMagnitude(follow*.35f,.028f);
             upper=Matrix4x4.Translate(torsoCorrection)*upper;
-            skull=Matrix4x4.Translate(headCorrection)*skull;
+            skull=Matrix4x4.Translate(follow)*skull;
         }
         void PositionBody(float dt){
             if(!dynamicPose)return;
@@ -247,7 +284,7 @@ namespace Gladiators
             var chest=Quaternion.Euler(-take.chest.z*87,turn+Mathf.Clamp(twist.value,-6,6),waist-take.chest.x*90+Mathf.Clamp(spine.value,-6,6));
             upper=Around(hip,chest,shift+Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
             skull=upper*Around(hinge,Quaternion.Euler(-take.gaze.z*130,-turn*.84f-twist.value*.41f,look-take.gaze.x*154+Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
-            if(engaged){BalanceHead(dt);SetArms();}
+            if(engaged){BalanceHead(dt);SetArms(dt);}
             else for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];
         }
         Vector3 PoseAnchor(Vector3 p,int bone,Vector3 bind){

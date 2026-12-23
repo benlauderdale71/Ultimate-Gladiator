@@ -2,14 +2,14 @@
 // real CMU take. The others adjust elbow height, windup depth, forward weight,
 // release height and the arc of the trailing hand to suit each piece of gear.
 const throwStyle8=[
- ['javelin',.64,-.29,.176,.607,.22], ['relay',.529,-.115,.13,.554,.19],null,
- ['pitch',.757,-.295,.214,.682,.343],null,['hammer',.647,-.269,.137,.639,.24],
+ ['javelin',.64,-.29,.176,.607,.22], ['relay',.529,-.115,.13,.554,.19],['rifle',.29,.174,.04,.496,.12],
+ ['pitch',.757,-.295,.214,.682,.343],['javelin',.625,-.24,.182,.587,.27],['hammer',.647,-.269,.137,.639,.24],
  ['pitch',.704,-.342,.185,.65,.295],['javelin',.583,-.241,.222,.575,.36],
  ['hammer',.633,-.222,.196,.578,.28],['javelin',.664,-.331,.142,.635,.204],
  ['pitch',.741,-.283,.207,.664,.331],['fling',.024,-.194,.176,.146,.369],
  ['dart',.557,-.133,.197,.592,.261],['pitch',.773,-.374,.213,.62,.348],
  ['relay',.483,-.14,.12,.509,.184],['rifle',.29,.174,.04,.496,.12],
- ['recoil',.311,.218,.089,.558,.138],null,['dart',.66,-.162,.142,.581,.262],
+ ['recoil',.311,.218,.089,.558,.138],['javelin',.69,-.32,.207,.637,.233],['dart',.66,-.162,.142,.581,.262],
  ['hammer',.592,-.147,.223,.515,.317]
 ]
 function setupThrow(H,r){
@@ -49,7 +49,12 @@ function setupThrow(H,r){
    return form(p,c,rows,4)
  }
  let tip
- if(kind==='bullet'){
+ if(id===2){
+   const rifle=equipGear(H,id,p,group(),theme,true)
+   hull.push(...rifle.hull)
+   tip=rifle.tip
+   r.rifleGrip=rifle.grip
+ }else if(kind==='bullet'){
    const L=id===15?.318:.363
    const side=id===15?bronze:silver
    // Gunstock, curved butt, barrel bands, frizzen, lock plate and ramrod.
@@ -127,7 +132,7 @@ function setupThrow(H,r){
  r.primary=r.weapon.children.slice()
  r.weapon.add(aux)
  r.throwMesh=aux
- r.auxGear={kind,hull,tip,length:Math.hypot(...tip),shieldRadius:r.gear.shieldRadius,handle:r.gear.handle}
+ r.auxGear={kind,hull,tip,grip:r.rifleGrip,length:Math.hypot(...tip),shieldRadius:r.gear.shieldRadius,handle:r.gear.handle}
  r.throwHull=[]
 }
 // Wrist-to-prop transforms are bound to the live rig, including mirror and

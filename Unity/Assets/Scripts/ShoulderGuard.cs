@@ -14,7 +14,7 @@ namespace Gladiators {
             readonly bool red;
             const int Width=40, Rows=12;
             internal Lamellar(FighterView view,int side,Material mat){
-                sign=side;red=view.fighter.id==18;
+                sign=side;red=view.fighter.Rig==18;
                 var go=new GameObject("Lacquered shoulder guard");
                 go.transform.SetParent(view.root,false);
                 mesh=new Mesh{name="Shoulder lames"};mesh.MarkDynamic();
@@ -34,7 +34,7 @@ namespace Gladiators {
                         for(int i=0;i<view.rest.Length;i++)
                             if((view.rest[i]-goal).sqrMagnitude<.0025f)verts.Add(i);
                         verts.Sort((a,b)=>(view.rest[a]-goal).sqrMagnitude.CompareTo((view.rest[b]-goal).sqrMagnitude));
-                        if(verts.Count==0)throw new System.IO.InvalidDataException("Missing armor anchor "+view.fighter.id);
+                        if(verts.Count==0)throw new System.IO.InvalidDataException("Missing armor anchor "+view.fighter.Rig);
                         pins[3*k+1+j]=verts.GetRange(0,Mathf.Min(10,verts.Count)).ToArray();
                     }
                     for(int row=0;row<=Rows;row++)for(int col=0;col<=Width;col++){
@@ -153,10 +153,10 @@ namespace Gladiators {
         Lamellar[] plates;
         Material enamel;
         void BindPlates(){
-            if(fighter.id!=1&&fighter.id!=18)return;
+            if(fighter.Rig!=1&&fighter.Rig!=18)return;
             enamel=new Material(Resources.Load<Shader>("Lamellar"));
-            enamel.SetFloat("_Red",fighter.id==18?1:0);
-            if(fighter.id==1)BindNeckGuard();
+            enamel.SetFloat("_Red",fighter.Rig==18?1:0);
+            if(fighter.Rig==1)BindNeckGuard();
             plates=new[]{new Lamellar(this,-1,enamel),new Lamellar(this,1,enamel)};
         }
     }

@@ -23,7 +23,17 @@ float faceRelief(float3 f,float id,float blink,float effort){
         +(.60+.31*blink)*lid+.82*bridge-(.54+.23*effort)*crease);
 }
 
-sampler2D _Dermis,_Twill,_Hide,_Forging;
+sampler2D _Dermis;
+float4 clothGrain(float layer,float3 p,float3 w,float pitch,float pixel,out float finish){
+    float lod=max(0,log2(max(.25,1024*pixel/pitch)));
+    float3 q=p/pitch;
+    float4 a=UNITY_SAMPLE_TEX2DARRAY_LOD(_Loom,float3(q.zy,layer),lod)-.5;
+    float4 b=UNITY_SAMPLE_TEX2DARRAY_LOD(_Loom,float3(q.xz,layer),lod)-.5;
+    float4 c=UNITY_SAMPLE_TEX2DARRAY_LOD(_Loom,float3(q.xy,layer),lod)-.5;
+    finish=dot(w,float3(a.a,b.a,c.a));
+    return float4(b.r*w.y+c.r*w.z,a.g*w.x+c.g*w.z,a.r*w.x+b.g*w.y,
+                  dot(w,float3(a.b,b.b,c.b)));
+}
 // Project signed slopes in metric rest space, so creases follow the rig.
 // Hardware repeat keeps every mip continuous across the tile boundary.
 float4 materialGrain(sampler2D map,float3 p,float3 w,float pitch,float pixel,out float finish){
@@ -59,7 +69,7 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
         baseColor*=1+skin*field.w*float3(.05,.25,.39);
     }
     if(metal>.015){
-        float4 field=materialGrain(_Forging,p,w,.268,frame.pixel,gloss);
+        float4 field=clothGrain(3,p,w,.268,frame.pixel,gloss);
         detail+=field*metal*(.78+.46*rough);
         textureRough+=gloss*.69*metal;
         float stain=metal*smoothstep(.035,.31,gloss)*(.37+.63*cavity)*fade;
@@ -68,11 +78,11 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
     if(fabric>.015){
         float pitch=(_Fighter==1||_Fighter==8||_Fighter==14||_Fighter==18)?.094:
                      (_Fighter==3||_Fighter==13||_Fighter==17)?.165:.123;
-        detail+=materialGrain(_Twill,p,w,pitch,frame.pixel,gloss)*fabric*1.23;
+        detail+=clothGrain(_ClothKind,p,w,.39,frame.pixel,gloss)*fabric*1.23;
         textureRough+=gloss*.53*fabric;
     }
     if(hide>.015){
-        detail+=materialGrain(_Hide,p,w,.138,frame.pixel,gloss)*hide;
+        detail+=clothGrain(2,p,w,.138,frame.pixel,gloss)*hide;
         textureRough+=gloss*.73*hide;
     }
     detail*=fade;

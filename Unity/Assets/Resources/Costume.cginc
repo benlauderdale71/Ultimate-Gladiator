@@ -1,33 +1,40 @@
-// Garment-scale relief in bind space. Filter the ornament separately from
-// the fine weave so the pattern survives at the normal fighting distance.
-void costume21(float role,float3 p,float2 clothUV,float texel,float fabric,
-    float steel,float skin,float eye,float face,float ridge,float recess,
-    float patina,float3 d,float3 mean,inout float3 base,inout float rough,inout float3 n){
-    float coverage=(1-smoothstep(1.44,1.57,p.y))*smoothstep(.16,.27,p.y);
-    float visibility=1-smoothstep(.004,.011,texel);
-    float2 st=clothUV*float2(83,109);
-    float crossWarp=cos(st.x+.55*sin(st.y*.31))+cos(st.y);
-    float silk=role==1||role==4||role==8||role==9||role==12||role==14||role==15||role==18;
-    float trim=1-smoothstep(.13,.45,abs(crossWarp));
-    float ornament=lerp(.29*sin(st.y+.5*sin(st.x)),trim-.27,silk);
-    float brocade=fabric*visibility*coverage*(role==2?0:1);
-    float highlight=brocade*ornament;
-    float damask=brocade*silk*trim;
-    float3 threadTint=lerp(float3(1,.63,.28),float3(.51,.81,1),step(d.r,d.b));
-    base*=1+highlight*.53;
-    base+=damask*threadTint*(.025+.093*base);
-    rough-=.18*highlight;
-    n=normalize(n+float3(sin(st.x),cos(st.y),0)*highlight*.12);
-    // Recover lit relief from the source pigment across scales, retaining
-    // a softer response on skin and keeping eye whites out of the filter.
-    float relief=clamp(dot(d-mean,float3(.23,.68,.09)),-.16,.16);
-    base*=1+(1-eye)*(1-.74*face)*(1-.43*skin)*relief*2.34;
-    float inlay=steel*(1-eye)*smoothstep(.05,.53,ridge);
-    float warm=smoothstep(.02,.22,d.r-d.b);
-    base+=inlay*lerp(float3(.14,.18,.22),float3(.24,.14,.043),warm);
-    base*=1+steel*(.36*(patina-.5)-.23*recess);
-    rough+=steel*(.11*recess-.057)-.14*inlay;
-    float value=dot(base,float3(.23,.68,.09));
-    base=max(.0001,lerp(value.xxx,base,1+.20*(1-skin)*(1-eye)));
-    base*=1+skin*float3(.065,.021,.002);
+// The old tile ornament was baked over every garment. Cut the visible
+// undersuit by region and sample the same six scans as the outer patterns.
+UNITY_DECLARE_TEX2DARRAY(_Loom);
+float3 _Yarn,_Facing;
+float _ClothKind;
+void costume21(float role,float3 p,float2 uv,float px,float fabric,
+ float steel,float skin,float eye,float face,float ridge,float recess,
+ float patina,float3 d,float3 mean,inout float3 base,inout float rough,inout float3 n){
+    float y=p.y;
+    float zone=smoothstep(.117,.24,y)*(1-smoothstep(1.42,1.545,y))*(1-eye)*(1-face);
+    float body=1-smoothstep(.06,.48,skin);
+    float bare=role==7||role==10||role==11||role==17||role==19||role==0;
+    if(bare)body*=1-smoothstep(.04,.29,skin);
+    float mask=zone*body*(1-smoothstep(.565,.672,abs(p.x)));
+    float hide=smoothstep(.45,.57,abs(p.x))*(1-smoothstep(.68,.74,abs(p.x)));
+    float armor=smoothstep(.34,.7,steel);
+    float tile=armor>.5?3:hide>.6?2:_ClothKind;
+    float2 coords=(p.xy+p.z*float2(.73,-.39))*float2(1.84,2.05);
+    float4 grain=UNITY_SAMPLE_TEX2DARRAY(_Loom,float3(coords,tile));
+    float luma=dot(d,float3(.27,.61,.12));
+    float convex=saturate(.46+1.2*ridge-1.04*recess);
+    float tone=saturate(.14+.54*luma+.31*convex);
+    float3 clothDye=lerp(_Yarn,_Facing,.20*smoothstep(.06,.28,d.r-d.b));
+    float3 hideDye=float3(.081,.044,.023)*(.48+.92*tone);
+    float3 steelDye=lerp(float3(.128,.132,.135),float3(.212,.135,.061),smoothstep(.06,.28,d.r-d.b));
+    float3 dye=lerp(lerp(clothDye,hideDye,hide),steelDye,armor);
+    float depth=clamp(.84+(grain.b-.50)*1.06+.32*(patina-.5),.52,1.43);
+    float3 replacement=dye*depth*(.29+1.38*tone);
+    float retained=role==2?.77:role==10||role==11||role==13?.58:.34;
+    retained+=.31*(1-smoothstep(.29,.55,y))+.16*smoothstep(.21,.46,abs(p.x));
+    retained=saturate(retained);
+    if(role==14||role==15||role==4||role==1){
+        float lower=1-smoothstep(.38,.61,y);
+        replacement=lerp(replacement,float3(.048,.032,.023)*(.58+tone),lower);
+    }
+    float3 neutral=dot(base,float3(.29,.58,.13)).xxx;
+    base=lerp(base,lerp(replacement,lerp(neutral,base,.68),retained),mask);
+    rough=lerp(rough,saturate(.72-.28*armor-.09*hide+.25*(grain.a-.5)),mask);
+    base*=1-.15*mask*recess;
 }

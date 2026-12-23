@@ -5,6 +5,7 @@ Shader "Gladiators/Fibres" {
         Pass {
             Tags {"LightMode"="ForwardBase"}
             Cull Off
+            AlphaToMask On
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -34,8 +35,8 @@ Shader "Gladiators/Fibres" {
                 float clump=frac(67.13*i.uv.x+21.71*i.uv.y);
                 float secondary=exp(-85*(th+.22-.13*grain)*(th+.22-.13*grain));
                 half3 fiber=GammaToLinearSpace(tone)*(.39+.66*diffuse)*root;
-                fiber+=half3(.036,.042,.057)*secondary*(.25+.75*grain)*root;
-                fiber+=half3(.064,.054,.043)*sheen*(.26+.74*i.hair.x)*diffuse;
+                fiber+=half3(.011,.013,.017)*secondary*(.25+.75*grain)*root;
+                fiber+=half3(.034,.026,.016)*sheen*(.26+.74*i.hair.x)*diffuse;
                 fiber*=1-.34*fine;
                 if(i.hair.z>2.5&&i.hair.z<3.5){
                     float3 chestnut=lerp(float3(.048,.022,.009),float3(.174,.090,.042),.63*grain+.37*clump);
@@ -53,8 +54,11 @@ Shader "Gladiators/Fibres" {
                 fiber+=half3(.054,.046,.038)*exp2(-128*glint*glint)*root*grain;
                 half3 back=(_Venue==1||_Venue==2)?half3(.38,.66,1):half3(1,.58,.26);
                 float scatter=exp2(-36*(glint+.39)*(glint+.39));
-                fiber+=back*scatter*(.045+.091*family)*root*root;
-                return half4(fiber,1);
+                fiber+=back*scatter*(.013+.037*family)*root*root;
+                float medulla=smoothstep(.03,.74,i.hair.x);
+                fiber*=lerp(.78,1.05,medulla)*(.89+.18*clump);
+                float coverage=1-.58*smoothstep(.64,1,i.hair.x);
+                return half4(fiber,coverage);
             }
             ENDCG
         }
