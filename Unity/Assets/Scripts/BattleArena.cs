@@ -88,12 +88,44 @@ namespace Gladiators
             lamp.color=color;
             lamp.intensity=power;
         }
+#if UNITY_EDITOR && !JADE_HDRP
+        // A domain reload keeps the scene hierarchy and serialized fields,
+        // but loses the managed fighter views, effects, delegates and readonly
+        // lamp array. Awake is not called a second time on the surviving object.
+        static (int player,int cpu,int venue)? restoreSelection;
+        void OnEnable()
+        {
+            if(!Application.isPlaying || !eye || (fx!=null && lamps[1]))return;
+            var scene=gameObject.scene;
+            if(scene.path!="Assets/Scenes/Gladiators.unity" || scene.buildIndex<0 ||
+                UnityEngine.SceneManagement.SceneManager.sceneCount!=1)return;
+            enabled=false;
+            UnityEditor.EditorApplication.delayCall+=()=>{
+                if(!this || !Application.isPlaying || !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode ||
+                    !scene.isLoaded || scene!=UnityEngine.SceneManagement.SceneManager.GetActiveScene() ||
+                    UnityEngine.SceneManagement.SceneManager.sceneCount!=1)return;
+                restoreSelection=(player,cpu,arena);
+                Debug.Log("Gladiators reloading the runtime selector after script recompilation.");
+                UnityEngine.SceneManagement.SceneManager.LoadSceneAsync(scene.buildIndex);
+            };
+        }
+#endif
         void Awake()
         {
             projection=PositionX;
             overlapFighters=SystemInfo.processorCount>=4;
             roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             book=Bloodlines.Load(roster);
+#if UNITY_EDITOR && !JADE_HDRP
+            if(restoreSelection.HasValue){
+                var saved=restoreSelection.Value;
+                restoreSelection=null;
+                player=Mathf.Clamp(saved.player,0,roster.fighters.Length-1);
+                cpu=Mathf.Clamp(saved.cpu,0,roster.fighters.Length-1);
+                arena=Mathf.Clamp(saved.venue,0,ArenaHud.Stages.Length-1);
+                Debug.Log($"Gladiators restored the selector with {roster.fighters.Length} fighters.");
+            }
+#endif
             classic=new bool[roster.fighters.Length];
             sheet=Bloodlines.Page(roster.fighters[player].number);
             eye=Make("Ring camera").gameObject.AddComponent<Camera>();
@@ -229,8 +261,8 @@ namespace Gladiators
                 float a=priorL.oldShown,b=priorR.oldShown,c=priorL.shown,d=priorR.shown;
                 float l=ScreenX(c,c,d,illustrated)-ScreenX(a,a,b,illustrated);
                 float r=ScreenX(d,c,d,illustrated)-ScreenX(b,a,b,illustrated);
-                priorL.Walk(duel.left,l,left.WalkMetres);
-                priorR.Walk(duel.right,r,right.WalkMetres);
+                priorL.Walk(duel.left,l,left.WorldCycle);
+                priorR.Walk(duel.right,r,right.WorldCycle);
                 if(intro==0&&!duel.finished){Sound(duel.left,l);Sound(duel.right,r);}
             }else priorL.travel=priorR.travel=0;
         }
@@ -262,7 +294,7 @@ namespace Gladiators
         void Sound(Combatant p,float distance){
             if(duel.freeze>0)return;
             var model=p==duel.left?left:right;
-            fx.ActionSound(p,p==duel.left?0:1,model.WalkMetres,model.root.position.x,distance,model);
+            fx.ActionSound(p,p==duel.left?0:1,model.WorldCycle,model.root.position.x,distance,model);
             if(!inFilm&&p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
         }
         void OnApplicationFocus(bool focused)
@@ -467,7 +499,7 @@ namespace Gladiators
             view.velocity=actor==null?0:actor.vx*side*.16f;
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
             view.root.localPosition=inFilm?(side==1?markL:markR):new Vector3(x,height,0);
-            float girth=view.FieldModel?1:view.fighter.build>0?view.fighter.build:1;
+            float girth=view.WidthScale;
             // A reflection swaps the sword arm and shield arm, reverses thumb
             // chirality and changes the winding of every triangle. Only flat
             // illustrated sprites should ever be reflected. Turn a 3D body
@@ -498,7 +530,8 @@ namespace Gladiators
                 if(clip==2)phase=Mathf.Lerp(last.clip==2?last.phase:0,actor.phase,t);
                 else if(clip==1){
                     float travel=last.travel;
-                    phase=view.StepTime(Mathf.Repeat(last.stride-travel*(1-t),1));
+                    view.travelPhase=Mathf.Repeat(last.stride-travel*(1-t),1);
+                    phase=view.StepTime(view.travelPhase);
                 }else if(clip==10){
                     phase=(actor.fighter.dash-Mathf.Lerp(last.dash>0?last.dash:actor.dash,actor.dash,t)+1)/view.Ticks(10);
                 }else if(clip==11)phase=Mathf.Clamp01((105-result+Alpha)/view.Ticks(11));
@@ -523,7 +556,7 @@ namespace Gladiators
                 actionAge=Mathf.Lerp(last.phase*a.total,a.age,sub);
             }
             view.lookHeight=actor==null?0:((side==1?duel.right:duel.left).y-actor.y)*.87f;
-            view.floorX=x*side/scale;view.floorY=height/scale;
+            view.floorX=x*side/(scale*girth);view.floorY=height/scale;
             bool preview=armory&&Previewing&&view==left&&demonstrator?.fighter==view.fighter;
             float motionDt=preview?dt*demoSpeed:dt;
             // Use the displayed, distance-driven stride for the pelvis as well

@@ -117,6 +117,8 @@ namespace Gladiators {
             bool point=d.form==Form.Point||d.form==Form.Staff;
             float depth=(point?.256f:heavy?.217f:.198f)+.0006f*style.width;
             float width=(heavy?.152f:point?.103f:.128f)+Mathf.Abs(d.lean)*.7f;
+            depth=Mathf.Lerp(depth,balance.length*.5f,.83f);
+            width=Mathf.Lerp(width,balance.width*.5f,.83f);
             float stance=0;
             var a=actor.attack;
             if(a!=null&&!a.ranged){
@@ -128,7 +130,7 @@ namespace Gladiators {
             rear+=partner.rear;
             lead+=partner.lead;
             var stage=Matrix4x4.Rotate(Quaternion.AngleAxis(filmAxis,Vector3.up))*root.localToWorldMatrix;
-            steps.Advance(stage,rear,lead,(heavy?1.08f:.98f)*style.cycle,style.lift,dt);
+            steps.Advance(stage,rear,lead,(heavy?1.08f:.98f)*style.cycle/balance.cadence,style.lift,dt);
             steps.weight=Mathf.Min(1,steps.weight+dt*9);
             Settle(ref pressureSide,ref pressureRate,steps.supportSide,34,dt);
         }

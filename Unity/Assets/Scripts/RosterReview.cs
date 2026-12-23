@@ -1,0 +1,135 @@
+#if UNITY_EDITOR && !JADE_HDRP
+using System;
+using System.IO;
+using System.Collections;
+using UnityEngine;
+using UnityEditor;
+
+namespace Gladiators {
+    public sealed partial class BattleArena {
+        static bool reviewing;
+        [InitializeOnLoadMethod]
+        static void ReviewStart(){EditorApplication.update+=ReviewPoll;}
+        static double nextReview;
+        static void ReviewPoll(){
+            if(reviewing){EditorApplication.QueuePlayerLoopUpdate();return;}
+            if(EditorApplication.timeSinceStartup<nextReview)return;
+            nextReview=EditorApplication.timeSinceStartup+.75;
+            if(EditorApplication.isCompiling||EditorApplication.isUpdating)return;
+            if(File.Exists("Logs/ReviewRefresh.once")){
+                File.Delete("Logs/ReviewRefresh.once");
+                AssetDatabase.Refresh();
+                return;
+            }
+            if(!Application.isPlaying||!EditorApplication.isPlayingOrWillChangePlaymode)return;
+            const string file="Logs/Review.once";
+            if(!File.Exists(file))return;
+            var game=FindAnyObjectByType<BattleArena>();
+            if(!game||game.fx==null||!game.enabled||game.roster==null)return;
+            string requested=File.ReadAllText(file).Trim();
+            File.Delete(file);
+            game.StartCoroutine(game.ReviewRoster(requested));
+        }
+        [MenuItem("Gladiators/Review standing and walking",true)]
+        static bool CanReview()=>Application.isPlaying&&!reviewing;
+        [MenuItem("Gladiators/Review standing and walking")]
+        static void ReviewNow(){
+            var game=FindAnyObjectByType<BattleArena>();
+            if(game&&game.enabled&&game.fx!=null)game.StartCoroutine(game.ReviewRoster("all"));
+        }
+        IEnumerator ReviewRoster(string request){
+            reviewing=true;
+            string folder="Logs/Posture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            Directory.CreateDirectory(folder);
+            Debug.Log("Posture review "+folder+" roster="+roster.fighters.Length);
+            var stage=new GameObject("Fitting stage");
+            stage.transform.position=Vector3.up*40;
+            var camera=stage.AddComponent<Camera>();
+            camera.enabled=false;
+            camera.orthographic=true;camera.orthographicSize=1.18f;
+            camera.nearClipPlane=.02f;camera.farClipPlane=12;
+            camera.backgroundColor=new Color(.16f,.18f,.21f);
+            camera.clearFlags=CameraClearFlags.SolidColor;
+            camera.allowHDR=true;
+            var buffer=RenderTexture.GetTemporary(760,980,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,2);
+            var photo=new Texture2D(buffer.width,buffer.height,TextureFormat.RGB24,false);
+            var joints=new Vector3[18];
+            var ids=new System.Collections.Generic.HashSet<int>();
+            bool movie=request.StartsWith("walk:",StringComparison.Ordinal);
+            if(movie)request=request.Substring(5);
+            bool quick=request=="quick"||request.StartsWith("quick:",StringComparison.Ordinal);
+            if(quick && request.Length>5)request=request.Substring(6);
+            foreach(string key in request.Split(','))if(int.TryParse(key,out var id))ids.Add(id);
+            int done=0;
+            bool previousBackground=Application.runInBackground;
+            try{
+                Application.runInBackground=true;
+                using(var file=new StreamWriter(Path.Combine(folder,"posture.csv"))){
+                    file.WriteLine("Number,Slot,Field,Clip,Sample,Side,HipX,HipY,HipZ,KneeX,KneeY,KneeZ,AnkleX,AnkleY,AnkleZ,Flexion,Forward,Length,Valid");
+                    foreach(int slot in book.slots){
+                        var f=roster.fighters[slot];
+                        int n=f.number;
+                        if(ids.Count>0&&!ids.Contains(n))continue;
+                        var v=new FighterView(f,transform);
+                        try{
+                            fx.BindMotion(v);v.BeginRound();v.high=v.ultra=true;v.integrity=1;
+                            v.capture=capture;
+                            var actor=v.Standby;
+                            v.root.position=Vector3.up*40;
+                            v.root.rotation=Quaternion.identity;
+                            bool snap=ids.Count>0||Array.IndexOf(new[]{1,2,4,13,17,22,33,40,51,55,60,68,70,91,104,114},n)>=0;
+                            for(int i=-7;i<(movie?90:16);i++){
+                                if(quick && i!= -7 && i!= -4 && i!= -1 && i!=0 && i!=3 && i!=5 && i!=10 && i!=15)continue;
+                                int clip=actor.clip=i<0?0:1;
+                                float distance=movie?i*1.2f/30:v.WalkMetres*i/16f;
+                                float phase=i<0?(i+7)*.04f:Mathf.Repeat(distance/v.WalkMetres,1);
+                                v.stridePhase=i<0?0:phase;
+                                v.floorX=i<0?0:distance;
+                                actor.vx=i<0?0:f.speed*.66f;
+                                float dt=quick?.1f:i<0?1f/20:movie?1f/30:1f/28;
+                                v.Drive(actor,0,dt);
+                                v.Animate(clip,phase,dt,0);
+                                if(i< -1)continue;
+                                v.FilmJoints(joints,false);
+                                bool valid=v.ValidFieldPose();
+                                for(int s=0;s<2;s++){
+                                    int start=9+s*6;
+                                    var hip=joints[start]-v.root.position;
+                                    var knee=joints[start+1]-v.root.position;
+                                    var ankle=joints[start+2]-v.root.position;
+                                    var angle=Vector3.Angle(knee-hip,ankle-knee);
+                                    float forward=Vector3.ProjectOnPlane(knee-hip,ankle-hip).x;
+                                    float len=(knee-hip).magnitude+(ankle-knee).magnitude;
+                                    file.WriteLine(FormattableString.Invariant($"{n},{slot},{v.FieldModel},{clip},{i},{s},{hip.x:F4},{hip.y:F4},{hip.z:F4},{knee.x:F4},{knee.y:F4},{knee.z:F4},{ankle.x:F4},{ankle.y:F4},{ankle.z:F4},{angle:F2},{forward:F4},{len:F4},{valid}"));
+                                }
+                                if(snap && (movie||i==-1||i==5||i==10)){
+                                    var aim=v.root.position+Vector3.up*.99f;
+                                    camera.transform.rotation=Quaternion.Euler(1.5f,i==-1?-44f:movie?-22f:-9f,0);
+                                    camera.transform.position=aim-camera.transform.forward*4;
+                                    var old=RenderTexture.active;
+                                    try{
+                                        camera.targetTexture=buffer;camera.Render();
+                                        RenderTexture.active=buffer;
+                                        photo.ReadPixels(new Rect(0,0,buffer.width,buffer.height),0,0);
+                                        photo.Apply();
+                                        File.WriteAllBytes(Path.Combine(folder,$"{n:D3}-{i+1:D2}.jpg"),photo.EncodeToJPG(94));
+                                    }finally{camera.targetTexture=null;RenderTexture.active=old;}
+                                    if(movie && i%8==7)yield return null;
+                                }
+                            }
+                            file.Flush();done++;
+                        }finally{v.Dispose();}
+                        if(done%10==0)Debug.Log($"Posture reviewed {done}");
+                        yield return null;
+                    }
+                }
+            }finally{
+                Application.runInBackground=previousBackground;
+                reviewing=false;
+                Destroy(photo); RenderTexture.ReleaseTemporary(buffer);Destroy(stage);
+            }
+            Debug.Log($"Posture complete count={done} folder={folder}");
+        }
+    }
+}
+#endif

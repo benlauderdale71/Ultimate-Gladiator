@@ -576,6 +576,7 @@ namespace Gladiators
                     normal=list[j+4]*(1-.44f*cloth-.37f*cape),cloth=cloth,cape=cape,gather=list[j+7],
                     loose=(1-cape)*((full?.53f:.38f)*cloth+.18f*hem),fall=cloth*.065f*(1-front)+cape*.63f,
                     bias=cloth*.026f*hem*(front*2-1)};
+                if(fighter.number==40&&rest[i].y<.265f)legs[j/8].side=rest[i].x<0?0:1;
             }
             int id=fighter.Rig;
             float muscle=id==7||id==11||id==17||id==19||id==0?.093f:.033f;

@@ -778,6 +778,17 @@ namespace Gladiators {
                     target=Vector3.Lerp(target,foot,driveLeg);
                     facingFoot=Quaternion.Slerp(facingFoot,Quaternion.AngleAxis(identity==50||identity==60?-54:9,Vector3.forward)*Quaternion.Euler(0,-90,0),driveLeg);
                 }
+                float natural=owner.clip==3||owner.clip==11?0:owner.standing*(1-driveLeg)*(1-drop);
+                if(natural>0){
+                    var walk=owner.FootMark(side,bind[boot].y,out float roll);
+                    target=Vector3.Lerp(target,walk,natural);
+                    float turnout=sign*Mathf.Lerp(side==0?10+owner.balance.blade*.41f:6,5,owner.travelling);
+                    var toe=Quaternion.AngleAxis(-turnout,Vector3.up)*Vector3.right;
+                    var flat=Quaternion.AngleAxis(roll,Vector3.Cross(toe,up))*Quaternion.FromToRotation(toeLine[side],toe);
+                    facingFoot=Quaternion.Slerp(facingFoot,flat,natural);
+                    axis=Vector3.Slerp(axis,toe,natural);
+                    planted=Mathf.Lerp(planted,1-Ramp(.006f,.076f,walk.y-bind[boot].y),natural);
+                }
                 // Resolve each model's femur and tibia about the planted ankle.
                 // The captured knee is a pole hint, not a replacement leg length.
                 var line=target-origin;
@@ -796,6 +807,14 @@ namespace Gladiators {
                     var bend=Vector3.Lerp((pole+axisHint*.079f).normalized,axisHint.normalized,
                         planted*.88f*(side==0?1-driveLeg:1)).normalized;
                     float strength=(1-drop)*(side==0?.981f-.701f*driveLeg:.981f);
+                    if(natural>0){
+                        float d=Mathf.Clamp(length,Mathf.Abs(femur-shin)+.002f,chain-.001f);
+                        float project=(d*d+femur*femur-shin*shin)/(2*d);
+                        a=Mathf.Lerp(a,project,natural);
+                        height=Mathf.Lerp(height,Mathf.Sqrt(Mathf.Max(.0001f,femur*femur-project*project)),natural);
+                        bend=Vector3.Slerp(bend,axisHint.normalized,natural);
+                        strength=Mathf.Lerp(strength,1,natural);
+                    }
                     if(bend.sqrMagnitude>.1f)
                         hinge=Vector3.Lerp(hinge,origin+axisLeg*a+bend*height,strength);
                 }
@@ -1116,6 +1135,26 @@ namespace Gladiators {
                     pelvis+=new Vector3((.005f+.00016f*Mathf.Abs(g[1]))*shift,
                         (identity==51?.011f:.0046f)*coil,.004f*shift)*motion;
                 }
+                float rest=v.standing*(1-driveLeg)*stand;
+                if(rest>0){
+                    float wave=Mathf.Sin(v.strideAngle*2*Mathf.PI)*v.travelling;
+                    float blade=Mathf.Lerp(v.balance.blade,8,v.travelling)+wave*4;
+                    var neutral=Quaternion.AngleAxis(-.42f*v.balance.lean,Vector3.forward)*
+                        Quaternion.AngleAxis(-90+blade,Vector3.up);
+                    q=Quaternion.Slerp(q,neutral,.91f*rest);
+                    pelvis.x=Mathf.Lerp(pelvis.x,.012f+.0017f*v.balance.lean+.009f*wave,rest*.86f);
+                    pelvis.z=Mathf.Lerp(pelvis.z,.019f*wave,rest*.86f);
+                    float y=float.MaxValue;
+                    for(int side=0;side<2;side++){
+                        int thigh=leg[side];
+                        var fromHip=q*(bind[thigh]-bind[hips]);
+                        var ankle=v.FootMark(side,bind[thigh+2].y,out _);
+                        y=Mathf.Min(y,v.HipHeight(pelvis+fromHip,ankle,legLength[side],shinLength[side])-fromHip.y);
+                    }
+                    float fitted=Mathf.Lerp(pelvis.y,y,rest);
+                    pelvis.y=fitted;
+                    rise*=1-rest;
+                }
                 var body=Place(bind[hips],pelvis,q);
                 for(int i=0;i<transform.Length;i++)transform[i]=body;
                 // The expansion models used a rigid chest-to-hip transform,
@@ -1123,11 +1162,13 @@ namespace Gladiators {
                 // Turn each spine link around its own rest joint. The hips and
                 // both foot targets keep their original world-space anchors.
                 var chestQ=q;
-                if(v.filmOpponent!=null&&v.dynamicPose){
+                if((v.filmOpponent!=null||rest>0)&&v.dynamicPose){
                     float motion=(1-drop)*(v.gear.RifleActive?.22f:1);
                     float yaw=Mathf.Clamp(.57f*v.turn-.25f*v.take.hip,-18,18)*motion;
                     float pitch=Mathf.Clamp(.42f*v.waist-44*v.take.chest.x,-8,8)*motion;
                     float roll=Mathf.Clamp(-65*v.take.chest.z+1.8f*v.filmPivot,-6,6)*motion;
+                    pitch=Mathf.Lerp(pitch,-.58f*v.balance.lean+.15f*v.waist,rest);
+                    yaw=Mathf.Lerp(yaw,.18f*v.turn-8f*v.travelling*Mathf.Sin(v.strideAngle*2*Mathf.PI),rest);
                     chestQ=Quaternion.AngleAxis(yaw,up)*Quaternion.Euler(roll,0,pitch)*q;
                     var parent=body;
                     if(spine>=0)parent=transform[spine]=Place(bind[spine],parent.MultiplyPoint3x4(bind[spine]),Quaternion.Slerp(q,chestQ,.24f));
@@ -1182,6 +1223,7 @@ namespace Gladiators {
                 if(!v.fighter.unarmed)ConformHands(v.gear);
                 mesh.SetVertices(world);mesh.SetNormals(direction);
                 material.SetFloat("_Impact",Mathf.Clamp01(v.skinFlash*.22f));
+                FitExpression(v);
             }
         }
     }

@@ -121,6 +121,12 @@ To compare two Windows verification runs, save the first player log before rerun
 
 ## HD roster review
 
+In Play mode, choose **Gladiators > Review standing and walking** from the Unity Editor. The review loads each fighter on a separate stage, samples a ready pose and 16 points in one walk cycle, and saves joint readings and selected reference frames under `Logs/Posture-*`. The selector stays available, though loading the 4K maps can briefly slow the editor.
+
+Use **Number** to match a fighter to `WarriorPosture`. **Slot** follows roster loading order. **Flexion** is the knee angle in degrees from straight. **Forward** is the horizontal component, in metres, of the knee offset from the hip-to-ankle line. A negative value flags a possible reverse bend. Inspect the rendered frame as well, particularly around loose clothing. **Valid** checks the expanded rigs for missing surfaces, hand alignment and out-of-range geometry. It does not check weapon contact.
+
+The profiles control stance width, stagger, knee bend, torso turn, lean, guard and walking rhythm. They are authored animation targets layered on shared performances. The original and expansion rigs use different skinning paths. Keep cases in `FieldMaterials.FitPortrait` keyed to publication numbers when fitting new face or garment details.
+
 Press **F12** on the roster or during a match to switch between 4K UHD and Auto. **O** cycles Auto, Ultra, 4K UHD and Performance. **I** shows the render size. **F11** switches to fullscreen. Use **V** for the Armory and **Z** to cycle the camera.
 
 4K UHD renders the 3D scene into a 3840 × 2160 target with up to four MSAA samples per pixel and a 4096 shadow map. The desktop or Game tab determines how many pixels you see. A smaller window gets a downsampled scene and the interface stays at display resolution. The renderer uses the existing artist maps. It computes fine weave, skin grain, metal polish and contact shading at render time. The arena plates still have less than 4K source resolution. If the GPU cannot allocate the render target, the game selects Ultra.

@@ -831,7 +831,7 @@ namespace Gladiators
                 steps+=priorL.travel;
             }
             float x0=ScreenX(-140f/110,-140f/110,-12f/110,false);
-            Check(steps<0&&Mathf.Abs(steps*left.WalkMetres-(ScreenX(priorL.shown,priorL.shown,priorR.shown,false)-x0))<.002f,"Walk cadence");
+            Check(steps<0&&Mathf.Abs(steps*left.WorldCycle-(ScreenX(priorL.shown,priorL.shown,priorR.shown,false)-x0))<.002f,"Walk cadence");
             StartMatch(false);
             for(int i=0;i<2;i++){
                 intro=0;duel.right.hp=0;TickDuel();

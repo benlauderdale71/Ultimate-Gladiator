@@ -144,6 +144,8 @@ namespace Gladiators
             }
         }
         void ResetAction(){
+            standing=travelling=heightFit=lastHeightFit=strideAngle=0;
+            gaitStarted=false;travelPhase=float.NaN;
             measured=default;take=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=0;
             engaged=false;
             hasRotationHistory=false;
@@ -168,6 +170,7 @@ namespace Gladiators
         // The hips lead the shoulders. The gaze and guard counter-rotate.
         void Choreograph(Combatant actor,float age,float dt){
             if(landmarks==null)return;
+            ReadyBalance(actor,dt);
             engaged=true;
             if(filmOpponent!=null){
                 PlayPartner(actor,age,dt);
@@ -293,6 +296,12 @@ namespace Gladiators
             float posture=0,windup=0;
             ShapePosture(ref goal,ref arc,ref guard,ref posture,ref windup,idle,phase);
             ActGuard(ref goal,ref arc,ref guard,ref posture,ref windup,idle,dt);
+            float readyWeight=standing*(1-.35f*travelling);
+            posture=Mathf.Lerp(posture,-balance.lean,readyWeight*.83f);
+            windup+=Mathf.Clamp(balance.blade-25,-19,19)*.62f*readyWeight;
+            arc+=balance.guard*readyWeight;
+            guard+=balance.guard*.78f*readyWeight;
+            goal.y=Mathf.Lerp(goal.y,Mathf.Clamp(goal.y*.17f,-.02f,.012f),standing);
             // The shoulder girdle follows the hips. A continuous velocity
             // matters most when changing direction on a single support.
             if(filmOpponent!=null){
@@ -690,6 +699,7 @@ namespace Gladiators
             Vector3 target=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,u-along*along));
             f.knee=Vector3.ClampMagnitude(target-knee,.137f);
             if(f.planted>0)f.knee=Vector3.Lerp(f.knee,Vector3.ClampMagnitude(target-knee,.34f),f.planted);
+            SetSupport(side,hip,knee,ankle,dt);
         }
         // The fighter faces local +X. A planted boot's nearly vertical,
         // reversed or limb-parallel toe axis cannot reliably identify the
@@ -709,7 +719,7 @@ namespace Gladiators
             if(trust<=0)return facing;
             return Vector3.Lerp(facing,projected.normalized,lean*trust);
         }
-        Vector3 Pelvis(int side)=>shift+torsoCorrection*.34f+
+        Vector3 Pelvis(int side)=>shift+strideHip[side]+Vector3.up*heightFit+torsoCorrection*.34f+
             Vector3.right*(side==0?-1:1)*(measured.support+.0013f*take.hip)-take.chest*.29f;
         Vector3 LegOffset(int side,float y,float hip,float bend){
             var leg=support[side];

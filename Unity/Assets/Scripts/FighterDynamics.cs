@@ -291,11 +291,12 @@ namespace Gladiators
             skull=Matrix4x4.Translate(follow)*skull;
         }
         void PositionBody(float dt){
+            FitStance(dt);
             if(!dynamicPose)return;
             var hip=pose[0].MultiplyPoint3x4(pivot);
             var hinge=pose[headIndex].MultiplyPoint3x4(eyePoint+new Vector3(0,-.121f,.073f));
             var chest=Quaternion.Euler(-take.chest.z*87,turn+Mathf.Clamp(twist.value,-6,6),waist-take.chest.x*90+Mathf.Clamp(spine.value,-6,6));
-            upper=Around(hip,chest,shift+Vector3.down*(.001f*Mathf.Clamp(sink.value,-3,38)));
+            upper=Around(hip,chest,shift+Vector3.up*(heightFit-.001f*Mathf.Clamp(sink.value,-3,38)));
             skull=upper*Around(hinge,Quaternion.Euler(-take.gaze.z*130,-turn*.84f-twist.value*.41f,look-take.gaze.x*154+Mathf.Clamp(neck.value,-8,9)),Vector3.zero);
             if(engaged){BalanceHead(dt);SetArms(dt);}
             else for(int j=0;j<4;j++)pose[bones+j]=upper*pose[bones+j];

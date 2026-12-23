@@ -9,6 +9,7 @@ Shader "Gladiators/Armaments" {
         _Fighter ("Fighter", Float) = 0
         _Aspis ("Bronze finish",Float)=0
         _Surface ("Material", Float) = 0
+        _Workshop ("Finish / grain offset / aging / modern", Vector) = (0,0,0,0)
         _Blood ("Staining", Float) = 0
         [PerRendererData] _GripShade ("Contact",Vector)=(0,0,0,0)
     }
@@ -20,12 +21,13 @@ Shader "Gladiators/Armaments" {
         #pragma target 4.0
         sampler2D _MainTex,_WeaveMap,_ArenaMap,_Dermis,_Forging,_Hide;
         half4 _Color;
-        float4 _GripShade;
+        float4 _GripShade,_Workshop;
         float _Venue,_Fighter,_Aspis,_DetailUHD;
         half _Metallic,_Glossiness,_Surface,_Blood;
-        struct Input {float2 uv_MainTex;float3 local;float3 viewDir;float3 worldRefl;INTERNAL_DATA };
+        struct Input {float2 uv_MainTex;float3 local;float3 viewDir;float3 worldRefl;float3 profile;INTERNAL_DATA };
         void vert(inout appdata_full v,out Input o){
             UNITY_INITIALIZE_OUTPUT(Input,o);o.local=v.vertex.xyz;
+            o.profile=v.color.rgb;
         }
         float noiseAt(float2 p){
             float3 v=frac(p.xyx*float3(.1031,.103,.0973));
@@ -290,11 +292,91 @@ Shader "Gladiators/Armaments" {
                 polished=.53;
                 slope=float2(0,0);
             }
+            // Expansion equipment uses the same mipmapped 2K detail library
+            // as the original hoplite. Material space stays attached to the
+            // part while a blade turns or a hand rolls behind the shield.
+            float stock=_Workshop.x;
+            float fade=fine,metalFactor=1;
+            if(stock>0){
+                float phase=_Workshop.y;
+                float weather=_Workshop.z;
+                float2 shift=float2(phase,frac(phase*7.73));
+                float2 axisUV=float2(p.z+.71*p.x,p.y+.14*p.x);
+                float broad=mottling(axisUV*float2(19,9)+shift);
+                float mid=1-smoothstep(.005,.018,width);
+                float wear=smoothstep(.57,.84,.56*broad+.44*stain+.14*weather);
+                float patch=(broad-.5)*weather;
+                fade=max(fine,.48*mid);
+                if(stock<=5){
+                    float4 detail=UNITY_SAMPLE_TEX2DARRAY(_Chasing,float3(axisUV*float2(5.8,2.4)+shift,0))-.5;
+                    float across=i.profile.x;
+                    float along=i.profile.y;
+                    // Only ground strips carry a half-blue marker. Other
+                    // geometry can share the steel material with the blade.
+                    float blade=1-step(.02,abs(i.profile.z-.502));
+                    float flute=blade*(1-smoothstep(.01,.09,abs(across-.5)));
+                    float shoulder=blade*(1-smoothstep(.025,.092,along));
+                    float bevel=(stock==1?1:0)*blade;
+                    float etch=sin(18.85*across+7*along+1.9*detail.r)*blade*mid;
+                    float grind=sin(axisUV.x*1440+axisUV.y*68+detail.b*7)*fine;
+                    float patina=weather*smoothstep(.46,.84,.54*stain+.3*broad+.28*detail.b+.16*flute+.17*shoulder);
+                    float3 oxide=stock==3?float3(.034,.088,.064):float3(.062,.044,.028);
+                    dye*=clamp(1+.24*patch+.31*detail.b+.036*grind-.19*flute+.049*etch,.61,1.26);
+                    dye=lerp(dye,oxide,patina*(1-bevel)*.57);
+                    dye=lerp(dye,_Color.rgb*(.94+.14*detail.b),bevel*.72);
+                    slope+=detail.rg*.46+float2(.041*grind+.067*etch,.10*patch);
+                    polished+=.075*bevel-.124*flute-.085*shoulder-.21*patina-.18*detail.a;
+                    metalFactor=1-.59*patina;
+                    if(stock==4){
+                        // Anodized hardware shows small patches of bright
+                        // metal through the matte finish where it is worn.
+                        float rub=wear*smoothstep(-.08,.20,detail.b)*mid;
+                        dye+=float3(.12,.11,.1)*rub;
+                        polished+=.16*rub;
+                    }
+                }else if(stock==6){
+                    float chip=mottling(axisUV*float2(97,163)+shift);
+                    dye*=float3(.79,.91,1)*(.91+.26*chip);
+                    slope+=float2(chip-.5,patch)*.18;
+                    polished=clamp(.82-.32*wear+.04*chip,.42,.8);
+                }else if(stock==7){
+                    dye=lerp(float3(.008,.035,.039),float3(.025,.112,.124),broad);
+                    slope*=.04;
+                    polished=.81;
+                }else if(stock==8){
+                    float4 stipple=UNITY_SAMPLE_TEX2DARRAY(_Chasing,float3(axisUV*8+shift,2))-.5;
+                    float crossGrain=sin(dot(axisUV,float2(1204,706)))*sin(dot(axisUV,float2(750,-1191)))*fine;
+                    dye*=1+.43*stipple.b+.34*patch+.12*crossGrain;
+                    slope+=.57*stipple.rg+float2(.09,-.07)*crossGrain;
+                    polished=.245+.13*wear-.09*stipple.a+.038*crossGrain;
+                }else if(stock==9){
+                    // Long, slightly wandering fibres on the haft, darkened
+                    // where the wrapping and ferrules meet the wood.
+                    float2 woodUV=float2(axisUV.y*.78,axisUV.x*4+.044*broad)+shift;
+                    float4 wood=UNITY_SAMPLE_TEX2DARRAY(_Chasing,float3(woodUV,1))-.5;
+                    float ring=sin(woodUV.y*194+wood.b*7+3.1*stain)*mid;
+                    dye*=float3(1.04,.99,.93)*clamp(1+.68*wood.b+.30*patch+.083*ring,.68,1.27);
+                    polished+=.07*ring+.11*wear-.17*wood.a;
+                    slope+=.46*wood.rg+float2(.044*ring,0);
+                }else{
+                    float2 hideUV=q*2.15+shift;
+                    float4 fleck=UNITY_SAMPLE_TEX2DARRAY(_Chasing,float3(hideUV,2))-.5;
+                    float finishLoss=smoothstep(.52,.79,.32*stain+.63*broad+.36*fleck.b);
+                    dye*=clamp(1+.42*fleck.b+.32*patch,.72,1.27);
+                    slope+=fleck.rg*.59;
+                    polished+=.07*patch+.12*wear-.17*fleck.a;
+                    if(stock==11){
+                        float rimWear=finishLoss*.44*smoothstep(.12,.36,length(p.xy));
+                        dye=lerp(dye,float3(.185,.083,.032),rimWear);
+                        polished-=.13*rimWear;
+                    }
+                }
+            }
             o.Albedo=lerp(dye*(1+grain*(_Surface==8?.18:.89)),half3(.116,.002,.001),blood);
-            o.Normal=normalize(half3(slope*fine,1));
+            o.Normal=normalize(half3(slope*fade,1));
             // Skin is a dielectric, including its highlights. Do not give hands the
             // emissive sky/metal streaks used by adjoining armour and weapon grips.
-            o.Metallic=_Surface==4?0:_Metallic*(1-.94*blood);
+            o.Metallic=_Surface==4?0:_Metallic*metalFactor*(1-.94*blood);
             // Tanned hide and cloth gloves are dielectric, not polished metal.
             if(_Surface==5)o.Metallic=0;
             if(_Surface==9)o.Metallic=0;
@@ -316,6 +398,7 @@ Shader "Gladiators/Armaments" {
             float horizon=reflected.y-.41*reflected.x+.35;
             float ribbon=exp2(-horizon*horizon/(.018+.071*(1-o.Smoothness)));
             o.Emission+=sky*ribbon*o.Metallic*(.051+.25*o.Smoothness)*(.52+.76*stain);
+            if(stock==7)o.Emission+=env*(.045+.48*rim)+half3(.06,.13,.17)*strip;
             if(_Aspis>0){
                 o.Emission*=.17;
                 float edge=_Aspis==3?1:.23;

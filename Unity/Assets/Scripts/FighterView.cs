@@ -127,6 +127,7 @@ namespace Gladiators
         public FighterView(Fighter data, Transform parent)
         {
             fighter = data;
+            balance=WarriorPosture.For(data.number);
             cut=Pattern.Load(data.Rig).ForFighter(data);style=MovementStyle.Load(data.Rig);standby=new Combatant(data,1);
             skinJob=SolveMesh;
             root = new GameObject(data.title).transform;
@@ -155,6 +156,14 @@ namespace Gladiators
                 }
                 FitScan();
                 FitPhysique();
+                // The Musketeer's right boot crosses the scan midpoint by
+                // 18 mm. Keep its tip on the same side as its ankle before
+                // charting the leg rings, contact patches and skin weights.
+                if(data.number==40)for(int i=0;i<count;i++){
+                    var p=rest[i];
+                    if(p.y<.32f && p.x<.045f)
+                        rest[i].x-=.027f*Ramp(.32f,.23f,p.y)*Ramp(-.091f,-.003f,p.x);
+                }
                 PrepareSurface(triangles);
                 mesh.vertices=rest;
                 mesh.normals=normal;
@@ -191,6 +200,7 @@ namespace Gladiators
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
+            WalkMetres=Mathf.Clamp(2*balance.step/balance.cadence,.57f,data.bespoke?1.04f:.92f);
             scanDelta=null;
             MapBody();
             Sample(0,0,1);
