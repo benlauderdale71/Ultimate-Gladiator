@@ -201,12 +201,14 @@ namespace Gladiators
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
-            // Avoid forcing a short guard step into a rapid running cadence
-            // at walking speed. Preserve shorter advances for shuffling guards.
+            // Scale one complete left/right cycle in the fighter's local
+            // metres. A clipped running cadence made the weight transfer
+            // abrupt even at an ordinary 1.2 m/s approach. Preserve short
+            // advances for the shuffling and point-led guards.
             float strideReach=2*balance.step/balance.cadence;
             float advance=carriage.advance;
-            float cycle=.805f+.44f*(strideReach-.728f)-.118f*advance;
-            WalkMetres=Mathf.Clamp(cycle,.755f-.135f*advance,data.bespoke?.979f:.917f);
+            float cycle=1.047f+.43f*(strideReach-.728f)-.135f*advance;
+            WalkMetres=Mathf.Clamp(cycle,.974f-.135f*advance,1.101f);
             scanDelta=null;
             MapBody();
             Sample(0,0,1);

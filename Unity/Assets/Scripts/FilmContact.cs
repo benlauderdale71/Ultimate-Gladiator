@@ -95,9 +95,9 @@ namespace Gladiators {
             float y=Vector3.Dot(vertical,d)/Mathf.Max(.001f,vertical.sqrMagnitude);
             return boss+(horizontal*x+vertical*y)/Mathf.Max(1,Mathf.Sqrt(x*x+y*y));
         }
-        internal Touch Nearest(Vector3 a,Vector3 b,float thickness,bool steel,bool bodyOnly=false){
+        internal Touch Nearest(Vector3 a,Vector3 b,float thickness,bool steel,bool bodyOnly=false,bool coreOnly=false){
             var best=new Touch{gap=100};
-            for(int i=0;i<from.Length;i++){
+            for(int i=0;i<(coreOnly?4:from.Length);i++){
                 Pair(a,b,joint[from[i]],joint[to[i]],out var p,out var q);
                 Test(ref best,p,q,radius[i]*size,thickness,Kind.Body,i);
             }
@@ -135,6 +135,35 @@ namespace Gladiators {
         }
         internal bool AcrossGuard(Vector3 a,Vector3 b,Vector3 c)=>
             Crosses(a,b,out _)||Crosses(b,c,out _);
+        // Stop an advancing torso or helmet from entering a board even
+        // when neither weapon is in contact. Leave the attacking hands and
+        // feet free to reach their impact marks. Each actor tests its own
+        // head, trunk and pelvis against the same opposing core and shield.
+        internal float CoreGap(FilmSurface target,Vector3 delta,float gap){
+            if((origin+delta-target.origin).sqrMagnitude>3.24f)return gap;
+            for(int i=0;i<4;i++){
+                var a=joint[from[i]]+delta;
+                var b=joint[to[i]]+delta;
+                var hit=target.Nearest(a,b,radius[i]*size,false,false,true);
+                gap=Mathf.Min(gap,hit.gap);
+            }
+            if(target.shield){
+                // Gloves can reach behind a board even with the blade
+                // clear. Constrain the wrist near the face or around the
+                // actual rim without treating the entire plane as solid.
+                var front=Vector3.Dot(origin+delta-target.boss,target.normal)>=0
+                    ?target.normal:-target.normal;
+                for(int k=8;k<=14;k+=6){
+                    var hand=joint[k]+delta;
+                    var separation=hand-target.Disc(hand);
+                    float forward=Vector3.Dot(separation,front);
+                    float distance=forward>=0?separation.magnitude:
+                        (separation-forward*front).magnitude;
+                    gap=Mathf.Min(gap,distance-.045f*size-.046f*target.size);
+                }
+            }
+            return gap;
+        }
         Touch ClearBoard(Vector3 a,Vector3 b,Vector3 c,Vector3 at,float thickness){
             var n=Vector3.Dot(a-boss,normal)>=0?normal:-normal;
             var end=Vector3.Dot(c-b,n)<0?c:b;

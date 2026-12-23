@@ -16,27 +16,30 @@ namespace Gladiators {
             var home=new Vector3(sign*balance.length*.5f,ankle,sign*balance.width*.5f);
             RestFoot(side,ref home);
             float t=Mathf.Repeat(strideAngle+sampleOffset+(side==0?.5f:0),1);
-            float supportTime=Mathf.Clamp(.552f+.072f*(1-balance.cadence)+.035f*carriage.advance,.54f,.593f);
+            float supportTime=Mathf.Clamp(.518f+.055f*(1-balance.cadence)+.042f*carriage.advance,.508f,.552f);
             float swing=Mathf.InverseLerp(supportTime,1,t);
-            float pass=swing*swing*swing*(10+swing*(-15+6*swing));
+            // Blend cubic and quintic ease over the full swing. Both meet
+            // the planted trajectory at the same position and velocity.
+            float pass=Mathf.Lerp(swing*swing*(3-2*swing),
+                swing*swing*swing*(10+swing*(-15+6*swing)),.4f);
             float arch=Mathf.Sin(Mathf.PI*swing);
             float travel=(supportTime*.5f-t+pass)*WalkMetres;
             float track=.5f*Mathf.Lerp(.15f,balance.width,carriage.width);
-            float clearance=arch*arch*carriage.lift;
+            float clearance=arch*arch*carriage.lift*(.79f+.14f*Mathf.Cos(Mathf.PI*swing));
             // Roll over the ball before toe-off, then show the heel at
             // contact. Pivot around the loaded part of the sole, so the
             // ankle can follow a long stride without stretching the shin.
-            float toe=Ramp(supportTime-.15f,supportTime+.09f,t)*Ramp(.93f,supportTime+.09f,t);
-            float heel=Ramp(.81f,.986f,t)+Ramp(.143f,0,t);
-            float rocker=(heel*8.5f-toe*17f)*carriage.lift;
+            float toe=Ramp(supportTime-.175f,supportTime+.064f,t)*Ramp(.93f,supportTime+.064f,t);
+            float heel=Ramp(.772f,.986f,t)+Ramp(.16f,0,t);
+            float rocker=(heel*13f-toe*20f)*carriage.lift;
             float angle=rocker*Mathf.Deg2Rad;
-            float pivot=angle>0?-.059f:.139f;
+            float pivot=angle>0?-.073f:.139f;
             float dx=pivot*(1-Mathf.Cos(angle))-.092f*Mathf.Sin(angle);
             float dy=.092f*(Mathf.Cos(angle)-1)-pivot*Mathf.Sin(angle);
             // A long fencing guard has to collect during travel. Otherwise
             // the lead leg reaches for a lunge on every other footfall.
             float stagger=balance.length*carriage.advance;
-            float movingLead=.047f*stagger/(.09f+stagger);
+            float movingLead=.028f*stagger/(.09f+stagger);
             var walk=new Vector3(travel+sign*movingLead+dx,
                 ankle+clearance*(.032f+.052f*balance.step)+dy,sign*(track+.014f*clearance));
             var mark=Vector3.Lerp(home,walk,travelling);
@@ -63,8 +66,14 @@ namespace Gladiators {
             float h=Mathf.Max(0,radius-Mathf.Abs(a-b));
             return Mathf.Min(a,b)-h*h/(4*radius);
         }
-        float SupportArc(int side,Vector3 hip,float ankle,float upperLen,float lowerLen){
-            return HipHeight(hip,FootMark(side,ankle,out _),upperLen,lowerLen);
+        // Near full extension the rigid two-link solution has an unbounded
+        // slope. Ease the last few millimetres of reach at heel strike.
+        // Preserve ankle position and split the residual along the leg.
+        float WalkingReach(float d,float total){
+            float span=(FieldModel?.032f:.056f)*total;
+            float free=Mathf.Max(0,d-total+span);
+            float eased=total-span*Mathf.Exp(-free/span);
+            return Mathf.Lerp(d,free>0?eased:d,travelling*(1-steps.weight));
         }
         // Filter the two contacts together. A raised ankle must never
         // contribute its extra height to the next supporting leg.
@@ -73,33 +82,76 @@ namespace Gladiators {
         // removes the corner where the more extended leg changes. Sampling
         // in distance space keeps the same contact on a pause or reversal.
         const int ArcSamples=24;
-        readonly float[] hipWindow=new float[ArcSamples];
-        static readonly float[] arcWeights=ArcWeights();
-        static float[] ArcWeights(){
-            var weights=new float[ArcSamples];
-            for(int k=0;k<ArcSamples;k++){
-                float a=k*2*Mathf.PI/ArcSamples;
-                weights[k]=(1+1.91f*Mathf.Cos(a)+1.60f*Mathf.Cos(2*a))/ArcSamples;
-            }
-            return weights;
-        }
-        float ContactPair(int side,Vector3 hip,float ankle,float a,float b,float offset){
-            float centre=SupportArc(side,hip,ankle,a,b)-offset;
+        readonly float[] hipWindow=new float[ArcSamples+1];
+        // Evaluate each potential foot contact against the pelvis *at that
+        // contact*. Holding today's hip yaw while testing the whole cycle
+        // overstates end-of-step reach, then reverses at every handoff.
+        float HipLead(float radians)=>.032f*Mathf.Cos(radians-.14f);
+        float HipSway(float radians)=>carriage.sway*Mathf.Sin(radians-.073f);
+        // A field model's rigid pelvis follows its own transverse rotation
+        // in FieldBody.Update. The articulated reference uses HipLead.
+        float ContactPair(int side,Vector3 hip,float ankle,float a,float b,float offset,bool articulated=false){
+            float centre=HipHeight(hip,FootMark(side,ankle,out _),a,b)-offset;
+            float radius=.007f+.018f*travelling;
             if(side==0)hipWindow[0]=centre;
-            else hipWindow[0]=LowerArc(hipWindow[0],centre,.007f+.018f*travelling);
+            else centre=LowerArc(hipWindow[0],centre,radius);
             float blend=Ramp(0,.94f,travelling)*Ramp(.45f,0,steps.weight);
-            if(blend<=0)return hipWindow[0];
-            float sum=hipWindow[0]*arcWeights[0];
-            for(int k=1;k<ArcSamples;k++){
-                var foot=FootMark(side,ankle,out _,k/(float)ArcSamples);
-                float y=HipHeight(hip,foot,a,b)-offset;
-                if(side==0)hipWindow[k]=y;
-                else hipWindow[k]=LowerArc(hipWindow[k],y,.007f+.018f*travelling);
-                sum+=hipWindow[k]*arcWeights[k];
+            if(blend<=0)return centre;
+            // Slot zero holds the actual instantaneous contact. Use a fixed
+            // distance grid to eliminate phase noise from moving samples.
+            float sum=0,cycle=strideAngle*2*Mathf.PI;
+            float ax=0,az=0,bx=0,bz=0;
+            float sign=side==0?-1:1;
+            float lead=HipLead(cycle),sway=HipSway(cycle);
+            float carry=standing*travelling*(1-steps.weight);
+            float wave=Mathf.Sin(cycle);
+            float halfWidth=hip.z-carriage.sway*wave*travelling;
+            float fieldTravel=.009f*.86f+halfWidth*carriage.turn*(.64f*.91f*Mathf.Deg2Rad);
+            for(int k=0;k<ArcSamples;k++){
+                float phase=k/(float)ArcSamples;
+                float at=phase*(2*Mathf.PI);
+                var pivot=hip;
+                if(articulated){
+                    pivot.x+=sign*(HipLead(at)-lead)*carry;
+                    pivot.z+=(HipSway(at)-sway)*carry;
+                }else{
+                    float relative=(Mathf.Sin(at)-wave)*carry;
+                    pivot.x+=fieldTravel*relative;
+                    pivot.z+=carriage.sway*relative;
+                }
+                var foot=FootMark(side,ankle,out _,phase-strideAngle);
+                float y=HipHeight(pivot,foot,a,b)-offset;
+                if(side==0)hipWindow[k+1]=y;
+                else{
+                    float c=Mathf.Cos(at),s=Mathf.Sin(at);
+                    float pair=LowerArc(hipWindow[k+1],y,radius);
+                    hipWindow[k+1]=pair;
+                    sum+=pair;
+                    ax+=pair*c;az+=pair*s;
+                    bx+=pair*(2*c*c-1);bz+=pair*2*c*s;
+                }
             }
-            // Retain a soft knee and a reach limit on unusually long steps.
-            float envelope=LowerArc(hipWindow[0]+.011f,sum-.0055f,.012f);
-            return Mathf.Lerp(hipWindow[0],envelope,blend);
+            if(side==0)return centre;
+            // Solve the reach allowance for the whole stride instead of
+            // clipping individual frames to the instant a leg straightens.
+            // Both legs then see the same continuous curve at handoff.
+            float mean=sum/ArcSamples;
+            float transfer=Mathf.Min(1.18f/ArcSamples,
+                .0072f*WalkMetres*WalkMetres/Mathf.Max(.00001f,Mathf.Sqrt(bx*bx+bz*bz)));
+            float Height(float phase){
+                float c=Mathf.Cos(phase),s=Mathf.Sin(phase);
+                return mean+(ax*c+az*s)*(1.84f/ArcSamples)
+                        +(bx*(2*c*c-1)+bz*2*c*s)*transfer;
+            }
+            float limit=.0025f;
+            for(int k=0;k<ArcSamples;k++){
+                float error=Height(k*(2*Mathf.PI/ArcSamples))-hipWindow[k+1];
+                // Leave room for flexion on a rigid hip chain. The scanned
+                // rigs use a separate, weighted boot alignment below.
+                limit=Mathf.Max(limit,error+(articulated?-.007f:.009f));
+            }
+            float envelope=Height(cycle)-limit;
+            return Mathf.Lerp(centre,envelope,blend);
         }
         // Use the unwarped distance phase for planted contacts. The upper
         // half keeps the timing of the captured clip.
@@ -124,8 +176,8 @@ namespace Gladiators {
             // rotating the loaded hip back as the opposite leg swings through.
             float cycle=strideAngle*2*Mathf.PI;
             float yaw=Mathf.Lerp(.075f*Mathf.Sin(balance.blade*Mathf.Deg2Rad)+.028f,
-                .019f*Mathf.Cos(cycle-.18f),travelling);
-            float sway=carriage.sway*Mathf.Sin(cycle)*travelling;
+                HipLead(cycle),travelling);
+            float sway=HipSway(cycle)*travelling;
             var center=(Joint(15)+Joint(9)+Pelvis(0)+Pelvis(1))*.5f;
             var adjust=10f;
             for(int s=0;s<2;s++){
@@ -139,7 +191,7 @@ namespace Gladiators {
                 float ground=Mathf.Clamp(bindPoints[i+2].y,.108f,.148f);
                 float upperLength=Vector3.Distance(bindPoints[i],bindPoints[i+1]);
                 float lowerLength=Vector3.Distance(bindPoints[i+1],bindPoints[i+2]);
-                adjust=ContactPair(s,hip,ground,upperLength,lowerLength,hip.y);
+                adjust=ContactPair(s,hip,ground,upperLength,lowerLength,hip.y,true);
             }
             float goal=Mathf.Clamp(adjust+.009f+.001f*travelling,-.102f,.29f)*standing;
             if(dt>0)lastHeightFit=Mathf.MoveTowards(lastHeightFit,goal,dt*1.7f);
@@ -172,7 +224,7 @@ namespace Gladiators {
             var pole=Vector3.ProjectOnPlane(guide,axis).normalized;
             float a=Vector3.Distance(bindPoints[index],bindPoints[index+1]);
             float b=Vector3.Distance(bindPoints[index+1],bindPoints[index+2]);
-            float length=Mathf.Clamp(distance.magnitude,Mathf.Abs(a-b)+.002f,a+b-.002f);
+            float length=Mathf.Clamp(WalkingReach(distance.magnitude,a+b),Mathf.Abs(a-b)+.002f,a+b-.002f);
             float projected=(length*length+a*a-b*b)/Mathf.Max(.01f,2*length);
             float rise=Mathf.Sqrt(Mathf.Max(.00025f,a*a-projected*projected));
             leg.pole=Vector3.Slerp(leg.pole,pole,blend);
@@ -185,7 +237,7 @@ namespace Gladiators {
             rise=Mathf.Lerp(rise,Mathf.Clamp(rise,arc*.88f,arc+.031f),settle*.85f);
             var target=h+axis*projected+pole*rise;
             leg.knee=Vector3.Lerp(leg.knee,target-knee,blend);
-            if(FieldModel||settle<=0||blend<.6f)return;
+            if(FieldModel||blend<.6f)return;
             // The original scans use smooth ring weights around the shin.
             // Check the final weighted landmarks as well as the rigid hinge.
             // Keep both on the forward side of the ankle-to-hip line.
@@ -194,6 +246,18 @@ namespace Gladiators {
             var chord=Marker(index+2)-top;
             var tangent=Vector3.ProjectOnPlane(Vector3.right,chord).normalized;
             float bend=Vector3.Dot(Marker(index+1)-top,tangent);
+            // Weighted skinning can push a knee beyond the anatomical hinge
+            // during swing. Use the measured endpoints for that part of the arc.
+            float walking=travelling*(1-steps.weight);
+            if(walking>0){
+                float span=Mathf.Clamp(WalkingReach(chord.magnitude,a+b),Mathf.Abs(a-b)+.002f,a+b-.002f);
+                float u=(span*span+a*a-b*b)/(2*span);
+                float flex=Mathf.Sqrt(Mathf.Max(.00025f,a*a-u*u));
+                float difference=Mathf.Clamp(flex-bend,-.065f,.065f);
+                leg.knee+=tangent*(difference*walking*blend);
+                bend=Vector3.Dot(Marker(index+1)-top,tangent);
+            }
+            if(settle<=0)return;
             float minBend=Mathf.Max(.022f,arc*.7f);
             float correction=Mathf.Clamp(bend,minBend,arc+.043f)-bend;
             correction=Mathf.Clamp(correction,Mathf.Max(-.047f,.017f-rise),.061f);

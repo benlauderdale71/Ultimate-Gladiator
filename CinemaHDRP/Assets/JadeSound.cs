@@ -33,6 +33,7 @@ namespace Gladiators
             public float lastX,travel;
             public int nextBreath,lastStep;
             public Attack sounded;
+            public Projectile discharged;
         }
         Foot viking,samurai;
         readonly float[] east=new float[2113],west=new float[3109];
@@ -89,7 +90,8 @@ namespace Gladiators
             if(disposed)return;
             float pan=-h.target.direction*.20f;
             float weight=(h.key=='d'?1:h.key=='s'?.84f:.66f)*(1+.07f*Noise());
-            bool rim=h.target.direction==1&&h.blocked;
+            bool rim=h.blocked && !h.target.fighter.unarmed &&
+                (h.target.fighter.moves[0]=="Shield" || h.target.fighter.moves[0]=="Bash");
             // A sharp leading crack followed by flex, pad compression, and
             // a separate steel tail only when a weapon actually meets a guard.
             Add(.41f*weight,pan,.0008f,.061f,0,8200,1400);
@@ -118,7 +120,18 @@ namespace Gladiators
             if(p.hp<=0)return;
             float pan=-p.direction*.31f;
             var a=p.attack;
-            if(a!=null&&a!=f.sounded&&a.age>=a.hit-7){
+            // Use the actual projectile, so a cancelled shot makes no report.
+            // The first reflection trails the muzzle crack across the court.
+            if(p.projectile is Projectile shot && shot!=f.discharged && shot.kind=="bullet"){
+                f.discharged=shot;
+                Add(.71f,pan,.0002f,.078f,0,9400,830);
+                Add(.46f,pan,.001f,.16f,.001f,850,85);
+                Add(.24f,pan,.002f,.22f,.002f,79);
+                Add(.19f,-pan,.004f,.39f,.068f,3100,190);
+                Add(.092f,pan,.006f,.46f,.114f,1750,100);
+            }
+            if(a!=null&&a!=f.sounded&&a.age>=a.hit-7&&
+                !(a.ranged&&p.fighter.distance.kind=="bullet")){
                 f.sounded=a;
                 float size=a.key=='d'?1:.57f;
                 float time=Math.Max(.025f,(a.hit-a.age)*.015f);

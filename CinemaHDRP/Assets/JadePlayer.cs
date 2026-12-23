@@ -9,6 +9,17 @@ namespace Gladiators
     public sealed partial class BattleArena
     {
         internal Duel Match => duel;
+        internal bool PilotPair => left.fighter.id==3 && right.fighter.id==1;
+        internal int CastCount => book.slots.Length;
+        internal string Billing(int number) => roster.fighters[book.slots[number-1]].title;
+        internal void Cast(int a,int b)
+        {
+            if(a==b || a<1 || b<1 || a>CastCount || b>CastCount)
+                throw new ArgumentOutOfRangeException(nameof(a));
+            player=book.slots[a-1]; cpu=book.slots[b-1];
+            if(arena!=1){arena=1;LoadArena();}
+            Choose();
+        }
         internal int traces, crossings, deepestSample;
         internal float deepest;
         void MeasureContact(FighterView source,FighterView target)
@@ -30,9 +41,6 @@ namespace Gladiators
         {
             enabled=false;
             high=true; reduced=false;
-            if(player!=3 || cpu!=1 || arena!=1){
-                player=3;cpu=arena=1;LoadArena();Choose();
-            }
             // The shared combat model keeps its native 60 Hz contact and root solve.
             // No projected arena, overlay or arcade lighting reaches the HDRP camera.
             StartMatch(false,true,false,true,seed);
@@ -106,6 +114,8 @@ namespace Gladiators
             string test=Path.Combine(Application.dataPath,"../Logs/Test.once");
             if(File.Exists(test)){File.Delete(test);compare=true;actors.jadeReference=false;}
 #endif
+            ReadCasting();
+            actors.Cast(castA,castB);
             actors.ScreenTest(seed,false);
             Application.runInBackground=true;
             QualitySettings.vSyncCount=0;
@@ -120,7 +130,7 @@ namespace Gladiators
             viking.Apply();samurai.Apply();
             Begin(seed,RecordRequested());
             running=true;
-            Debug.Log($"Jade: HDRP active, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB. F5 replay, R new seed, Space hold, F8 still, F9 record in editor.");
+            Debug.Log($"Jade: HDRP active, {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsMemorySize} MB. F2 select fighters, F5 replay, R new seed, Space hold, F8 still, F9 record in editor.");
         }
         void Begin(int next,bool record)
         {
@@ -129,13 +139,14 @@ namespace Gladiators
             finishFrames=0;warm=18;paused=false;
             actors.ScreenTest(seed,record);
             actors.ShootFrame(0);
-            shot=-1;lastExchange=-1;
+            shot=-1;lastExchange=-1;castExchange=0;eventA=eventB=null;
             if(record)Record();
-            Ground();Frame(0);
+            Ground();SyncProjectiles();Frame(0);
         }
         void Update()
         {
             if(!running)return;
+            if(HandleCasting())return;
             if(Input.GetKeyDown(KeyCode.F5)){Begin(seed,false);return;}
             if(Input.GetKeyDown(KeyCode.R)){Begin(Environment.TickCount,false);return;}
             if(Input.GetKeyDown(KeyCode.Space))paused=!paused;
@@ -145,6 +156,7 @@ namespace Gladiators
             if(Input.GetKeyDown(KeyCode.Escape))Application.Quit();
 #endif
             if(Input.GetKeyDown(KeyCode.F8))Still();
+            if(stillWarmup>0){stillWarmup--;return;}
             if(warm>0){
                 actors.ShootFrame(0);viking.Apply();samurai.Apply();
                 warm--;
@@ -179,17 +191,17 @@ namespace Gladiators
             viking.Apply();samurai.Apply();
             if(actors.Match.finished){
                 after+=ticks/60f;
-                if(++finishFrames==94)Debug.Log("Jade contact "+actors.ContactSummary());
-                if(finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {actors.Match.JadeExchange} exchanges, seed {seed}. Traces {actors.traces}, max overlap {actors.deepest*1000:F1} mm at tick {actors.deepestSample}, shield crossings {actors.crossings}");
+                if(++finishFrames==94 && actors.PilotPair)Debug.Log("Jade contact "+actors.ContactSummary());
+                if(finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {CurrentExchange} exchanges, seed {seed}. Traces {actors.traces}, max overlap {actors.deepest*1000:F1} mm at tick {actors.deepestSample}, shield crossings {actors.crossings}");
             }
-            Ground();Frame(ticks/60f);
+            Ground();SyncProjectiles();Frame(ticks/60f);
             if(recording)WriteFrame();
             else if(after>3.5f || time>100)Begin(seed,false);
         }
         void OnDestroy()
         {
             running=false;
-            EndTake();ReleaseContacts();
+            EndTake();ReleaseContacts();ReleaseProjectiles();
             viking?.Dispose();samurai?.Dispose();
             if(volume && volume.HasInstantiatedProfile())Destroy(volume.profile);
         }

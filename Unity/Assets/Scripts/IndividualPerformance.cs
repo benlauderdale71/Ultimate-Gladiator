@@ -291,6 +291,120 @@ namespace Gladiators {
             pose.gaze.z-=score.angle*.0016f*mix;
         }
 
+        // Remember each button independently. A jab, a kick and another
+        // jab should not replay the first jab. Advance only when an action
+        // starts, irrespective of render rate, pauses and hit-stop. Editor
+        // reviews may supply a new Attack object for every sampled frame.
+        int leadPass,secondPass,weaponPass,strokePass;
+        char activeButton;
+        bool tracingStroke;
+        float lastStrokeAge;
+        void TrackExchange(Attack action,float age){
+            if(blendIn<=0){
+                leadPass=secondPass=weaponPass=strokePass=0;
+                tracingStroke=false;
+            }
+            if(action==null||action.ranged){tracingStroke=false;return;}
+            if(!tracingStroke||activeButton!=action.key||age+.001f<lastStrokeAge){
+                tracingStroke=true;activeButton=action.key;
+                int advance=action.answer||action.riposte||action.step<0?2:1;
+                switch(action.key){
+                    case 's':
+                        strokePass=secondPass;
+                        secondPass=(secondPass+advance)%3;break;
+                    case 'd':
+                        strokePass=weaponPass;
+                        weaponPass=(weaponPass+advance)%3;break;
+                    default:
+                        strokePass=leadPass;
+                        leadPass=(leadPass+advance)%3;break;
+                }
+            }
+            lastStrokeAge=age;
+        }
+
+        // One entry from guard, one compact return, one renewed attack.
+        // The moving elbow and collecting hand describe curved tracks in
+        // space. The main hand reaches the same contact with all three.
+        // All distances below are millimetres in the fighter's facing space.
+        void CarryStroke(ref BodyTake pose,int slot,int pass,float u,float peak,
+                         float room,float side,bool gathering){
+            float main=AccentCurve(u,peak);
+            float early=AccentCurve(u,.34f),late=AccentCurve(u,.68f);
+            float sweep=late-early;
+            float draw=gathering?1:-1;
+            float lead=pass==1?-1:1;
+            float thrust=pass==2?1:pass==1?-.72f:.18f;
+            float circle=draw*sweep*lead;
+            float check=draw*main*thrust;
+            float level=slot==1?.61f:slot==0?.82f:1;
+            float lift=0,cast=0,blade=0,tuck=0,free=0,cover=0;
+            float turn=0,load=0,bank=0;
+            switch(balance.form){
+                case GuardForm.Wall:
+                    // Close behind the rim before reopening the point.
+                    cover=43*early-21*late;free=34*check;cast=-41*circle;
+                    lift=14*check;blade=19*circle;turn=4*check;load=14*check;break;
+                case GuardForm.Shield:
+                    free=38*circle;cover=38*main*lead+16*check;
+                    lift=31*circle;cast=-26*check;turn=5*circle;bank=13*check;break;
+                case GuardForm.Pike: case GuardForm.Point:
+                    // Withdraw along the shaft, then disengage around an
+                    // opposing point without sweeping through the torso.
+                    blade=29*circle;cast=46*check;lift=16*circle-12*main*lead;
+                    free=balance.form==GuardForm.Point?-41*check:19*check;
+                    cover=16*circle;turn=-4*check;load=19*check;break;
+                case GuardForm.Axe:
+                    // Carry the axe around the outside and catch its descent
+                    // with the shoulder. The shield leads the return.
+                    cast=-32*main*lead;lift=49*check+38*circle;
+                    blade=-37*circle;turn=6*circle;load=19*check;
+                    cover=24*main;free=-31*check;bank=12*circle;break;
+                case GuardForm.Sabre:
+                    cast=21*check;lift=34*circle;blade=42*check-23*sweep;
+                    cover=23*circle;free=-21*check;turn=6*check;bank=13*circle;break;
+                case GuardForm.Longsword:
+                    // High set, cross-body return and a lower central entry.
+                    blade=(fighter.number==17?18:34)*circle;
+                    lift=48*check-28*circle;cast=32*circle;
+                    tuck=24*check;turn=4*circle;load=16*check;break;
+                case GuardForm.Pole: case GuardForm.Staff:
+                    cast=41*check;lift=46*circle;blade=35*main*lead;
+                    tuck=-28*circle;turn=6*circle;bank=17*check;break;
+                case GuardForm.Dagger: case GuardForm.Rifle:
+                    // Protect the weapon side. The check clears the line.
+                    cast=-24*circle;blade=17*check;lift=-23*check;
+                    free=42*circle;cover=26*early;turn=4*check;bank=14*circle;break;
+                case GuardForm.Boxer:
+                    // Slip off the centreline behind a high opposite glove.
+                    bank=25*circle;cast=48*check;lift=18*circle;
+                    free=-34*check;cover=23*late;turn=6*circle;break;
+                case GuardForm.Kicker:
+                    bank=20*check;blade=-42*circle;lift=-32*check;
+                    free=27*circle;cover=37*main;turn=7*circle;break;
+                case GuardForm.Wrestler:
+                    cast=38*check;free=42*circle;lift=-32*circle;cover=31*check;
+                    bank=13*circle;load=22*check;turn=3*check;break;
+                case GuardForm.Flow:
+                    bank=29*circle;blade=43*circle;free=-35*circle;
+                    lift=46*check;cover=-38*check;turn=7*circle;break;
+                case GuardForm.Karate:
+                    cast=44*circle;free=-46*circle;lift=-21*check;
+                    cover=29*check;turn=6*check;load=12*circle;break;
+            }
+            // Shift before extending. Reverse the hand order on extraction,
+            // and leave a linked pair's wrist separation to the prop solver.
+            float scale=level*room*.001f;
+            pose.root+=new Vector3(load,-.19f*(Mathf.Sqrt(16+load*load)-4),bank*side)*scale;
+            pose.chest+=new Vector3(load*.53f,0,-bank*side*.63f)*scale;
+            pose.hip+=.21f*turn*side*level*room;
+            pose.shoulder+=.68f*turn*side*level*room;
+            pose.weapon+=new Vector3(cast,lift,blade*side)*scale;
+            pose.guard+=new Vector3(free,cover,-tuck*side)*scale;
+            pose.elbow+=new Vector3(cast*.47f,lift*.44f,(blade*.64f-tuck)*side)*scale;
+            pose.offElbow+=new Vector3(free*.48f,cover*.67f,tuck*side)*scale;
+        }
+
         // A smooth pulse in either half of the original beat. Both ends
         // have zero velocity. Protect a window either side of the contact.
         static float AccentCurve(float u,float peak){
@@ -315,6 +429,8 @@ namespace Gladiators {
             peak=Mathf.Clamp(peak,.24f,.72f);
             float room=gain*(filmOpponent!=null?.73f:1);
             if(action.Count>1||action.Chain>1)room*=.82f;
+            int pass=(strokePass+beat)%3;
+            CarryStroke(ref pose,slot,pass,u,peak,room,sign,preparing);
             var key=preparing?arc.entry:arc.exit;
             // Feet and strike clocks remain fixed. Transfer load through
             // the hips first, then the rib cage, elbow, wrist and free hand.

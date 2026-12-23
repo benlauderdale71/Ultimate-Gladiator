@@ -760,6 +760,9 @@ namespace Gladiators
             var correction=-.69f*excess-toe*Mathf.Max(0,Vector3.Dot(lean,toe)-.48f*stride);
             correction=Vector3.ClampMagnitude(correction,side==0?.079f:.052f)*supportWeight;
             float lockWeight=seal||fighter.bespoke?0:supportWeight*Ramp(.034f,.18f,guardBlend);
+            // SetSupport already fixes the boot to the travelling foot mark.
+            // A second guard clamp at the heel drags the shin away from it.
+            if(!FieldModel)lockWeight*=1-travelling*standing*(1-steps.weight);
             var newHeel=heel;
             newHeel.x=Mathf.Clamp(heel.x,side==0?-.337f:-.37f,side==1?.348f:.37f);
             newHeel.z=Mathf.Lerp(newHeel.z,side==0?-.16f:.16f,.32f);

@@ -25,15 +25,20 @@ foreach($file in Get-ChildItem -LiteralPath "$source/Assets/Scripts" -File){
 }
 foreach($file in Get-ChildItem -LiteralPath "$source/Assets/Resources" -Recurse -File){
     $rel=$file.FullName.Substring(("$source/Assets/Resources").Length+1)
-    if($rel -match '^FieldLight[\\/]' -or $rel -match '^(Arenas|Models|Motion)[\\/](?![13]\.)'){continue}
+    if($rel -match '^Arenas[\\/](?!1\.)'){continue}
     $out="$root/Assets/Shared/Resources/$rel"
     $folder=Split-Path $out
     if(!(Test-Path -LiteralPath $folder)){$null=New-Item -ItemType Directory -Path $folder -Force}
     Sync-JadeFile $file.FullName $out
 }
-foreach($id in 'viking','samurai'){
+foreach($id in @('viking','samurai')+(0..19|Where-Object {$_ -notin 1,3})){
     Sync-JadeFile "$(Split-Path $root)/work/heroes9/$id.glb" "$root/Assets/StreamingAssets/Fighters/$id.glb"
 }
+$expansion=Join-Path $root 'Assets/StreamingAssets/Expansion'
+$null=New-Item -ItemType Directory -Force -Path $expansion
+$cast=Get-ChildItem -LiteralPath "$source/Assets/StreamingAssets/Expansion" -Filter '*.bytes' -File
+if($cast.Count -ne 94){throw "Expected 94 additional fitted fighters, found $($cast.Count)"}
+foreach($model in $cast){ Sync-JadeFile $model.FullName (Join-Path $expansion $model.Name) }
 Sync-JadeFile "$source/Assets/Scenes/Gladiators.unity" "$root/Assets/Shared/JadeGate.unity"
 Sync-JadeFile "$source/Assets/Scenes/Gladiators.unity.meta" "$root/Assets/Shared/JadeGate.unity.meta"
 Write-Host 'Jade Gate assets staged.'

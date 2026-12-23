@@ -7,6 +7,9 @@ namespace Gladiators
     public sealed partial class JadePlayer
     {
         int shot, lastExchange;
+        int castExchange;
+        int CurrentExchange => actors.PilotPair ? actors.Match.JadeExchange : castExchange;
+        object eventA,eventB;
         float cutTime, pan, zoom;
         Vector3 follow;
         // Keep eyelines on the same side of the action. Cut at the gather before
@@ -15,6 +18,13 @@ namespace Gladiators
         void Frame(float dt)
         {
             var duel=actors.Match;
+            var first=duel.left.attack;var second=duel.right.attack;
+            if((first!=null && first!=eventA)||(second!=null && second!=eventB))castExchange++;
+            eventA=first;eventB=second;
+            int exchange=CurrentExchange;
+            bool impact=actors.PilotPair?duel.JadeAccent>=.24f:
+                (first!=null&&Mathf.Abs(first.age-first.hit)<=7)||
+                (second!=null&&Mathf.Abs(second.age-second.hit)<=7);
             var a=actors.Face(0);var b=actors.Face(1);
             var low=actors.Principal(0).root.position;var high=actors.Principal(1).root.position;
             var centre=(low+high)*.5f;
@@ -22,17 +32,17 @@ namespace Gladiators
             int next=shot;
             if(shot<0)next=0;
             else if(duel.finished && after>.82f)next=7;
-            else if(!duel.finished && duel.JadeExchange>0 && lastExchange!=duel.JadeExchange &&
-                time-cutTime>1.72f && duel.JadeAccent<.24f){
-                next=coverage[(duel.JadeExchange-1)%coverage.Length];
+            else if(!duel.finished && exchange>0 && lastExchange!=exchange &&
+                time-cutTime>1.72f && !impact){
+                next=coverage[(exchange-1)%coverage.Length];
                 if(next==shot)next=1+(next%6);
-                lastExchange=duel.JadeExchange;
+                lastExchange=exchange;
             }
             bool edit=shot!=next;
             if(edit){
                 cutTime=time;shot=next;
                 HDCamera.GetOrCreate(lens).Reset();
-                Debug.Log($"Jade: t={time:F2} shot={shot} exchange={duel.JadeExchange} {duel.JadeBeat} gap={gap:F2}");
+                Debug.Log($"Jade: t={time:F2} shot={shot} exchange={exchange} {duel.JadeBeat} gap={gap:F2}");
             }
             float since=time-cutTime,ease=1-Mathf.Exp(-.55f*since);
             float yaw=0,height=1.1f,rad=3.45f,fov=37,aim=1.05f,bias=0;
@@ -88,9 +98,16 @@ namespace Gladiators
             data.clearColorMode=HDAdditionalCameraData.ClearColorMode.Sky;
             data.volumeLayerMask=1;
             data.antialiasing=HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
+            // CPU skinned fighters and location changes lack a rigid motion
+            // vector. Reduce the contribution of obsolete silhouettes.
+            data.taaHistorySharpening=.22f;
+            data.taaSharpenStrength=.45f;
             volume=new GameObject("Dusk | camera negative").AddComponent<Volume>();
             volume.isGlobal=true;volume.priority=90;
             var p=volume.profile;
+            // Rapid reframing and CPU-skinned silhouettes do not share a
+            // reliable velocity buffer. Disable the template's full-frame blur.
+            p.Add<MotionBlur>().intensity.Override(0f);
             p.Add<VisualEnvironment>().skyType.Override((int)SkyType.Gradient);
             var sky=p.Add<GradientSky>();
             sky.top.Override(new Color(.055f,.13f,.29f));

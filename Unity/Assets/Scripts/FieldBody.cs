@@ -344,6 +344,7 @@ namespace Gladiators {
                 tunic=identity>=103||identity>=6&&identity<=8||identity>=10&&identity<=12||identity==15||identity==16||
                       identity==18||identity==22||identity==24||identity==29||identity==30||identity==32||identity==33||
                       identity==35||identity==37||identity==65||identity==67||identity==69||identity==79||identity==95||identity==96||identity>=41&&identity<=44||identity>=46&&identity<=48||identity==49||identity==52||identity==53||identity==54||identity==56||identity==57;
+                material=new Material(Resources.Load<Shader>("FieldPortrait"));
                 using(var r=ReadModel(view.fighter.number)){
                     if(r.ReadUInt32()!=0x31505247||r.ReadInt32()!=view.fighter.number)
                         throw new InvalidDataException("Roster asset mismatch");
@@ -448,6 +449,8 @@ namespace Gladiators {
                     var localShade=new Color32[count];
                     for(int i=0,j=12;i<count;i++,j+=4)localShade[i]=new Color32(field[j],field[j+1],field[j+2],255);
                     mesh.colors32=localShade;
+                    FitMaterials();
+                    RefineHead(triangles,uv,localShade);
                     mesh.bounds=new Bounds(Vector3.up,new Vector3(5,5,5));
                     for(int i=0;i<3;i++){
                         var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
@@ -455,8 +458,6 @@ namespace Gladiators {
                         tex.anisoLevel=16;tex.mipMapBias=i==0?-.52f:i==1?-.23f:0;tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
                     }
                 }
-                material=new Material(Resources.Load<Shader>("FieldPortrait"));
-                FitMaterials();
                     material.SetFloat("_Uniform",identity);
                 material.SetFloat("_Dress",identity==50||identity==58||identity==35||identity==37?1:identity==55||identity==59||identity==57||identity==60?2:0);
                 material.mainTexture=maps[0];material.SetTexture("_Detail",maps[1]);material.SetTexture("_Metal",maps[2]);
@@ -808,9 +809,9 @@ namespace Gladiators {
                         planted*.88f*(side==0?1-driveLeg:1)).normalized;
                     float strength=(1-drop)*(side==0?.981f-.701f*driveLeg:.981f);
                     if(natural>0){
-                        float d=Mathf.Clamp(length,Mathf.Abs(femur-shin)+.002f,chain-.001f);
+                        float d=Mathf.Clamp(owner.WalkingReach(length,chain),Mathf.Abs(femur-shin)+.002f,chain-.001f);
                         float project=(d*d+femur*femur-shin*shin)/(2*d);
-                        a=Mathf.Lerp(a,project,natural);
+                        a=Mathf.Lerp(a,project+share*(length-d)*owner.travelling,natural);
                         height=Mathf.Lerp(height,Mathf.Sqrt(Mathf.Max(.0001f,femur*femur-project*project)),natural);
                         bend=Vector3.Slerp(bend,axisHint.normalized,natural);
                         strength=Mathf.Lerp(strength,1,natural);
@@ -1226,7 +1227,7 @@ namespace Gladiators {
                 RestoreHinges();
                 SettleFolds(body);
                 if(!v.fighter.unarmed)ConformHands(v.gear);
-                mesh.SetVertices(world);mesh.SetNormals(direction);
+                UploadPortrait(v);
                 material.SetFloat("_Impact",Mathf.Clamp01(v.skinFlash*.22f));
                 FitExpression(v);
             }

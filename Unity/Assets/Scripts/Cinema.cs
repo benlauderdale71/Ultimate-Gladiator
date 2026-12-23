@@ -71,7 +71,10 @@ namespace Gladiators {
         }
         void ExitFilm(){
             if(!inFilm)return;
-            inFilm=false;location.gameObject.SetActive(false);lens.enabled=false;
+            inFilm=false;
+#if !JADE_HDRP
+            location.gameObject.SetActive(false);lens.enabled=false;
+#endif
             eye.orthographic=true;eye.nearClipPlane=.3f;eye.farClipPlane=24;
             eye.transform.rotation=Quaternion.identity;plate.gameObject.SetActive(true);
             shadowL.gameObject.SetActive(true);shadowR.gameObject.SetActive(true);
@@ -108,20 +111,24 @@ namespace Gladiators {
             float mid=(laneL+laneR)*.5f;
             markL=new Vector3(centre-distance*.5f,0,mid-offset*.5f);
             markR=new Vector3(centre+distance*.5f,0,mid+offset*.5f);
-#if JADE_HDRP
-            if(!duel.finished || jadeReference)
-#endif
+            if(!duel.finished)
                 clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
             markL+=clearanceOffset;markR-=clearanceOffset;
         }
         // Costumes and fitted gloves can displace a weapon a final few
         // centimetres after the grip solve. Search the floor plane for the
         // smallest useful separation, then carry it into the next foot plant.
-        void RelieveOverlap(){
+        void RelieveOverlap(bool fitted=false){
             var l=left.surface;var r=right.surface;
-            if(duel.finished||(!l.weapon&&!r.weapon))return;
+            if(!fitted&&(duel.finished||(!l.weapon&&!r.weapon)))return;
             float Clearance(Vector3 delta){
                 float gap=1;
+                if(fitted){
+                    if(l.weapon)gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,true).gap;
+                    if(r.weapon)gap=Mathf.Min(gap,l.Trace(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,true).gap);
+                    gap=l.CoreGap(r,delta,gap);
+                    return r.CoreGap(l,-delta,gap);
+                }
                 if(l.weapon){
                     gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
                     if(r.AcrossGuard(l.hilt+delta,l.mid+delta,l.tip+delta))
@@ -135,12 +142,9 @@ namespace Gladiators {
                 return gap;
             }
             float best=Clearance(Vector3.zero);
-#if JADE_HDRP
-            const float trigger=-.009f, settle=-.005f;
-#else
-            const float trigger=-.018f, settle=-.011f;
-#endif
+            float trigger=fitted?-.0015f:-.009f, settle=fitted?.001f:-.005f;
             if(best>trigger)return;
+            float limit=fitted?.29f:.104f;
             Vector3 shift=Vector3.zero;
             for(int i=0;i<7&&best<settle;i++){
                 var next=shift;
@@ -150,7 +154,7 @@ namespace Gladiators {
                 for(int k=-4;k<=4;k++){
                     var step=shift+Quaternion.AngleAxis(k*36,Vector3.up)*Vector3.left*.014f;
                     if(step.x>.018f||step.sqrMagnitude>.098f*.098f)continue;
-                    step=2*(Vector3.ClampMagnitude(clearanceOffset+step*.5f,.104f)-clearanceOffset);
+                    step=2*(Vector3.ClampMagnitude(clearanceOffset+step*.5f,limit)-clearanceOffset);
                     float score=Clearance(step);
                     if(score>best){next=step;best=score;}
                 }
@@ -162,7 +166,7 @@ namespace Gladiators {
                     for(int ring=1;ring<=3;ring++){
                         for(int k=-3;k<=3;k++){
                             var test=Quaternion.AngleAxis(k*32,Vector3.up)*Vector3.left*(ring*.032f);
-                            test=2*(Vector3.ClampMagnitude(clearanceOffset+test*.5f,.104f)-clearanceOffset);
+                            test=2*(Vector3.ClampMagnitude(clearanceOffset+test*.5f,limit)-clearanceOffset);
                             float score=Clearance(test);
                             if(score>best+.0002f){next=test;best=score;}
                         }
@@ -172,7 +176,49 @@ namespace Gladiators {
                 if(next==shift)break;
                 shift=next;
             }
-            var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,.104f);
+            // The nearer edge of a shield and a trapped glove can demand
+            // opposing corrections. The local gradient then points into a
+            // dead end. Find the shortest clearing step on a fan of escape
+            // paths, preferring withdrawal over a wide lateral jump.
+            if(fitted&&best<-.0015f){
+                float cost=float.PositiveInfinity;
+                for(int i=0;i<=12;i++){
+                    int ray=(i+1)/2;
+                    float angle=(i%2==0?-1:1)*ray*15;
+                    var axis=Quaternion.AngleAxis(angle,Vector3.up)*Vector3.left;
+                    float lo=0,hi=.015f;
+                    for(int n=0;n<9;n++){
+                        Vector3 Test(float x)=>2*(Vector3.ClampMagnitude(clearanceOffset+axis*(.5f*x),limit)-clearanceOffset);
+                        var candidate=Test(hi);
+                        float gap=Clearance(candidate);
+                        if(gap>=settle){
+                            for(int j=0;j<6;j++){
+                                float mid=(lo+hi)*.5f;
+                                if(Clearance(Test(mid))>=settle)hi=mid;else lo=mid;
+                            }
+                            candidate=Test(hi);
+                            float score=candidate.sqrMagnitude*(1+.045f*ray);
+                            if(score<cost){cost=score;best=settle;shift=candidate;}
+                            break;
+                        }
+                        if(gap>best){shift=candidate;best=gap;}
+                        if(hi>=.34f||hi*hi>=cost)break;
+                        lo=hi;hi=Mathf.Min(.34f,hi+Mathf.Max(.012f,-gap+.003f,hi*.56f));
+                    }
+                }
+            }
+            // A broad search gets past a saddle between crossed edges.
+            // Refine back toward the old plants to avoid moving either
+            // foot 7 mm for a contact requiring a fraction of that.
+            if(fitted&&best>=settle){
+                float lo=0,hi=1;
+                for(int k=0;k<7;k++){
+                    float t=(lo+hi)*.5f;
+                    if(Clearance(shift*t)>=settle)hi=t;else lo=t;
+                }
+                shift*=hi;
+            }
+            var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,limit);
             var change=newOffset-clearanceOffset;
             if(change.sqrMagnitude<.000001f)return;
             left.root.localPosition+=change;right.root.localPosition-=change;
@@ -182,24 +228,41 @@ namespace Gladiators {
         void ResolvePair(){
             left.surface.Read(left);right.surface.Read(right);
 #if JADE_HDRP
-            if(!jadeReference)ResolveJadeContact();
+            if(PilotPair){
+                if(!jadeReference)ResolveJadeContact();
+                else{
+                    RelieveOverlap();
+                    if(!duel.finished){
+                        left.ClearDressedGuard(right);
+                        right.ClearDressedGuard(left);
+                        RelieveOverlap();
+                    }
+                }
+                AuditJadePose();
+            }
             else
 #endif
             {
-            RelieveOverlap();
-            if(!duel.finished){
-                left.ClearDressedGuard(right);
-                right.ClearDressedGuard(left);
-#if JADE_HDRP
-                // A wrist adjustment can pivot the far end of a two-handed
-                // blade into the torso. Test the final fitted endpoints too.
-                RelieveOverlap();
-#endif
+                // Solve the two hand frames first. A later wrist adjustment
+                // can reintroduce overlap with the first fighter's glove,
+                // so only distribute the remaining clearance at the feet
+                // once both dressed poses have been read back.
+                if(!duel.finished){
+                    left.ClearDressedGuard(right,true);
+                    right.ClearDressedGuard(left,true);
+                }
+                RelieveOverlap(true);
+                // A glove pinned between the board and a crossing edge can
+                // have no clear solution at the original grip position.
+                // Retry the wrist in its new frame only for unresolved
+                // contacts, never a second jump of the planted feet.
+                if(!duel.finished){
+                    bool Pinned(FilmSurface a,FilmSurface b)=>a.weapon&&
+                        b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.003f;
+                    if(Pinned(left.surface,right.surface))left.ClearDressedGuard(right,true);
+                    if(Pinned(right.surface,left.surface))right.ClearDressedGuard(left,true);
+                }
             }
-            }
-#if JADE_HDRP
-            AuditJadePose();
-#endif
             left.hasStrikePoint=right.hasStrikePoint=false;
             if(!duel.PendingFilmHit)return;
             duel.SettleFilmHits(left,right);

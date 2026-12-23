@@ -14,6 +14,10 @@ namespace Gladiators
         int contactSamples, failures, through, eventCount, postFight;
         float maxPair, maxBoard, maxWeapons, maxBlade, maxEdge, maxSweep, maxHold, maxStep, maxOwn;
         internal void ResetContacts(){
+            // Recasting can retain one principal. A verified pilot strike
+            // must never be applied to that fighter's next opponent.
+            left.jadeVerified=right.jadeVerified=false;
+            left.jadeTouch=right.jadeTouch=default;
             steel=new JadeSteel();
             maxPair=maxBoard=maxWeapons=maxBlade=maxEdge=maxSweep=maxHold=maxStep=maxOwn=0;
             contactSamples=failures=through=eventCount=postFight=0;

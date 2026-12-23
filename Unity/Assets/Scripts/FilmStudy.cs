@@ -83,10 +83,48 @@ namespace Gladiators {
         }
         // Record actual meshes with the same camera, clock and contact gate
         // used by F5. Keep the small contact sheets out of the player.
-        IEnumerator StudyFights(){
+#if !JADE_HDRP
+        [InitializeOnLoadMethod]
+        static void ContactStudyStart(){EditorApplication.update+=ContactStudyPoll;}
+        static double nextContactStudy;
+        static void ContactStudyPoll(){
+            if(reviewing||EditorApplication.timeSinceStartup<nextContactStudy)return;
+            nextContactStudy=EditorApplication.timeSinceStartup+.75;
+            if(!Application.isPlaying||EditorApplication.isCompiling||EditorApplication.isUpdating)return;
+            const string request="Logs/Contact.once";
+            if(!File.Exists(request))return;
+            var game=FindAnyObjectByType<BattleArena>();
+            if(!game||!game.enabled||game.fx==null||game.roster==null||game.duel!=null||game.verifying)return;
+            File.Delete(request);
+            game.StartCoroutine(game.ReviewContacts());
+        }
+        IEnumerator ReviewContacts(){
+            var background=Application.runInBackground;
+            var muted=fx.muted;
+            var old=(player,cpu,clock,fighterClock,wins,losses,round);
+            verifying=reviewing=true;fx.muted=true;Application.runInBackground=true;
+            try{
+                yield return StudyFights(true);
+            }finally{
+                (player,cpu,clock,fighterClock,wins,losses,round)=old;
+                Application.runInBackground=background;
+                verifying=reviewing=false;
+                fx.muted=muted;
+                Choose();Present(0);
+            }
+        }
+#endif
+        IEnumerator StudyFights(bool quick=false){
             int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5},{book.slots[89],book.slots[76]},{book.slots[49],book.slots[55]}};
             const int w=480,h=270;
             string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
+            if(quick){
+                folder=Path.Combine(folder,"Contacts-"+System.DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                Directory.CreateDirectory(folder);
+                Debug.Log("FILM_START "+folder);
+            }
+            using var sample=quick?new StreamWriter(Path.Combine(folder,"clearance.csv")):null;
+            sample?.WriteLine("pair,tick,number,bodyMm,guardMm,steelMm,crossed");
             var sheet=new Texture2D(w*3,h*3,TextureFormat.RGB24,false);
             var frame=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32);
             var oldTarget=eye.targetTexture;
@@ -94,7 +132,7 @@ namespace Gladiators {
             int errors=0;
             Application.logMessageReceived+=Fault;
             try{
-                for(int pair=0;pair<pairs.GetLength(0);pair++){
+                for(int pair=0;pair<(quick?5:pairs.GetLength(0));pair++){
                     player=pairs[pair,0];cpu=pairs[pair,1];Choose();
                     StartMatch(false,true,false,true,23341+pair);
                     intro=8;
@@ -112,6 +150,12 @@ namespace Gladiators {
                         if(!a.weapon)return;
                         var t=enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,false,true);
                         samples++;worst=Mathf.Min(worst,t.gap);
+                        if(quick){
+                            var b=enemy.surface;
+                            var guard=b.Trace(a.hilt,a.mid,a.tip,a.axe,false);
+                            var steel=b.Trace(a.hilt,a.mid,a.tip,a.axe,true);
+                            sample.WriteLine(System.FormattableString.Invariant($"{pair},{tick},{f.fighter.number},{t.gap*1000:F3},{(guard.kind==FilmSurface.Kind.Shield?guard.gap*1000:0):F3},{(steel.kind==FilmSurface.Kind.Steel?steel.gap*1000:0):F3},{(b.AcrossGuard(a.hilt,a.mid,a.tip)?1:0)}"));
+                        }
                         if(t.gap<-.055f)deep++;
                         if(enemy.surface.AcrossGuard(a.hilt,a.mid,a.tip)){
                             pierced++;
@@ -135,8 +179,8 @@ namespace Gladiators {
                     int views=0;
                     // Reproduce the opening clash at several weapon lengths, and
                     // run the default pairing to the last contact.
-                    bool full=pair==0;
-                    while(!duel.finished&&tick<(full?5400:440)){
+                    bool full=pair==0&&!quick;
+                    while(!duel.finished&&tick<(quick?300:full?5400:440)){
                         int skip=0;
                         do{
                             TickDuel();skip++;tick++;
@@ -157,9 +201,11 @@ namespace Gladiators {
                         File.WriteAllBytes(Path.Combine(folder,"Exchange"+pair+".jpg"),sheet.EncodeToJPG(93));
                     }
                     if((full&&(!duel.finished||landed==0))||largestGap>.049f||deep>samples*.02f)errors++;
+                    sample?.Flush();
                     Debug.Log($"FILM_TEST {pair} {left.fighter.title}/{right.fighter.title} ticks={tick} finished={duel.finished} swings={swings} landed={landed} blocked={blocks} other={other} samples={samples} deep={deep} throughShield={pierced} worst={worst:F3} maxContactGap={largestGap:F3}");
                     yield return null;
                 }
+                if(quick)yield break;
                 bool all=SessionState.GetBool(FilmStudyKey+".cast",false);
                 SessionState.EraseBool(FilmStudyKey+".cast");
                 yield return StudyCast(folder,all);
@@ -168,7 +214,7 @@ namespace Gladiators {
                 eye.targetTexture=oldTarget;eye.aspect=aspect;
                 Destroy(sheet);RenderTexture.ReleaseTemporary(frame);
                 Debug.Log($"FILM_END errors={errors+faults}");
-                EditorApplication.ExitPlaymode();
+                if(!quick)EditorApplication.ExitPlaymode();
             }
         }
     }

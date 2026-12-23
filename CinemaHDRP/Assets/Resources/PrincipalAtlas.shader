@@ -53,7 +53,7 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
       sampler2D _Strands,_Gloss;
       UNITY_DECLARE_TEX2DARRAY(_Etching);
       UNITY_DECLARE_TEX2DARRAY(_Loom);
-      float _Mode,_Part,_Rig,_OtherEye,_Honed,_Columns;
+      float _Mode,_Part,_Rig,_OtherEye,_Honed,_Columns,_Identity;
       float4 _Eyes;
       float hash(float2 p){
         float3 v=frac(p.xyx*float3(.1031,.103,.0973));
@@ -99,7 +99,8 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float cheek=exp2(-dot((abs(p.xy)-float2(33,24))/24,(abs(p.xy)-float2(33,24))/24));
             float nose=exp2(-dot(p.xy/float2(13,33),p.xy/float2(13,33)));
             float skin=face*tissue;
-            skin*=_Rig<2?smoothstep(-16,-7,p.y):smoothstep(-56,-25,p.y);
+            skin*=_Rig<2?smoothstep(-16,-7,p.y):_Rig<4?smoothstep(-56,-25,p.y):smoothstep(-95,-74,p.y);
+            if(_Identity==41)skin=0;
             float lash=exp2(-dot(float2((abs(p.x)-30)/15,(p.y+5.5)/1.25),float2((abs(p.x)-30)/15,(p.y+5.5)/1.25)));
             float3 bloom=float3(.145,-.061,-.09)*relief.a;
             float3 diffuseMean=tex2Dlod(_MainTex,float4(uv,0,2.85)).rgb;
@@ -107,11 +108,13 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             pigment*=1+skin*(.84*clamp(relief.b,-.14,.17)+bloom-.13*lash);
             pigment*=1+tissue*(.095*grain+.104*broad)+skin*(pores.b+.06*cheek*float3(.65,-.79,-1));
             smoothness=lerp(smoothness,.41+.122*nose-.069*grain+.038*broad,skin);
-            slope+=(.82*pores.xy+clamp(relief.xy,-.1,.1))*skin+(.21*micro+float2(grain,broad)*.072)*tissue;
+            // Atlas RG contains scanner lines. Only its pigment channels are usable.
+            slope+=.94*pores.xy*skin+(.21*micro+float2(grain,broad)*.072)*tissue;
             float right=step((_Eyes.x+_Eyes.y)*.5,mm.x);
             float2 eye=mm.xy-float2(lerp(_Eyes.x,_Eyes.y,right),_Eyes.z);
             float eyeZ=abs(mm.z-lerp(_Eyes.w,_OtherEye,right));
             float aperture=(1-smoothstep(.73,1.12,length(eye/float2(13.3,4.7))))*(1-smoothstep(5,12,eyeZ));
+            if(_Identity==41)aperture=0;
             float radius=length(eye);
             float spokes=sin(atan2(eye.y,eye.x+.0001)*37+radius*1.57);
             float rim=exp2(-2.18*(radius-5.05)*(radius-5.05));
@@ -138,7 +141,7 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                pigment=lerp(pigment,float3(.092,.009,.01)*(.85+.18*broad)+float3(.28,.124,.022)*inlay,mask);
                metal=lerp(metal,.08+.76*inlay,mask);
                smoothness=lerp(smoothness,.58,mask);
-            }else{
+            }else if(_Rig<4){
                // The Viking's exposed elbow spans 0.40-0.55 m from the
                // centreline on the original chart. Continue the padded sleeve
                // under the live bracer and stop well before the glove.
@@ -162,6 +165,57 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                pigment=lerp(pigment,min(pigment,float3(.041,.023,.014))*(1+.14*grain),under);
                smoothness=lerp(smoothness,.264,under);
                metal*=1-under;
+            }else{
+               // Fit the weave in bind space so elbows and shoulders carry
+               // it through the cut. Avoid triplanar streaks on grazing UVs.
+               float2 yard=pos*6.35;
+               float2 weave=tex2D(_WeaveNormal,yard).rg*2-1;
+               float cloth=(1-metal)*(1-saturate(face+tissue+aperture))*step(.32,sampled.w);
+               if(_Identity==53){
+                   // Flared cuffs and the wrists occupy separate shells at
+                   // the same height. Resolve the cuff in the bent sleeve frame.
+                   float reach=abs(sampled.x);
+                   float radiusCuff=length(sampled.yz-float2(1.324,.007-(.681-reach)*.244));
+                   float edgeCuff=.575+.030*smoothstep(.034,.063,radiusCuff);
+                   float sleeve=smoothstep(.116,.174,reach)*smoothstep(1.10,1.21,sampled.y)
+                              *(1-smoothstep(1.47,1.54,sampled.y))
+                              *(1-smoothstep(edgeCuff-.004,edgeCuff+.004,reach));
+                   float2 welt=abs(reach-float2(.553,.562));
+                   float thread=1-smoothstep(.00055,.00165,min(welt.x,welt.y));
+                   float cotton=(.65+.075*saturate(pigment.r)+.07*broad-.145*thread);
+                   pigment=lerp(pigment,cotton*float3(.975,.987,1),sleeve);
+                   slope=lerp(slope,.32*slope+float2(.067*thread,0),sleeve);
+                   metal*=1-sleeve;cloth=max(cloth,sleeve);
+               }
+               if(_Identity==55){
+                   float trunk=1-smoothstep(.165,.203,abs(sampled.x));
+                   float vest=trunk*smoothstep(.896,.963,sampled.y)*(1-smoothstep(1.201,1.258,sampled.y));
+                   float trim=1-smoothstep(.001,.003,abs(sampled.y-.981));
+                   pigment=lerp(pigment,float3(.72,.71,.68)*(.92+.15*broad-.19*trim),vest);
+                   cloth=max(cloth,vest);
+                   float arm=smoothstep(.181,.249,abs(sampled.x))*smoothstep(1.06,1.21,sampled.y);
+                   metal=0;smoothness=lerp(smoothness,.38+.062*grain,arm);
+               }
+               if(_Identity==49){
+                   float robe=smoothstep(.85,.99,sampled.y)*(1-smoothstep(1.38,1.5,sampled.y))
+                              *(1-smoothstep(.53,.63,abs(sampled.x)))*smoothstep(.05,.23,warm);
+                   pigment=lerp(pigment,float3(.64,.19,.013)*(.81+.19*broad+.25*pigment.r),robe*.77);
+                   cloth=max(cloth,robe);metal*=1-robe;
+               }
+               float hide=cloth*smoothstep(.2,.55,warm);
+               if(_Identity>=49&&_Identity<=60)hide=0;
+               float grainL=tex2D(_Leather,yard*.73).r;
+               pigment*=1+cloth*.16*(tex2D(_Weave,yard).rgb-.5)+hide*.21*(grainL-.42);
+               slope+=.47*cloth*weave+.23*hide*(tex2D(_LeatherN,yard*.73).rg*2-1);
+               pigment*=1+cloth*(.085*broad+.071*grain);
+               smoothness=lerp(smoothness,.31+.12*hide-.041*broad,.73*cloth);
+               if(_Identity==51){
+                   float hem=1-smoothstep(.477,.517,sampled.y);
+                   float arm=smoothstep(.38,.41,abs(sampled.x));
+                   float skinZone=max(hem,arm)*(1-smoothstep(1.42,1.57,sampled.y));
+                   pigment=lerp(pigment,float3(.49,.25,.16)*(1+.13*broad),skinZone*(1-tissue));
+                   metal*=1-skinZone;
+               }
             }
          }else if(_Part<1.5){
             // Shoulder plates have their own charts. The hem, brass studs,

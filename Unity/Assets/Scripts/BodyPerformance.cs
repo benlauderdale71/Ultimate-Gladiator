@@ -73,7 +73,12 @@ namespace Gladiators {
             if(dt<=0)return;
             var next=new BodyTake();
             bool film=filmOpponent!=null;
-            if(film)BindCinemaTakes();
+            // The cast recording bank is indexed by the published slot.
+            // Field actors can have the same donor skeleton while carrying
+            // entirely different movement. Keep raw rig previews supported.
+            bool castTake=fighter.number>0 && fighter.id>=0 && fighter.id<114;
+            if(film||(capture&&castTake&&(action!=null||actor.blocking)))BindCinemaTakes();
+            TrackExchange(action,age);
             float gripWeight=0;
             // Blend one complete weight transfer into a raised guard. On
             // release, ease out from the current phase without reversing time.
@@ -83,7 +88,8 @@ namespace Gladiators {
                 float tempo=1.36f+.25f*rhythm[fighter.Rig].tempo;
                 guardAge=Mathf.Min(2,guardAge+dt*tempo);
                 float gain=.58f*Ramp(0,.35f,guardAge)*Ramp(2,1.51f,guardAge);
-                next=ReadTake(fighter.Rig,guardAge,gain,guardSamples);
+                next=castTake?ReadTake(fighter.id*4+3,guardAge,gain,cinemaSamples):
+                    ReadTake(fighter.Rig,guardAge,gain,guardSamples);
                 next.root*=.71f;next.shoulder*=.62f;next.hip*=.68f;
                 // Preserve the existing weapon line and keep both soles grounded.
                 next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
@@ -110,10 +116,9 @@ namespace Gladiators {
                     // Authored weight transfer replaces the reused upper body
                     // take. Preserve the calibrated step and support contacts.
                     next=Perform(primary?2:slot,action.ranged,t,weight);
-                    // Each melee slot has its own recording. Mix its shoulder,
-                    // knee and elbow phrasing into the authored line. Leave
-                    // weapon contact and the grip separation to the rig.
-                    if(hasTake&&!film){
+                    // Keep the original actor's foot plant and calibrated
+                    // contact, including throws with an authored aim.
+                    if(!film&&hasTake){
                         var actorTake=ReadTake(3*fighter.Rig+slot,t,weight);
                         next.front=actorTake.front;next.rear=actorTake.rear;
                         if(fighter.Rig!=0){
@@ -156,6 +161,21 @@ namespace Gladiators {
                         StudyMotion+=(prior.root-next.root).magnitude+(prior.chest-next.chest).magnitude;
                     }
                     if(film&&!action.ranged)CinemaStrike(ref next,action,slot,t,weight);
+                    if(!film&&castTake&&!action.ranged){
+                        // Move into and out of a roster-specific performance.
+                        // Preserve the old impact solution and avoid driving
+                        // the grip or feet off their procedural constraints.
+                        float open=Ramp(.15f,.49f,Mathf.Abs(t-1));
+                        if(open>0){
+                            var cast=ReadTake(fighter.id*4+slot,t,weight,cinemaSamples);
+                            cast.front=next.front;cast.rear=next.rear;
+                            cast.root*=.81f;cast.chest*=.74f;cast.gaze*=.61f;
+                            cast.hip*=.61f;cast.shoulder*=.72f;
+                            cast.weapon=Vector3.Lerp(next.weapon,cast.weapon,.48f);
+                            cast.guard=Vector3.Lerp(next.guard,cast.guard,gear.HasShield?.48f:.76f);
+                            next.Blend(cast,.84f*open);
+                        }
+                    }
                     if(slot==2&&((i+action.Chain-1)&1)!=0){
                         next.shoulder*=-1;next.hip*=-1;
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;

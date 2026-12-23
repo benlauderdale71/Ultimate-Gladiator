@@ -12,6 +12,7 @@ namespace Gladiators
     {
         const int FrameRate=30, Width=3840, Height=2160;
         bool recording,awaitingRead,still;
+        int stillWarmup;
         int frames;
         RenderTexture master;
         Camera display;
@@ -20,6 +21,7 @@ namespace Gladiators
         Texture2D pixels;
         string take;
 #if UNITY_EDITOR
+        int reviewFrames;
         MediaEncoder movie;
         JadeSound sound;
         [MenuItem("Gladiators/Record Jade Gate in UHD")]
@@ -59,6 +61,7 @@ namespace Gladiators
             data.antialiasing=HDAdditionalCameraData.AntialiasingMode.None;
             display.allowHDR=false;
             lens.aspect=16f/9;
+            HDCamera.GetOrCreate(lens).Reset();
             pixels=new Texture2D(Width,Height,TextureFormat.RGBA32,false,false);
         }
         void Record()
@@ -71,13 +74,17 @@ namespace Gladiators
             sound=new JadeSound(actors.Match,seed,FrameRate);
             frames=0;
             recording=true;
+            Debug.Log($"Jade: cast {castA}/{castB} | {actors.Billing(castA)} | {actors.Billing(castB)}");
             Debug.Log("Jade: recording 3840 x 2160 at 30 fps to "+take);
 #endif
         }
         void Still()
         {
+            if(still)return;
             SetCameraTarget();still=true;
-            if(!recording)WriteFrame();
+            // Settle the new UHD target on a single pose. During a film
+            // the master is already live and the encoder must keep moving.
+            if(!recording){stillWarmup=7;WriteFrame();}
         }
         void WriteFrame()
         {
@@ -112,7 +119,7 @@ namespace Gladiators
                 Debug.Log($"Jade: frame {frames} / {time:F1}s, health {actors.Match.left.hp} vs {actors.Match.right.hp}");
             }
             ++frames;
-            if(after>=3.15f || time>100){
+            if(after>=3.15f || time>100 || (reviewFrames>0 && frames>=reviewFrames)){
                 EndTake();
                 Debug.Log($"Jade: closed {frames} frames at {take}.mp4");
                 Begin(seed,false);
@@ -122,17 +129,23 @@ namespace Gladiators
         void EndTake()
         {
             recording=awaitingRead=still=false;
+            stillWarmup=0;
 #if UNITY_EDITOR
+            reviewFrames=0;
             sound?.Dispose();sound=null;
             movie?.Dispose();movie=null;
 #endif
             if(display){display.enabled=false;Destroy(display.gameObject);display=null;}
-            if(lens){lens.targetTexture=null;lens.ResetAspect();}
+            if(lens && master){
+                lens.targetTexture=null;lens.ResetAspect();
+                if(running)HDCamera.GetOrCreate(lens).Reset();
+            }
             if(master){master.Release();Destroy(master);master=null;}
             if(pixels){Destroy(pixels);pixels=null;}
         }
         void OnGUI()
         {
+            if(casting){DrawCasting();return;}
             if(!master)return;
             var rect=new Rect(0,0,Screen.width,Screen.height);
             GUI.DrawTexture(rect,Texture2D.blackTexture);

@@ -9,9 +9,19 @@ namespace Gladiators
 {
     internal sealed partial class FighterView
     {
-        internal Material PrincipalSkin => skin;
-        internal Vector4 PrincipalEyes => eyes;
-        internal float SecondDepth => otherEye;
+        internal Material PrincipalSkin => FieldModel ? fieldBody.surface.sharedMaterial : skin;
+        internal Material RigSkin => skin;
+        internal Vector4 PrincipalEyes {
+            get {
+                if(!FieldModel)return eyes;
+                var m=PrincipalSkin;
+                var l=m.GetVector("_FieldL");var r=m.GetVector("_FieldR");
+                var p=m.GetVector("_Skull")*1000;
+                return new Vector4(p.x+l.x,p.x+r.x,p.y+(l.y+r.y)*.5f,p.z+l.z);
+            }
+        }
+        internal float SecondDepth => FieldModel ? PrincipalSkin.GetVector("_Skull").z*1000+
+            PrincipalSkin.GetVector("_FieldR").z : otherEye;
         internal float PrincipalSole => shoeCut;
         internal Vector3[] GroomAxes => directions;
         internal Matrix4x4 CollarTop => dynamicPose ? skull * pose[headIndex] : pose[headIndex];
@@ -39,6 +49,7 @@ namespace Gladiators
         readonly RenderTexture[] skinMaps = new RenderTexture[4];
         static readonly string[] maps = { "_BaseColorMap", "_MaskMap", "_NormalMap", "_SubsurfaceMaskMap" };
         Material face, complexion;
+        Mesh portraitMesh;
         bool complete;
 
         internal PrincipalLook(FighterView actor)
@@ -49,7 +60,8 @@ namespace Gladiators
             if (!lit || !shader || !shader.isSupported)
                 throw new InvalidOperationException("Missing HDRP character shader or atlas passes.");
             bake = Own(new Material(shader));
-            bake.SetFloat("_Rig", actor.fighter.Rig);
+            bake.SetFloat("_Rig",actor.fighter.number==17?1:actor.fighter.number==13?3:10);
+            bake.SetFloat("_Identity",actor.fighter.number);
             bake.SetTexture("_Portrait", Scan("PortraitDetail",768));
             bake.SetTexture("_Relief", Scan("FacialRelief",384));
             bake.SetTexture("_Pores", StudioArt.Map("Pores"));
@@ -59,7 +71,7 @@ namespace Gladiators
             bake.SetTexture("_Leather",StudioArt.Map("Hide"));
             bake.SetTexture("_LeatherN",StudioArt.Map("HideGrain"));
             bake.SetTexture("_Etching",FighterView.DetailRoll());
-            bake.SetTexture("_Loom", actor.PrincipalSkin.GetTexture("_Loom"));
+            bake.SetTexture("_Loom", actor.RigSkin.GetTexture("_Loom"));
         }
 
         Texture2D Scan(string name, int size)
@@ -86,19 +98,20 @@ namespace Gladiators
                 {
                     var f = r.GetComponent<MeshFilter>();
                     if (!f || !f.sharedMesh) continue;
+                    if (actor.FieldModel && (r.transform==actor.root || r.forceRenderingOff))continue;
                     var originals = r.sharedMaterials;
                     slots.Add(r, originals);
-                    if (actor.fighter.Rig == 3 && f.sharedMesh.name == "Shield")
+                    if (actor.fighter.number == 13 && f.sharedMesh.name == "Shield")
                         ChartShield(f.sharedMesh, originals);
                     var applied = (Material[]) originals.Clone();
                     for (int i = 0; i < applied.Length; ++i)
                         if (originals[i]) applied[i] = Convert(originals[i], f);
-                    if (r.transform == actor.root && complexion && f.sharedMesh.subMeshCount == 2)
+                    if (f.sharedMesh == portraitMesh && complexion && f.sharedMesh.subMeshCount == 2)
                         applied = new[] { face, complexion };
                     r.sharedMaterials = applied;
                 }
-            if (face && complete != actor.FullMaps) FitBody(actor.root.GetComponent<MeshFilter>().sharedMesh);
-            if (actor.fighter.Rig == 3 && equipment.TryGetValue(6, out var hide)) FitCollar(hide);
+            if (face && !actor.FieldModel && complete != actor.FullMaps) FitBody(portraitMesh);
+            if (actor.fighter.number==13 && equipment.TryGetValue(6, out var hide)) FitCollar(hide);
             if (groom)
             {
                 groom.RecalculateNormals();
@@ -135,6 +148,7 @@ namespace Gladiators
             if (source == actor.PrincipalSkin)
             {
                 face = result;
+                portraitMesh=mesh;
                 complexion = Complexion();
                 FitBody(mesh);
             }
@@ -297,13 +311,13 @@ namespace Gladiators
             var eyes = actor.PrincipalEyes;
             var centre = new Vector3(.5f*(eyes.x+eyes.y), eyes.z, -.5f*(eyes.w+actor.SecondDepth));
             float scale = 64f/Mathf.Max(1,eyes.y-eyes.x);
-            float cut = actor.fighter.Rig == 1 ? -18 : -58;
+            float cut = actor.fighter.number == 17 ? -18 : -62;
             for (int i = 0; i < original.Length; i += 3)
             {
                 int a = original[i], b = original[i+1], c = original[i+2];
-                if (Mathf.Max(bind[a].y, Mathf.Max(bind[b].y, bind[c].y)) < actor.PrincipalSole) continue;
+                if (!actor.FieldModel && Mathf.Max(bind[a].y, Mathf.Max(bind[b].y, bind[c].y)) < actor.PrincipalSole) continue;
                 var p = ((bind[a]+bind[b]+bind[c])*(1000f/3f)-centre)*scale;
-                bool skin = complexion && Mathf.Abs(p.x) < 65 && p.y > cut && p.y < 38 && p.z > -42 && p.z < 34;
+                bool skin = complexion && actor.fighter.number!=41 && Mathf.Abs(p.x) < 65 && p.y > cut && p.y < 38 && p.z > -42 && p.z < 34;
                 var target = skin ? exposed : kept;
                 target.Add(a); target.Add(b); target.Add(c);
             }

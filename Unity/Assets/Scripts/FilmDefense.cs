@@ -68,20 +68,18 @@ namespace Gladiators {
         // the board has no useful direction. Try small rotations about the
         // actual grip, testing BOTH segments on the final dressed opponent.
         // Keep the smallest clearing motion, and refit the hands with it.
-        internal void ClearDressedGuard(FighterView other){
-            if(!surface.weapon||clip==11||gear.RifleActive||!engaged)return;
+        internal void ClearDressedGuard(FighterView other,bool includeSteel=false){
+            if(!surface.weapon||clip==11||gear.RifleActive||(!engaged&&!includeSteel))return;
             var b=other.surface;
             var grip=surface.hilt;
             var mid=surface.mid-grip;
             var tip=surface.tip-grip;
             if((grip-b.origin).sqrMagnitude>7.84f||tip.sqrMagnitude<.0025f)return;
-            float initial=b.Trace(grip,surface.mid,surface.tip,surface.axe,false).gap;
-#if JADE_HDRP
-            // Close coverage exposes even shallow intersections at the glove.
-            if(initial>=-.009f)return;
-#else
-            if(initial>=-.023f)return;
-#endif
+            float initial=b.Trace(grip,surface.mid,surface.tip,surface.axe,includeSteel).gap;
+            // The dedicated Jade pair has its own swept-steel solver. For
+            // other pairings test the opposing tool here too. It may have
+            // moved during the second fighter's elbow and cloth pass.
+            if(initial>=(includeSteel?-.0015f:-.009f))return;
             var shaft=tip.normalized;
             var across=Vector3.Cross(shaft,Mathf.Abs(shaft.y)<.8f?Vector3.up:Vector3.right).normalized;
             var vertical=Vector3.Cross(shaft,across);
@@ -89,25 +87,33 @@ namespace Gladiators {
             Quaternion turn=Quaternion.identity;
             Vector3 shift=Vector3.zero;
             for(int ring=0;ring<=7;ring++){
-                float angle=ring*4;
+                float angle=includeSteel?ring*(.5f+.5f*ring):ring*4;
                 int samples=ring==0?1:12;
                 for(int i=0;i<samples;i++){
                     float arc=i*(Mathf.PI/6);
                     var axis=across*Mathf.Cos(arc)+vertical*Mathf.Sin(arc);
                     var q=Quaternion.AngleAxis(angle,axis);
                     var m=q*mid;var t=q*tip;
-                    var hit=b.Trace(grip,grip+m,grip+t,surface.axe,false);
+                    var hit=b.Trace(grip,grip+m,grip+t,surface.axe,includeSteel);
                     Vector3 delta=Vector3.zero;
-                    if(hit.gap<.001f){
-                        delta=Vector3.ClampMagnitude(hit.normal*(.002f-hit.gap),.042f);
+                    // After clearing a limb the limiting surface may
+                    // switch to the rim or the opposing edge. Constrain
+                    // the total wrist correction, not each separate push.
+                    int attempts=includeSteel?3:1;
+                    for(int pass=0;pass<attempts&&hit.gap<.001f;pass++){
+                        var candidate=Vector3.ClampMagnitude(delta+hit.normal*(.002f-hit.gap),.042f);
+                        if((candidate-delta).sqrMagnitude<1e-9f)break;
+                        delta=candidate;
                         var moved=grip+delta;
-                        hit=b.Trace(moved,moved+m,moved+t,surface.axe,false);
+                        hit=b.Trace(moved,moved+m,moved+t,surface.axe,includeSteel);
                     }
-                    float score=Mathf.Min(.001f,hit.gap)-angle*.00033f-delta.magnitude*.16f;
+                    float penalty=angle*.00033f+delta.magnitude*.16f;
+                    float score=Mathf.Min(.001f,hit.gap)-penalty*(includeSteel?.29f:1f);
                     if(score<=best)continue;
                     best=score;turn=q;shift=delta;
                 }
-                if(best>=.001f-(angle+4)*.00033f)break;
+                float nextAngle=includeSteel?angle+ring+1:angle+4;
+                if(best>=.001f-nextAngle*.00033f*(includeSteel?.29f:1f))break;
             }
             if(best<=initial+.001f)return;
             var qLocal=Quaternion.Inverse(root.rotation)*turn*root.rotation;

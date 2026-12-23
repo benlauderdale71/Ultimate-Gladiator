@@ -83,6 +83,20 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     albedo*=1+faceLOD*(.069*pad-.12*crease-.074*philtrum-.087*lipShadow-.142*upperSocket
              -.127*chinPlane+lowerLip*float3(.057,-.064,-.056));
     rough+=faceLOD*(.057*crease-.102*lowerLip-.022*pad+.041*chinPlane);
+    // Thin vessels in the inner canthus, cheek pads and the wings of the
+    // nose respond to exertion. Fade the tiny folds below their footprint.
+    float lid=falloff2(float2((x-21.5)/4.7,(y+1.3)/2.6));
+    float ala=falloff2(float2((x-13)/5.6,(y+33)/7.4));
+    float flush=faceLOD*(.54*cheek+.38*ala+.26*lowerLip)*tighten;
+    albedo*=1+flush*float3(.133,-.056,-.087)+faceLOD*lid*float3(.096,-.113,-.137);
+    float creaseY=y-25.4+.005*x*x+1.7*sin(.14*x+seed*9)+2.8*tighten;
+    float crows=y+1.2+.22*(x-48)*side;
+    float lines=falloff2(float2(x/31,creaseY/1.15));
+    float fine=falloff2(float2((x-51)/6.1,crows/1.08));
+    float detail=faceLOD*(1-smoothstep(.00055,.0023,f.pixel))*(.34+.51*tighten);
+    n=normalize(n+rotate10(f,float3(side*fine*crows*.061,-.112*lines*creaseY-.083*fine*crows,0))*detail);
+    float film=faceLOD*(.36*bridge+.29*ala+.24*chin+.28*malarX*malarX*.002*cheek);
+    rough=clamp(rough-.13*film*(.3+tighten)+.042*detail*(lines+fine),.24,.92);
 }
 
 // Scatter a little more red across the diffuse terminator than blue.

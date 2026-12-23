@@ -516,12 +516,15 @@ namespace Gladiators
             int lip=leather?Hide:id==1||id==18||Campaign?Iron:id==3?Steel:Brass;
             int middle=leather?Russet:id==3?Iron:Bronze;
             Rod(middle,Y(y-.0044f),Y(y+.0044f),r-.002f,-1,24);
-            const int sides=32;
+            const int sides=64;
             void Ring(float height,float radius,int mat,bool first=false){
                 int index=vertices.Count;
                 for(int i=0;i<sides;i++){
                     float a=Tau*i/sides;
-                    float tooth=height==0?.00044f*(.5f+.5f*C(8*a)):0;
+                    // Opposed chevrons meet in the centre of the collar.
+                    // The cuts stay entirely within the original grip radius.
+                    float tooth=leather||Mathf.Abs(height)>.0018f?0:
+                        .00052f*(.5f+.5f*C(8*a+Mathf.Abs(height)*2450));
                     Vertex(new Vector3((radius-tooth)*C(a),y+height,(radius-tooth)*S(a)));
                 }
                 if(!first)Bridge(Face(mat),index-sides,sides);
@@ -531,7 +534,11 @@ namespace Gladiators
             Ring(-.0036f,r,lip);
             Ring(-.0026f,r,lip);
             Ring(-.0019f,r-.00094f,middle);
+            Ring(-.00135f,r-.00056f,middle);
+            Ring(-.00052f,r-.00034f,lip);
             Ring(0,r-.00039f,middle);
+            Ring(.00052f,r-.00034f,lip);
+            Ring(.00135f,r-.00056f,middle);
             Ring(.0019f,r-.00094f,middle);
             Ring(.0026f,r,lip);
             Ring(.0036f,r,lip);
@@ -960,7 +967,19 @@ namespace Gladiators
                     }
                     return result;
                 }
+                // Split the rail where its silhouette curves, leaving a
+                // straight blade face at its authored sampling density.
                 int cuts=Mathf.Clamp(Mathf.CeilToInt((rows[i].x-rows[i-1].x)*40),2,10);
+                for(int refine=0;refine<2;refine++){
+                    float maxError=0;
+                    for(int q=0;q<cuts;q++){
+                        var mid=Slice((q+.5f)/cuts);
+                        var chord=.5f*(Slice(q/(float)cuts)+Slice((q+1f)/cuts));
+                        maxError=Mathf.Max(maxError,Mathf.Max(Mathf.Abs(chord.y-mid.y),Mathf.Abs(chord.z-mid.z)));
+                    }
+                    if(maxError<=.000064f)break;
+                    cuts*=2;
+                }
                 for(int s=0;s<cuts;s++){
                 Vector4 a=Slice(s/(float)cuts),b=Slice((s+1f)/cuts);
                 int next=Rail(b);
@@ -1780,7 +1799,7 @@ namespace Gladiators
                 // Separate continuous outer and inner faces, both following
                 // the crown. Avoid the faceted radial lighting of a board
                 // assembled from disjoint wedges.
-                const int facets=96,rows=26;
+                const int facets=160,rows=42;
                 for(int face=0;face<2;face++){
                     bool front=face==0;
                     float depth=front?0:-.025f;
@@ -1795,7 +1814,7 @@ namespace Gladiators
                             Vertex(At(t,a,depth+warp+(front?rolled:0)));
                         }
                         for(int j=0;j<facets;j++){
-                            int material=!front?Hide:id==17?0x7c4b2b:id==4?Hide:id==3?((j/12)%2==0?Blue:0x762f27):Ink;
+                            int material=!front?Hide:id==17?0x7c4b2b:id==4?Hide:id==3?((j/(facets/8))%2==0?Blue:0x762f27):Ink;
                             var tris=Face(material);
                             int a=ring+j,b=ring+(j+1)%facets;
                             if(!front){int swap=a;a=b;b=swap;}
