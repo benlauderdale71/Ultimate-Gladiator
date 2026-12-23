@@ -56,7 +56,13 @@ Shader "Gladiators/BootLeather" {
     if(_Hedeby>.5){
        float3 leather=tex2D(_StudioHide,i.hideUV).rgb;
        float2 creaseN=tex2D(_StudioHideGrain,i.hideUV).rg*2-1;
-       o.Albedo=lerp(o.Albedo,GammaToLinearSpace(leather)*(.9+.1*grain),panel*.79);
+       // Oil-darkened leather. Keep the dye from the fitted shoe
+       // instead of substituting the bright scan at the entire toe.
+       float3 pigment=GammaToLinearSpace(leather);
+       float value=dot(pigment,float3(.21,.72,.07));
+       float3 hide=lerp(o.Albedo,pigment*float3(.39,.47,.53),.46);
+       o.Albedo=lerp(o.Albedo*.76,hide*(.75+.18*grain+.26*value),panel);
+       o.Albedo*=lerp(float3(.54,.51,.48),float3(.84,.92,.99),smoothstep(.01,.067,p.y));
        o.Albedo*=1+.22*creaseN.x-.11*creaseN.y;
        o.Gloss=.067-.039*tread+.029*creaseN.y;
     }

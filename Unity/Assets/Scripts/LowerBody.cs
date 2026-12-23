@@ -42,7 +42,22 @@ namespace Gladiators
             if(x0>x1||left>right||front>=instep)return fallback;
             return Mathf.Clamp(Mathf.Atan2((x0+x1-left-right)*.5f,(instep+rear)*.5f-front),-.67f,.67f);
         }
+        float[] sharedSupport;
         void FitLowerBody(){
+            // The cloth and belt can cross the sagittal plane even when the
+            // legs separate. Give both legs a continuous share of that panel.
+            // Independent trousers and the boot soles retain a single support.
+            sharedSupport=new float[rest.Length];
+            for(int i=0;i<rest.Length;i++){
+                var p=rest[i];
+                sharedSupport[i]=.5f*Ramp(.68f,.835f,p.y)*Ramp(1.13f,1.006f,p.y)*Ramp(.09f,0,Mathf.Abs(p.x));
+            }
+            foreach(var l in legs){
+                var p=rest[l.i];
+                float cloth=Mathf.Max(l.cloth,l.cape);
+                var blend=.5f*cloth*Ramp(.24f,.43f,p.y)*Ramp(.959f,.878f,p.y)*Ramp(.115f,0,Mathf.Abs(p.x));
+                sharedSupport[l.i]=Mathf.Max(sharedSupport[l.i],blend);
+            }
             int id=fighter.Rig;
             bool bare=id==7||id==19||id==10||id==17||id==6;
             bool plated=id==0||id==12||id==14||id==15;
@@ -116,6 +131,13 @@ namespace Gladiators
                     float muscle=build*(calf*(.64f+.74f*back)+.46f*joint+.36f*thigh)+
                         tendon*(bare?.117f:.028f);
                     var contour=radial*muscle;
+                    // Shape the shin under the samurai's trouser hem. The
+                    // inner wrap broadens over the calf and tapers at the boot.
+                    if(id==1){
+                        float fill=Ramp(.115f,.208f,y)*Ramp(kneeHeight,kneeHeight-.102f,y);
+                        float padding=Mathf.Clamp(.054f+.014f*calf-radius,0,.011f);
+                        contour+=radial.normalized*(padding*fill*Ramp(.007f,.028f,radius));
+                    }
                     contour.z+=build*(.022f*calf*back-.029f*joint*(1-back));
                     // Keep the shin narrow at the tendon and broaden the two
                     // malleoli just above the instep.

@@ -283,6 +283,38 @@ namespace Gladiators {
                 }
             }
             static Vector3 V(BinaryReader r)=>new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
+            // The original UDT/SEAL export put both humeri
+            // on the left shoulder and included the chest in the right arm.
+            // Only repair scans with that signature, leaving replacements free.
+            void RepairShoulder(){
+                if(identity!=90||collarR<0||collarL<0||
+                   (bind[arm[0]]-bind[arm[1]]).sqrMagnitude>.000001f||
+                   bind[arm[0]].x<=0||bind[arm[0]+1].x>=0)return;
+                bind[arm[0]].x=-bind[arm[1]].x;
+                bind[collarR].x=-Mathf.Abs(bind[collarR].x);
+                bind[collarL].x=Mathf.Abs(bind[collarL].x);
+                for(int i=0;i<source.Length;i++){
+                    var p=source[i];
+                    int side=p.x<0?0:1;
+                    int collar=side==0?collarR:collarL;
+                    float lift=Ramp(.122f,.234f,Mathf.Abs(p.x))*Ramp(1.224f,1.361f,p.y);
+                    int total=0,first=-1,free=-1;
+                    for(int k=4*i;k<4*i+4;k++){
+                        int joint=joints[k];
+                        if(weights[k]==0){free=k;continue;}
+                        if(joint!=arm[0]&&joint!=arm[1]&&joint!=collarR&&joint!=collarL)continue;
+                        total+=weights[k];weights[k]=0;
+                        if(first<0)first=k;else free=k;
+                    }
+                    if(first<0)continue;
+                    int share=free<0?(lift>.5f?total:0):Mathf.RoundToInt(total*lift);
+                    joints[first]=(byte)(share==0?collar:arm[side]);
+                    weights[first]=(byte)(share==0?total:share);
+                    if(share>0&&share<total){
+                        joints[free]=(byte)collar;weights[free]=(byte)(total-share);
+                    }
+                }
+            }
             int Required(string key){
                 int j=Array.IndexOf(names,key);
                 if(j<0)throw new InvalidDataException("Missing joint "+key);
@@ -357,6 +389,7 @@ namespace Gladiators {
                     for(int i=0;i<count;i++)normal[i]=V(r);
                     for(int i=0;i<count;i++)uv[i]=new Vector2(r.ReadSingle(),1-r.ReadSingle());
                     joints=r.ReadBytes(4*count);weights=r.ReadBytes(4*count);
+                    RepairShoulder();
                     IndexHands();
                     if(identity==56)for(int i=0;i<count;i++){
                         ref var point=ref source[i];
@@ -423,7 +456,8 @@ namespace Gladiators {
                     }
                 }
                 material=new Material(Resources.Load<Shader>("FieldPortrait"));
-                material.SetFloat("_Uniform",identity);
+                FitMaterials();
+                    material.SetFloat("_Uniform",identity);
                 material.SetFloat("_Dress",identity==50||identity==58||identity==35||identity==37?1:identity==55||identity==59||identity==57||identity==60?2:0);
                 material.mainTexture=maps[0];material.SetTexture("_Detail",maps[1]);material.SetTexture("_Metal",maps[2]);
                 foreach(var old in view.root.GetComponentsInChildren<Renderer>(true))
@@ -848,6 +882,25 @@ namespace Gladiators {
                 }
                 Vector3 target=shoulder+span.normalized*length;
                 if(armed)target=center-(center-shoulder).normalized*pivotOffset.magnitude;
+                if(!armed&&drop<.99f){
+                    // A chambered wrist is expressed relative to its shoulder.
+                    // Turning the chest can put that shoulder behind the ribs.
+                    // Route the wrist around the dressed rib cage, before
+                    // solving the elbow. Keep outstretched blows untouched.
+                    var basePoint=transform[hips].MultiplyPoint3x4(bind[hips]);
+                    var collar=transform[chest].MultiplyPoint3x4(bind[neck]);
+                    var trunk=collar-basePoint;
+                    float level=Mathf.Clamp01(Vector3.Dot(target-basePoint,trunk)/Mathf.Max(.01f,trunk.sqrMagnitude));
+                    var middle=basePoint+trunk*level;
+                    float depth=identity==51?.305f:.214f;
+                    float width=Mathf.Clamp(Vector3.Distance(bind[arm[0]],bind[arm[1]])*.52f+.056f,.222f,.357f);
+                    float lateral=(target.z-middle.z)/width;
+                    float lift=Mathf.Max(0,target.y-collar.y)/.155f;
+                    float front=depth*Mathf.Sqrt(Mathf.Max(0,1-lateral*lateral-lift*lift));
+                    float coverage=Ramp(.004f,.052f,front)*Ramp(-.16f,.035f,target.y-basePoint.y);
+                    target.x+=Mathf.Max(0,middle.x+front-target.x)*coverage*(1-drop);
+                    target=shoulder+Vector3.ClampMagnitude(target-shoulder,upper+lower-.005f);
+                }
                 var elbow=shoulder;
                 var bendAxis=knuckleLine[side];
                 var palmAlign=handFrame[side];
@@ -978,6 +1031,9 @@ namespace Gladiators {
                 }
                 Drape(side+1,elbow,dt);
             }
+            Quaternion lastChest;
+            Matrix4x4 lastBody;
+            float lastDrop;
             public void Update(FighterView v){
                 float dt=v.skinDelta;
                 float drop=v.clip==11?Ramp(.14f,.65f,v.lastPhase):0;
@@ -1098,6 +1154,10 @@ namespace Gladiators {
                     PlaceArm(v,s,chestQ,drop,dt);
                 }
                 warm=true;
+                lastChest=chestQ;lastBody=body;lastDrop=drop;
+                DressMesh(v,body);
+            }
+            void DressMesh(FighterView v,Matrix4x4 body){
                 for(int i=0;i<source.Length;i++){
                     Vector3 p=Vector3.zero,n=Vector3.zero;
                     for(int j=i*4;j<i*4+4;j++){
@@ -1117,6 +1177,7 @@ namespace Gladiators {
                     if(source[i].y<.15f)p.y=Mathf.Max(.001f-v.floorY,p.y);
                     world[i]=p;direction[i]=n.normalized;
                 }
+                RestoreHinges();
                 SettleFolds(body);
                 if(!v.fighter.unarmed)ConformHands(v.gear);
                 mesh.SetVertices(world);mesh.SetNormals(direction);

@@ -132,11 +132,30 @@ namespace Gladiators {
             Vector3 shift=Vector3.zero;
             for(int i=0;i<7&&best<-.011f;i++){
                 var next=shift;
-                for(int k=-3;k<=3;k++){
-                    var step=shift+Quaternion.AngleAxis(k*39,Vector3.up)*Vector3.left*.014f;
-                    if(step.x>.018f)continue;
+                // Search around the current plant in both lateral directions.
+                // Score the displacement that can actually be applied at the
+                // limit, otherwise repeated corrections push into the clamp.
+                for(int k=-4;k<=4;k++){
+                    var step=shift+Quaternion.AngleAxis(k*36,Vector3.up)*Vector3.left*.014f;
+                    if(step.x>.018f||step.sqrMagnitude>.098f*.098f)continue;
+                    step=2*(Vector3.ClampMagnitude(clearanceOffset+step*.5f,.104f)-clearanceOffset);
                     float score=Clearance(step);
                     if(score>best){next=step;best=score;}
+                }
+                if(next==shift&&best<-.037f){
+                    // At the middle of a segment the distance field can be
+                    // flat, or the two blades can ask for opposing steps.
+                    // Try a short arc past the saddle, bounded to the same
+                    // 49 mm per performer as the incremental search.
+                    for(int ring=1;ring<=3;ring++){
+                        for(int k=-3;k<=3;k++){
+                            var test=Quaternion.AngleAxis(k*32,Vector3.up)*Vector3.left*(ring*.032f);
+                            test=2*(Vector3.ClampMagnitude(clearanceOffset+test*.5f,.104f)-clearanceOffset);
+                            float score=Clearance(test);
+                            if(score>best+.0002f){next=test;best=score;}
+                        }
+                        if(best>-.011f)break;
+                    }
                 }
                 if(next==shift)break;
                 shift=next;
@@ -151,6 +170,10 @@ namespace Gladiators {
         void ResolvePair(){
             left.surface.Read(left);right.surface.Read(right);
             RelieveOverlap();
+            if(!duel.finished){
+                left.ClearDressedGuard(right);
+                right.ClearDressedGuard(left);
+            }
             left.hasStrikePoint=right.hasStrikePoint=false;
             if(!duel.PendingFilmHit)return;
             duel.SettleFilmHits(left,right);
@@ -158,6 +181,8 @@ namespace Gladiators {
             if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
             result=105;
         }
+        readonly Vector4[] castVolumes=new Vector4[14];
+        static readonly int CastID=Shader.PropertyToID("_CastVolumes");
         void StagePair(float dt){
             var rotation=Quaternion.Euler(0,axisAngle,0);
             for(int i=0;i<2;i++){
@@ -165,6 +190,27 @@ namespace Gladiators {
                 t.localPosition=rotation*t.localPosition;
                 t.localRotation=rotation*t.localRotation;
             }
+            // FilmSurface records the final skinned anchors before the arena turn.
+            // Keep these in world coordinates so switching cameras is continuous.
+            for(int side=0;side<2;side++){
+                var view=side==0?left:right;
+                var body=view.surface;
+                var joints=body.joint;
+                float scale=view.fighter.stature;
+                float build=view.fighter.number==51?1.34f:1;
+                void Put(int slot,Vector3 pos,float r){
+                    var p=rotation*pos;
+                    castVolumes[7*side+slot]=new Vector4(p.x,p.y,p.z,r*scale);
+                }
+                Put(0,body.origin,1);
+                Put(1,Vector3.Lerp(joints[0],joints[3],.34f),.183f*build);
+                Put(2,Vector3.Lerp(joints[3],joints[4],.28f),.211f*build);
+                Put(3,joints[5],.122f);
+                Put(4,Vector3.Lerp(joints[7],joints[8],.66f),.087f);
+                Put(5,Vector3.Lerp(joints[13],joints[14],.66f),.087f);
+                Put(6,body.boss,body.shield?.268f:0);
+            }
+            Shader.SetGlobalVectorArray(CastID,castVolumes);
             shadowL.gameObject.SetActive(false);shadowR.gameObject.SetActive(false);
             for(int i=0;i<4;i++){
                 var f=(i<2?left:right).Sole(i%2);

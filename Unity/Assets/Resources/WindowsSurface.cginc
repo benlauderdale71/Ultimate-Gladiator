@@ -2,7 +2,15 @@
 
    float _RosterNumber;
    sampler2D _StudioPores,_StudioTwill;
-   static const float3 view10=float3(0.0,0.0,1.0);
+   // Per-fragment direction. The wardrobe camera remains orthographic.
+   static float3 view10=float3(0,0,1);
+   float3 sightline(float3 p){
+     return unity_OrthoParams.w>.5?float3(0,0,1):normalize(-p);
+   }
+   float3 worldAxis(float3 axis){
+     return unity_OrthoParams.w>.5?axis:mul((float3x3)UNITY_MATRIX_V,axis*float3(1,1,-1));
+   }
+   #include "DuelLight.cginc"
 
    // Screen footprint in the fighter's undeformed, metric frame. Evaluate
    // derivatives once, before any material, eye, or visibility branches.
@@ -72,7 +80,7 @@
    float fifth10(float x){float xx=x*x;return xx*xx*x;}
    float3 highlights10(float3 n,float3 l,float3 t,float aniso,float rough,float3 f0){
      float3 h=normalize(l+view10);
-     float nl=max(0.0,dot(n,l)),nv=max(.055,n.z),nh=max(0.0,dot(n,h));
+     float nl=max(0.0,dot(n,l)),nv=max(.055,dot(n,view10)),nh=max(0.0,dot(n,h));
      float alpha=rough*rough;
      float2 widths=float2(alpha/(1.0+aniso),alpha*(1.0+aniso));
      float2 v=float2(dot(h,t),dot(h,cross(n,t)))/widths;
@@ -80,7 +88,7 @@
      float D=1.0/max(.00001,3.14159*alpha*alpha*denom*denom);
      float s=alpha*alpha;
      float vis=.5/max(.001,nl*sqrt(nv*nv*(1.0-s)+s)+nv*sqrt(nl*nl*(1.0-s)+s));
-     float3 fr=f0+(1.0-f0)*fifth10(max(0.0,1.0-h.z));
+     float3 fr=f0+(1.0-f0)*fifth10(saturate(1.0-dot(h,view10)));
      // Finite angular width of the key prevents single hot pixels on steel.
      float intensity=D*vis*nl;
      return fr*intensity/(1.0+.21*intensity);
@@ -116,7 +124,7 @@
      if(dot(t,t)<.005)t=cross(n,abs(n.y)<.8?float3(0.0,1.0,0.0):view10);
      t=normalize(t);
      float ndl=dot(n,l),ndf=max(0.0,dot(n,f));
-     float nv=clamp(n.z,.0,1.0);
+     float nv=saturate(dot(n,view10));
      float edge=1.0-nv,rim=edge*edge*edge;
      float3 diffusion=float3(.38,.24,.185);
      float3 wrap=(lerp(((float3)dot(geomN,l)),((float3)(ndl)),float3(.32,.62,.82))+diffusion)/(1.0+diffusion);
@@ -128,7 +136,8 @@
      float variance=.61*rough*rough;
      float diffuseFit=1-.5*variance/(variance+.33)+.45*variance/(variance+.09)*sideScatter;
      direct*=lerp(1,clamp(diffuseFit,.72,1.19),saturate(.81*cloth+.24*skin)*(1-metal));
-     float3 ambient=lerp(float3(.133,.124,.124),float3(.23,.291,.389),.5+.5*n.y);
+     float upDot=dot(n,worldAxis(float3(0,1,0)));
+     float3 ambient=lerp(float3(.133,.124,.124),float3(.23,.291,.389),.5+.5*upDot);
      ambient*=float3(.51,.54,.58);ambient+=.008*armory+.38*ndf*fillTint;
      float3 trans=lerp(((float3)(.135)),float3(.39,.24,.19),skin);
      light=ambient+direct*key*(1.32+.16*armory)*lerp(trans,((float3)(1.0)),shade);
@@ -149,7 +158,7 @@
      float kicker=pow(max(0.0,dot(n,back)),2.25);
      float3 accent=gate?float3(1.0,.368,.104):snow?float3(.46,.714,1.0):float3(1.0,.608,.253);
      if(armory>.5)accent=studio>1.5?float3(.43,.62,.98):float3(.51,.74,1.0);
-     float inlay=ray.y+.13+.125*ray.x;
+     float inlay=dot(ray,worldAxis(float3(.125,1,0)))+.13;
      float gleam=exp(-inlay*inlay/(.001+.039*r*r));
      float3 root=sqrt(max(((float3)(0.0)),albedo));
      col+=accent*(.24*kicker*(.033+.49*root+.24*metal+.14*rim)+(.11+albedo)*metal*gleam*(1.0-r));
@@ -204,6 +213,7 @@
 #include "CharacterLight.cginc"
 float _ShoeCut;
 float4 fragment10(StageVertex IN):SV_Target {
+    view10=sightline(IN.view);
     if(_ShoeCut>0)clip(IN.rest.y-_ShoeCut);
     float3 vPosition=IN.view, vLocal=IN.rest, restN=IN.bindNormal, N=IN.normal;
     float2 mapped=flipUV(IN.uv);
@@ -215,7 +225,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float4 stains=float4(min(float3(1,1,1),.23*_Blood+strikeWear),complexion.w);
     float role9=_Fighter,integrity=_Integrity,flush=_Effort,spark=_Impact;
     float3 geomN=normalize(N);
-    if(geomN.z<0.0)geomN=-geomN;
+    if(dot(geomN,view10)<0.0)geomN=-geomN;
     Frame10 frame=basis10(geomN,vLocal,vPosition);
     float3 dx=ddx(vPosition),dy=upDerivative(vPosition);
     float2 u=ddx(mapped),v=upDerivative(mapped);
@@ -603,12 +613,13 @@ float4 fragment10(StageVertex IN):SV_Target {
     albedo*=1+localContrast*(.83-.36*skin);
     rough=clamp(rough-.12*localContrast-.021*skin+.024*cloth,.17,.95);
     surfaceUHD(vLocal,geomN,thread,skin*(1-eye),cloth,metal,albedo,rough,n);
+    ao*=shelterFromOpponent(IN.view,geomN);
     float3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
     // Separate the fighters from the scenery with a broad side key,
     // grazing reflections on bevels and warm light through thin tissue.
-    float3 edgeLight=normalize(float3(-.81*sign(l.x),.51,-.33));
+    float3 edgeLight=normalize(worldAxis(float3(-.81*sign(unity_OrthoParams.w>.5?l.x:_FieldKey.x),.51,-.33)));
     float grazed=saturate(dot(n,edgeLight));
-    float skySide=saturate(dot(n,normalize(float3(.39,.79,.48))));
+    float skySide=saturate(dot(n,normalize(worldAxis(float3(.39,.79,.48)))));
     float coolStage=(_Venue==1.0||_Venue==2.0)?1.0:0.0;
     float3 border=lerp(float3(.46,.68,1.0),float3(1.0,.50,.21),coolStage);
     // Preserve material colour in shade while reducing fill on occluded planes.
@@ -639,7 +650,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     col*=lerp(1,energy,(1-eye)*(.62+.24*cloth+.12*skin));
     col*=1-.29*metal*(1-.65*exposed);
     float sheen=saturate(1-rough);
-    float glintLine=exp2(-abs(reflected.x-.57*reflected.y+.28)*lerp(12,56,sheen));
+    float glintLine=exp2(-abs(dot(reflected,worldAxis(float3(1,-.57,0)))+.28)*lerp(12,56,sheen));
     col+=metal*glintLine*ao*shade*(.11+.45*sheen)*float3(.88,.94,1);
     float rush=flush*skin*ao;
     col+=rush*pow(saturate(dot(n,normalize(view10+l))),105)*float3(.073,.058,.044);
@@ -663,11 +674,11 @@ float4 fragment10(StageVertex IN):SV_Target {
     // Separate the moonlit and sunlit sides, grazing the cloth pile,
     // metal edge and the ears with the colour of the current set.
     float3 sun21=lerp(float3(1,.47,.16),float3(.27,.63,1),coolStage);
-    float3 rim21=normalize(float3(_Venue==0?-1:1,.58,-.19));
+    float3 rim21=normalize(worldAxis(float3(_Venue==0?-1:1,.58,-.19)));
     float edge21=pow(saturate(dot(n,rim21)),3)*ao*(1-eye);
     col+=edge21*sun21*shade*(.092*metal+.085*albedo);
     col+=ao*shade*skin*pow(saturate(dot(n,normalize(l+view10))),36)*float3(.099,.071,.057);
-    col+=saturate(dot(n,normalize(float3(-.46,.72,.48))))*ao*albedo*(.078+.062*cloth);
+    col+=saturate(dot(n,normalize(worldAxis(float3(-.46,.72,.48)))))*ao*albedo*(.078+.062*cloth);
     // Broad reflected fill under the brow and soft transmission at the
     // light terminator. Keep very dark hides and eye whites separate.
     float grazing=pow(1-saturate(dot(n,view10)),3);
@@ -676,7 +687,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     col+=cotton19*ao*grazing*(.056*albedo)*lerp(float3(1,.84,.67),float3(.64,.84,1),coolStage);
     col+=skin*ao*flesh*saturate(.6-.5*n.y)*sqrt(albedo)*float3(.056,.041,.029);
     // Diffuse sky and ground return inherit the fabric or skin pigment.
-    float skyWeight=saturate(.42+.55*geomN.y);
+    float skyWeight=saturate(.42+.55*dot(geomN,worldAxis(float3(0,1,0))));
     float3 bounceTint=lerp(float3(.94,.76,.62),float3(.68,.84,1),skyWeight);
     col+=ao*albedo*bounceTint*(.25-.14*sideLight)*(1-.82*metal);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);

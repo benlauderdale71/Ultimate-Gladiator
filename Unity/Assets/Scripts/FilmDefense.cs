@@ -27,11 +27,13 @@ namespace Gladiators {
             // the two grip targets together, before solving either elbow.
             internal void CheckCarry(FighterView v){
                 if(v.filmOpponent==null||!v.surface.weapon||v.clip==11)return;
-                bool both=identity==7||identity==10||identity==24||identity==42||
-                    v.fighter.Rig==1||v.fighter.Rig==5||v.fighter.Rig==11||v.fighter.Rig==13||v.fighter.Rig==18;
-                for(int i=0;i<4;i++){
+                for(int i=0;i<6;i++){
                     var grip=v.gear.FilmGrip;
-                    var hit=v.opponent.Trace(grip,v.gear.FilmPoint(.77f),v.gear.Tip,v.gear.IsHammer,false,i>=2);
+                    var mid=v.gear.FilmPoint(.77f);
+                    // A late costume fit must never put a cleared blade back
+                    // through the board just to gain a few mm at the torso.
+                    bool bodyOnly=i>=2&&!v.opponent.AcrossGuard(grip,mid,v.gear.Tip);
+                    var hit=v.opponent.Trace(grip,mid,v.gear.Tip,v.gear.IsHammer,false,bodyOnly);
                     if(hit.gap>=-.006f)break;
                     var p=v.root.InverseTransformPoint(grip);
                     var arm=v.root.InverseTransformVector(hit.edge-grip);
@@ -39,15 +41,92 @@ namespace Gladiators {
                     var turn=arm.sqrMagnitude>.02f?Quaternion.RotateTowards(Quaternion.identity,
                         Quaternion.FromToRotation(arm,arm+Vector3.ProjectOnPlane(push,arm)),12):Quaternion.identity;
                     var correction=Around(p,turn,Vector3.ClampMagnitude(push-(turn*arm-arm),.026f));
-                    readyMain=correction*readyMain;
-                    if(both)readyOff=correction*readyOff;
-                    if(identity==7||identity==10)heldPole=correction*heldPole;
-                    for(int k=both?0:1;k<3;k++){
-                        if(k==2&&v.pose[v.bones+2].m13<.01f)continue;
-                        var socket=v.sockets[k];
-                        socket.SetLocalPositionAndRotation(correction.MultiplyPoint3x4(socket.localPosition),turn*socket.localRotation);
-                    }
+                    MoveCarry(v,correction,turn);
                 }
+            }
+            void MoveCarry(FighterView v,Matrix4x4 correction,Quaternion turn){
+                bool both=identity==7||identity==10||identity==24||identity==42||
+                    v.fighter.Rig==1||v.fighter.Rig==5||v.fighter.Rig==11||v.fighter.Rig==13||v.fighter.Rig==18;
+                readyMain=correction*readyMain;
+                if(both)readyOff=correction*readyOff;
+                if(identity==7||identity==10)heldPole=correction*heldPole;
+                for(int k=both?0:1;k<3;k++){
+                    if(k==2&&v.pose[v.bones+2].m13<.01f)continue;
+                    var socket=v.sockets[k];
+                    socket.SetLocalPositionAndRotation(correction.MultiplyPoint3x4(socket.localPosition),turn*socket.localRotation);
+                }
+            }
+            internal void RefitGuard(FighterView v,Matrix4x4 adjust,Quaternion turn){
+                MoveCarry(v,adjust,turn);
+                for(int s=0;s<2;s++)PlaceArm(v,s,lastChest,lastDrop,0);
+                DressMesh(v,lastBody);
+            }
+        }
+
+        // The shield and an expansion spear can both move after their
+        // donor skeletons have been posed. A normal push at the centre of
+        // the board has no useful direction. Try small rotations about the
+        // actual grip, testing BOTH segments on the final dressed opponent.
+        // Keep the smallest clearing motion, and refit the hands with it.
+        internal void ClearDressedGuard(FighterView other){
+            if(!surface.weapon||clip==11||gear.RifleActive||!engaged)return;
+            var b=other.surface;
+            var grip=surface.hilt;
+            var mid=surface.mid-grip;
+            var tip=surface.tip-grip;
+            if((grip-b.origin).sqrMagnitude>7.84f||tip.sqrMagnitude<.0025f)return;
+            float initial=b.Trace(grip,surface.mid,surface.tip,surface.axe,false).gap;
+            if(initial>=-.023f)return;
+            var shaft=tip.normalized;
+            var across=Vector3.Cross(shaft,Mathf.Abs(shaft.y)<.8f?Vector3.up:Vector3.right).normalized;
+            var vertical=Vector3.Cross(shaft,across);
+            float best=initial;
+            Quaternion turn=Quaternion.identity;
+            Vector3 shift=Vector3.zero;
+            for(int ring=0;ring<=7;ring++){
+                float angle=ring*4;
+                int samples=ring==0?1:12;
+                for(int i=0;i<samples;i++){
+                    float arc=i*(Mathf.PI/6);
+                    var axis=across*Mathf.Cos(arc)+vertical*Mathf.Sin(arc);
+                    var q=Quaternion.AngleAxis(angle,axis);
+                    var m=q*mid;var t=q*tip;
+                    var hit=b.Trace(grip,grip+m,grip+t,surface.axe,false);
+                    Vector3 delta=Vector3.zero;
+                    if(hit.gap<.001f){
+                        delta=Vector3.ClampMagnitude(hit.normal*(.002f-hit.gap),.042f);
+                        var moved=grip+delta;
+                        hit=b.Trace(moved,moved+m,moved+t,surface.axe,false);
+                    }
+                    float score=Mathf.Min(.001f,hit.gap)-angle*.00033f-delta.magnitude*.16f;
+                    if(score<=best)continue;
+                    best=score;turn=q;shift=delta;
+                }
+                if(best>=.001f-(angle+4)*.00033f)break;
+            }
+            if(best<=initial+.001f)return;
+            var qLocal=Quaternion.Inverse(root.rotation)*turn*root.rotation;
+            var adjust=Around(root.InverseTransformPoint(grip),qLocal,root.InverseTransformVector(shift));
+            if(fieldBody!=null)fieldBody.RefitGuard(this,adjust,qLocal);
+            else{
+                bool joined=fighter.Rig==1||fighter.Rig==5||fighter.Rig==11||fighter.Rig==13||fighter.Rig==18;
+                MoveHilt(adjust,joined);
+                for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
+                // Cloth and spring time already advanced once this frame.
+                float previous=skinDelta;
+                try{skinDelta=0;SkinFrame(false);}finally{skinDelta=previous;}
+            }
+            surface.Read(this);
+        }
+
+        void MoveHilt(Matrix4x4 rotate,bool linked){
+            rightHand=rotate*rightHand;
+            if(linked)leftHand=rotate*leftHand;
+            for(int k=linked?0:1;k<3;k++){
+                ref var socket=ref pose[bones+k];
+                if(k==2&&socket.m13<.01f)continue;
+                socket=rotate*socket;
+                sockets[k].SetLocalPositionAndRotation(socket.GetColumn(3),socket.rotation);
             }
         }
 
@@ -61,7 +140,8 @@ namespace Gladiators {
             bool changed=false;
             float budget=.108f,turn=38;
             for(int i=0;i<7;i++){
-                var hit=target.Trace(surface.hilt,surface.mid,surface.tip,surface.axe,false,i>=4);
+                bool bodyOnly=i>=4&&!target.AcrossGuard(surface.hilt,surface.mid,surface.tip);
+                var hit=target.Trace(surface.hilt,surface.mid,surface.tip,surface.axe,false,bodyOnly);
                 if(hit.gap>=-.003f)break;
                 Vector3 offset=hit.normal*(.004f-hit.gap);
                 Vector3 lever=root.InverseTransformVector(hit.edge-surface.hilt);
@@ -75,14 +155,7 @@ namespace Gladiators {
                 var shift=Vector3.ClampMagnitude(push-(q*lever-lever),Mathf.Max(0,budget));
                 budget-=shift.magnitude;
                 var rotate=Around(root.InverseTransformPoint(surface.hilt),q,shift);
-                rightHand=rotate*rightHand;
-                if(linked)leftHand=rotate*leftHand;
-                for(int k=linked?0:1;k<3;k++){
-                    ref var socket=ref pose[bones+k];
-                    if(k==2&&socket.m13<.01f)continue;
-                    socket=rotate*socket;
-                    sockets[k].SetLocalPositionAndRotation(socket.GetColumn(3),socket.rotation);
-                }
+                MoveHilt(rotate,linked);
                 changed=true;
                 surface.hilt=gear.FilmGrip;surface.mid=gear.FilmPoint(.77f);surface.tip=gear.Tip;
             }
