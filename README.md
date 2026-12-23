@@ -1,6 +1,8 @@
 # Gladiators: Bloodlines of War
 
-The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build expanded roster** to create the Windows preview. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay.
+The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build expanded roster** to create the Windows preview. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** starts an untimed simulation with the selected pair. Use **Shift+F5** for the Martial Arts group.
+
+The seven [art source packages](ArtPackages/README.md) are preserved separately from the active player assets.
 
 ## Browser edition v0.10
 

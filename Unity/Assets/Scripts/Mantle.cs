@@ -77,7 +77,7 @@ namespace Gladiators
             float width=id==13?.66f:id==12?.86f:id==0?.88f:1;
             float density=id==13?1.47f:id==5?1.23f:id==9?.74f:1;
             if(fighter.guardPose!=null)density*=Mathf.Lerp(.89f,1.13f,fighter.stats.armor*.01f);
-            float dt=skinDelta;
+            float dt=Mathf.Max(0,skinDelta);
             // Shoulder line follows the final thorax. Moving in world space
             // imparts drag even when the animation has no local translation.
             var across=HeroOn?plateSide:engaged?upper.MultiplyVector(Vector3.forward):Vector3.forward;
@@ -85,7 +85,7 @@ namespace Gladiators
             previousFloorX=floorX;
             bool contacts=engaged||HeroOn;
             if(contacts)FitBlockers(anchor);
-            bool reset=priorAnchor==Vector3.zero||dt>.28f||(anchor-priorAnchor).sqrMagnitude>.125f;
+            bool reset=priorAnchor==Vector3.zero||dt>.12f||(anchor-priorAnchor).sqrMagnitude>.125f;
             Vector3 carry=anchor-priorAnchor;
             float vertical=floorY-priorGround;
             priorGround=floorY;priorAnchor=anchor;

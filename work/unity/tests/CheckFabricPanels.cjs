@@ -2,13 +2,13 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Scripts/FighterSurface.cs'),'utf8');
 for(const part of [
- 'const int Columns=5,Rows=8','if(dt>.12f||dt<0)','sub<ticks&&h>0',
- 'var relative=drape[i]+h*drift[i]-pin','const float limit=.031f',
+ 'const int Columns=13,Rows=16','if(dt>.12f||dt<0)','sub<ticks&&h>0',
+ 'var trial=drape[i]+h*drift[i]','var relative=trial-pin','const float limit=.031f',
  'drape[i]=pin+Vector3.ClampMagnitude(relative,limit)',
  'float escape=Vector3.Dot(drift[i]-drift[i-Columns],outward)',
  'if(escape>0)drift[i]-=outward*escape'
 ])assert.ok(source.includes(part),'Missing panel constraint invariant: '+part);
-const C=5,R=8,N=C*R,z=()=>Array.from({length:N},()=>[0,0,0]);
+const C=13,R=16,N=C*R,z=()=>Array.from({length:N},()=>[0,0,0]);
 const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k),dot=(a,b)=>a.reduce((x,v,i)=>x+v*b[i],0),len=a=>Math.sqrt(dot(a,a)),clip=(v,a,b)=>Math.min(b,Math.max(a,v));
 let frames=0,panelChecks=0,projections=0,corrections=0,pauses=0,resets=0;
 for(const cadence of [1/30,1/60,1/120])for(const role of [0,5,12,18])for(const power of [1,2,4]){

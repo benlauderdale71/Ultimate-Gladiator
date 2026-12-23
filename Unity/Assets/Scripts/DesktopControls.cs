@@ -265,7 +265,7 @@ namespace Gladiators
             if(FindFighter()||Browse())return;
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
             #if UNITY_STANDALONE && !UNITY_EDITOR
-            if(Press(KeyCode.F10)){
+            if(duel!=null&&Press(KeyCode.F10)){
                 grade=1;ApplyQuality();
                 Screen.SetResolution(3840,2160,FullScreenMode.FullScreenWindow);
             }
@@ -296,11 +296,13 @@ namespace Gladiators
                 int columns=armory?(PageSize+1)/2:ArenaHud.CourtColumns;
                 if(Press(KeyCode.DownArrow))change+=columns;
                 if(Press(KeyCode.UpArrow))change-=columns;
+                // F5 starts the simulation without changing the selected fighters.
+                bool groupShortcut=click!=KeyCode.F5&&(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift));
                 bool choosePage=false;
                 if(Press(KeyCode.PageUp)){Turn(-1);choosePage=true;}
                 if(Press(KeyCode.PageDown)){Turn(1);choosePage=true;}
                 if(!armory)for(int i=0;i<Bloodlines.Pages.Length;i++)
-                    if(Press((KeyCode)((int)KeyCode.F1+i))){sheet=i;choosePage=true;}
+                    if((i!=4||groupShortcut)&&Press((KeyCode)((int)KeyCode.F1+i))){sheet=i;choosePage=true;}
                 if(choosePage)Select(At(0),false);
                 if(change!=0){
                     bool opponent=!armory&&opponentCursor;
@@ -314,7 +316,7 @@ namespace Gladiators
                     Select(other,true);
                 }
                 if(armory)Preview(dt);
-                if(!armory&&Press(KeyCode.F5))StartMatch(false,true,false,true);
+                if(!armory&&!groupShortcut&&Press(KeyCode.F5))StartMatch(false,true,false,true);
                 else if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))StartMatch(false);
                 else if(Press(KeyCode.T))StartMatch(true);
                 else if(!armory&&Press(KeyCode.W))WatchMatch();

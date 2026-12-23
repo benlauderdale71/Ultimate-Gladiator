@@ -1,3 +1,4 @@
+using Math = System.Math;
 using UnityEngine;
 using System.Collections.Generic;
 namespace Gladiators {
@@ -159,8 +160,8 @@ namespace Gladiators {
             // plate, so the overlapping ribs retain their intended edge.
             for(int k=0;k<4;k++)for(int row=0;row<=10;row++)for(int col=0;col<=96;col++){
                 int plate=k*97*11,index=plate+row*97+col;
-                var across=restGuard[plate+row*97+System.Math.Min(96,col+1)]-restGuard[plate+row*97+System.Math.Max(0,col-1)];
-                var down=restGuard[plate+System.Math.Min(10,row+1)*97+col]-restGuard[plate+System.Math.Max(0,row-1)*97+col];
+                var across=restGuard[plate+row*97+Math.Min(96,col+1)]-restGuard[plate+row*97+Math.Max(0,col-1)];
+                var down=restGuard[plate+Math.Min(10,row+1)*97+col]-restGuard[plate+Math.Max(0,row-1)*97+col];
                 var n=Vector3.Cross(down,across);
                 if(n.sqrMagnitude>1e-16f){
                     n/=Mathf.Sqrt(n.sqrMagnitude);

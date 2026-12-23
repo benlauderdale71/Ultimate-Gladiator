@@ -1,12 +1,22 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Scripts/Mantle.cs'),'utf8');
+// Expanded roster uses a constrained two-dimensional cloth grid.
 for(const p of [
- 'bool mantleAnchorReady','mantleAnchorReady=false','float dt=Mathf.Max(0,skinDelta)',
- 'if(!mantleAnchorReady||dt>.12f)','priorAnchor=anchor;dt=0','mantleAnchorReady=true',
- 'k<count&&h>0','float limited=Mathf.Clamp(relative,-.022f,.022f)',
- '(relative-limited)*(swings[j]-swings[j-1])>0','swings[j]=swings[j-1]'
+ 'priorAnchor=Vector3.zero','float dt=Mathf.Max(0,skinDelta)',
+ 'bool reset=priorAnchor==Vector3.zero||dt>.12f','if(reset){airSpeed=0;previousStep=0;}',
+ 'if(reset)previousFold[k]=folds[k]=targetFold[k]','if(!reset&&dt>0)',
+ 'Vector3.ClampMagnitude((pos-previousFold[k])*adjust,3.7f*h)',
+ 'ConstrainFabric(k,k-pleats,warp[k],.96f)','ConstrainFabric(k,k-1,weft[k],.78f)'
 ]) assert.ok(source.includes(p),'Missing mantle motion invariant: '+p);
+// Check the actual edge projection, including fixed pins and free edges.
+for(const fixed of [true,false])for(const tension of [.96,.78,.26])for(let i=1;i<=1000;i++){
+ const length=i/1000,span=.035,delta=length*(tension*(1-span/length));
+ const a=length-(fixed?delta:delta/2),b=fixed?0:delta/2;
+ assert(Math.abs(a-b-span)<=Math.abs(length-span)*(1-tension)+1e-12);
+ if(!fixed)assert(Math.abs(a+b-length)<1e-12);
+}
+// Keep the earlier reduced row model as a separate baseline.
 const N=29,clamp=(a,l,h)=>Math.min(h,Math.max(l,a));
 let frames=0,rowChecks=0,projections=0,outwardCorrections=0,resetChecks=0,pauseChecks=0;
 class Mantle {

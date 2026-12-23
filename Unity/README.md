@@ -6,7 +6,7 @@ For the full-resolution Windows textures, clone the complete repository and keep
 
 ## Simulation
 
-Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. In the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
 
 Both controllers use the same combat rules. Skill, accumulated exertion and injury affect decision timing. Each controller weighs weapon reach, attack speed, guard condition, visible threats and armor. A simultaneous lethal exchange can kill both. The profiles are game estimates and the fight is a fictional reconstruction. The camera uses the existing arena and character assets.
 
@@ -27,7 +27,7 @@ Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offli
 | / or Find | Highlight a name or region across the grid. Enter selects the first match for the active side. Tab switches sides. Esc clears the search. |
 | Arrows | Move through the portrait grid |
 | Tab | Switch the arrows and search between the player and the opponent |
-| F1 through F10, or Page Up and Page Down | Jump to the first fighter of a group |
+| F1 through F10 (Shift+F5 for Martial Arts), or Page Up and Page Down | Jump to the first fighter of a group |
 | L or X | Show moves or compare attributes |
 | F12 | Toggle the 3840 × 2160 render target |
 | Left click or right click | Select the player or the opponent |

@@ -341,7 +341,7 @@ namespace Gladiators
                     var pin=drape[i-Columns];
                     var trial=drape[i]+h*drift[i];
                     if(i%Columns!=0)trial=Vector3.Lerp(trial,drape[i-1]+Vector3.ClampMagnitude(trial-drape[i-1],.026f),.65f);
-                                        var relative=trial-pin;
+                    var relative=trial-pin;
                     const float limit=.031f;
                     drape[i]=pin+Vector3.ClampMagnitude(relative,limit);
                     // A constrained fabric panel cannot store outward stretch
