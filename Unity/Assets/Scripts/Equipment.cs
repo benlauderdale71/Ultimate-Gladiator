@@ -338,7 +338,8 @@ namespace Gladiators
                 bool paint=id==3&&(tint==Blue||tint==0x762f27);
                 bool glove=id==1||id==2||id==3||id==5||id==12;
                 bool bare=tint==Tone[id]&&!glove;
-                int surface=id==2&&(tint==Iron||tint==Ink||tint==Olive)?7:paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:
+                bool fingernail=!glove&&tint==ColorNail(Tone[id]);
+                int surface=id==2&&(tint==Iron||tint==Ink||tint==Olive)?7:paint?2:tint==Wood||tint==Ash?1:alloy?3:bare?4:fingernail?8:
                     tint==Hide||tint==Russet||tint==Tone[id]?5:tint==Obsidian?6:0;
                 m.SetFloat("_Surface",surface);
             }

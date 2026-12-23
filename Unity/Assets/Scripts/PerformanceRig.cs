@@ -35,11 +35,11 @@ namespace Gladiators
         // An element-wise blend of opposing rotations collapses forearms.
         // Carry the skinned centre on the velocity curve, interpolate stretch
         // in the local frames and rotate that shape along the shorter arc.
-        Matrix4x4 BlendBone(int i,Matrix4x4 linear,float mix){
+        Matrix4x4 BlendBone(int i,Matrix4x4 linear,Matrix4x4 dst,float mix){
             var src=fromBone[i];
-            var dst=Matrix(jointMap[i],incoming);
-            var start=Orientation(src);
-            var end=Orientation(dst);
+            var end=Orientation(dst,Quaternion.identity);
+            var start=Orientation(src,end);
+            end=Orientation(dst,start);
             var rotation=Quaternion.SlerpUnclamped(start,end,mix);
             var a=rotation*Quaternion.Inverse(start);
             var b=rotation*Quaternion.Inverse(end);
@@ -107,6 +107,49 @@ namespace Gladiators
                 m02=-frame[k+6],m12=-frame[k+7],m22=frame[k+8],
                 m03=frame[k+9],m13=frame[k+10],m23=-frame[k+11],m33=1
             };
+        }
+        static Matrix4x4 RecordedMatrix(short[] samples,int k){
+            const float q=1f/8192;
+            return new Matrix4x4{
+                m00=samples[k]*q,m10=samples[k+1]*q,m20=-samples[k+2]*q,
+                m01=samples[k+3]*q,m11=samples[k+4]*q,m21=-samples[k+5]*q,
+                m02=-samples[k+6]*q,m12=-samples[k+7]*q,m22=samples[k+8]*q,
+                m03=samples[k+9]*q,m13=samples[k+10]*q,m23=-samples[k+11]*q,m33=1
+            };
+        }
+        static float FrameVolume(Vector3 a,Vector3 b,Vector3 c){
+            float size=a.magnitude*b.magnitude*c.magnitude;
+            return size>1e-9f?Vector3.Dot(Vector3.Cross(a,b),c)/size:0;
+        }
+        // Hermite interpolation of matrix coefficients may briefly flatten
+        // a limb between two otherwise healthy captured poses. Keep that
+        // curve for normal samples. Only recover severe loss of independent
+        // axes between verified, consistently handed endpoint frames.
+        Matrix4x4 RecoverSampleFrame(int i,Matrix4x4 sample,short[] data,int a,int b,float t){
+            if(t<=0||t>=1)return sample;
+            var x=(Vector3)sample.GetColumn(0);var y=(Vector3)sample.GetColumn(1);
+            var z=(Vector3)sample.GetColumn(2);
+            float volume=FrameVolume(x,y,z);
+            int index=jointMap[i];
+            var first=RecordedMatrix(data,a+index);var last=RecordedMatrix(data,b+index);
+            var ax=(Vector3)first.GetColumn(0);var ay=(Vector3)first.GetColumn(1);var az=(Vector3)first.GetColumn(2);
+            var bx=(Vector3)last.GetColumn(0);var by=(Vector3)last.GetColumn(1);var bz=(Vector3)last.GetColumn(2);
+            float v0=FrameVolume(ax,ay,az),v1=FrameVolume(bx,by,bz);
+            if(v0*v1<=0||Mathf.Abs(v0)<.45f||Mathf.Abs(v1)<.45f)return sample;
+            bool compressed=x.sqrMagnitude<.30f*Mathf.Min(ax.sqrMagnitude,bx.sqrMagnitude)||
+                y.sqrMagnitude<.30f*Mathf.Min(ay.sqrMagnitude,by.sqrMagnitude)||
+                z.sqrMagnitude<.30f*Mathf.Min(az.sqrMagnitude,bz.sqrMagnitude);
+            if(!compressed&&volume*v0>0&&Mathf.Abs(volume)>.15f)return sample;
+            var start=Orientation(first,Quaternion.identity);var end=Orientation(last,start);
+            var rotation=Quaternion.SlerpUnclamped(start,end,t);
+            var from=rotation*Quaternion.Inverse(start);var to=rotation*Quaternion.Inverse(end);
+            Vector3 center=sample.MultiplyPoint3x4(centers[i]);
+            sample.SetColumn(0,Vector3.LerpUnclamped(from*ax,to*bx,t));
+            sample.SetColumn(1,Vector3.LerpUnclamped(from*ay,to*by,t));
+            sample.SetColumn(2,Vector3.LerpUnclamped(from*az,to*bz,t));
+            Vector3 shift=center-sample.MultiplyVector(centers[i]);
+            sample.SetColumn(3,new Vector4(shift.x,shift.y,shift.z,1));
+            return sample;
         }
         // Filter in captured time, where both sides of a cut are known.
         // The symmetric kernel has no delay. Its weights sum to one and
@@ -191,7 +234,9 @@ namespace Gladiators
             }
             for(int i=0;i<bones;i++){
                 var joint=Matrix(jointMap[i]);
-                pose[i]=progress<1&&engaged?BlendBone(i,joint,mix):joint;
+                var observed=RecoverSampleFrame(i,Matrix(jointMap[i],incoming),data,b,c,t);
+                if(progress<1&&engaged)pose[i]=BlendBone(i,joint,observed,mix);
+                else pose[i]=progress>=1?observed:joint;
             }
             capturedOffset=Vector3.zero;
             if(engaged&&capture&&(next>=4&&next<=8||next==12||next==13)){
@@ -220,7 +265,7 @@ namespace Gladiators
                 // orientation independently on the shortest rotation arc.
                 Array.Copy(targetGrip,12*i,frame,index,9);
                 var m=Matrix(index);
-                var rotation=Orientation(m);
+                var rotation=Orientation(m,gripRotation[i]);
                 if(progress<1)rotation=Quaternion.SlerpUnclamped(fromGrip[i],rotation,mix);
                 gripRotation[i]=rotation;
                 pose[bones+i]=Matrix4x4.TRS(m.GetColumn(3),rotation,Vector3.one);
@@ -326,7 +371,7 @@ namespace Gladiators
                 var target=butt-level*new Vector3(0,.043f,.243f);
                 var carry=Vector3.ClampMagnitude((Vector3)gun.GetColumn(3)-target,.19f);
                 var grip=Vector3.Lerp(gun.GetColumn(3),target+.13f*carry,readiness);
-                gun=Matrix4x4.TRS(grip,Quaternion.Slerp(Orientation(gun),level,readiness),Vector3.one);
+                gun=Matrix4x4.TRS(grip,Quaternion.Slerp(Orientation(gun,level),level,readiness),Vector3.one);
                 pose[bones+2]=gun;
             }
             pose[bones]=gun*Matrix4x4.Translate(new Vector3(0,.084f,-.285f));
@@ -381,8 +426,22 @@ namespace Gladiators
             float stride=knee.y-ankle.y;
             float angle=side==0?1:-1;
             float open=side==0?(fighter.id==2?14:8):3;
-            var toe=Quaternion.AngleAxis(angle*open*supportWeight,Vector3.up)*rows[start].MultiplyVector(Vector3.back);
-            toe.y=0;toe.Normalize();
+            var forward=rows[start].MultiplyVector(Vector3.back);
+            var toe=forward;
+            toe.y=0;
+            // A near-vertical boot has no reliable horizontal heading. Fade
+            // the stance-alignment correction before normalization can turn a
+            // tiny projected vector into a full-strength sideways tilt.
+            float horizontal=toe.sqrMagnitude/Mathf.Max(1e-8f,forward.sqrMagnitude);
+            supportWeight*=Ramp(.015f,.18f,horizontal);
+            toe.Normalize();
+            // The stance correction assumes a forward-facing boot. An
+            // inward/backwards authored heading is not a safe orientation
+            // reference; fade the correction instead of pulling the shin
+            // further across the knee plane. The captured foot itself is
+            // deliberately left unchanged by this confidence guard.
+            supportWeight*=Ramp(-.05f,.35f,Vector3.Dot(toe,Vector3.right));
+            toe=Quaternion.AngleAxis(angle*open*supportWeight,Vector3.up)*toe;
             var lean=cap-heel;lean.y=0;
             var excess=Vector3.ProjectOnPlane(lean,toe);
             var correction=-.46f*excess-toe*Mathf.Max(0,Vector3.Dot(lean,toe)-.52f*stride);
@@ -409,6 +468,42 @@ namespace Gladiators
                 var offset=center+correction*hinge-m.MultiplyVector(bind);
                 m.SetColumn(3,new Vector4(offset.x,offset.y,offset.z,1));
             }
+        }
+        // Linear interpolation of rotating ring matrices can pinch a sleeve
+        // even when both authored cross sections have the same radius.
+        // Restore only part of that lost length; never amplify a collapsed
+        // ring without bound, and preserve the sampled endpoint sizes.
+        static Vector3 SleeveRadius(Vector3 a,Vector3 b,float t){
+            var radial=Vector3.LerpUnclamped(a,b,t);
+            float expected=Mathf.LerpUnclamped(a.magnitude,b.magnitude,t);
+            float gain=Mathf.Clamp(expected/Mathf.Max(.00001f,radial.magnitude),1,1.18f);
+            return radial*gain;
+        }
+        // For an exceptional twist between sleeve rings the radial vectors
+        // can nearly cancel. Recover both radial position and shading from
+        // a consistent local frame, not by amplifying a near-zero direction.
+        // The normal bounded radius path remains untouched for ordinary bends.
+        static void RecoverSleeveTwist(Matrix4x4 first,Matrix4x4 last,float t,Vector3 local,
+            ref Vector3 radial,ref Matrix4x4 rotation){
+            if(t<=0||t>=1)return;
+            var a=first.MultiplyVector(local);var b=last.MultiplyVector(local);
+            float expected=Mathf.LerpUnclamped(a.magnitude,b.magnitude,t);
+            if(expected<.00001f||radial.magnitude>.55f*expected)return;
+            var ax=(Vector3)first.GetColumn(0);var ay=(Vector3)first.GetColumn(1);var az=(Vector3)first.GetColumn(2);
+            var bx=(Vector3)last.GetColumn(0);var by=(Vector3)last.GetColumn(1);var bz=(Vector3)last.GetColumn(2);
+            float v0=FrameVolume(ax,ay,az),v1=FrameVolume(bx,by,bz);
+            if(v0*v1<=0||Mathf.Abs(v0)<.45f||Mathf.Abs(v1)<.45f)return;
+            var start=Orientation(first,Quaternion.identity);var end=Orientation(last,start);
+            var q=Quaternion.SlerpUnclamped(start,end,t);
+            var from=q*Quaternion.Inverse(start);var to=q*Quaternion.Inverse(end);
+            var restored=rotation;
+            restored.SetColumn(0,Vector3.LerpUnclamped(from*ax,to*bx,t));
+            restored.SetColumn(1,Vector3.LerpUnclamped(from*ay,to*by,t));
+            restored.SetColumn(2,Vector3.LerpUnclamped(from*az,to*bz,t));
+            var candidate=restored.MultiplyVector(local);
+            float v=FrameVolume(restored.GetColumn(0),restored.GetColumn(1),restored.GetColumn(2));
+            if(v*v0<=0||Mathf.Abs(v)<.15f||candidate.magnitude<.55f*expected||candidate.magnitude>1.01f*expected)return;
+            radial=candidate;rotation=restored;
         }
         void ShapeLimbs(){
             int k=sectionOffset;
@@ -449,7 +544,9 @@ namespace Gladiators
                 foreach(var a in arm){
                     var rotation=Blend(rows[a.row],rows[a.row+1],a.frac);
                     Vector3 center=elbow+(a.s<0?upper:lower)*a.s+(v-u)*a.curve;
-                    Vector3 goal=center+rotation.MultiplyVector(a.radial)*(1+a.swell*flex);
+                    var radial=SleeveRadius(rows[a.row].MultiplyVector(a.radial),rows[a.row+1].MultiplyVector(a.radial),a.frac);
+                    RecoverSleeveTwist(rows[a.row],rows[a.row+1],a.frac,a.radial,ref radial,ref rotation);
+                    Vector3 goal=center+radial*(1+a.swell*flex);
                     points[a.i]=Vector3.LerpUnclamped(points[a.i],goal,a.weight);
                     normals[a.i]=Vector3.LerpUnclamped(normals[a.i],rotation.MultiplyVector(a.normal),a.weight);
                 }

@@ -46,19 +46,27 @@
       float contact10(float3 n,float4 screen,float3 viewPos){
         if(_ContactQuality<.5)return 1;
         float2 baseUV=screen.xy/screen.w;
+        // A depth sample is meaningful only inside the camera's image. Fade
+        // the final two pixels and clamp sampling to texel centers rather than
+        // letting off-screen rays repeat a depth edge over the fighter.
+        float2 screenSize=max(float2(1,1),_ScreenParams.xy);
+        float2 margin=.5/screenSize;
         float2 ray=float2(.801,.598);
         float occ=0;
         [unroll]for(int j=0;j<12;j++){
             float2 delta=(.89+j*1.02)*ray/197;
             float2 tap=baseUV+delta/unity_OrthoParams.xy;
-            float z=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(tap,0,0));
+            float2 edge=min(tap-margin,1-margin-tap)*screenSize;
+            float valid=smoothstep(0,2,min(edge.x,edge.y));
+            float2 safeTap=clamp(tap,margin,1-margin);
+            float z=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(safeTap,0,0));
             #if defined(UNITY_REVERSED_Z)
               z=1-z;
             #endif
             float dz=-viewPos.z-lerp(_ProjectionParams.y,_ProjectionParams.z,z);
             float3 dir=float3(delta,dz)*197;
             float radius=max(.01,length(dir));
-            occ+=max(0,(dot(dir,n)-.115)/radius-.119)*(1-smoothstep(7,42,radius));
+            occ+=valid*max(0,(dot(dir,n)-.115)/radius-.119)*(1-smoothstep(7,42,radius));
             ray=mul(float2x2(-.73737,-.67549,.67549,-.73737),ray);
         }
         return max(.436,1-occ*.128);

@@ -9,10 +9,12 @@ namespace Gladiators
         Mesh train;
         Material wool;
         Transform pin;
-        Vector3[] folds;
+        Vector3[] folds,mantleNormals;
+        Vector4[] mantleTangents;
         float[] swayRows,swings;
         int[] anchorPoints;
         Vector3 priorAnchor;
+        bool mantleAnchorReady;
 
         void Tailor(){
             int id=fighter.id;
@@ -40,9 +42,8 @@ namespace Gladiators
                 triangles[k++]=i-pleats-1;triangles[k++]=i;triangles[k++]=i-1;
             }
             train.vertices=folds;train.uv=st;train.triangles=triangles;
-            var axes=new Vector4[folds.Length];
-            for(int i=0;i<axes.Length;i++)axes[i]=new Vector4(0,0,1,1);
-            train.tangents=axes;
+            mantleNormals=new Vector3[folds.Length];
+            mantleTangents=new Vector4[folds.Length];
             wool=new Material(Resources.Load<Shader>("Mantle"));
             wool.SetFloat("_Role",id);
             pin=DesktopAssets.Part(root,"Woven mantle",train,wool);
@@ -51,23 +52,28 @@ namespace Gladiators
             if(!train)return;
             bool visible=!gearHidden&&!classic&&!illustrated;
             if(pin.gameObject.activeSelf!=visible)pin.gameObject.SetActive(visible);
-            if(!visible)return;
+            if(!visible){
+                // Hidden garments do not keep a stale collar sample or velocity.
+                mantleAnchorReady=false;
+                return;
+            }
             // Take the pin from the final deformed collar, after recoil and
             // neck correction. The lagging hem is driven by its acceleration.
             Vector3 anchor=Vector3.zero;
             foreach(int i in anchorPoints)anchor+=points[i];
             anchor/=anchorPoints.Length;
             anchor+=new Vector3(-.048f,.055f,.025f);
-            float dt=skinDelta;
-            if(dt>.12f||dt<=0&&priorAnchor==Vector3.zero){
+            float dt=Mathf.Max(0,skinDelta);
+            if(!mantleAnchorReady||dt>.12f){
                 System.Array.Clear(swings,0,mantleRows);System.Array.Clear(swayRows,0,mantleRows);
                 priorAnchor=anchor;dt=0;
+                mantleAnchorReady=true;
             }
             int count=Mathf.Max(1,Mathf.CeilToInt(dt*120));
             float h=dt/count;
             float speed=Mathf.Clamp((anchor.x-priorAnchor.x)/Mathf.Max(dt,.008f)+velocity,-2,2);
             priorAnchor=anchor;
-            for(int k=0;k<count;k++){
+            for(int k=0;k<count&&h>0;k++){
                 for(int j=1;j<mantleRows;j++){
                     float t=j/(mantleRows-1f);
                     float wind=.078f*Mathf.Sin(time*4-t*5+fighter.id)+.031f*Mathf.Sin(time*7.2f-t*9);
@@ -75,8 +81,16 @@ namespace Gladiators
                     float tension=swayRows[j-1]+swayRows[Mathf.Min(mantleRows-1,j+1)]-2*swayRows[j];
                     swings[j]+=h*(47*(force-swayRows[j])+440*tension-9*swings[j]);
                 }
-                for(int j=1;j<mantleRows;j++)
-                    swayRows[j]=swayRows[j-1]+Mathf.Clamp(swayRows[j]+h*swings[j]-swayRows[j-1],-.022f,.022f);
+                for(int j=1;j<mantleRows;j++){
+                    float relative=swayRows[j]+h*swings[j]-swayRows[j-1];
+                    float limited=Mathf.Clamp(relative,-.022f,.022f);
+                    swayRows[j]=swayRows[j-1]+limited;
+                    // A constrained row must not retain the outward relative
+                    // velocity that is trying to stretch it. Remove only that
+                    // component; inward release and existing damping still act.
+                    if((relative-limited)*(swings[j]-swings[j-1])>0)
+                        swings[j]=swings[j-1];
+                }
             }
             int id=fighter.id;
             float length=id==13?.79f:id==12?.88f:id==9?.95f:1.06f;
@@ -100,7 +114,22 @@ namespace Gladiators
                     folds[j*pleats+c]=v;
                 }
             }
-            train.SetVertices(folds);train.RecalculateNormals();
+            // Use the actual deformed cloth grid, not triangle-diagonal
+            // weighting, for smooth lighting along the two woven axes.
+            for(int j=0;j<mantleRows;j++)for(int c=0;c<pleats;c++){
+                int i=j*pleats+c;
+                var across=folds[j*pleats+Mathf.Min(pleats-1,c+1)]-folds[j*pleats+Mathf.Max(0,c-1)];
+                var along=folds[Mathf.Min(mantleRows-1,j+1)*pleats+c]-folds[Mathf.Max(0,j-1)*pleats+c];
+                var n=PoseNormal(Vector3.Cross(across,along),mantleNormals[i].sqrMagnitude>0?mantleNormals[i]:Vector3.right);
+                var t=PoseNormal(Vector3.ProjectOnPlane(across,n),Vector3.Cross(along,n));
+                // If both grid derivatives collapsed, choose a perpendicular
+                // axis so the double-sided material still gets a valid frame.
+                if(Mathf.Abs(Vector3.Dot(t,n))>.001f)
+                    t=PoseNormal(Vector3.Cross(n,Mathf.Abs(n.y)<.9f?Vector3.up:Vector3.right),Vector3.forward);
+                mantleNormals[i]=n;
+                mantleTangents[i]=new Vector4(t.x,t.y,t.z,1);
+            }
+            train.SetVertices(folds);train.SetNormals(mantleNormals);train.SetTangents(mantleTangents);
         }
         internal bool MantleReady(){
             int id=fighter.id;

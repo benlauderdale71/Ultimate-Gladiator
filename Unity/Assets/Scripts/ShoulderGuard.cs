@@ -70,15 +70,29 @@ namespace Gladiators {
                 return Mathf.Clamp(peak-(.024f-.005f*band),0,.016f);
             }
             readonly float[] lift=new float[3];
+            // Preserve an orthonormal display frame even if captured anchor
+            // distances briefly collapse or two adjacent plate axes cancel.
+            static Vector3 UnitOr(Vector3 value,Vector3 prior,Vector3 fallback){
+                if(value.sqrMagnitude>1e-8f)return value.normalized;
+                return prior.sqrMagnitude>1e-8f?prior.normalized:fallback;
+            }
+            static Vector3 PlaneOr(Vector3 value,Vector3 prior,Vector3 normal){
+                var projected=Vector3.ProjectOnPlane(value,normal);
+                if(projected.sqrMagnitude>1e-8f)return projected.normalized;
+                var previous=Vector3.ProjectOnPlane(prior,normal);
+                var reference=Mathf.Abs(normal.x)<.8f?Vector3.right:Vector3.up;
+                var fallback=Vector3.ProjectOnPlane(reference,normal).normalized;
+                return UnitOr(previous,Vector3.zero,fallback);
+            }
             internal void Fit(Vector3[] p){
                 for(int k=0;k<3;k++){
                     var front=Center(3*k,p);var back=Center(3*k+2,p);
                     tops[k]=Center(3*k+1,p);
-                    across[k]=(back-front).normalized;
+                    across[k]=UnitOr(back-front,across[k],Vector3.forward);
                 }
                 for(int k=0;k<3;k++){
                     var along=tops[Mathf.Min(2,k+1)]-tops[Mathf.Max(0,k-1)];
-                    axes[k]=Vector3.ProjectOnPlane(along,across[k]).normalized;
+                    axes[k]=PlaneOr(along,axes[k],across[k]);
                     lift[k]=Clearance(p,k,Vector3.Cross(across[k],axes[k])*sign);
                 }
                 int i=0;
@@ -91,8 +105,9 @@ namespace Gladiators {
                         int a=r<1?0:1;
                         float t=r-a;
                         var center=Vector3.LerpUnclamped(tops[a],tops[a+1],t);
-                        var z=Vector3.Lerp(across[a],across[a+1],t).normalized;
-                        var x=Vector3.ProjectOnPlane(Vector3.Lerp(axes[a],axes[a+1],t),z).normalized;
+                        int near=t<.5f?a:a+1;
+                        var z=UnitOr(Vector3.Lerp(across[a],across[a+1],t),across[near],Vector3.forward);
+                        var x=PlaneOr(Vector3.Lerp(axes[a],axes[a+1],t),axes[near],z);
                         var y=Vector3.Cross(z,x)*sign;
                         float width=(red?.116f:.132f)-.005f*r;
                         float height=(red?.063f:.065f)-.003f*r;
@@ -138,6 +153,20 @@ namespace Gladiators {
                 restAxes[a]=new Vector3(x,.37f+(row==10?-.91f:0),z).normalized;
                 uv.Add(new Vector2(u,v));bands.Add(new Vector2(k+4,0));
                 if(row<10&&i<96)tris.AddRange(new[]{a,a+97,a+1,a+1,a+97,a+98});
+            }
+            // Derive each plate's surface directions from its actual curved
+            // mesh instead of using a generic radial normal. Stay within the
+            // plate, so the overlapping ribs retain their intended edge.
+            for(int k=0;k<4;k++)for(int row=0;row<=10;row++)for(int col=0;col<=96;col++){
+                int plate=k*97*11,index=plate+row*97+col;
+                var across=restGuard[plate+row*97+Math.Min(96,col+1)]-restGuard[plate+row*97+Math.Max(0,col-1)];
+                var down=restGuard[plate+Math.Min(10,row+1)*97+col]-restGuard[plate+Math.Max(0,row-1)*97+col];
+                var n=Vector3.Cross(down,across);
+                if(n.sqrMagnitude>1e-16f){
+                    n/=Mathf.Sqrt(n.sqrMagnitude);
+                    if(Vector3.Dot(n,restAxes[index])<0)n=-n;
+                    if(n.sqrMagnitude>.5f)restAxes[index]=n;
+                }
             }
             shikoro.vertices=restGuard;shikoro.SetUVs(0,uv);shikoro.SetUVs(1,bands);
             shikoro.SetTriangles(tris,0,false);shikoro.bounds=new Bounds(Vector3.up,new Vector3(5,4,5));

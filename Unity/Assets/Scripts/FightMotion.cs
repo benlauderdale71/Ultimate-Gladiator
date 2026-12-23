@@ -70,9 +70,21 @@ namespace Gladiators
         Vector3 Joint(int index)=>pose[landmarks[index]].MultiplyPoint3x4(bindPoints[index]);
         // Never mix an incoming track into the old grip with a component-wise
         // matrix blend. At 180 degrees that blend can collapse both basis axes.
-        static Quaternion Orientation(Matrix4x4 m){
-            Vector3 up=m.GetColumn(1),forward=m.GetColumn(2);
-            return Vector3.Cross(up,forward).sqrMagnitude<1e-8f?Quaternion.identity:Quaternion.LookRotation(forward,up);
+        static bool IndependentAxes(Vector3 a,Vector3 b){
+            float aa=a.sqrMagnitude,bb=b.sqrMagnitude;
+            return aa>1e-8f&&bb>1e-8f&&Vector3.Cross(a,b).sqrMagnitude>1e-6f*aa*bb;
+        }
+        static Quaternion Orientation(Matrix4x4 m,Quaternion fallback){
+            Vector3 right=m.GetColumn(0),up=m.GetColumn(1),forward=m.GetColumn(2);
+            // Keep the original up/forward frame whenever it is usable. If
+            // authored/interpolated axes collapse, a surviving orthogonal pair
+            // can still establish local handedness without a world-space snap.
+            if(IndependentAxes(up,forward))return Quaternion.LookRotation(forward,up);
+            if(IndependentAxes(right,up))return Quaternion.LookRotation(Vector3.Cross(right.normalized,up.normalized),up);
+            if(IndependentAxes(forward,right))return Quaternion.LookRotation(forward,Vector3.Cross(forward.normalized,right.normalized));
+            // One surviving axis cannot determine roll: carry the known
+            // neighbouring joint/socket rotation rather than inventing one.
+            return Quaternion.Dot(fallback,fallback)>.9f?fallback:Quaternion.identity;
         }
         Vector3 shift;
         float waist,turn,look,armArc,offArc,aim,carve,shoulderRoll;
@@ -307,11 +319,26 @@ namespace Gladiators
             if(length<.05f)return Vector3.zero;
             var axis=d/length;
             var pole=Vector3.ProjectOnPlane(e-h,p-h);
+            // Reproject the observed bend before deciding its reliability.
+            // A redirected wrist can make the old elbow direction nearly
+            // parallel to the new shoulder-wrist axis; normalizing that tiny
+            // remainder used to amplify noise into a full-strength bend.
+            pole=Vector3.ProjectOnPlane(pole,axis);
             float weight=Ramp(.008f,.042f,pole.magnitude);
-            pole=Vector3.ProjectOnPlane(pole,axis).normalized;
+            pole=pole.normalized;
             pole=BendDirection(pole,axis,start==12?take.elbow:take.offElbow);
             float upperSq=(h-e).sqrMagnitude,lowerSq=(p-e).sqrMagnitude;
-            float along=(length*length+upperSq-lowerSq)/(2*length);
+            float upperLength=Mathf.Sqrt(upperSq),lowerLength=Mathf.Sqrt(lowerSq);
+            if(Mathf.Min(upperLength,lowerLength)<.001f||pole.sqrMagnitude<.5f)
+                return Vector3.ClampMagnitude((target-p)*.47f,.072f);
+            // The two visual limb spheres may not intersect when a captured
+            // wrist is beyond its calibrated reach. Keep that wrist target
+            // unchanged, but calculate the elbow at the nearest feasible span.
+            const float inset=.0005f;
+            float minReach=Mathf.Abs(upperLength-lowerLength)+inset;
+            float maxReach=upperLength+lowerLength-inset;
+            float reach=Mathf.Clamp(length,minReach,maxReach);
+            float along=(reach*reach+upperSq-lowerSq)/(2*reach);
             var solved=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,upperSq-along*along));
             return Vector3.ClampMagnitude(Vector3.Lerp((target-p)*.47f,solved-e,weight),.072f);
         }
@@ -376,7 +403,11 @@ namespace Gladiators
             }
             float travel=f.down?f.anchor-world:0;
             float raised=side==0?stepIn:stepBack;
-            var goal=new Vector3(travel,Mathf.Clamp(-lift,0,.036f),0);
+            // A weight-bearing sole can settle a small distance down as well as up.
+            // Otherwise residual height in a planted clip stays visibly suspended.
+            // Swing keeps its original lift rule.
+            float vertical=f.down?Mathf.Clamp(-lift,-.024f,.036f):Mathf.Clamp(-lift,0,.036f);
+            var goal=new Vector3(travel,vertical,0);
             if(!f.down){
                 // Describe the side arc only in swing. Zero at lift-off and
                 // touchdown, and absent for jumps and high kicks.
@@ -406,6 +437,10 @@ namespace Gladiators
                 f.ankle.z=Mathf.Lerp(f.ankle.z,landing.z,blend);
                 f.ankle.y=Mathf.Max(f.ankle.y,.055f*toe-lift);
             }
+            // Do not let the smoothing lag on a downward-moving sole leave it
+            // below the floor. Limit the correction to the existing 36 mm budget;
+            // the visual adjustment does not change actor motion or simulation.
+            f.ankle.y=Mathf.Max(f.ankle.y,Mathf.Clamp(-lift,-.024f,.036f));
             // Solve the knee on the intersection of the thigh and shin spheres.
             // Use the existing knee plane to preserve kicking direction.
             Vector3 h=hip+Pelvis(side),d=ankle+f.ankle-h;
@@ -415,18 +450,44 @@ namespace Gladiators
             // Track the toes as the knee straightens. Suppress the sudden
             // inward flip of the pole near full extension.
             var forward=pose[landmarks[index+2]].MultiplyVector(Vector3.back);
-            forward.y=0;
-            if(forward.sqrMagnitude<.01f)forward=Vector3.right;
-            forward=Vector3.ProjectOnPlane(forward.normalized,axis).normalized;
             float lean=Ramp(.19f,.035f,lift);
             var observed=Vector3.ProjectOnPlane(pole,axis);
-            var guide=Vector3.Lerp(Vector3.ProjectOnPlane(Vector3.right,axis),forward,lean);
+            var guide=KneeToeGuide(forward,axis,lean);
             pole=Vector3.Lerp(guide,observed.normalized,Ramp(.012f,.083f,observed.magnitude)*(1-.36f*lean)).normalized;
             pole=BendDirection(pole,axis,side==0?take.knee:take.backKnee);
             float u=(hip-knee).sqrMagnitude,v=(ankle-knee).sqrMagnitude;
-            float along=(len*len+u-v)/(2*len);
+            float thighLength=Mathf.Sqrt(u),shinLength=Mathf.Sqrt(v);
+            if(Mathf.Min(thighLength,shinLength)<.001f||pole.sqrMagnitude<.5f){
+                f.knee=Vector3.zero;return;
+            }
+            // If the planted ankle and visual hip lie beyond the two segment
+            // lengths, solve the display knee at the closest feasible span.
+            // Do not move the ankle anchor or the underlying actor.
+            const float inset=.0005f;
+            float minReach=Mathf.Abs(thighLength-shinLength)+inset;
+            float maxReach=thighLength+shinLength-inset;
+            float reach=Mathf.Clamp(len,minReach,maxReach);
+            float along=(reach*reach+u-v)/(2*reach);
             Vector3 target=h+axis*along+pole*Mathf.Sqrt(Mathf.Max(0,u-along*along));
             f.knee=Vector3.ClampMagnitude(target-knee,.137f);
+        }
+        // The fighter faces local +X. A planted boot's nearly vertical,
+        // reversed or limb-parallel toe axis cannot reliably identify the
+        // knee's bending plane. Retain the forward guide in those cases.
+        // This does not rotate a boot or override the observed authored bend.
+        static Vector3 KneeToeGuide(Vector3 toe,Vector3 axis,float lean){
+            var facing=Vector3.ProjectOnPlane(Vector3.right,axis);
+            float full=toe.sqrMagnitude;
+            toe.y=0;
+            float horizontal=toe.sqrMagnitude/Mathf.Max(1e-8f,full);
+            if(horizontal<.015f||toe.sqrMagnitude<1e-8f)return facing;
+            toe.Normalize();
+            float forwardTrust=Ramp(-.05f,.35f,Vector3.Dot(toe,Vector3.right));
+            var projected=Vector3.ProjectOnPlane(toe,axis);
+            float projectionTrust=Ramp(.006f,.09f,projected.sqrMagnitude);
+            float trust=Ramp(.015f,.18f,horizontal)*forwardTrust*projectionTrust;
+            if(trust<=0)return facing;
+            return Vector3.Lerp(facing,projected.normalized,lean*trust);
         }
         Vector3 Pelvis(int side)=>shift+torsoCorrection*.34f+
             Vector3.right*(side==0?-1:1)*(measured.support+.0013f*take.hip)-take.chest*.29f;

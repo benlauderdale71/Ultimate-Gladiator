@@ -14,6 +14,7 @@ namespace Gladiators
         readonly System.Collections.Generic.List<Duel.ContactReport> pendingContacts=new System.Collections.Generic.List<Duel.ContactReport>(6);
         Texture2D photo;
         Material backdrop, shade;
+        MaterialPropertyBlock shadowTint;
         ArenaEffects fx;
         WetFloor floorPass;
         readonly Light[] lamps=new Light[3];int lampCount;
@@ -116,6 +117,7 @@ namespace Gladiators
             shade=new Material(shader){renderQueue=2910};
             shade.SetColor("_Tint",new Color(.018f,.012f,.01f,.88f));
             shade.SetFloat("_Contact",1);
+            shadowTint=new MaterialPropertyBlock();
             plate=Primitive(PrimitiveType.Quad,transform,backdrop,"Arena artwork");
             shadowL=Primitive(PrimitiveType.Quad,transform,shade,"Left contact");
             shadowR=Primitive(PrimitiveType.Quad,transform,shade,"Right contact");
@@ -306,6 +308,12 @@ namespace Gladiators
             floorPass.enabled=!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
         }
+        // A shared material stays resident, while each shadow receives its own opacity.
+        // SetPropertyBlock copies the values, so one reusable block is sufficient.
+        void ShadowOpacity(Transform shadow,float opacity){
+            shadowTint.SetColor("_Tint",new Color(.018f,.012f,.01f,Mathf.Clamp01(opacity)));
+            shadow.GetComponent<MeshRenderer>().SetPropertyBlock(shadowTint);
+        }
         void FootShadows(FighterView view,int first,bool visible){
             for(int i=0;i<2;i++){
                 var shadow=soleShadows[first+i];
@@ -315,7 +323,9 @@ namespace Gladiators
                 if(!active)continue;
                 float weight=1-Mathf.SmoothStep(0,1,Mathf.Max(0,foot.y)/.21f);
                 shadow.localPosition=new Vector3(foot.x,-.004f,1.35f);
-                shadow.localScale=new Vector3(.49f*view.fighter.stature*weight,.058f*weight,1);
+                // A lifting foot softens and fades; it must not condense into a black dot.
+                shadow.localScale=new Vector3(.49f*view.fighter.stature*(1+.25f*(1-weight)),.058f*(1+.40f*(1-weight)),1);
+                ShadowOpacity(shadow,.72f*weight);
             }
         }
         static int Cel(Combatant a){
@@ -435,7 +445,12 @@ namespace Gladiators
             }
             view.Animate(clip,phase,motionDt,actor==null?0:actor.hitFlash,overlapFighters&&!armory&&side==1);
             shadow.localPosition=new Vector3(x-side*fall*.65f,.013f,1.5f);
-            shadow.localScale=new Vector3(1.76f+fall,.195f,1)/(1+.33f*height);
+            // A raised fighter's cast shadow becomes broader and less opaque.
+            // Clamp height to keep landing/death/preview poses stable.
+            float lift=Mathf.Clamp01(Mathf.Max(0,height)/1.15f);
+            float spread=Mathf.SmoothStep(0,1,lift);
+            shadow.localScale=new Vector3((1.76f+fall)*scale*(1+.60f*spread),.195f*(1+.80f*spread),1);
+            ShadowOpacity(shadow,Mathf.Lerp(.76f,.14f,spread));
         }
         void OnGUI(){if(roster!=null)ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);}
         void OnDestroy()

@@ -88,7 +88,12 @@ namespace Gladiators
                 float sum=0,x=0,z=0;
                 foreach(int i in soles[side]){
                     var p=points[i];
-                    float w=Mathf.Clamp01(1-(p.y-low)/.044f);
+                    // Smooth the contribution as heel and toe vertices enter
+                    // or leave the existing contact band. A linear weight has
+                    // a slope discontinuity at both ends and can nudge the
+                    // visual sole center as the boot rolls.
+                    float band=Mathf.Clamp01(1-(p.y-low)/.044f);
+                    float w=band*band*(3-2*band);
                     x+=w*p.x;z+=w*p.z;sum+=w;
                 }
                 soleCenters[side]=new Vector3(x/sum,low,z/sum);
@@ -192,7 +197,15 @@ namespace Gladiators
                 trackingHead=true;
                 carriedHead=headTarget=headFollow=target;
                 headVelocity=Vector3.zero;headCorrection=correction;
-            }else if(dt>0){
+            }else if(dt<=0){
+                // A paused presentation can still be reposed. Translate the
+                // spring reference with that zero-time edit, preserving its
+                // existing offset and momentum. Do not treat the edit as
+                // physical target velocity on the first resumed frame.
+                headFollow+=target-headTarget;
+                headTarget=target;
+                carriedHead=target-correction+headCorrection;
+            }else{
                 // If lag builds on a fast return, start catching up before the
                 // spine reaches its travel limit. A hard stop there caused a
                 // single-frame jump on the Immortal's second spear thrust.
@@ -258,6 +271,15 @@ namespace Gladiators
             var limb=Anatomy(bind);
             return LimbPoint(p,bind,limb.x,limb.y,limb.z,limb.w);
         }
+        // Mesh normals are directions, not lengths. A blended normal can
+        // collapse during a turn or cuff/sole transition; preserve a valid
+        // direction before downstream surface subdivision and strand anchoring.
+        static Vector3 PoseNormal(Vector3 candidate,Vector3 fallback){
+            float lengthSq=candidate.sqrMagnitude;
+            if(lengthSq>1e-10f)return candidate/Mathf.Sqrt(lengthSq);
+            float fallbackSq=fallback.sqrMagnitude;
+            return fallbackSq>1e-10f?fallback/Mathf.Sqrt(fallbackSq):Vector3.up;
+        }
         void ApplyBody(){
             if(!dynamicPose)return;
             for(int i=0;i<points.Length;i++){
@@ -269,7 +291,8 @@ namespace Gladiators
                     if(foot.sweeping){
                         float weight=clip==1?Ramp(.39f,.16f,rest[i].y):Ramp(.91f,.64f,rest[i].y);
                         points[i]=Vector3.LerpUnclamped(points[i],foot.sweep.MultiplyPoint3x4(points[i]),weight);
-                        normals[i]=Vector3.LerpUnclamped(normals[i],foot.sweep.MultiplyVector(normals[i]),weight);
+                        var soleNormal=normals[i];
+                        normals[i]=PoseNormal(Vector3.LerpUnclamped(soleNormal,foot.sweep.MultiplyVector(soleNormal),weight),soleNormal);
                     }
                 }
                 if(w.x<=0){points[i]+=lower;continue;}
@@ -287,7 +310,7 @@ namespace Gladiators
                     b=Vector3.LerpUnclamped(b,skull.MultiplyVector(n),w.y);
                 }
                 points[i]=Vector3.LerpUnclamped(p,a,w.x)+lower;
-                normals[i]=Vector3.LerpUnclamped(n,b,w.x);
+                normals[i]=PoseNormal(Vector3.LerpUnclamped(n,b,w.x),n);
             }
         }
     }
