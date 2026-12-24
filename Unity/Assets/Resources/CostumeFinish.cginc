@@ -10,6 +10,8 @@ float tailorStroke(float offset, float radius, float px){
     return (1-smoothstep(max(0,radius-aa),radius+aa,abs(offset)))*saturate(1.92*radius/aa);
 }
 
+#include "PortraitFit.cginc"
+
 // Return the dye, channel and relief coverage of one repeat. All
 // palettes, registration heights and stitch counts are chosen per suit.
 float3 tailorRepeat(float family,float x,float y,float px){

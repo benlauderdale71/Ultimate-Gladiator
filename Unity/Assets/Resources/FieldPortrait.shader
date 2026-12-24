@@ -247,7 +247,7 @@ Shader "Gladiators/FieldPortrait" {
               // Keep the sleeve opening outside the rib cage in bind space.
               float cuff=abs(bind.x)-.389+.086*(bind.y-1.17)-.076*(1-smoothstep(1.09,1.24,bind.y));
               float onArm=smoothstep(.68,.93,bind.y)*smoothstep(.19,.31,abs(bind.x));
-              float cut=max(hem-bind.y,cuff-.65*(1-onArm));
+              float cut=max(hem-bind.y,max(cuff-.65*(1-onArm),.099*(v.visibility.w-.58)-max(0,.91-bind.y)));
               float openSkin=smoothstep(-.003,.002,cut);
               float warm=smoothstep(.015,.093,a.r-a.b);
               // Use a gradual transition at the truncated sleeve and stocking
@@ -257,7 +257,7 @@ Shader "Gladiators/FieldPortrait" {
               float zone=saturate(openSkin*(1-warm*(1-.82*seam)));
               float fabricLight=.89+.28*saturate(5*a.g)+.075*ridge;
               float tint=fibreField(bind.xy*239+bind.z*83);
-              float3 limb=float3(.487,.253,.166)*lerp(fabricLight,1,seam)*(1+.051*tint-.12*fold);
+              float3 limb=float3(.307,.141,.088)*lerp(fabricLight,1,seam)*(1+.051*tint-.12*fold);
               a=lerp(a,limb,zone);
               bareLimbs=openSkin;
               mr.gb=lerp(mr.gb,float2(.55,0),zone);
@@ -266,7 +266,16 @@ Shader "Gladiators/FieldPortrait" {
               float panel=smoothstep(.82,.89,bind.y)*(1-saturate(v.visibility.x+v.visibility.y))*(1-openSkin)*(1-warm);
               panel*=1-smoothstep(1.375,1.462,bind.y);
               a+=panel*float3(.014,.029,.068)*fabricLight*(1+.12*tint);
-              a=lerp(a,float3(.45,.306,.155)*fabricLight,saturate(.78*welt));
+              a=lerp(a,float3(.45,.306,.155)*fabricLight,saturate(.78*welt)*(1-smoothstep(.57,.69,bind.y)));
+              float seamWeight;
+              float clothPixel=max(length(ddx(bind)),length(ddy(bind)));
+              float cutSkin=rikishiBib(bind,v.visibility.w,tint,ridge,clothPixel,a,seamWeight);
+              bareLimbs=max(bareLimbs,cutSkin);
+              float chest=smoothstep(.846,.915,bind.y)*(1-smoothstep(1.36,1.415,bind.y));
+              relief*=1-.37*chest;
+              s.xy*=1-.58*chest;
+              mr.gb=lerp(mr.gb,float2(lerp(.765,.49,cutSkin),0),chest);
+              s.y+=.086*seamWeight;
               // Sashiko-like crossing threads on a wrapped indigo belt. Its
               // borders and the overlap stay attached to the fitted wrap.
               float edge=bind.y-.106*abs(bind.x)+.015*cos(10*bind.x);
@@ -531,6 +540,7 @@ Shader "Gladiators/FieldPortrait" {
           float2 stitchSlope;
           tailoredFinish(bind,headFrame.pixel,max(fabric,hide),metal,
                          max(max(exposed,palm),max(hair,face)),dye,rough,stitchSlope);
+          portraitSurface(bind,faceMM,headFrame.pixel,exposed,eye,metal,fabric,hair,_Effort,dye,rough,stitchSlope);
           normal=normalize(normal+rotate10(headFrame,float3(stitchSlope,0)));
           rough=lerp(rough,.54+.10*threadNoise,hair);
           rough=lerp(rough,.235,eye);

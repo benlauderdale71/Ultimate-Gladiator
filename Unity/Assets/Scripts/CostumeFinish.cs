@@ -140,6 +140,7 @@ namespace Gladiators
         static readonly int fitId=Shader.PropertyToID("_TrimFit");
         internal static void Bind(Material surface,int number){
             if(!surface||number<=0||number>=stitch.Length)return;
+            PortraitFit.Apply(surface,number);
             surface.SetVector(trimId,stitch[number].dye);
             var fit=stitch[number].registration;
             // Match the wider waist turn on the heavyweight's indigo wrap.

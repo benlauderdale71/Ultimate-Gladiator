@@ -639,6 +639,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     surfaceUHD(vLocal,geomN,thread,skin*(1-eye),cloth,metal,albedo,rough,n);
     float2 stitchSlope;
     tailoredFinish(vLocal,frame.pixel,cloth,metal,max(skin,face),albedo,rough,stitchSlope);
+    portraitSurface(vLocal,faceMM,frame.pixel,skin,eye,metal,cloth,0,flush,albedo,rough,stitchSlope);
     n=normalize(n+rotate10(frame,float3(stitchSlope,0)));
     ao*=shelterFromOpponent(IN.view,geomN);
     float3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);

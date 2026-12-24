@@ -136,7 +136,9 @@ namespace Gladiators
             Chip(right+19,top+507,286,ctx.hideGear?"W    SHOW WEAPONS":"W    HIDE WEAPONS",KeyCode.W,ctx.hideGear);
             if(ctx.demoSlot>=0&&ctx.Previewing){
                 Paint(cx-342,height-139,684,42,Black);
-                Type(StrokeBuffer.Label(ctx.demoSlot)+"     /     "+CombatBook.Get(f,ctx.demoSlot).name,cx-330,height-139,660,42,21,Gold);
+                string label=ctx.demoSeries==null?StrokeBuffer.Label(ctx.demoSlot):
+                    ctx.demoSeries.input+"     "+(ctx.demoStep+1)+"/3";
+                Type(label+"     /     "+CombatBook.Get(f,ctx.demoSlot).name,cx-330,height-139,660,42,21,Gold);
             }else if(ctx.ComboPreview){
                 string keys=f.combos[ctx.demoClip-12].keys.ToUpperInvariant();
                 for(int i=0;i<keys.Length;i++){
@@ -197,7 +199,14 @@ namespace Gladiators
             Zone(x+1410,y+5,145,43,KeyCode.P);
             Chip(x,y+61,195,"F1    56 MOVES",KeyCode.F1,true);
             var current=p.attack?.technique??CombatBook.Get(p.fighter,ctx.guideSlot==0?5:ctx.guideSlot);
-            Type(StrokeBuffer.Label(current.slot)+"    "+current.name,x+211,y+61,400,34,17,p.attack?.technique!=null?Gold:Sand,bold,TextAnchor.MiddleLeft);
+            string prompt=StrokeBuffer.Label(current.slot);
+            if(p.attack?.linkBeat==2){
+                for(int i=0;i<3;i++){
+                    var row=CombatBook.Combination(p.fighter,i);
+                    if(row.last==current){prompt=row.input;break;}
+                }
+            }
+            Type(prompt+"    "+current.name,x+211,y+61,400,34,17,p.attack?.technique!=null?Gold:Sand,bold,TextAnchor.MiddleLeft);
             if(ctx.practice)Type(ctx.Readout,x+635,y+61,576,34,17,Steel);
             else{
                 Chip(x+654,y+61,164,"H    "+blood[ctx.gore],KeyCode.H);

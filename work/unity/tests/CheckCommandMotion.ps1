@@ -20,7 +20,8 @@ try {
     Get-ChildItem "$($refs.FullName)/*.dll","$engine/UnityEngine.*.dll" |
         ForEach-Object {'/reference:"'+$_.FullName+'"'} | Set-Content -Encoding UTF8 "$output/references.rsp"
     $sources=Get-ChildItem -LiteralPath $Source -Filter '*.cs' | ForEach-Object { $_.FullName }
-    & $dotnet $compiler.FullName /nologo /optimize+ /nowarn:0649,0414 /define:UNITY_STANDALONE_WIN /target:exe /main:Gladiators.CommandMotionTest "/out:$output/CommandMotion.dll" "@$output/references.rsp" @sources work/unity/tests/CommandMotionTest.cs
+    $symbols=if($Baseline){'/define:UNITY_STANDALONE_WIN'}else{'/define:UNITY_STANDALONE_WIN,DELIVERY'}
+    & $dotnet $compiler.FullName /nologo /optimize+ /nowarn:0649,0414 $symbols /target:exe /main:Gladiators.CommandMotionTest "/out:$output/CommandMotion.dll" "@$output/references.rsp" @sources work/unity/tests/CommandMotionTest.cs work/unity/tests/GestureTest.cs
     if($LASTEXITCODE){throw 'Motion test compilation failed'}
     '{"runtimeOptions":{"tfm":"net8.0","framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}' |
         Set-Content -Encoding ASCII "$output/CommandMotion.runtimeconfig.json"

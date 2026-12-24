@@ -162,7 +162,7 @@ namespace Gladiators
             demonstrator.attack=a;
         }
         void Demo(int clip,int step=0,float carry=0){
-            demoSlot=-1;
+            demoSeries=null;demoSlot=-1;
             if(step==0&&still<=0&&zoom==0)angle=ReviewAngle;
             demoClip=clip;demoStep=step;demoAge=carry;
             demoTotal=left.Ticks(clip);
@@ -180,7 +180,8 @@ namespace Gladiators
             if(demoAge<0){if(repeat&&(wait-=dt)<=0)ReplayMove();return;}
             demoAge+=dt*60*demoSpeed;
             if(demoAge<demoTotal)return;
-            if(ComboPreview&&demoStep+1<left.fighter.combos[demoClip-12].keys.Length)
+            if(demoSeries!=null&&demoStep<2)PreviewSeries(demoSeries,demoStep+1,demoAge-demoTotal);
+            else if(ComboPreview&&demoStep+1<left.fighter.combos[demoClip-12].keys.Length)
                 Demo(demoClip,demoStep+1,demoAge-demoTotal);
             else{demoAge=-1;wait=.6f;}
         }

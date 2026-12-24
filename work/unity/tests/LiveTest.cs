@@ -17,8 +17,13 @@ namespace Gladiators {
                             defense=m.defense.ToString(),kind=m.impact.ToString(),target=m.line==1?"Head":m.line==3?"Legs":"Body",
                             m.lower,m.weapon,m.finish,m.ranged});
                     }
+                    var combinations=new List<object>();
+                    for(int i=0;i<3;i++){
+                        var row=CombatBook.Combination(f,i);
+                        combinations.Add(new {row.input,intent=row.Intent,slots=new[]{row.first.slot,row.second.slot,row.last.slot}});
+                    }
                     entries.Add(new {f.title,f.number,book.entries[f.number-1].origin,f.style,f.specialName,
-                        equipment=f.unarmed?"Unarmed":f.prop,distance=f.distance.name,moves});
+                        equipment=f.unarmed?"Unarmed":f.prop,distance=f.distance.name,moves,combinations});
                 }
                 System.IO.File.WriteAllText("Unity/Logs/MoveGuide.json",System.Text.Json.JsonSerializer.Serialize(entries));return;
             }
@@ -27,6 +32,8 @@ namespace Gladiators {
             int allHits=0,bleed=0,failed=0,firstDrop=0,firstContact=0;
             int melee=0,firearm=0,unarmed=0,oneMelee=0,oneFirearm=0,oneUnarmed=0;
             var durations=new List<int>();
+            int linked=0,closing=0,confirmed=0;
+            var comboFighters=new HashSet<int>();
             int Run(int a,int b,int seed,bool count,bool report=false){
                 var f=roster.fighters[book.slots[a-1]];var g=roster.fighters[book.slots[b-1]];
                 var film=new Duel(f,g,seed){simulation=true};
@@ -46,6 +53,7 @@ namespace Gladiators {
                     history=unchecked(history*157+last*71+h.damage*31+h.technique.slot);
                     if(report)Console.WriteLine($"{last} {h.source.fighter.title} {h.move} {h.damage} {h.zone} blocked {h.blocked} wound {h.wound} lost {h.disarmed}");
                     if(!count)return;
+                    if(!h.blocked&&h.linkBeat==2)confirmed++;
                     if(h.blocked)blocks++;
                     if(h.disarmed)disarms++;
                     if(h.wound)wounds++;
@@ -63,7 +71,10 @@ namespace Gladiators {
                         var m=p.attack?.technique;
                         if(m!=null){
                             Check(!p.disarmed||!m.weapon&&!m.ranged,"Armed after disarm");
-                            if(count&&p.attack.age==0){seen.Add(p.fighter.number*100+m.slot);slots.Add(m.slot);}
+                            if(count&&p.attack.age==0){
+                                if(p.attack.linkBeat==1)linked++;
+                                if(p.attack.linkBeat==2){closing++;comboFighters.Add(p.fighter.number);}
+                                seen.Add(p.fighter.number*100+m.slot);slots.Add(m.slot);}
                         }
                         if(count&&p.LastDefense!=GuardKind.None)guards.Add(p.LastDefense);
                         Check(p.hp>=0&&p.hp<=100&&float.IsFinite(p.x)&&p.buttons.Count==0,"Invalid state");
@@ -100,6 +111,8 @@ namespace Gladiators {
                 if(b==1){Check(digest==Run(a,b,seed,false),"Replay diverged");replays++;}
             }
             durations.Sort();
+            Console.WriteLine($"{linked} second beats, {closing} closing strokes attempted by {comboFighters.Count} fighters and {confirmed} closing hits.");
+            Check(linked>0&&closing>0&&confirmed>0,"Series unavailable in simulation");
             Console.WriteLine($"{bouts} pairs, {replays} matched replays, {failed} stalls, {stops} draws, {single} one-damage-event, {allHits} damaging contacts. Median {durations[bouts/2]} ticks, max {durations[bouts-1]}");
             Console.WriteLine($"{seen.Count} distinct fighter actions started, {slots.Count} command slots, {guards.Count} defenses, {blocks} blocks, {shots} ranged contacts, {wounds} wounds, {bleed} loss ticks, {exhausted} later stops, {disarms} disarms, {finish} finishing holds.");
             Console.WriteLine($"Single damaging contact by equipment: unarmed {oneUnarmed}/{unarmed}, firearms {oneFirearm}/{firearm}, remaining {oneMelee}/{melee}.");

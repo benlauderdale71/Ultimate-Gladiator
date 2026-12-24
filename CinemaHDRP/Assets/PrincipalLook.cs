@@ -447,9 +447,30 @@ namespace Gladiators
                     }
                 }
 #endif
-                bake.SetTexture("_Body",chart);
-                bake.SetTexture("_Textile",zones);
-                Atlas(face, source, 0, Mathf.Clamp(source.width,2048,4096));
+                // Run once per atlas bake, never on the animated frames.
+                // The bind position and material tag must come from the same
+                // covered pixel. Do not let the initial cleared chart bleed
+                // through the seams of the face, arms or singlet.
+                var edge=RenderTexture.GetTemporary(chart.width,chart.height,0,chart.format,RenderTextureReadWrite.Linear);
+                var tags=RenderTexture.GetTemporary(zones.width,zones.height,0,zones.format,RenderTextureReadWrite.Linear);
+                try{
+                    GL.sRGBWrite=false;
+                    chart.wrapMode=zones.wrapMode=edge.wrapMode=tags.wrapMode=TextureWrapMode.Clamp;
+                    chart.filterMode=zones.filterMode=FilterMode.Point;
+                    edge.filterMode=tags.filterMode=FilterMode.Bilinear;
+                    bake.SetTexture("_Textile",zones);
+                    bake.SetFloat("_PadRegions",0);
+                    Graphics.Blit(chart,edge,bake,2);
+                    bake.SetFloat("_PadRegions",1);
+                    Graphics.Blit(chart,tags,bake,2);
+                    bake.SetTexture("_Body",edge);
+                    bake.SetTexture("_Textile",tags);
+                    Atlas(face, source, 0, Mathf.Clamp(source.width,2048,4096));
+                }finally{
+                    RenderTexture.active=previous;GL.sRGBWrite=srgb;
+                    RenderTexture.ReleaseTemporary(edge);
+                    RenderTexture.ReleaseTemporary(tags);
+                }
                 if (complexion) HDMaterial.ValidateMaterial(complexion);
                 complete = actor.FullMaps;
             }

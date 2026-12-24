@@ -89,7 +89,9 @@ namespace Gladiators {
                 // These faces have exposed mouths and known eye landmarks.
                 // Keep masks, face plates, bands and hanging beards rigid.
                 bool open=(identity>=49&&identity<=57)||identity==60||identity==91||
-                    identity==114||identity==104||identity==108;
+                    identity==3||identity==6||identity==23||identity==30||
+                    (identity>=31&&identity<=38)||identity==44||identity==47||
+                    identity==59||(identity>=61&&identity<=67)||identity>=101;
                 if(open)for(int i=0;i<count;i++){
                     var p=(portrait[i]-origin)*(1000f/unit);
                     float x=Mathf.Abs(p.x),y=p.y;
@@ -106,15 +108,25 @@ namespace Gladiators {
                     float s=Mathf.Sign(p.x),side=.9f+.1f*Mathf.Sin(identity*7+p.x*.055f);
                     float scale=fade*unit*.001f;
                     if(scale<.00001f)continue;
+                    // Raise the cheeks around the eye and set the inner brow.
+                    // These offsets follow the face, in eye-normalized millimetres.
+                    float inner=Patch(13,14,11,9);
+                    float corner=Patch(21,-60,8,6);
+                    float pinch=(identity==51?1.25f:.18f+.29f*side);
+                    float tilt=identity==51?2.4f:.45f;
                     motion.Add(new Expression {i=i,
-                        rest=new Vector3(s*(.85f*malar+.37f*wing),.4f*brow,
-                            1.45f*socket-1.12f*brow-1.06f*malar-.66f*lip)*scale,
+                        rest=new Vector3(s*(.85f*malar+.37f*wing-1.6f*pinch*inner),.4f*brow-pinch*(3.1f*inner+1.12f*brow-.85f*malar)-tilt*corner,
+                            1.45f*socket-1.12f*brow-1.06f*malar-.66f*lip-pinch*(1.2f*inner+1.14f*brow))*scale,
                         strain=new Vector3(s*(.9f*wing+.52f*jaw-.76f*brow),
-                            side*(1.8f*malar-2.26f*brow)+1.24f*jaw,
+                            side*(1.8f*malar-2.26f*brow)+1.24f*jaw-.66f*inner-.84f*corner,
                             -.65f*malar-.98f*jaw+.58f*lip)*scale,
                         breath=new Vector3(s*.36f*wing,-1.21f*jaw,.46f*jaw-.32f*wing)*scale});
                 }
                 expression=motion.ToArray();
+                if(identity==51){
+                    CutSinglet(output,ref uv,ref shade,region);
+                    count=portrait.Length;
+                }
                 mesh.Clear();
                 if(count>=65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.vertices=portrait;mesh.normals=shading;mesh.uv=uv;
@@ -139,6 +151,7 @@ namespace Gladiators {
                 foreach(var e in expression)
                     portrait[e.i]+=face.MultiplyVector(e.rest+e.strain*v.effort+e.breath*inhale);
                 // Bounds are fixed at binding and include all possible falls.
+                if(identity==51)DrapeRikishi(v);
                 mesh.SetVertices(portrait,0,portrait.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
                 mesh.SetNormals(shading);
             }

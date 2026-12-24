@@ -519,6 +519,9 @@ namespace Gladiators
             view.blood=actor==null||gore==0?0:(1-actor.hp*.01f)*(gore==1?.62f:1);
             view.velocity=actor==null?0:actor.vx*side*.16f;
             float fall=actor!=null&&actor.hp<=0&&!practice&&!view.illustrated?Mathf.SmoothStep(0,1,(105-result)/27f):0;
+            bool down=actor!=null&&actor.Down&&!view.illustrated;
+            float descent=down?Mathf.Lerp(last.clip==11?last.phase:0,actor.phase,Alpha):0;
+            if(down)fall=descent;
             view.root.localPosition=inFilm?(side==1?markL:markR):new Vector3(x,height,0);
             float girth=view.WidthScale;
             // A reflection swaps the sword arm and shield arm, reverses thumb
@@ -533,11 +536,21 @@ namespace Gladiators
                 yaw=side*PortraitYaw(view);
             }
             if(turn)yaw+=180;
+            if(down){
+                bool toss=actor.knockdown==ImpactKind.Throw;
+                float elapsed=actor.initialStun-actor.stun;
+                // Lift is confined to the release. The sweep takes a foot
+                // away at floor level instead of launching the defender.
+                float release=toss?Mathf.Clamp01(elapsed/14f):0;
+                view.root.localPosition+=Vector3.up*(.52f*release*(1-release));
+                yaw+=side*(toss?32f:-15f)*descent;
+            }
             if(inFilm)yaw+=pairFacing+side*(view.filmGuard*(view.fighter.unarmed?10f:4f)+view.filmPivot*3.4f);
             view.root.localRotation=Quaternion.Euler(armory&&zoom==2?5.1f:actor!=null?-1.32f:0,yaw,0);
             int clip=actor==null?0:actor.clip;
             if(actor!=null){
-                if(actor.hp<=0&&!practice)clip=11;
+                if(down||actor.hp<=0&&!practice)clip=11;
+                else if(actor.Down)clip=9;
                 else if(clip==9&&view.FoldOnHit&&!view.classic&&!view.illustrated)clip=0;
                 else if(actor.dash>0&&actor.attack==null&&actor.stun==0)clip=10;
                 else if(actor.attack?.finisher!=null)clip=actor.attack.finisher==actor.fighter.combos[0]?12:13;
@@ -555,7 +568,7 @@ namespace Gladiators
                     phase=view.StepTime(view.travelPhase);
                 }else if(clip==10){
                     phase=(actor.fighter.dash-Mathf.Lerp(last.dash>0?last.dash:actor.dash,actor.dash,t)+1)/view.Ticks(10);
-                }else if(clip==11)phase=Mathf.Clamp01((105-result+Alpha)/view.Ticks(11));
+                }else if(clip==11)phase=down?descent:Mathf.Clamp01((105-result+Alpha)/view.Ticks(11));
                 else if(clip>=3&&clip!=14){
                     phase=Mathf.Lerp(last.phase,actor.phase,t);
                     var a=actor.attack;
@@ -590,6 +603,11 @@ namespace Gladiators
                 view.filmAxis=axisAngle;
                 view.SetMeasure(actor,actionAge,side==1?right:left,side==1?markR:markL);
             }
+            // Express the opposing guard in actor space, including the
+            // displayed body width. Cinema has its own measured contacts.
+            view.SetPalmDistance(actor==null||duel==null||inFilm?0:
+                Mathf.Abs(PositionX(VisualX(side==1?priorR:priorL))-x)/(scale*girth),
+                actor==null||duel==null?0:(side==1?duel.right:duel.left).fighter.number);
             view.SetCommand(driver,preview?demoAge:actionAge);
             if(view.currentMove!=null&&clip>=4&&clip<=7){
                 float beat=clip==7?view.fighter.distance.hit:view.fighter.normals.Get("asd"[clip-4]).hit;

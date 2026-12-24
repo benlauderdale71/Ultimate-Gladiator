@@ -11,7 +11,7 @@ namespace Gladiators
     // shoulder angles are in degrees and the off-line shift in millimetres.
     public sealed class CombatMove
     {
-        public readonly string name;
+        public readonly string name,stroke;
         public readonly int slot, line, step, damage, range, hit, recovery, push, stun, pose;
         public readonly int yaw, pitch, lean, side, weight, leg;
         public readonly bool lower, weapon, ranged, finish;
@@ -22,9 +22,9 @@ namespace Gladiators
         internal CombatMove(int slot, string name, ImpactKind impact, GuardKind defense,
             int line, int step, int damage, int range, int hit, int recovery, int push, int stun,
             int pose, int yaw, int pitch, int lean, int side, int weight, int leg,
-            bool weapon, bool ranged, bool finish,LegPath legPath=LegPath.None)
+            bool weapon, bool ranged, bool finish,LegPath legPath=LegPath.None,string stroke="release")
         {
-            this.slot=slot; this.name=name; this.impact=impact; this.defense=defense;
+            this.slot=slot; this.name=name; this.stroke=stroke; this.impact=impact; this.defense=defense;
             this.line=line; this.step=step; this.damage=damage; this.range=range;
             this.hit=hit; this.recovery=recovery; this.push=push; this.stun=stun;
             this.pose=pose; this.yaw=yaw; this.pitch=pitch; this.lean=lean;
@@ -51,6 +51,158 @@ namespace Gladiators
             if((uint)(number-1)>=114)throw new ArgumentOutOfRangeException(nameof(number));
             if((uint)slot>=Count)throw new ArgumentOutOfRangeException(nameof(slot));
             return Library.cards[number-1][slot+(disarmed?Count:0)];
+        }
+        // A route is an actual opener, its two-button continuation and a
+        // closing stroke. The last button matches the final command's limb.
+        // The three columns of pairs start with A, S or D respectively.
+        // Always resolve by publication number, independent of the donor rig.
+        public sealed class Series {
+            public readonly CombatMove first,second,last;
+            public readonly string input;
+            internal readonly string clips;
+            public CombatMove At(int beat)=>beat==0?first:beat==1?second:beat==2?last:throw new ArgumentOutOfRangeException(nameof(beat));
+            internal Series(int n,int start,int middle,int finish){
+                first=Get(n,start);second=Get(n,middle);last=Get(n,finish);
+                if(middle/4!=start+10 || second.ranged || last.ranged || finish==middle)
+                    throw new InvalidOperationException("Incompatible continuation for fighter "+n);
+                input=Key(first)+" > "+Key(second)+" > "+Key(last);
+                clips=new string(new[]{Clip(first),Clip(second),Clip(last)});
+            }
+            static char Key(CombatMove m)=>"ASDF"[m.slot%4];
+            static char Clip(CombatMove m)=>m.lower?'s':m.pose==6?'d':'a';
+            public string Intent=>last.impact==ImpactKind.Throw||last.impact==ImpactKind.Lock?"Control":
+                last.impact==ImpactKind.Sweep?"Unbalance":last.impact==ImpactKind.Disarm?"Disarm":
+                last.step<0?"Withdraw":last.impact==ImpactKind.Thrust?"Extend":
+                last.impact==ImpactKind.Cut?"Cut through":last.lower?"Turn":"Drive";
+        }
+        public static Series Combination(Fighter f,int index){
+            if((uint)index>=3)throw new ArgumentOutOfRangeException(nameof(index));
+            return Sequences.set[(Number(f)-1)*3+index];
+        }
+        static class Sequences {
+            static readonly int[,] slots={
+                {40,29,44, 5,48,21}, // 1 Spartan
+                {41,21,44,29,50, 5}, // 2 Athenian Hoplite
+                {40, 5,44,21,48,29}, // 3 Roman Legionary
+                {43,21,44, 5,49,29}, // 4 Roman Gladiator
+                {41,29,44,21,50, 5}, // 5 Persian Immortal
+                {40, 5,44,29,51,21}, // 6 Egyptian Medjay
+                {42, 5,44,29,49,21}, // 7 Macedonian Phalangite
+                {40,29,44,21,51, 5}, // 8 Carthaginian Warrior
+                {40, 5,44,29,49,21}, // 9 Celtic Warrior
+                {42,21,44,29,50, 5}, // 10 Assyrian Warrior
+                {41,21,44, 5,51,29}, // 11 Scythian Warrior
+                {40,29,44, 5,51,21}, // 12 Thracian Warrior
+                {40, 5,44,29,48,21}, // 13 Viking Berserker
+                {41,29,44, 5,50,21}, // 14 Crusader Knight
+                {42,21,44, 5,49,29}, // 15 Knights Templar
+                {41, 5,44,21,51,29}, // 16 Teutonic Knight
+                {41,21,44, 5,48,29}, // 17 Samurai
+                {43, 5,44,21,49,29}, // 18 Ninja
+                {40,29,44, 5,49,21}, // 19 Mongol Warrior
+                {41,21,44,29,51, 5}, // 20 Mamluk Warrior
+                {40,21,44, 5,49,29}, // 21 Rajput Warrior
+                {40,29,44,21,48, 5}, // 22 Varangian Guard
+                {42,29,44, 5,51,21}, // 23 Scottish Highlander
+                {41, 5,44,21,50,29}, // 24 English Billman
+                {41,21,44,29,48, 5}, // 25 Chinese Imperial Guard
+                {42,29,44,21,49, 5}, // 26 Ottoman Janissary
+                {42, 5,44,21,51,29}, // 27 Aztec Jaguar Warrior
+                {40,29,44,21,49, 5}, // 28 Aztec Eagle Warrior
+                {42, 5,44,29,48,21}, // 29 Inca Warrior
+                {40,21,44, 5,51,29}, // 30 Maya Warrior
+                {41, 5,44,21,48,29}, // 31 Apache Warrior
+                {40, 5,44,29,50,21}, // 32 Comanche Warrior
+                {41,21,44, 5,49,29}, // 33 Lakota Warrior
+                {40, 5,44,21,51,29}, // 34 Maori Warrior
+                {41,29,44,21,50, 5}, // 35 Hawaiian Koa Warrior
+                {40,29,44, 5,50,21}, // 36 Zulu Warrior
+                {40, 5,44,21,49,29}, // 37 Maasai Warrior
+                {43, 5,44,29,50,21}, // 38 Dahomey Agojie
+                {42,29,44, 5,49,21}, // 39 Spanish Conquistador
+                {41,21,44,29,50, 5}, // 40 French Musketeer
+                {40, 5,44,29,51,21}, // 41 Polish Winged Hussar
+                {42,21,44,29,48, 5}, // 42 Swiss Guard
+                {43, 5,44,21,48,29}, // 43 Caribbean Pirate
+                {41, 5,44,29,51,21}, // 44 Cossack
+                {42,29,44,21,48, 5}, // 45 American Gunslinger
+                {43,21,44,29,50, 5}, // 46 American Revolutionary Soldier
+                {42, 5,44,21,50,29}, // 47 British Redcoat
+                {41,29,44, 5,51,21}, // 48 Napoleonic Imperial Guard
+                {40, 5,46,29,48,38}, // 49 Shaolin Monk
+                {41,30,47,37,49, 5}, // 50 Muay Thai Fighter
+                {40,29,44,45,48,39}, // 51 Sumo Wrestler
+                {40, 5,44,23,48,31}, // 52 Judo Master
+                {40,21,44,15,49,25}, // 53 Karate Master
+                {41,25,44,45,48,13}, // 54 Brazilian Jiu-Jitsu Fighter
+                {42,23,44,31,49,38}, // 55 Capoeira Fighter
+                {42, 7,46,23,50,51}, // 56 Taekwondo Master
+                {40, 7,47,13,48,37}, // 57 Pankration Fighter
+                {41,13,44,21,49, 5}, // 58 Bare-Knuckle Boxer
+                {40, 6,44,29,48,13}, // 59 Catch Wrestler
+                {41,30,47,25,50,39}, // 60 Lethwei Fighter
+                {41,29,44, 5,48,21}, // 61 WWI Doughboy
+                {42,21,44,29,49, 5}, // 62 British Tommy
+                {40, 5,44,29,49,21}, // 63 WWII Army Ranger
+                {41,29,44,21,51, 5}, // 64 WWII Marine Raider
+                {43,21,44, 5,50,29}, // 65 British Commando
+                {40,21,44,29,49, 5}, // 66 Soviet Red Army Soldier
+                {42, 5,44,21,48,29}, // 67 German Fallschirmj�ger
+                {40,29,44,21,50, 5}, // 68 Japanese Imperial Soldier
+                {43, 5,44,29,51,21}, // 69 French Resistance Fighter
+                {41, 5,44,29,48,21}, // 70 Gurkha
+                {40,29,44, 5,51,21}, // 71 Navy SEAL
+                {43,21,44,29,49, 5}, // 72 Delta Force
+                {40, 5,44,21,50,29}, // 73 Green Beret
+                {42,29,44, 5,48,21}, // 74 Army Ranger
+                {41, 5,44,29,49,21}, // 75 Marine Raider
+                {42,21,44, 5,50,29}, // 76 Air Force Pararescue
+                {41,21,44, 5,51,29}, // 77 SAS
+                {43,21,44, 5,49,29}, // 78 SBS
+                {40,29,44,21,48, 5}, // 79 Spetsnaz
+                {42,21,44, 5,51,29}, // 80 GIGN
+                {42,29,44,21,50, 5}, // 81 GSG 9
+                {41, 5,44,21,49,29}, // 82 JTF 2
+                {43, 5,44,29,48,21}, // 83 SASR
+                {40, 5,44,21,48,29}, // 84 Sayeret Matkal
+                {40,29,44, 5,49,21}, // 85 GROM
+                {41,29,44,21,49, 5}, // 86 KSK
+                {43, 5,44,21,50,29}, // 87 MARCOS
+                {42, 5,44,29,51,21}, // 88 Para SF
+                {42,21,44, 5,48,29}, // 89 BOPE
+                {41, 5,44,29,50,21}, // 90 UDT/SEAL
+                {43,21,44, 5,51,29}, // 91 Special Forces Group
+                {43,29,44, 5,49,21}, // 92 NZSAS
+                {40,29,44, 5,50,21}, // 93 Kopassus
+                {41,29,44, 5,48,21}, // 94 COMSUBIN
+                {42, 5,44,21,49,29}, // 95 J�gerkorpset
+                {42,21,44,29,51, 5}, // 96 FSK
+                {41,21,44, 5,48,29}, // 97 SOG
+                {42,29,44,21,49, 5}, // 98 Special Forces Brigade
+                {40, 5,44,29,51,21}, // 99 Snow Leopard Commando Unit
+                {40,29,44,21,49, 5}, // 100 Special Service Group
+                {40, 5,44,21,50,29}, // 101 Nubian Spearman
+                {41, 5,44,29,51,21}, // 102 Onna-bugeisha
+                {40,21,44,29,48, 5}, // 103 Cheyenne Warrior
+                {40,29,44, 5,49,21}, // 104 Kiowa Warrior
+                {43, 5,44,21,50,29}, // 105 Shawnee Warrior
+                {41,21,44,29,48, 5}, // 106 Mohawk Warrior
+                {40, 5,44,21,49,29}, // 107 Cherokee Warrior
+                {42,29,44, 5,51,21}, // 108 Chickasaw Warrior
+                {43,21,44, 5,48,29}, // 109 Seminole Warrior
+                {40,21,44, 5,49,29}, // 110 Blackfeet Warrior
+                {40,29,44, 5,51,21}, // 111 Crow Warrior
+                {41,21,44,29,50, 5}, // 112 Pawnee Warrior
+                {42, 5,44,29,48,21}, // 113 Osage Warrior
+                {40,21,44, 5,50,29}, // 114 Nez Perce Warrior
+            };
+            internal static readonly Series[] set=Make();
+            static Series[] Make(){
+                var result=new Series[slots.GetLength(0)*3];
+                for(int n=0;n<slots.GetLength(0);n++)
+                    for(int i=0;i<3;i++)result[n*3+i]=new Series(n+1,i,slots[n,i*2],slots[n,i*2+1]);
+                return result;
+            }
         }
         static class Library
         {
@@ -425,7 +577,7 @@ namespace Gladiators
                 Limit(wind,5,24),Limit(delay,11,31),Limit(impulse,6,68),
                 Limit(9+damage/2+(grapple?6:m.kind==ImpactKind.Sweep?4:m.kind==ImpactKind.Disarm?7:0),10,27),pose,
                 Limit(yaw,-19,19),Limit(pitch,-16,16),Limit(lean,-9,12),Limit(side,-40,40),Limit(weight,1,10),
-                m.leg,m.weapon,false,m.finish,m.legPath);
+                m.leg,m.weapon,false,m.finish,m.legPath,stroke.Substring(0,split));
         }
 
         // The ranged follow-ups alter release, recovery, aim and commitment.

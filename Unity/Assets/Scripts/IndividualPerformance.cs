@@ -330,6 +330,14 @@ namespace Gladiators {
                     // A lifted knee is answered by a closing glove.
                     free+=new Vector3(-.017f,.024f,.008f)*Mathf.Pow(.5f+.5f*Mathf.Cos(GuardClock),3);
                     break;
+                case 51:
+                    // Alternate pressure over the insteps while the hands
+                    // check the belt line. Keep the broad stance planted.
+                    main+=new Vector3(.023f*circle,-.019f*inhale,-.013f*circle);
+                    free+=new Vector3(-.029f*circle,.018f*inhale,.011f*circle);
+                    pose.chest+=new Vector3(.012f*inhale,-.009f*circle,.009f*circle)*mix;
+                    pose.hip+=1.5f*circle*mix;
+                    break;
                 case 52: case 54: case 59:
                     // A sleeve check, frame or level change starts with one hand.
                     float reach=Ramp(-.5f,.82f,circle);
@@ -569,7 +577,10 @@ namespace Gladiators {
             if(action.technique!=null){
                 CommandTransfer(ref pose,action.technique,u,room,sign,preparing);
             }
-            if(action.ranged)return;
+            if(action.ranged){
+                if(action.technique!=null)StrokeArc(ref pose,action.technique,u,room,sign,preparing,action.linkBeat);
+                return;
+            }
             int pass=(strokePass+beat)%3;
             CarryStroke(ref pose,slot,pass,u,peak,room,sign,preparing);
             var key=preparing?arc.entry:arc.exit;
@@ -670,6 +681,7 @@ namespace Gladiators {
             pose.offElbow+=new Vector3(free.x*.54f,free.y*.49f,free.z*1.35f)*lead;
             pose.weapon+=hand*follow;
             pose.guard+=free*lead;
+            if(action.technique!=null)StrokeArc(ref pose,action.technique,u,room,sign,preparing,action.linkBeat);
         }
     }
 }

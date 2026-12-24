@@ -17,6 +17,10 @@ namespace Gladiators
             Resources.UnloadAsset(file);
             return tex;
         }
+        // The material and selector use a single atlas and mip chain.
+        internal static Texture2D LikenessSource {
+            get { if(!icons)icons=Art("CourtPortraits");return icons; }
+        }
         static void CourtArt(){
             if(!icons)icons=Art("CourtPortraits");
             if(!laurels)laurels=Art("Laurels");

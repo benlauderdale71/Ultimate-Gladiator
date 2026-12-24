@@ -72,6 +72,7 @@ namespace Gladiators {
             if(request=="gpu"){yield return RenderStudy();yield break;}
             if(request=="frames"){reviewing=true;try{yield return FrameTest();}finally{reviewing=false;}yield break;}
             if(request=="commands"){yield return ReviewCommands();yield break;}
+            if(request=="sumocombos"){yield return ReviewSumoCombos();yield break;}
             reviewing=true;
             string folder="Logs/Posture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss");
             Directory.CreateDirectory(folder);
@@ -94,10 +95,11 @@ namespace Gladiators {
             bool fall=request.StartsWith("fall:",StringComparison.Ordinal);
             bool metrics=request.StartsWith("test:",StringComparison.Ordinal);
             bool layers=request.StartsWith("layers:",StringComparison.Ordinal);
-            bool faces=layers||request.StartsWith("face:",StringComparison.Ordinal);
+            bool proof=request.StartsWith("proof:",StringComparison.Ordinal);
+            bool faces=proof||layers||request.StartsWith("face:",StringComparison.Ordinal);
             bool movie=strikes||kicks||fall||metrics||request.StartsWith("walk:",StringComparison.Ordinal);
             if(fall)camera.orthographicSize=1.59f;
-            if(faces){camera.orthographicSize=.35f;request=request.Substring(layers?7:5);}
+            if(faces){camera.orthographicSize=.35f;request=request.Substring(layers?7:proof?6:5);}
             if(strikes||kicks)camera.orthographicSize=1.285f;
             if(movie)request=request.Substring(strikes?6:5);
             bool quick=request=="quick"||request.StartsWith("quick:",StringComparison.Ordinal);
@@ -256,6 +258,13 @@ namespace Gladiators {
                                             File.WriteAllBytes(Path.Combine(folder,$"{n:D3}-{suffix}.jpg"),photo.EncodeToJPG(94));
                                         }
                                         Photograph((i+1).ToString("D2"));
+                                        if(proof){
+                                            camera.orthographicSize=1.18f;
+                                            camera.transform.rotation=Quaternion.Euler(1.5f,-44f,0);
+                                            camera.transform.position=v.root.position+Vector3.up*.99f-camera.transform.forward*4;
+                                            Photograph("Full");
+                                            camera.orthographicSize=.35f;
+                                        }
                                         // The inspection stage owns this copy of the material.
                                         // Keep the exact pose for each pass at full resolution.
                                         if(layers&&v.ReviewSurface!=null){

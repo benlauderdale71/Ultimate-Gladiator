@@ -176,7 +176,7 @@ namespace Gladiators
                 PlayPartner(actor,age,dt);
                 PlanFilmSteps(actor,age,dt);
             }else {partner=default;steps=default;pressureSide=pressureRate=0;}
-            linkStartup=actor.attack!=null&&actor.attack.Chain>1?actor.attack.hit:0;
+            linkStartup=actor.attack?.BlendStartup??0;
             linkAge=age;
             FollowBody(actor,age,dt);
             TraceStroke(actor,age,dt);

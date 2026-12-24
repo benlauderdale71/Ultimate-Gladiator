@@ -96,7 +96,8 @@ namespace Gladiators {
                 player=book.slots[48];cpu=book.slots[16];
                 if(arena!=1){arena=1;LoadArena();}
                 Choose();guideOpen=false;LightRig();Present(Tick);
-                guideOpen=true;guideSlot=5;yield return Photo("Moves");guideSlot=50;yield return Photo("Links");guideSlot=0;guideOpen=false;
+                showCombinations=false;guideOpen=true;guideSlot=5;yield return Photo("Moves");guideSlot=50;yield return Photo("Links");guideSlot=0;
+                showCombinations=true;yield return Photo("Combinations");showCombinations=false;guideOpen=false;
                 for(int roundIndex=0;roundIndex<2;roundIndex++){
                     StartMatch(false,roundIndex==0);
                     intro=0;duel.left.x=-.56f;duel.right.x=.56f;
@@ -149,7 +150,7 @@ namespace Gladiators {
                 fx.muted=muted;Application.runInBackground=background;gore=detail;
                 player=oldPlayer;cpu=oldCpu;
                 if(arena!=oldArena){arena=oldArena;LoadArena();}
-                guideOpen=false;Choose();reviewing=verifying=false;
+                guideOpen=showCombinations=false;Choose();reviewing=verifying=false;
             }
             Debug.Log("Posture complete command review folder="+folder);
         }

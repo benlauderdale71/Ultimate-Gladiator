@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace UnityEngine
 {
-    enum KeyCode { None, L, F1, Return, KeypadEnter, Escape, PageUp, PageDown, UpArrow, DownArrow,
+    enum KeyCode { None, Tab, L, F1, Return, KeypadEnter, Escape, PageUp, PageDown, UpArrow, DownArrow,
         LeftArrow, RightArrow, Home, End }
     struct Color {}
     enum TextAnchor { MiddleLeft, MiddleCenter, MiddleRight }
@@ -29,6 +29,16 @@ namespace Gladiators
         static void Type(string label,params object[] format)=>text.Add(label);
         static void Zone(float x,float y,float w,float h,KeyCode key,int id){
             if(x<0||x+w>width||y<0||y+h>height||!rows.Add(-100-id))throw new Exception("Invalid row region");
+        }
+        internal static void CheckSeries(BattleArena menu,Fighter f){
+            text.Clear();rows.Clear();ctx=menu;
+            MoveGuide(f,true,false);
+            if(rows.Count!=3)throw new Exception("Missing combination rows");
+            for(int i=0;i<3;i++){
+                var line=CombatBook.Combination(f,i);
+                if(!rows.Contains(CombatBook.Count+i)||!text.Contains(line.input))throw new Exception("Missing series input");
+                for(int j=0;j<3;j++)if(!text.Contains(line.At(j).name))throw new Exception("Missing series stroke");
+            }
         }
         internal static void CheckPage(BattleArena menu,Fighter f,int page){
             text.Clear();rows.Clear();ctx=menu;
@@ -108,6 +118,29 @@ namespace Gladiators
                 Tap(KeyCode.F1);SelectTechnique(s);Tap(KeyCode.KeypadEnter);
                 duel.Step(default,default);
                 Require(!paused&&!guideOpen&&duel.left.attack?.technique==CombatBook.Get(f,s),"Practice "+f.number+"/"+s);
+            }
+            for(int i=0;i<3;i++){
+                var series=CombatBook.Combination(f,i);
+                armory=practice=false;duel=null;
+                Tap(KeyCode.L);Tap(KeyCode.Tab);
+                Require(showCombinations,"Tab view");
+                ArenaHud.CheckSeries(this,f);
+                SelectTechnique(CombatBook.Count+i);Tap(KeyCode.Return);
+                Require(armory&&demoSeries==series&&demoSlot==series.first.slot,"Combo preview start");
+                for(int j=1;j<3;j++){
+                    PreviewSeries(series,j,.3f);
+                    var clip=demonstrator.attack;
+                    Require(clip.PreviousClip==series.clips[j-1]&&clip.BlendStartup==clip.hit,"Solo linked blend");
+                    Require(demoAge==.3f&&demonstrator.attack.technique==series.At(j)&&demonstrator.attack.linkBeat==j,"Combo clip");
+                }
+                ReplayMove();Require(demoSeries==series&&demoSlot==series.first.slot&&demoStep==0,"Combo repeat");
+                Require(demonstrator.attack.BlendStartup==0,"Preview repeated with a stale link");
+                armory=false;practice=true;
+                duel=new Duel(f,rival,1){training=true};
+                duel.left.x=-.5f;duel.right.x=.5f;
+                Tap(KeyCode.F1);Tap(KeyCode.Tab);SelectTechnique(CombatBook.Count+i);Tap(KeyCode.KeypadEnter);
+                for(int j=0;j<150;j++)duel.Step(default,default);
+                Require(duel.left.LastMove==series.last.slot&&duel.left.buttons.Count==0,"Combo practice "+f.number+" "+series.input);
             }
         }
     }

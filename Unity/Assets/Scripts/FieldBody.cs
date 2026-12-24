@@ -269,7 +269,7 @@ namespace Gladiators {
                 switch(id){
                     case 49:return lead?new Vector3(.334f,.006f+.023f*bob,-.046f):new Vector3(.216f,-.164f+.023f*sway,-.009f);
                     case 50:return lead?new Vector3(.253f,.107f+.026f*bob,-.049f):new Vector3(.194f,.114f,.012f);
-                    case 51:return lead?new Vector3(.362f,-.111f+.024f*bob,-.079f):new Vector3(.373f,-.118f,-.082f);
+                    case 51:return lead?new Vector3(.362f,-.111f+.024f*bob,-.079f):new Vector3(.331f,-.123f-.018f*bob,.068f);
                     case 52:return lead?new Vector3(.345f,-.052f,-.04f):new Vector3(.263f,-.099f+.04f*bob,.043f);
                     case 53:return lead?new Vector3(.312f,.015f+.011f*bob,-.031f):new Vector3(.119f,-.235f,.021f);
                     case 54:return lead?new Vector3(.34f,-.135f+.04f*bob,-.04f):new Vector3(.265f,-.16f+.026f*sway,.029f);
@@ -405,7 +405,7 @@ namespace Gladiators {
                         triangles[i]=r.ReadUInt16();triangles[i+2]=r.ReadUInt16();triangles[i+1]=r.ReadUInt16();
                     }
                     if(identity==51||identity==56)triangles=CleanShells(triangles);
-                    if(identity==51)FitWrap();
+                    if(identity==51){FitRikishi(triangles);FitWrap();}
                     if(identity==56)ShapeCuffs();
                     for(int i=0;i<count;i++){
                         var p=source[i];float x=Mathf.Abs(p.x);
@@ -861,7 +861,11 @@ namespace Gladiators {
                 // Keep the shield's straps and socket on the off arm.
                 bool bare=v.fighter.unarmed||v.lostWeapon&&!(lead&&v.gear.HasShield);
                 var reach=Guard(identity,lead,v.stanceTime*(identity==55?3.65f:1.62f+.07f*(identity-49))+.73f*side);
-                if(v.clip>=4&&v.clip<=8||v.clip==12||v.clip==13){
+                // A command already owns both hands, including the checking
+                // arm. A second generic extension in the donor's timing can
+                // make that arm punch on the way to a grip or a foot check.
+                bool routed=bare&&v.currentMove!=null&&v.currentMove.impact!=ImpactKind.Disarm&&v.clip!=11;
+                if(!routed&&(v.clip>=4&&v.clip<=8||v.clip==12||v.clip==13)){
                     int hit=v.clip==7?v.fighter.distance.hit:v.clip>=4&&v.clip<=6?v.fighter.normals.Get("asd"[v.clip-4]).hit:0;
                     float contact=hit>0?Mathf.Clamp((float)hit/v.Ticks(v.clip),.19f,.73f):.42f;
                     float t=v.lastPhase;
@@ -874,7 +878,7 @@ namespace Gladiators {
                         pulse=Mathf.Max(pulse,.87f*Ramp(.44f,.65f,t)*Ramp(.94f,.685f,t));
                     }
                     if(bare)reach=Vector3.Lerp(reach,Strike(v.clip,lead,t,contact,extension,reach),pulse);
-                }else if(v.clip==2)reach=new Vector3(.18f,.172f,-.105f*sign);
+                }else if(!routed&&v.clip==2)reach=new Vector3(.18f,.172f,-.105f*sign);
                 if(driveLeg>.001f){
                     bool knee=identity==50||identity==60;
                     // Balance against the kick, or keep both gloves protecting the head.
@@ -889,7 +893,8 @@ namespace Gladiators {
                     float spare=Ramp(.52f,.25f,reach.magnitude);
                     reach+=Vector3.ClampMagnitude(residual,.056f)*spare;
                     reach+=new Vector3(lead?.087f:-.018f,.049f*Mathf.Sign(v.filmFeint),.016f*sign)*Mathf.Abs(v.filmFeint)*spare;
-                    if(v.filmOpponent!=null)reach=Vector3.Lerp(v.EmptyHand(reach,shoulder,lead),reach,driveLeg);
+                    if(v.filmOpponent!=null&&(!routed||v.filmStrike==null))
+                        reach=Vector3.Lerp(v.EmptyHand(reach,shoulder,lead),reach,driveLeg);
                     if(identity==55){
                         float sideBeat=(lead?1:-1)*Mathf.Sin(v.GuardClock);
                         reach+=v.standing*new Vector3(.036f*sideBeat,.088f*sideBeat,.025f*Mathf.Cos(v.GuardClock));
@@ -931,7 +936,11 @@ namespace Gladiators {
                 }
                 Vector3 target=shoulder+span.normalized*length;
                 if(armed)target=center-(center-shoulder).normalized*pivotOffset.magnitude;
+                float crowded=0;
                 if(!armed&&drop<.99f){
+                    // Apply after the wrist's motion filter. Otherwise a fast
+                    // entry can carry last frame's extension past the torso.
+                    crowded=v.CheckPalm(ref target,shoulder,sign,drop);
                     // A chambered wrist is expressed relative to its shoulder.
                     // Turning the chest can put that shoulder behind the ribs.
                     // Route the wrist around the dressed rib cage, before
@@ -955,6 +964,8 @@ namespace Gladiators {
                 var palmAlign=handFrame[side];
                 var lowerQ=q;var palm=q;
                 float roll=handRoll[side];
+                float press=bare?v.PressHand(v.currentMove,lead)*(1-drop):0;
+                float grip=bare?v.TieHand(v.currentMove,lead)*(1-drop):0;
                 // Solve wrist and elbow together. Rolling the palm around a shaft
                 // also translates the wrist. Iterate that offset in the current pose.
                 for(int iteration=0;iteration<(armed?10:1);iteration++){
@@ -969,9 +980,17 @@ namespace Gladiators {
                         along=Mathf.Lerp(along,length*upper/(upper+lower),extend);
                         bend=Mathf.Lerp(bend,.029f,extend);
                     }
-                    var pole=Vector3.ProjectOnPlane(new Vector3(-.31f,-1,(identity==51?1.15f:.54f)*sign),dir).normalized;
-                    if(v.filmOpponent!=null&&v.dynamicPose&&(bare||!v.gear.RifleActive)&&pole.sqrMagnitude>.1f)
+                    float outside=(identity==51?1.15f:.54f)+.44f*crowded;
+                    var pole=Vector3.ProjectOnPlane(new Vector3(-.31f-.35f*crowded,-1,outside*sign),dir).normalized;
+                    if((v.filmOpponent!=null||bare&&v.currentMove!=null)&&v.dynamicPose&&(bare||!v.gear.RifleActive)&&pole.sqrMagnitude>.1f)
                         pole=BendDirection(pole,dir,(lead?v.take.offElbow:v.take.elbow)*(.71f*(1-drop)));
+                    if(identity==51&&bare&&v.currentMove!=null&&bend>.006f){
+                        // Roll the elbow out on a committed drive. Keep both
+                        // bone lengths fixed and the wrist on its contact.
+                        var flank=Vector3.ProjectOnPlane(new Vector3(-.18f,-.27f,sign),dir);
+                        if(flank.sqrMagnitude>.03f)
+                            pole=Vector3.Slerp(pole,flank.normalized,.8f*v.moveLoad*(1-drop));
+                    }
                     if(shaft&&bend>.005f){
                         // Swivel around the shoulder-wrist axis, preserving bone
                         // lengths. Move out of the butt's path before flexing the wrist.
@@ -986,6 +1005,8 @@ namespace Gladiators {
                     var thumb=carry*Vector3.up;
                     var natural=Quaternion.LookRotation(-thumb,Vector3.Cross(-thumb,sign*fore));
                     float pronation=identity==51?22:identity==58||identity==60||identity==56?47:lead?29:24;
+                    pronation=Mathf.Lerp(pronation,73,press);
+                    pronation=Mathf.Lerp(pronation,lead?8:33,grip);
                     float angle=-sign*pronation;
                     if(shaft){
                         var handAxis=handle.axis;
@@ -1005,6 +1026,11 @@ namespace Gladiators {
                     roll=!warm||dt>.28f?angle:Mathf.MoveTowards(handRoll[side],angle,dt*560);
                     lowerQ=Quaternion.AngleAxis(roll,fore)*natural;
                     palm=lowerQ*palmAlign;
+                    if(press>0){
+                        // Extend the heel of the palm without breaking the
+                        // forearm-to-wrist angle or rotating a weapon socket.
+                        palm=Quaternion.AngleAxis(8*press,Vector3.Cross(fore,thumb))*palm;
+                    }
                     if(shaft){
                         var knuckles=palm*bendAxis;
                         var axis=Vector3.Dot(knuckles,handle.axis)<0?-handle.axis:handle.axis;
@@ -1056,6 +1082,11 @@ namespace Gladiators {
                     Ramp(.015f,.28f,v.lastPhase)*Ramp(.96f,.61f,v.lastPhase):.16f;
                 if(bare&&v.currentMove?.impact==ImpactKind.Disarm)
                     closing=.08f+.71f*Ramp(lead?.7f:.8f,1.04f,v.moveTime)*Ramp(1.5f,1.17f,v.moveTime);
+                if(bare&&identity!=50){
+                    if(press>0)closing*=1-press;
+                    if(v.currentMove!=null&&v.HandTie(v.currentMove))
+                        closing=Mathf.Lerp(closing,.055f+.73f*grip,v.moveLoad);
+                }
                 closure[side]=!warm||dt>.28f?closing:Mathf.Lerp(closure[side],closing,1-Mathf.Exp(-dt*36));
                 for(int finger=hand+1;finger+2<fingerEnd[side];finger+=3){
                     var parent=transform[hand];
@@ -1066,6 +1097,12 @@ namespace Gladiators {
                         int digit=(finger-hand-1)/3;
                         float curl=Mathf.Lerp((lead?9:14)+4*k+digit, (k==0?(shaft?64:76):k==1?88:56)+digit*1.3f,closure[side]);
                         if(thumbJoint)curl=Mathf.Lerp(5,k==0?36:k==1?25:22,closure[side]);
+                        if(press>0&&identity!=50){
+                            // The fingers open before the heel makes contact.
+                            // Keep a small individual curl in the distal joints.
+                            float open=thumbJoint?7:k==0?-13+digit*2:k==1?3+digit:6;
+                            curl=Mathf.Lerp(curl,open,press);
+                        }
                         if(shaft&&!thumbJoint){
                             // Short digits turn earlier. The axis of each actual
                             // phalanx, including splayed digits, sets the contact.
@@ -1257,7 +1294,7 @@ namespace Gladiators {
                     // height is already carried by the fighter root.
                     pelvis.y=Mathf.Lerp(pelvis.y,bind[hips].y-.045f,Ramp(.003f,.52f,driveLeg));
                 }
-                if(empty&&v.clip>=4&&v.clip<=7){
+                if(empty&&v.clip>=4&&v.clip<=7&&(identity!=51||v.currentMove==null)){
                     int beat=v.clip==7?v.fighter.distance.hit:v.fighter.normals.Get("asd"[v.clip-4]).hit;
                     float contact=Mathf.Clamp((float)beat/v.Ticks(v.clip),.19f,.73f);
                     float hit=Ramp(.04f,contact,v.lastPhase)*Ramp(Mathf.Min(.97f,contact+.45f),contact+.03f,v.lastPhase);
@@ -1323,6 +1360,8 @@ namespace Gladiators {
                     pelvis.y=fitted;
                     rise*=1-rest;
                 }
+                if(identity==51&&v.currentMove!=null&&v.clip!=11)
+                    v.WrestlingPosture(v.currentMove,ref pelvis,ref q,up);
                 var body=Place(bind[hips],pelvis,q);
                 for(int i=0;i<transform.Length;i++)transform[i]=body;
                 // The expansion models used a rigid chest-to-hip transform,

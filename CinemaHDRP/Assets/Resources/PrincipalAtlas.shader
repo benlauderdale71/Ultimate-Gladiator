@@ -332,25 +332,31 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                smoothness+=chain*(.216*wire-.11);
                if(_Identity==51){
                    // Match FieldPortrait's training cut and FitWrap's waist turn.
-                   // Empty chart texels must retain the original indigo padding.
+                   // Invalid texels outside the padded body keep the source pigment.
                    float validFit=smoothstep(.32,.48,sampled.w);
                    float x=abs(sampled.x),y=sampled.y;
                    float hem=.497+.027*cos(15*x);
                    float cuff=x-.389+.086*(y-1.17)-.076*(1-smoothstep(1.09,1.24,y));
                    float onArm=smoothstep(.68,.93,y)*smoothstep(.19,.31,x);
-                   float cut=max(hem-y,cuff-.65*(1-onArm));
+                   float cut=max(hem-y,max(cuff-.65*(1-onArm),.099*(zone.w-.58)-max(0,.91-y)));
                    float openLimb=smoothstep(-.003,.002,cut);
                    float seam=max(1-smoothstep(.012,.057,abs(y-.108)),
                        smoothstep(.54,.68,x)*(1-smoothstep(.723,.806,x)));
                    float skinZone=validFit*openLimb*(1-smoothstep(.015,.093,rgb.r-rgb.b)*(1-.82*seam));
                    float lightFit=.89+.28*saturate(5*rgb.g)+.075*ridge;
-                   pigment=lerp(pigment,float3(.487,.253,.166)*lerp(lightFit,1,seam)*(1+.051*grain),skinZone);
+                   pigment=lerp(pigment,float3(.307,.141,.088)*lerp(lightFit,1,seam)*(1+.051*grain),skinZone);
                    float panel=validFit*(1-openLimb)*(1-saturate(zone.x+zone.y))*(1-smoothstep(1.375,1.462,y));
                    float3 indigo=lerp(float3(.011,.016,.036),float3(.026,.048,.101),smoothstep(.82,.89,y));
                    float welt=1-smoothstep(.001,.004,abs(cut+.014));
                    welt+=.68*(1-smoothstep(.001,.0035,abs(cut+.021)));
-                   float3 kitDye=lerp(indigo,float3(.45,.306,.155),saturate(.78*welt));
+                   float3 kitDye=lerp(indigo,float3(.45,.306,.155),saturate(.78*welt)*(1-smoothstep(.57,.69,y)));
                    pigment=lerp(pigment,kitDye*lightFit*(1+.22*grain+.18*broad+.81*yarn.b),panel);
+                   float border;
+                   float3 bib=pigment;
+                   float neckSkin=rikishiBib(sampled.xyz,zone.w,grain,ridge,.001,bib,border);
+                   pigment=lerp(pigment,bib,validFit);
+                   tissue=max(tissue,neckSkin*validFit);
+                   slope.y+=.086*border*validFit;
                    float edge=y-.106*x+.015*cos(10*x);
                    float band=smoothstep(.638,.649,edge)*(1-smoothstep(.783,.793,edge));
                    float apron=(1-smoothstep(.058,.078,x))*smoothstep(.53,.589,y)*
@@ -375,6 +381,7 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float fiberMask=(1-saturate(protection+hair+metal))*step(.32,sampled.w);
             float garmentRough=1-smoothness;
             tailoredFinish(sampled.xyz,chartPixel,fiberMask,metal,protection,pigment,garmentRough,stitchSlope);
+            portraitSurface(sampled.xyz,p,chartPixel,tissue,aperture,metal,fiberMask,hair,0,pigment,garmentRough,stitchSlope);
             slope+=stitchSlope;
             smoothness=1-garmentRough;
          }else if(_Part<1.5){
@@ -533,6 +540,36 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
          if(_Mode<1.5)return float4(saturate(metal),occlusion,0,saturate(smoothness));
          slope*=rsqrt(max(1,dot(slope,slope)*1.25));
          return float4(.5+.5*slope,.5+.5*sqrt(saturate(1-dot(slope,slope))),1);
+      }
+      ENDCG
+    }
+    // Extend only the unoccupied UV border before shading. Otherwise a
+    // bilinear lookup mixes the rest position with (0,0,0) along every
+    // island, creating a false garment edge or shadow on bare skin.
+    Pass {
+      CGPROGRAM
+      #pragma editor_sync_compilation
+      #pragma vertex vert_img
+      #pragma fragment padChart
+      #pragma target 4.5
+      #include "UnityCG.cginc"
+      sampler2D _MainTex,_Textile;
+      float4 _MainTex_TexelSize;
+      float _PadRegions;
+      float4 padChart(v2f_img i):SV_Target{
+          float2 uv=i.uv,delta=abs(_MainTex_TexelSize.xy);
+          float4 here=tex2Dlod(_MainTex,float4(uv,0,0));
+          if(here.w>.3)return _PadRegions>.5?tex2Dlod(_Textile,float4(uv,0,0)):here;
+          const float2 offsets[8]={float2(1,0),float2(0,1),float2(-1,0),float2(0,-1),
+              float2(1,1),float2(1,-1),float2(-1,1),float2(-1,-1)};
+          [loop] for(int r=1;r<=5;r++){
+              [unroll] for(int j=0;j<8;j++){
+                  float2 at=clamp(uv+delta*r*offsets[j],delta*.5,1-delta*.5);
+                  float4 donor=tex2Dlod(_MainTex,float4(at,0,0));
+                  if(donor.w>.3)return _PadRegions>.5?tex2Dlod(_Textile,float4(at,0,0)):donor;
+              }
+          }
+          return 0;
       }
       ENDCG
     }

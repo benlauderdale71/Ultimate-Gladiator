@@ -15,6 +15,7 @@ namespace Gladiators {
         [MethodImpl(MethodImplOptions.NoInlining)]
         static void Run(string output,bool baseline){
             FighterView.CheckCommandMotion(output,baseline);
+            FighterView.CheckGestures(baseline);
         }
     }
     // Isolate the command-driven control points before live IK and cloth.

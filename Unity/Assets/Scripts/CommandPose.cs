@@ -3,10 +3,24 @@ namespace Gladiators {
     internal sealed partial class FighterView {
         internal CombatMove currentMove;
         internal bool lostWeapon;
+        float palmDistance;
+        int palmPartner;
+        internal void SetPalmDistance(float distance,int rival){
+            palmDistance=distance;
+            palmPartner=rival;
+        }
         internal void SetCommand(Combatant actor,float age){
+            // Arcade supplies the rendered spacing after its screen projection.
+            // In film the opposing surface is measured in world coordinates.
+            if(filmOpponent!=null&&opponent!=null&&opponent.valid){
+                var local=root.InverseTransformPoint(opponent.origin+opponentStep);
+                SetPalmDistance(local.x,filmOpponent.fighter.number);
+            }
             lostWeapon=actor!=null&&actor.disarmed;
             var a=actor!=null&&actor.hp>0?actor.attack:null;
             currentMove=a?.technique;
+            linkBeat=a?.linkBeat??0;
+            enteredHold=a?.connected==true;
             moveTime=currentMove==null?0:Mathf.Clamp(age<=a.hit?age/Mathf.Max(1,a.hit):
                 1+(age-a.hit)/Mathf.Max(1,a.total-a.hit),0,2);
             moveLoad=currentMove?.lower==true?LegLoad(LegProgress(moveTime)):Bell(moveTime,.035f,.76f,1.14f,1.94f);
@@ -26,8 +40,9 @@ namespace Gladiators {
             Vector3 grip=(hand*pose[bones+(lead?0:1)]).GetColumn(3);
             float length=Vector3.Distance(bindPoints[arm],bindPoints[arm+1])+Vector3.Distance(bindPoints[arm+1],bindPoints[arm+2]);
             Vector3 cover=new Vector3(lead?.293f:.195f,lead?.074f:.107f,lead?-.064f:.042f);
-            var reach=filmOpponent==null?cover:EmptyHand(cover,shoulder,lead);
-            if(currentMove?.lower==true)reach=cover;
+            bool routed=currentMove!=null&&currentMove.impact!=ImpactKind.Disarm;
+            var reach=filmOpponent==null||routed?cover:EmptyHand(cover,shoulder,lead);
+            if(routed)reach=BareDelivery(currentMove,lead,shoulder,length-.012f,reach);
             var desired=shoulder+Vector3.ClampMagnitude(reach,length-.012f);
             hand=Matrix4x4.Translate(Vector3.ClampMagnitude(desired-grip,.48f))*hand;
         }
@@ -158,40 +173,35 @@ namespace Gladiators {
                 }
                 float w=owner.moveLoad;
                 owner.StrikeLeg(origin,sign,legLength[side]+shinLength[side],out var k,out var a,out var toe);
+                if(identity==51)owner.WrestlingStep(origin,sign,legLength[side]+shinLength[side],
+                    bind[leg[side]+2].y,ref k,ref a,ref toe);
                 hinge=Vector3.Lerp(hinge,k,w);target=Vector3.Lerp(target,a,w);
                 facingFoot=Quaternion.Slerp(facingFoot,Quaternion.FromToRotation(toeLine[side],toe),w);
             }
             partial void CommandHand(FighterView owner,int side,Vector3 shoulder,float reachLimit,ref Vector3 reach){
                 var m=owner.currentMove;
+                if(m.impact!=ImpactKind.Disarm){
+                    reach=owner.BareDelivery(m,side==1,shoulder,reachLimit,reach);
+                    return;
+                }
+                // Preserve the two measured release points on either side of
+                // the handle. The checking hand arrives first.
                 float sign=side==0?-1:1,t=owner.moveTime;
-                bool take=ControlStroke(m);
-                bool drive=!m.lower&&(take||side==(m.pose==4?1:0));
                 float extension=Bell(t,.34f,.989f,1.08f,1.69f);
                 Vector3 cover=new Vector3(.22f,.014f+sign*.046f,-.036f*sign);
-                float height=m.line==1?.127f:m.line==3?-.327f:-.131f;
-                float swing=Mathf.Lerp(.134f,-.132f,Mathf.InverseLerp(.56f,1.26f,t));
-                float turn=m.yaw*.004f+sign*(take?-.073f:swing);
-                Vector3 palm=new Vector3(reachLimit,height+.004f*m.pitch,turn+m.side*.0009f);
-                if(drive&&owner.filmOpponent!=null&&owner.insideWeight>0){
+                Vector3 palm=new Vector3(reachLimit,-.131f+.004f*m.pitch,m.yaw*.004f-sign*.073f+m.side*.0009f);
+                if(owner.filmOpponent!=null&&owner.insideWeight>0){
                     var contact=owner.insideMark-shoulder;
-                    contact.x-=.042f;
-                    if(m.impact==ImpactKind.Disarm){
-                        // Hands converge on opposite sides of the handle.
-                        // The checking palm arrives ahead of the pulling hand.
-                        float close=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,side==1?.82f:.98f,t));
-                        float roll=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.01f,1.27f,t));
-                        contact.x-=.028f+.063f*(1-close);
-                        contact.y+=sign*.032f-.082f*roll;
-                        contact.z+=sign*(.121f-.069f*close)+.052f*roll;
-                    }else if(take){
-                        contact.z+=sign*.115f;
-                        contact.y+=side==1?.062f:-.044f;
-                    }
+                    float close=Ramp(.37f,side==1?.82f:.98f,t);
+                    float roll=Ramp(1.01f,1.27f,t);
+                    contact.x-=.070f+.063f*(1-close);
+                    contact.y+=sign*.032f-.082f*roll;
+                    contact.z+=sign*(.121f-.069f*close)+.052f*roll;
                     palm=Vector3.Lerp(palm,contact,owner.insideWeight*.92f);
                 }
-                if(take)palm.x-=.24f*Bell(t,1,1.35f,1.42f,1.88f);
-                var goal=Vector3.Lerp(cover,Vector3.ClampMagnitude(palm,reachLimit),drive?extension:0);
-                reach=Vector3.Lerp(reach,goal,owner.moveLoad*(take?.96f:drive?.82f:.62f));
+                palm.x-=.24f*Bell(t,1,1.35f,1.42f,1.88f);
+                var goal=Vector3.Lerp(cover,Vector3.ClampMagnitude(palm,reachLimit),extension);
+                reach=Vector3.Lerp(reach,goal,owner.moveLoad*.96f);
             }
         }
     }

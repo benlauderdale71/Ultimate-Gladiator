@@ -251,8 +251,14 @@ namespace Gladiators
             }
             Stream();
             UpdateExpression(dt);
-            float blink=Mathf.Repeat(time*60+73*fighter.Rig+53,173+(fighter.Rig*23)%96);
-            eyelids=Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,3.8f,blink)*(1-Ramp(4.3f,10.4f,blink)));
+            // A short close and a slower release. The two intervals differ so
+            // actors sharing a motion rig do not blink at the same time.
+            int identity=fighter.number;
+            int gap=155+(identity*47)%118, second=128+(identity*29)%121;
+            float blink=Mathf.Repeat(time*60+73*identity+53,gap+second);
+            if(blink>=gap)blink-=gap;
+            float close=3.15f+.14f*(identity%8);
+            eyelids=Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,close,blink)*(1-Ramp(close+.65f,close+6.8f,blink)));
             skin.SetFloat("_Blink",eyelids);
             skin.SetFloat("_Blood",blood);skin.SetFloat("_Integrity",integrity);
             skin.SetFloat("_Effort",effort);
