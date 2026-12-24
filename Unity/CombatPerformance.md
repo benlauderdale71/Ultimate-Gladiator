@@ -35,3 +35,50 @@ Run the PowerShell checks under `work/unity/tests` from the repository root. The
 Run `./work/unity/tests/MeasurePlayer.ps1` in PowerShell. It tests two matchups in the installed preview. It saves logs, timing data and six rendered frames under `Unity/Logs/FrameTest-*`. The optional `-Require60` check fails if any sampled interval exceeds 16.67 ms. The optional `-Api D3D11` and `-Api D3D12` arguments allow controlled comparisons.
 
 Each result uses 240 timed frames after loading full textures and warming up the camera. The input tape advances one combat tick per render. The standalone test forces the camera to render and resolve into a texture even when the window is hidden, then reads a proof image outside the timing interval. The test disables display synchronization. It measures rendered throughput without monitor presentation or interactive UI load. Full-screen play, longer fights, more complex sets and other software using the GPU can change the result. A 60 fps average can include frames that take longer than 16.67 ms.
+
+### Packaged player sample, 23 December 2026
+
+Core i9-9900K and GeForce GTX 1080 Ti, standalone Windows x64, Direct3D 12. Both opponents face the Samurai. The six cases use full maps and 4× MSAA. Late frames exceed 16.67 ms. These samples do not establish a sustained minimum.
+
+| Opponent | Mode | Render size | Average FPS | Median ms | 95th percentile ms | Worst ms | Late / 240 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Viking | Arcade | 1920 × 1080 | 61.93 | 15.41 | 20.08 | 28.90 | 65 |
+| Viking | Simulation | 1920 × 1080 | 57.38 | 16.13 | 25.07 | 42.17 | 86 |
+| Viking | Simulation | 3840 × 2160 | 40.93 | 24.48 | 26.40 | 36.87 | 238 |
+| Shaolin Monk | Arcade | 1920 × 1080 | 72.38 | 13.54 | 15.77 | 20.45 | 5 |
+| Shaolin Monk | Simulation | 1920 × 1080 | 71.02 | 13.58 | 17.85 | 21.66 | 19 |
+| Shaolin Monk | Simulation | 3840 × 2160 | 65.51 | 15.08 | 19.20 | 58.77 | 35 |
+
+### Jade Gate recording checks
+
+The silent H.264 captures are 3840 × 2160 at 60 frames per second. The disarm excerpt has 475 frames. The 4,409-frame Viking vs Samurai fight uses cast 13,17,7139. The Samurai wins after 71 exchanges. The 28 saved stills yielded two cyan detector flags on the teal roof at the upper right in frames 180 and 192. Neither region covered a fighter. The detector remains sensitive enough to flag these small blocks.
+
+The full take predates the last swept-path correction below. The hilt, middle and tip check reported 8,158 traces, zero sword-through-shield crossings and 2.0 mm maximum overlap. A separate check of dressed geometry across 4,279 poses found 11.9 mm maximum weapon-to-body overlap, 0.9 mm steel-to-steel, 0.2 mm sword-to-shield and 0.8 mm axe-to-own-shield. Those tests measure individual poses. A check between poses also detected a 416.6 mm residual between opposing weapons. This measures how far a point travelled along the original contact normal past its allowed end position. It does not describe the visible intersection depth in any one image.
+
+The two saved files also passed complete FFmpeg decodes and an automated scan of all 4,884 frames at 640 × 360. No uniform cyan or magenta block measuring at least 16 × 8 pixels at that scale was detected. This check is aimed at blank silhouettes. Small or brief defects may still be visible in live play. To repeat it with FFmpeg on PATH, run `node work/unity/tests/CheckCostumeFrames.cjs MOVIE1.mp4 MOVIE2.mp4`. To check the streams individually, run `pwsh -File CinemaHDRP/Tests/CheckTake.ps1 -Movie MOVIE.mp4 -Silent`.
+
+The Windows player was verified with GameAssembly.dll SHA-256 `9F62B0575BA4571B9CC6598C42CD10A17E31EC495474817D2CEE944A8CAD0D35`. The separate Jade Gate project has an additional solver specific to Viking on the left and Samurai on the right. `CheckJadeSteel.ps1` passed 754 isolated geometry cases. `CheckJade.ps1` finished 400 logic-only seeds and eight exact replays. Neither check substitutes for the full dressed contact replay.
+
+### Final contact replay
+
+The final solver tests candidate arcs about the grip and short wrist rolls against the moving shield, dressed body envelopes and previous weapon positions. Pulling the axe back whenever it passed the rim caused a 45.8 mm own-shield overlap during development. That version was discarded. The extra pass now runs on unresolved opposing contact, body intrusion or an actual own-shield overlap at the current pose.
+
+The full `ReplayTest.once` run with the same cast and seed finished in 2,924 ticks including the end hold. The Viking won this time. Deflections affect contact decisions, so the replay diverges from the saved movie. Comparing maxima across these two fights is useful for diagnosing the solver, but is not a controlled measurement of the same motions.
+
+| Measure | Saved movie | Final replay |
+| --- | ---: | ---: |
+| Weapon traces | 8,158 | 5,188 |
+| Sword crossings through shield | 0 | 0 |
+| Dressed poses tested | 4,279 | 2,796 |
+| Body to body | 0.0 mm | 1.7 mm |
+| Body to shield | 2.0 mm | 2.0 mm |
+| Weapon to body | 11.9 mm | 27.9 mm |
+| Opposing steel | 0.9 mm | 0.7 mm |
+| Sword to shield | 0.2 mm | 0.0 mm |
+| Axe to own shield | 0.8 mm | 0.8 mm |
+| Opposing sweep residual | 416.6 mm | 2.1 mm |
+| Own-shield sweep residual | Untracked | 258.0 mm |
+| Poses with over 20 mm intrusion | 0 | 1 |
+| End hold overlap | 0.0 mm | 0.0 mm |
+
+The strict 5 mm check still flags the weapon-to-body maximum and the own-shield sweep. Near the rim, motion beyond the original contact plane can include travel past the edge. The residual alone cannot distinguish a rim escape from tunnelling. The sampled 0.8 mm result does not establish clearance throughout the swing. A separate trial of short straight wrist translations failed to clear the worst body contact and was removed. No engine warnings were logged for the final replay.

@@ -84,7 +84,7 @@ namespace Gladiators
         float tickBalance, time, after;
         bool paused, running;
 #if UNITY_EDITOR
-        bool compare;
+        bool compare,replayCheck;
         int probeTicks,fallen;
 #endif
         BattleArena actors;
@@ -113,6 +113,10 @@ namespace Gladiators
             if(compare){File.Delete(request);actors.jadeReference=true;}
             string test=Path.Combine(Application.dataPath,"../Logs/Test.once");
             if(File.Exists(test)){File.Delete(test);compare=true;actors.jadeReference=false;}
+            // A regular seeded fight has different movement from the fixed
+            // contact rehearsal. Exercise both using their real tick paths.
+            string replay=Path.Combine(Application.dataPath,"../Logs/ReplayTest.once");
+            if(File.Exists(replay)){File.Delete(replay);compare=replayCheck=true;actors.jadeReference=false;}
 #endif
             ReadCasting();
             actors.Cast(castA,castB);
@@ -139,7 +143,7 @@ namespace Gladiators
             finishFrames=0;warm=18;paused=false;
             actors.ScreenTest(seed,record);
 #if UNITY_EDITOR
-            actors.Match.rehearsal=compare;
+            actors.Match.rehearsal=compare&&!replayCheck;
 #endif
             actors.ShootFrame(0);
             shot=-1;lastExchange=-1;castExchange=0;eventA=eventB=null;
@@ -171,13 +175,14 @@ namespace Gladiators
 #if UNITY_EDITOR
             if(compare){
                 for(int k=0;k<10;k++){
-                    actors.ShootFrame(2);probeTicks+=2;
-                    if(actors.Match.finished)fallen+=2;
+                    int count=replayCheck?1:2;
+                    actors.ShootFrame(count);probeTicks+=count;
+                    if(actors.Match.finished)fallen+=count;
                     if(probeTicks%300==0)Debug.Log($"Jade test {probeTicks} HP {actors.Match.left.hp}/{actors.Match.right.hp} "+actors.ContactSummary());
                     if(fallen<190 && probeTicks<MaxTakeSeconds*60)continue;
                     Debug.Log($"Jade result {probeTicks} winner {actors.Match.winner} traces {actors.traces} shield crossings {actors.crossings} "+actors.ContactSummary());
                     bool baseline=actors.jadeReference;
-                    actors.jadeReference=false;probeTicks=fallen=0;compare=baseline;
+                    actors.jadeReference=false;probeTicks=fallen=0;compare=baseline;replayCheck=false;
                     Begin(seed,false);
                     break;
                 }

@@ -12,7 +12,7 @@ namespace Gladiators
         internal bool jadeReference;
         JadeSteel steel;
         int contactSamples, failures, through, eventCount, postFight;
-        float maxPair, maxBoard, maxWeapons, maxBlade, maxEdge, maxSweep, maxHold, maxStep, maxOwn;
+        float maxPair, maxBoard, maxWeapons, maxBlade, maxEdge, maxSweep, maxHold, maxStep, maxOwn, maxOwnSweep;
         Vector3 plantedOffset;
         internal void ResetContacts(){
             // Recasting can retain one principal. A verified pilot strike
@@ -20,13 +20,14 @@ namespace Gladiators
             left.jadeVerified=right.jadeVerified=false;
             left.jadeTouch=right.jadeTouch=default;
             steel=new JadeSteel();
-            maxPair=maxBoard=maxWeapons=maxBlade=maxEdge=maxSweep=maxHold=maxStep=maxOwn=0;
+            maxPair=maxBoard=maxWeapons=maxBlade=maxEdge=maxSweep=maxHold=maxStep=maxOwn=maxOwnSweep=0;
             contactSamples=failures=through=eventCount=postFight=0;
         }
 
-        float JadeEdgeGap(FilmSurface edge,FilmSurface target,Vector3 offset,bool againstLeft){
+        float JadeEdgeGap(FilmSurface edge,FilmSurface target,Vector3 offset,bool againstLeft,bool trial=false){
             if(!edge.weapon)return 1;
             var a=edge.hilt+offset;var b=edge.mid+offset;var c=edge.tip+offset;
+            if(trial)steel.TrialPoints(!againstLeft,ref a,ref b,ref c);
             float blade=edge.axe?.065f:.026f;
             float gap=target.Trace(a,b,c,edge.axe,false,true).gap;
             gap=Mathf.Min(gap,JadeWeaponBody(againstLeft,a,b,.023f));
@@ -36,6 +37,11 @@ namespace Gladiators
                 gap=Mathf.Min(gap,JadeWeaponBody(againstLeft,p+offset,q+offset,radius));
             }
             return gap;
+        }
+        internal float TrialBodies(bool refresh=false){
+            if(refresh)PrepareBodies();
+            var l=left.surface;var r=right.surface;
+            return Mathf.Min(JadeEdgeGap(l,r,Vector3.zero,false,true),JadeEdgeGap(r,l,Vector3.zero,true,true));
         }
         float Edges(Vector3 delta){
             var l=left.surface;var r=right.surface;
@@ -190,6 +196,7 @@ namespace Gladiators
                 steel.HoldParry(duel,left,right);
                 SeparatePair(true,true);
             }
+            if(steel.KeepSide(duel,left,right,this))SeparatePair(true,true);
             steel.Commit(duel,left,right);
             left.jadeVerified=right.jadeVerified=false;
             if(duel.PendingFilmHit){
@@ -210,6 +217,7 @@ namespace Gladiators
             maxBlade=Mathf.Max(maxBlade,-edge);
             if(!jadeReference){
                 maxOwn=Mathf.Max(maxOwn,-steel.OwnGap);
+                maxOwnSweep=Mathf.Max(maxOwnSweep,steel.OwnResidual);
                 maxWeapons=Mathf.Max(maxWeapons,-steel.SteelGap);
                 maxEdge=Mathf.Max(maxEdge,-steel.ShieldGap);
                 maxSweep=Mathf.Max(maxSweep,steel.SteelResidual,steel.ShieldResidual);
@@ -220,7 +228,7 @@ namespace Gladiators
             if(board<-.03f)through++;
         }
         internal string ContactSummary(){
-            return $"reference={jadeReference} poses={contactSamples} holdPoses={postFight} over20mm={failures} boardOver30mm={through} max mm body={1000*maxPair:F1} bodyShield={1000*maxBoard:F1} weaponBody={1000*maxBlade:F1} steel={1000*maxWeapons:F1} weaponShield={1000*maxEdge:F1} axeOwn={1000*maxOwn:F1} sweep={1000*maxSweep:F1} hold={1000*maxHold:F1} step={1000*maxStep:F1} deflections={eventCount}";
+            return $"reference={jadeReference} poses={contactSamples} holdPoses={postFight} over20mm={failures} boardOver30mm={through} max mm body={1000*maxPair:F1} bodyShield={1000*maxBoard:F1} weaponBody={1000*maxBlade:F1} steel={1000*maxWeapons:F1} weaponShield={1000*maxEdge:F1} axeOwn={1000*maxOwn:F1} sweep={1000*maxSweep:F1} ownSweep={1000*maxOwnSweep:F1} hold={1000*maxHold:F1} step={1000*maxStep:F1} deflections={eventCount}";
         }
     }
 }

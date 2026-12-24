@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference='Stop'
 if($Probe -and $Take){throw 'Choose either a live probe or a specific recording.'}
 $reading=$false
-$start='^Jade: recording 3840 x 2160 at 30 fps to (.+)$'
+$start='^Jade: recording 3840 x 2160 at (?:30|60) fps to (.+)$'
 foreach($line in (Get-Content -LiteralPath $Log)){
     if($Probe){
         # A new run invalidates any earlier result, including one from a
@@ -64,6 +64,7 @@ if($Probe){
 }elseif(!$name -or !$frames){throw 'No completed recording for the requested take.'}
 if(!$finish -or !$metrics){throw 'No decisive result with a final contact report.'}
 $fields=@('body','bodyShield','weaponBody','steel','weaponShield','axeOwn','sweep','hold')
+if($metrics.ContainsKey('ownSweep')){$fields+='ownSweep'}
 foreach($k in $fields+@('poses','over20mm','boardOver30mm','step')){
     if(!$metrics.ContainsKey($k)){throw "Missing $k in contact report"}
 }
@@ -83,6 +84,7 @@ $flagged=@($fields | Where-Object { $metrics[$_] -gt $LimitMm })
     WeaponShieldMm=$metrics.weaponShield
     OwnAxeShieldMm=$metrics.axeOwn
     SweepCorrectionRemainingMm=$metrics.sweep
+    OwnSweepRemainingMm=$metrics.ownSweep
     FinishBodyMm=$metrics.hold
     LargestSingleRootCorrectionMm=$metrics.step
     Over20Mm=$metrics.over20mm

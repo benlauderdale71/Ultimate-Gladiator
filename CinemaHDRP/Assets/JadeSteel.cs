@@ -52,6 +52,7 @@ namespace Gladiators
         internal float ShieldResidual {get;private set;}
         internal int Corrections {get;private set;}
         internal float OwnGap {get;private set;}=1;
+        internal float OwnResidual {get;private set;}
         const float Margin=.002f;
         struct Bar {
             internal Vector3 a,b;
@@ -67,6 +68,7 @@ namespace Gladiators
             internal int count;
             internal Vector3 origin,grip;
             internal Quaternion turn;
+            internal Quaternion Frame=>model.rotation;
             Matrix4x4 model;
             float scale;
             internal void Read(FighterView v,bool axe){
@@ -356,11 +358,11 @@ namespace Gladiators
         // Against his own shield, only the axe arm yields. A player's own
         // rim must never be registered as an opponent's successful parry.
         void OwnShield(ref Constraint best){
-            OwnGap=1;
+            OwnGap=1;OwnResidual=0;
             var board=now.board;
             if(!board.valid)return;
             float shield=ShieldGap,residual=ShieldResidual;
-            ShieldGap=1;
+            ShieldGap=1;ShieldResidual=0;
             var disc=new Bar(Vector3.zero,Vector3.zero,board.thickness);
             for(int i=0;i<now.left.count;i++){
                 var line=board.Local(now.left.bars[i]);
@@ -368,7 +370,7 @@ namespace Gladiators
                     old.board.Local(old.left.bars[i]):line;
                 Trace(disc,disc,start,line,-3,i,true,ref best);
             }
-            OwnGap=ShieldGap;
+            OwnGap=ShieldGap;OwnResidual=ShieldResidual;
             ShieldGap=shield;ShieldResidual=residual;
         }
         Constraint Probe(bool self=true){
@@ -572,9 +574,133 @@ namespace Gladiators
             }
             now.Read(left,right);Probe();
         }
+        internal void TrialPoints(bool viking,ref Vector3 hilt,ref Vector3 mid,ref Vector3 tip){
+            var prop=viking?now.left:now.right;
+            mid=prop.grip+prop.turn*(mid-prop.origin);
+            tip=prop.grip+prop.turn*(tip-prop.origin);
+            hilt=prop.grip;
+        }
+        // When both sampled poses are clear, the path can still cut through
+        // the guard. Search back along the rigid arc rather than pushing the
+        // wrist farther through the contact. A moving shield supplies its own
+        // frame of reference. Keep the entire prop rigid about its socket.
+        internal bool KeepSide(Duel duel,FighterView left,FighterView right,BattleArena arena){
+            if(!Start(duel,left,right)||!sweep)return false;
+            var hit=Probe();
+            float initial=arena.TrialBodies(true);
+            bool pinned=OwnGap<-.001f;
+            // A tangent past the rounded rim can violate the first
+            // separating plane even when the haft ends completely clear.
+            // Do not pull it back through the rim on that signal alone.
+            if(!pinned && Mathf.Max(SteelResidual,ShieldResidual)<.003f && initial>=-.003f)return false;
+            bool own=hit.l==-3 && initial>=-.003f;
+            float pairLimit=Mathf.Max(.002f,SteelResidual,ShieldResidual);
+            float bodyLimit=Mathf.Min(-.001f,initial);
+            float best=Mathf.Max(hit.depth,-initial);
+            Quaternion fixL=Quaternion.identity,fixR=Quaternion.identity;
+            Vector3 moveL=Vector3.zero,moveR=Vector3.zero;
+            bool improved=false;
+            // The wrist may follow the incoming line or remain on its
+            // current mark while the edge rolls back. Reject poses that
+            // would trade tunnelling for a new endpoint intersection.
+            for(int mode=0;mode<4;mode++){
+                bool boardSpace=mode%2==0 && old.board.valid && now.board.valid;
+                var carry=boardSpace?now.board.rotation*Quaternion.Inverse(old.board.rotation):Quaternion.identity;
+                for(int step=1;step<=10;step++){
+                    float t=step*.1f;
+                    now.Read(left,right);
+                    if(own || (initial<-.003f || hit.l>=0) && mode!=3)Rewind(now.left,old.left,t,carry,boardSpace,own&&mode>=2);
+                    if(!own && mode!=1)Rewind(now.right,old.right,t,carry,boardSpace,false);
+                    var trial=Probe();
+                    if(OwnGap<-.001f || SteelGap<-.001f || ShieldGap<-.001f)continue;
+                    if(own&&Mathf.Max(SteelResidual,ShieldResidual)>pairLimit)continue;
+                    var dl=now.left.grip-now.left.origin;
+                    var dr=now.right.grip-now.right.origin;
+                    float clearance=arena.TrialBodies();
+                    if(clearance<bodyLimit)continue;
+                    float cost=Mathf.Max(trial.depth,-clearance)+.001f*t+.008f*(dl.magnitude+dr.magnitude);
+                    if(cost>=best)continue;
+                    best=cost;improved=true;
+                    fixL=now.left.turn;moveL=dl;
+                    fixR=now.right.turn;moveR=dr;
+                    if(trial.depth<.001f && clearance>=-.001f)break;
+                }
+            }
+            // When the defending elbow has moved into the old blade path,
+            // search short wrist rolls and draws about the current grip.
+            // Both contact and the entire dressed edge must clear together.
+            if(!own && best>.004f){
+                for(int side=0;side<2;side++){
+                    for(int ring=1;ring<=6;ring++){
+                        for(int i=0;i<12;i++){
+                            now.Read(left,right);
+                            var tool=side==0?now.left:now.right;
+                            if(tool.count<2)continue;
+                            var dir=(tool.bars[tool.count-1].b-tool.grip).normalized;
+                            var axis=Vector3.Cross(dir,Mathf.Abs(dir.y)>.9f?Vector3.right:Vector3.up).normalized;
+                            axis=Quaternion.AngleAxis(30*i,dir)*axis;
+                            var q=Quaternion.AngleAxis(ring*5,axis);
+                            var away=(side==0?left.surface.origin-right.surface.origin:right.surface.origin-left.surface.origin).normalized;
+                            var d=(away+Vector3.Cross(axis,dir)*.65f)*(.012f*ring);
+                            for(int k=0;k<tool.count;k++){
+                                var bar=tool.bars[k];
+                                tool.bars[k]=new Bar(tool.grip+d+q*(bar.a-tool.grip),tool.grip+d+q*(bar.b-tool.grip),bar.r);
+                            }
+                            tool.turn=q;tool.grip+=d;
+                            var clearance=arena.TrialBodies();
+                            if(clearance<bodyLimit || -clearance>=best)continue;
+                            var trial=Probe();
+                            if(OwnGap<-.001f || SteelGap<-.001f || ShieldGap<-.001f)continue;
+                            float cost=Mathf.Max(trial.depth,-clearance)+.00025f*ring;
+                            if(cost>=best)continue;
+                            best=cost;improved=true;
+                            fixL=now.left.turn;moveL=now.left.grip-now.left.origin;
+                            fixR=now.right.turn;moveR=now.right.grip-now.right.origin;
+                        }
+                        if(best<=.002f)break;
+                    }
+                }
+            }
+            if(improved){
+                if(fixL!=Quaternion.identity||moveL.sqrMagnitude>1e-10f)left.FitSteel(fixL,moveL);
+                if(fixR!=Quaternion.identity||moveR.sqrMagnitude>1e-10f)right.FitSteel(fixR,moveR);
+                Corrections++;
+            }
+            now.Read(left,right);Probe();
+            return improved;
+
+            void Rewind(Tool tool,Tool prior,float t,Quaternion carry,bool riding,bool skirt){
+                if(tool.count==0||tool.count!=prior.count)return;
+                var target=riding?now.board.center+carry*(prior.grip-old.board.center):prior.grip;
+                // Let a trapped haft slide along the face and out around
+                // the nearest rim, rather than waiting for the board to move.
+                if(skirt){
+                    var n=now.board.rotation*Vector3.forward;
+                    var radial=Vector3.ProjectOnPlane(target-now.board.center,n);
+                    target+=.064f*radial.normalized;
+                }
+                float budget=Mathf.Clamp(Vector3.Distance(tool.grip,prior.grip)+.018f,.104f,.225f);
+                var move=Vector3.ClampMagnitude((target-tool.grip)*t,budget);
+                var aim=carry*prior.Frame*Quaternion.Inverse(tool.Frame);
+                tool.turn=Quaternion.Slerp(Quaternion.identity,aim,t);
+                for(int j=0;j<tool.count;j++){
+                    var bar=tool.bars[j];
+                    tool.bars[j]=new Bar(tool.grip+move+tool.turn*(bar.a-tool.grip),
+                        tool.grip+move+tool.turn*(bar.b-tool.grip),bar.r);
+                }
+                tool.grip+=move;
+            }
+        }
         internal void Commit(Duel duel,FighterView left,FighterView right){
             if(!Start(duel,left,right)){previous=null;return;}
-            Probe();
+            var final=Probe();
+#if UNITY_EDITOR
+            if(final.depth>.012f){
+                float axe=old.left.count>0&&now.left.count>0?old.left.bars[0].Travel(now.left.bars[0]):0;
+                float blade=old.right.count>1&&now.right.count>1?old.right.bars[1].Travel(now.right.bars[1]):0;
+                Debug.Log($"Jade sweep tick={duel.FilmFrame} after={duel.finished} d={1000*final.depth:F1}mm side={final.l}/{final.r} at={final.time:F3} axe={axe:F3} blade={blade:F3} axeGrip={Vector3.Distance(old.left.grip,now.left.grip):F3} swordGrip={Vector3.Distance(old.right.grip,now.right.grip):F3} steel={SteelGap:F3} face={ShieldGap:F3} old={previousTick}");
+            }
+#endif
             old.Read(left,right);previous=duel;previousTick=duel.FilmFrame;
         }
     }

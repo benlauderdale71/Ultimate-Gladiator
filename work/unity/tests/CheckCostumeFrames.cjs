@@ -1,5 +1,5 @@
 'use strict';
-// Optional arguments: PNG, WEBP, JPEG files or directories of captured frames.
+// Optional inputs include still images, directories of stills or MP4 files (set FFMPEG for a custom path).
 // Detect the solid compiler placeholder under a darkened round-result overlay too.
 const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
 const read=f=>fs.readFileSync(path.resolve(__dirname,'../../..',f),'utf8');
@@ -95,6 +95,35 @@ assert.equal(block([246,8,249]).color,'magenta');
 assert.equal(block([13,63,98]),null);
 assert.equal(block([170,183,174]),null);
 assert.equal(placeholder(Buffer.alloc(32*16*3,Buffer.from([0,90,90,0,140,140])),32,16),null);
+// Downsample the entire take for large, solid placeholder silhouettes.
+// A 16 by 8 block here covers 96 by 48 UHD pixels. Keep the finer
+// full-size check above for small defects in selected stills.
+async function scanMovie(file,errors){
+    const w=640,h=360,bytes=w*h*3,buffer=Buffer.allocUnsafe(bytes);
+    const child=require('node:child_process').spawn(process.env.FFMPEG||'ffmpeg',
+        ['-nostdin','-hide_banner','-loglevel','error','-xerror','-threads','3',
+         '-i',file,'-an','-vf','scale=640:360:flags=area','-vsync','0','-pix_fmt','rgb24','-f','rawvideo','-'],
+        {stdio:['ignore','pipe','inherit'],windowsHide:true});
+    const done=require('node:events').once(child,'close');
+    let count=0,used=0;
+    for await(const data of child.stdout){
+        let start=0;
+        while(start<data.length){
+            const n=Math.min(bytes-used,data.length-start);
+            data.copy(buffer,used,start,start+n);
+            used+=n;start+=n;
+            if(used!==bytes)continue;
+            const flag=placeholder(buffer,w,h);
+            if(flag)errors.push({file,frame:count,...flag});
+            used=0;count++;
+        }
+    }
+    const [code]=await done;
+    assert.equal(code,0,'Decode failed for '+file);
+    assert.ok(count>0 && !used,'Incomplete movie frame for '+file);
+    console.log(path.basename(file),count,'frames, checked at 640 x 360');
+    return count;
+}
 async function inspect(inputs){
     const files=inputs.flatMap(f=>{
         if(!fs.statSync(f).isDirectory())return [f];
@@ -103,13 +132,16 @@ async function inspect(inputs){
         return images.map(p=>path.join(f,p));
     });
     const errors=[];
+    let count=0;
     for(const file of files){
+        if(/\.mp4$/i.test(file)){count+=await scanMovie(file,errors);continue;}
+        count++;
         const {data,info}=await require('sharp')(file).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true});
         assert.equal(info.channels,3);
         const match=placeholder(data,info.width,info.height);
         if(match)errors.push({file,...match});
     }
-    console.log('Costumes checked',hems.length,'venues',venues.length,'synchronous passes',passes,'frames scanned',files.length,'suspect frames',errors.length);
+    console.log('Costumes checked',hems.length,'venues',venues.length,'synchronous passes',passes,'frames scanned',count,'suspect frames',errors.length);
     if(errors.length){console.error(errors.slice(0,10));process.exitCode=1;}
 }
 inspect(process.argv.slice(2)).catch(e=>{console.error(e);process.exitCode=1;});

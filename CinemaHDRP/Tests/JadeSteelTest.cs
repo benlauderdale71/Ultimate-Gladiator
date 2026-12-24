@@ -148,8 +148,12 @@ namespace Gladiators
     sealed class Attack {internal int age,hit;}
     sealed class Fighter {internal int id;}
     sealed class Combatant {internal Fighter fighter;internal bool blocking;internal Attack attack;}
+    sealed class BattleArena {
+        internal float TrialBodies(bool refresh=false)=>throw new NotSupportedException();
+    }
     sealed class Duel {internal Combatant left,right;internal int FilmFrame;}
     sealed class FilmSurface {
+        internal Vector3 origin;
         internal enum Kind {Body,Shield,Steel}
         internal struct Touch {
             internal int part;
