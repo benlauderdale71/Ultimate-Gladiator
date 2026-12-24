@@ -134,24 +134,25 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
         float zone=smoothstep(root-12,root+4,drop)*(1-smoothstep(edge-29,edge+7,drop+.33*side));
         zone*=smoothstep(-95,-42,depth)*(1-smoothstep(85,113,side));
         zone*=1-smoothstep(.046,.17,dye.r-dye.b);
-        float flow=u*(1+.0016*drop)+.28*depth+4*sin(.049*drop+.034*u)+2*wear;
-        float lock=sin(.33*flow)+.61*cos(.69*flow+.07*drop);
-        float fibre=sin(1.69*flow+.51*lock+.17*drop)+.62*sin(3.22*flow+.8*thread);
-        float ash=smoothstep(.27,1.47,lock+.63*fibre+.54*thread);
-        float3 dark=id==8?float3(.016,.013,.012):float3(.010,.006,.004);
-        float3 light=id==8?float3(.113,.099,.085):float3(.046,.027,.015);
-        float3 strands=lerp(dark,light,lerp(.28,ash,mid))*
-                       clamp(1+.28*lock*mid+.31*fibre*fine+.45*thread+.31*wear,.36,2.05);
-        dye=lerp(dye,strands,.965*zone);
-        rough=lerp(rough,.61+.07*thread,zone);
-        slopes+=zone*float2(.19*lock*mid+.18*fibre*fine,.14*thread);
+        // Scatter greys at hair scale. Coloring parallel clumps together
+        // makes the whole beard read as a striped panel from a distance.
+        float flow=u*(1+.0012*drop)+.12*depth+3*sin(.079*drop+.075*u)+3*wear;
+        float fibre=.52*sin(1.81*flow+.17*drop+2.2*thread)+.48*sin(2.61*flow+.31*drop+wear);
+        float ash=smoothstep(.31,1.2,.68*thread+.91*wear+.37*fibre*fine);
+        float3 dark=id==8?float3(.024,.018,.013):float3(.009,.005,.003);
+        float3 light=id==8?float3(.079,.067,.057):float3(.022,.014,.009);
+        float3 strands=lerp(dark,light,lerp(.14,ash,mid))*
+                       clamp(.9+.21*fibre*fine+.42*thread+.28*wear,.52,1.62);
+        dye=lerp(dye,strands,.973*zone);
+        rough=lerp(rough,.695+.07*thread,zone);
+        slopes+=zone*float2(.091*fibre*fine,.095*thread);
     }
     if(id==16){
         float temple=smoothstep(43,53,abs(faceMM.x))*smoothstep(-86,-53,faceMM.z);
-        float seam=temple*(1-smoothstep(6,16,abs(y-4)));
-        float fade=smoothstep(-56,-29,faceMM.z);
+        float seam=temple*(1-smoothstep(2,19,abs(y-4)));
+        float fade=smoothstep(-91,-45,faceMM.z);
         float3 base=lerp(float3(.033,.019,.014),float3(.336,.150,.087),fade);
-        dye=lerp(dye,base*(1+.11*thread+.08*wear),seam*.96);
+        dye=lerp(dye,base*(1+.11*thread+.08*wear),seam*.73);
         rough=lerp(rough,.56+.04*thread,seam);
         slopes*=1-.9*seam;
     }
