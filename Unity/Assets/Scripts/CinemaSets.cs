@@ -15,6 +15,7 @@ namespace Gladiators {
             DisposeCinemaSet();
             scenery = new CinemaSetBuilder(arena).Build();
             scenerySurface = new Material(Resources.Load<Shader>("CinemaScenery"));
+            scenerySurface.SetVector("_Inlay", CinemaSetBuilder.InlayFor(arena));
             sceneryRoot = DesktopAssets.Part(location, scenery.name, scenery, scenerySurface);
             sceneryRoot.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
             dressedVenue = arena;
@@ -73,6 +74,35 @@ namespace Gladiators {
         const int Marble=0xd7c5a8, Slate=0x56585d, Ash=0x383335, Granite=0x87837c;
         const int Vermilion=0x9b3023, Lapis=0x284775, Jade=0x33796b, Sand=0xc79e63;
 
+        // Finish of each set's carved mouldings, in Stages order. Wild terrain
+        // keeps its own plants, stone and wood without architectural gilding.
+        enum Carving { Score, Key, Braid, Ovolo, Lozenge, Star, Step }
+        static readonly (int dye,Carving pattern)[] finishes={
+            (0x9f7053,Carving.Score),    // Valley of Ash
+            (0xc69247,Carving.Key),      // Jade Gate
+            (0x97734e,Carving.Braid),    // Raven Fjord
+            (0xc68649,Carving.Ovolo),    // Red Amphitheatre
+            (0xd4ac69,Carving.Ovolo),    // Colosseum
+            (0xae7849,Carving.Key),      // Thermopylae
+            (0xb59258,Carving.Lozenge),  // Samurai Castle
+            (0xc18e53,Carving.Braid),    // Viking Longhouse
+            (0x268c91,Carving.Lozenge),  // Egyptian Temple
+            (0xa36139,Carving.Braid),    // Mongolian Steppe
+            (0x437d72,Carving.Step),     // Aztec Pyramid
+            (0x978577,Carving.Lozenge),  // Medieval Castle
+            (0x7a8283,Carving.Score),    // Great Wall
+            (0xa06c40,Carving.Score),    // African Savannah
+            (0x837763,Carving.Score),    // Scottish Highlands
+            (0xe2ae62,Carving.Star),     // Persian Palace
+            (0xa67d42,Carving.Key),      // Shaolin Temple
+            (0xddac63,Carving.Star),     // Arena of Time
+        };
+        internal static Vector4 InlayFor(int index){
+            var finish=finishes[index];
+            var c=((Color)Paint(finish.dye,1)).linear;
+            return new Vector4(c.r,c.g,c.b,(float)finish.pattern);
+        }
+
         public CinemaSetBuilder(int arena) {
             venue = arena;
             rng = new System.Random(9029 + venue * 157);
@@ -95,10 +125,15 @@ namespace Gladiators {
             indices.Add(a); indices.Add(c); indices.Add(d);
         }
 
-        void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 col,int surface) {
+        void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 col,int surface,int repeats=0) {
             int j = points.Count;
-            Vertex(a,col,surface); Vertex(b,col,surface);
-            Vertex(c,col,surface); Vertex(d,col,surface);
+            if(repeats>0){
+                Vertex(a,col,surface,0,0,1); Vertex(b,col,surface,0,1,1);
+                Vertex(c,col,surface,repeats,1,1); Vertex(d,col,surface,repeats,0,1);
+            } else {
+                Vertex(a,col,surface); Vertex(b,col,surface);
+                Vertex(c,col,surface); Vertex(d,col,surface);
+            }
             QuadIndex(j,j+1,j+2,j+3);
         }
 
@@ -106,11 +141,16 @@ namespace Gladiators {
         void Block(Vector3 p,Vector3 x,Vector3 y,Vector3 z,int colour,int surface=Stone,float taper=1) {
             Detail();
             var col = Paint(colour,R(.84f,1.10f));
+            // Only the two broad faces of a narrow lintel or railing carry
+            // inlay. Terminate on a whole repeat at both ends, even on tapers.
+            float height=y.magnitude,width=x.magnitude;
+            int count=surface<=Metal && height>=.064f && height<=.39f && width>3.35f*height
+                ? Mathf.Clamp(Mathf.RoundToInt(width/(1.12f*height)),3,28) : 0;
             x*=.5f; y*=.5f; z*=.5f;
             Vector3 a=p-y-x-z,b=p-y+x-z,c=p-y+x+z,d=p-y-x+z;
             Vector3 e=p+y-(x+z)*taper,f=p+y+(x-z)*taper,g=p+y+(x+z)*taper,h=p+y+(z-x)*taper;
-            Face(a,e,f,b,col,surface); Face(b,f,g,c,col,surface);
-            Face(c,g,h,d,col,surface); Face(d,h,e,a,col,surface);
+            Face(a,e,f,b,col,surface,count); Face(b,f,g,c,col,surface);
+            Face(c,g,h,d,col,surface,count); Face(d,h,e,a,col,surface);
             Face(e,h,g,f,col,surface); Face(a,b,c,d,col,surface);
         }
 
@@ -131,10 +171,15 @@ namespace Gladiators {
             Vector3 v=Vector3.Cross(u,axis);
             Color32 col=Paint(rgb,R(.91f,1.08f));
             int k=points.Count;
+            // A turned shaft only needs the distance from each collar. No
+            // angular coordinate to smear at the join around the back.
+            float shaft=axis.y>.998f && surface<=Metal && venue!=0 && venue!=13 &&
+                Mathf.Min(r,s)>.084f && Mathf.Max(r,s)<.76f && b.y-a.y>.68f ? b.y-a.y : 0;
             for (int i=0;i<sides;i++) {
                 float angle=Circle*i/sides;
                 Vector3 n=u*Mathf.Cos(angle)+v*Mathf.Sin(angle);
-                Vertex(a+n*r,col,surface); Vertex(b+n*s,col,surface,0,0,surface==Fire ? 1 : 0);
+                Vertex(a+n*r,col,surface,shaft,0,shaft>0?-1:0);
+                Vertex(b+n*s,col,surface,shaft,shaft,shaft>0?-1:surface==Fire?1:0);
                 int l=k+2*i,m=k+2*((i+1)%sides);
                 QuadIndex(l,l+1,m+1,m);
             }

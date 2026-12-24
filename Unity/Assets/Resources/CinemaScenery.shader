@@ -4,6 +4,7 @@ Shader "Gladiators/CinemaScenery" {
   Pass {
    Cull Off ZWrite On
    CGPROGRAM
+   #pragma editor_sync_compilation
    #pragma vertex vert
    #pragma fragment frag
    #pragma target 4.0
@@ -11,7 +12,7 @@ Shader "Gladiators/CinemaScenery" {
 
    sampler2D _ArenaMap, _StudioNoon, _StudioHideGrain, _StudioTwill, _Forging;
    float _ArenaTime, _Venue;
-   float4 _FieldKey;
+   float4 _FieldKey, _Inlay;
    struct Pixel {
        float4 position:SV_POSITION;
        float3 world:TEXCOORD0;
@@ -59,6 +60,33 @@ Shader "Gladiators/CinemaScenery" {
    float strand(float d,float radius,float px){
        float w=max(.00055,.54*px);
        return (1-smoothstep(max(0,radius-w),radius+w,abs(d)))*saturate(1.7*radius/w);
+   }
+
+   // A section through the same carving shades the incised groove, its
+   // light-facing lip and the raised dye. The profile index is uniform
+   // across the entire set and the coordinates travel with the fitted rail.
+   float fret(float2 uv) {
+       float2 p=abs(float2(frac(uv.x)-.5,uv.y-.5));
+       float field=p.y-.196;
+       [branch] if(_Inlay.w>.5){
+           if(_Inlay.w<1.5){
+               float2 turn=abs(p-float2(.241,.126));
+               field=min(max(turn.x,p.y-.126),max(turn.y,p.x-.241));
+           }else if(_Inlay.w<2.5){
+               field=p.y-.203*abs(sin(6.283185*p.x));
+           }else if(_Inlay.w<3.5){
+               field=min(length(float2(1.19*p.x,uv.y-.541))-.232,
+                         abs(p.x-.402)+.46*p.y-.082);
+           }else if(_Inlay.w<4.5){
+               field=abs(p.y+.66*p.x-.231)-.064;
+           }else if(_Inlay.w<5.5){
+               float square=max(p.x,p.y);
+               field=min(square,.707107*(p.x+p.y))-.205;
+           }else{
+               field=max(p.y-.241,min(max(p.x-.148,p.y-.144),max(p.x-.362,p.y-.062)));
+           }
+       }
+       return field;
    }
 
    // Original woven motifs in cloth coordinates, anchored to the pole.
@@ -149,6 +177,26 @@ Shader "Gladiators/CinemaScenery" {
            base=lerp(base,base*float3(.47,.68,.72),tarnish);
            metal-=.42*tarnish;
        }
+       [branch] if(kind<2.5 && abs(p.style.w)>.5 && uvPx<.24){
+           float field,rail;
+           if(p.style.w>0){
+               field=fret(uv);
+               rail=abs(uv.y-.5)-.392;
+           }else{
+               float collar=min(uv.y,uv.x-uv.y);
+               field=(collar-.111)*3.9;
+               rail=(collar-.058)*3.9;
+               uvPx*=3.9;
+           }
+           float visible=1-smoothstep(.063,.24,uvPx);
+           float groove=max(strand(field,.085,uvPx),strand(rail,.051,uvPx))*visible;
+           float fill=max(strand(field,.036,uvPx),strand(rail,.021,uvPx))*visible;
+           float lip=groove*saturate(.54+field*6.6);
+           float gild=step(.5,_Inlay.w);
+           patina*=1-.46*groove+.41*lip;
+           base=lerp(base,_Inlay.rgb*(.76+.42*grain),fill*(.25+.49*gild));
+           metal=max(metal,.49*gild*fill);
+       }
        if (abs(kind-3)<.5) {
            float embroidery=bullion(uv,uvPx);
            metal=.53*embroidery;
@@ -159,7 +207,10 @@ Shader "Gladiators/CinemaScenery" {
        float leaf=1-step(.5,abs(kind-4));
        if(leaf>.5){
            float vein=strand(uv.x-.5,.036,uvPx);
-           base*=.83+.26*p.style.w+.19*vein;
+           float lateral=frac(uv.y*6.0-.81*abs(uv.x-.5))-.5;
+           float blade=strand(lateral,.041,uvPx*6)*(1-smoothstep(.022,.09,uvPx));
+           float tip=smoothstep(.71,.98,uv.y);
+           base*=(.83+.26*p.style.w+.19*vein+.13*blade)*lerp(float3(.85,.94,.79),float3(1.13,1,.91),tip);
        }
        float up=saturate(n.y*.5+.5);
        float sun=saturate(dot(n,key));
@@ -181,7 +232,10 @@ Shader "Gladiators/CinemaScenery" {
        float lit=saturate(dot(n,toLight)/max(.01,d));
        colour+=float3(1,.316,.064)*(.096+base)*(.31+.92*lit)*pulse/(.68+4.3*d*d);
        if (abs(kind-5)<.5) colour=lerp(float3(2.15,.74,.111),float3(1.27,.17,.014),p.style.w)*pulse;
-       if (abs(kind-6)<.5) colour=base*(1.23+.24*up)*pulse+float3(.32,.108,.012);
+       if (abs(kind-6)<.5){
+           float hoop=strand(frac(p.bind.y*33)-.5,.086,px*33)*(1-smoothstep(.006,.022,px));
+           colour=(base*(1.23+.24*up)*pulse+float3(.32,.108,.012))*(.922+.16*grain-.34*hoop);
+       }
        if (kind>6.5) colour=base*(.46+.47*up+.141*sin(3.3*_ArenaTime+w.y*4))+.156*sky;
        float haze=.038+.135*smoothstep(5,16,distance(w,_WorldSpaceCameraPos));
        return half4(lerp(colour+.008,ambient*.55+.037,haze),1);

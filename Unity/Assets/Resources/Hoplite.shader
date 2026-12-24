@@ -9,6 +9,7 @@ Shader "Gladiators/Spartan portrait" {
  Tags {"RenderType"="Opaque" "Queue"="Geometry"}
  Cull Off
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma surface surf StandardSpecular fullforwardshadows addshadow vertex:shape
  #pragma target 4.5
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
@@ -149,6 +150,9 @@ Shader "Gladiators/Spartan portrait" {
         float corner=pow(saturate(abs(localX)/13.0),3);
         float wet=bell((p.y-.115*localX+2.51-.011*localX*localX)/.32);
         rgb*=1-float3(.17,.47,.52)*corner;
+        float collarette=bell((radius-3.2-.16*spokes)/.38)*(1-smoothstep(.2,.79,f));
+        rgb*=1+collarette*float3(.16,.11,.07);
+        rgb*=1-.16*wet*float3(.16,.72,.78);
         // Reflection now comes from the real key on the curved cornea.
         // The moving upper lid casts a soft shadow. The cornea emits no light.
         float lid=2.79-.014*localX*localX-_Expression.x*5.72-.65*_Expression.w;
@@ -197,10 +201,19 @@ Shader "Gladiators/Spartan portrait" {
         float gash=(bell(scar1/(.64+fwidth(scar1)))+.42*bell(scar2/.53))*bell((p.y-47)/21);
         float pits=smoothstep(.76,.96,fleck(floor(st*1.81)))*patina*area;
         float3 pat=alloy*tint*(.82+.94*a.b+.54*b.b-.36*chase-.23*leaf-.32*gash-.21*pits);
+        // Beads along the cheek guard remain beneath its narrow rolled edge.
+        float2 punch=float2(frac(uv.x*39)-.5,(uv.y-.206)*14);
+        float punchPx=length(fwidth(punch));
+        float radius=length(punch);
+        float punchKeep=faceplate*area*(1-smoothstep(.18,.55,punchPx));
+        float dome=punchKeep*(1-smoothstep(.045,.135,radius));
+        float lipCut=punchKeep*bell((radius-.176)/.038);
+        pat*=1+.147*dome-.38*lipCut;
         rgb=pat*.385;
         spec=.48*pat+.018;
         slope=.83*a.rg+.35*b.rg+float2(.15*chase+.32*sign(scar1)*gash,.26*rim+.19*leaf);
-        rough=clamp(.425+.26*a.a+.19*patina-.124*burnish,.23,.79);
+        slope+=punch*1.86*dome;
+        rough=clamp(.425+.26*a.a+.19*patina-.124*burnish-.066*dome+.052*lipCut,.23,.79);
         light=pat*.057;
         occ=.86+.14*shade;
     } else if(_Layer>4.5){

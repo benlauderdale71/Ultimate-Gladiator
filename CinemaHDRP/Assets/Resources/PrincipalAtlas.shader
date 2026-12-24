@@ -25,11 +25,13 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
     // Do not project a camera image onto an animated face.
     Pass {
       CGPROGRAM
+      // Cyan compilation placeholders must never be baked into the atlas.
+      #pragma editor_sync_compilation
       #pragma vertex project
       #pragma fragment chartFragment
       #pragma target 4.5
       #include "UnityCG.cginc"
-      float _Field;
+      float _Field,_Identity;
       struct Chart { float4 pos:SV_POSITION; float4 mm:TEXCOORD0; float4 zones:TEXCOORD1; };
       Chart project(appdata_full v) {
          Chart o; float2 uv=v.texcoord.xy;
@@ -41,6 +43,7 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
          float access=lerp(.999-.52*v.color.r,.48+.32*v.color.r+.2*v.color.g,_Field);
          o.mm=float4(v.texcoord1.xyz*float3(1,1,-1),access);
          o.zones=saturate(v.texcoord3)*_Field;
+         if(_Identity==49)o.zones.w=.46*o.zones.w+.54*(1-v.color.a);
          return o;
       }
       void chartFragment(Chart c,out float4 bind:SV_Target0,out float4 region:SV_Target1){
@@ -50,10 +53,13 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
     }
     Pass {
       CGPROGRAM
+      #pragma editor_sync_compilation
       #pragma vertex vert_img
       #pragma fragment paint
       #pragma target 4.5
       #include "UnityCG.cginc"
+      #include "../Shared/Resources/CostumeFinish.cginc"
+      #include "../Shared/Resources/StudioGroom.cginc"
       sampler2D _MainTex,_MR,_Body,_Tangent,_Relief,_Textile;
       sampler2D _Portrait,_Pores,_Weave,_WeaveNormal,_Leather,_LeatherN;
       sampler2D _Strands,_Gloss;
@@ -81,6 +87,11 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
          if(_Part<.5){
             float4 sampled=tex2D(_Body,uv);
             float4 zone=tex2D(_Textile,uv);
+            float trouser=0;
+            if(_Identity==49){
+                trouser=step(.5,zone.w);
+                zone.w=saturate((zone.w-.54*trouser)/.46);
+            }
             float2 mr=tex2D(_MR,uv).gb;
             metal=smoothstep(.085,.92,mr.y);
             smoothness=clamp(.96-.89*mr.x,.13,.78);
@@ -106,6 +117,8 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float bare=max(max(zone.x,zone.y*(1-.86*_Cut.z)),max(zone.z*_Cut.x,zone.w*_Cut.y));
             if(_Dress>.5)bare=max(bare,max(_Dress<1.5?smoothstep(.94,1.04,sampled.y):smoothstep(.151,.22,abs(sampled.x)),1-smoothstep(.45,.54,sampled.y)));
             tissue*=lerp(max(face,.45*smoothstep(295,480,abs(mm.x))),bare,_Field);
+            float whiskers=beardRegion(_Identity,p)*(1-metal);
+            tissue*=1-whiskers;
             float2 pos=sampled.xy+sampled.z*float2(.613,-.413);
             float grain=grainNoise(pos*650);
             float broad=grainNoise(pos*112);
@@ -145,10 +158,28 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float inner=smoothstep(1.9,2.76,radius)*(1-smoothstep(4.12,5.21,radius));
             float3 iris=pigment*(1+.17*spokes);
             if(_Identity==62 || _Identity==96)iris=float3(.108,.066,.032)*(1+.14*spokes);
+            float collarette=radius-3.42-.23*spokes;
+            iris*=1+exp2(-6.7*collarette*collarette)*float3(.117,.092,.054);
             pigment=lerp(pigment,iris,aperture*inner);
             pigment*=1-aperture*(.23*rim+.18*(1-smoothstep(1.6,2.64,radius)));
             float lower=eye.y+3.7*_EyeFit.w-.014*eye.x*eye.x;
             float tear=exp2(-4.1*lower*lower)*aperture;
+            // A narrow rim of vascular tissue surrounds the visible
+            // sclera. Keep reflections in the specular map, off the paint.
+            float canthus=smoothstep(6.3,12.7,abs(eye.x))*aperture;
+            pigment*=1-canthus*float3(.056,.21,.19);
+            eyeSocket(_Identity,eye,eyeZ,face,pigment);
+            float cheekbone=exp2(-dot((abs(p.xy)-float2(41,28))/20,(abs(p.xy)-float2(41,28))/20));
+            float pocket=p.y+9.3-.012*(abs(p.x)-32)*(abs(p.x)-32);
+            float crease=exp2(-pocket*pocket*.47-.0054*(abs(p.x)-32)*(abs(p.x)-32));
+            float foldX=abs(p.x)-14+.49*(p.y+34);
+            float nasolabial=exp2(-.106*foldX*foldX-.0052*(p.y+47)*(p.y+47));
+            float lip=exp2(-.0048*p.x*p.x-.091*(p.y+57.2)*(p.y+57.2));
+            float openSkin=skin*(1-aperture);
+            pigment*=1+openSkin*(cheekbone*float3(.048,-.015,-.038)-.15*crease-.098*nasolabial
+                +lip*float3(.052,-.066,-.069));
+            slope+=openSkin*float2(-.052*foldX*nasolabial*sign(p.x),-.11*pocket*crease);
+            smoothness+=openSkin*(.093*lip+.041*cheekbone-.049*crease);
             float shelf=eye.y-4.8*_EyeFit.w+.021*eye.x*eye.x;
             float lashes=exp2(-.42*shelf*shelf)*skin*(1-smoothstep(11,16,abs(eye.x)));
             pigment*=1-.26*lashes-.16*aperture*smoothstep(0,4.1,eye.y);
@@ -170,10 +201,23 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float raised=max(0,ridge),recess=max(0,-ridge);
             float hair=zone.x*(1-metal)*(1-aperture)*(1-tissue)*(1-smoothstep(.014,.071,rgb.g));
             hair*=smoothstep(23,42,p.y)+.77*(1-smoothstep(-39,-16,p.y));
+            if(_Identity==51){
+                float topknot=smoothstep(15,37,p.y)*(1-smoothstep(.092,.16,abs(sampled.x)))
+                    *(1-smoothstep(.013,.083,rgb.g))*(1-tissue);
+                hair=max(hair,topknot);
+                metal*=1-topknot;
+            }
+            hair=max(hair,whiskers);
+            inkHair(_Identity,hair,pigment);
             float streamPhase=pos.x*1080+sampled.y*112+17*sin(pos.y*13+pos.x*17);
             pigment*=1+hair*(.067*cos(streamPhase)+.18*ridge);
             smoothness=lerp(smoothness,.325+.053*sin(streamPhase),hair);
             slope.x+=.067*hair*sin(streamPhase);
+            float combPhase=streamPhase*.47+3.7*broad;
+            float grouped=hair*(.7*sin(combPhase)+.3*cos(combPhase*1.78));
+            pigment*=1+.108*grouped+whiskers*(.158*sin(streamPhase)-.086);
+            smoothness+=.067*grouped;
+            slope+=grouped*float2(.083,-.022);
             pigment*=1+metal*(.19*raised-.36*recess);
             smoothness+=metal*(.22*raised-.18*recess);
             occlusion*=1-.19*recess;
@@ -243,14 +287,16 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                if(_Identity==49){
                    float robe=smoothstep(.85,.99,sampled.y)*(1-smoothstep(1.38,1.5,sampled.y))
                               *(1-smoothstep(.53,.63,abs(sampled.x)))*smoothstep(.05,.23,warm)*(1-saturate(zone.x+zone.y));
-                   float reach=abs(sampled.x);
-                   float shoulder=smoothstep(1.117,1.184,sampled.y)*smoothstep(.073,.106,reach)
-                                *(1-smoothstep(.405,.534,reach))*(1-saturate(zone.x+zone.y));
+                   float shoulder=saffronSleeve(sampled.xyz,zone);
                    float value=saturate(dot(rgb,float3(.21,.71,.08))*2.7);
                    pigment=lerp(pigment,float3(.64,.19,.013)*(.867+.19*broad+.213*value),max(robe*.77,shoulder));
                    slope*=1-.46*shoulder;
                    robe=max(robe,shoulder);
                    cloth=max(cloth,robe);metal*=1-robe;
+                   float under=slateRepair(rgb,trouser,pigment);
+                   cloth=max(cloth,under);metal*=1-under;
+                   smoothness=lerp(smoothness,.205,under);
+                   scatter*=1-under;
                }
                float hide=cloth*max(max(zone.z*(1-_Cut.x),zone.y*_Cut.z),smoothstep(.2,.55,warm)*(1-smoothstep(.076,.23,rgb.g)));
                if(_Identity>=49&&_Identity<=60)hide=0;
@@ -293,13 +339,13 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                    float cuff=x-.389+.086*(y-1.17)-.076*(1-smoothstep(1.09,1.24,y));
                    float onArm=smoothstep(.68,.93,y)*smoothstep(.19,.31,x);
                    float cut=max(hem-y,cuff-.65*(1-onArm));
-                   float openSkin=smoothstep(-.003,.002,cut);
+                   float openLimb=smoothstep(-.003,.002,cut);
                    float seam=max(1-smoothstep(.012,.057,abs(y-.108)),
                        smoothstep(.54,.68,x)*(1-smoothstep(.723,.806,x)));
-                   float skinZone=validFit*openSkin*(1-smoothstep(.015,.093,rgb.r-rgb.b)*(1-.82*seam));
+                   float skinZone=validFit*openLimb*(1-smoothstep(.015,.093,rgb.r-rgb.b)*(1-.82*seam));
                    float lightFit=.89+.28*saturate(5*rgb.g)+.075*ridge;
                    pigment=lerp(pigment,float3(.487,.253,.166)*lerp(lightFit,1,seam)*(1+.051*grain),skinZone);
-                   float panel=validFit*(1-openSkin)*(1-saturate(zone.x+zone.y))*(1-smoothstep(1.375,1.462,y));
+                   float panel=validFit*(1-openLimb)*(1-saturate(zone.x+zone.y))*(1-smoothstep(1.375,1.462,y));
                    float3 indigo=lerp(float3(.011,.016,.036),float3(.026,.048,.101),smoothstep(.82,.89,y));
                    float welt=1-smoothstep(.001,.004,abs(cut+.014));
                    welt+=.68*(1-smoothstep(.001,.0035,abs(cut+.021)));
@@ -323,6 +369,14 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                    scatter*=1-fabric;
                }
             }
+            float2 stitchSlope;
+            float chartPixel=max(length(ddx(sampled.xyz)),length(ddy(sampled.xyz)));
+            float protection=max(max(tissue,face),max(zone.x,zone.y));
+            float fiberMask=(1-saturate(protection+hair+metal))*step(.32,sampled.w);
+            float garmentRough=1-smoothness;
+            tailoredFinish(sampled.xyz,chartPixel,fiberMask,metal,protection,pigment,garmentRough,stitchSlope);
+            slope+=stitchSlope;
+            smoothness=1-garmentRough;
          }else if(_Part<1.5){
             // Shoulder plates have their own charts. The hem, brass studs,
             // lower lip, rivet seat and paired cord recur on each real plate.
@@ -334,13 +388,16 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float seat=1-smoothstep(.10,.16,length(centre));
             float2 cord=float2(frac(uv.x*8)-.5,(uv.y-.7)*2.6);
             float thread=(1-smoothstep(.055,.084,abs(abs(cord.x)-.37*abs(cord.y))))*(1-smoothstep(.34,.43,abs(cord.y)));
+            float throat=length(abs(cord)-float2(.117,.301));
+            float opening=1-smoothstep(.035,.076,throat);
+            float rimLight=1-smoothstep(.008,.021,abs(throat-.083));
             float gold=max(trim,rivet);
             float patina=grainNoise(uv*float2(68,23))+.52*grainNoise(uv*float2(289,110));
             pigment=lerp(float3(.028,.035,.064),float3(.256,.015,.009),thread*(.84+.16*sin(412*uv.y)));
             pigment=lerp(pigment,float3(.58,.284,.076),gold);
-            pigment*=.91+.23*patina;
-            occlusion=(.53+.47*smoothstep(.012,.085,border))*(1-.41*(seat-rivet));
-            smoothness=.51+.14*gold-.24*thread+.11*patina;
+            pigment*=.91+.23*patina-.43*opening+.168*rimLight;
+            occlusion=(.53+.47*smoothstep(.012,.085,border))*(1-.41*(seat-rivet))*(1-.54*opening);
+            smoothness=.51+.14*gold-.24*thread+.11*patina-.12*opening+.081*rimLight;
             metal=.04+.84*gold;
             slope=centre*rivet*6+float2(.061*patina,.11*sin(uv.y*412)*thread);
          }else if(_Part<2.5){
@@ -448,10 +505,12 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             }else{
                float filing=sin(uv.x*602+uv.y*61+stain*7);
                float nick=smoothstep(.317,.48,grainNoise(float2(uv.x*16,uv.y*244-uv.x*57)));
-               smoothness=lerp(.58,.782,_Honed)+.12*grain+.09*stain-.12*nick;
+               float bristle=sin(uv.y*941+3.2*grain+.82*uv.x);
+               float brokenEdge=nick*(.45+.55*smoothstep(-.19,.11,stain));
+               smoothness=lerp(.58,.782,_Honed)+.12*grain+.09*stain-.17*brokenEdge+.06*_Honed*bristle;
                metal=.914-.106*nick;
                slope+=float2(.059*filing,.14*nick);
-               pigment*=.93+.07*filing+.17*nick;
+               pigment*=.93+.07*filing+.17*brokenEdge+.047*_Honed*bristle;
             }
             float hand=(_Finish.x==4 || _Finish.x==8)?1:0;
             float nail=_Finish.x==8?1:0;

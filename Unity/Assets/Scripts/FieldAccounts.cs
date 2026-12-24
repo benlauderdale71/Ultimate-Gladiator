@@ -48,7 +48,8 @@ namespace Gladiators {
             string evidence="Sources     /     "+r.source;
             Chapter History(string title,string body)=>new Chapter{title=title,body=body,section=region,notes=evidence};
             var a=f.cpu;
-            var d=f.normals.d;
+            var light=CombatBook.Get(f,0);
+            var heavy=CombatBook.Get(f,1);
             int msec=Mathf.RoundToInt(a.delay*1000f/60);
             int reserve=Mathf.RoundToInt(f.endurance*100);
             controls[0].notes=string.IsNullOrEmpty(e.arenaNote)?
@@ -63,10 +64,10 @@ namespace Gladiators {
                     body=r.judgment,notes="An inference from the role and setting. Experience, mental state and stamina varied between individuals. The source provides historical context."},
                 controls[0],
                 new Chapter{title="Decisions under pressure",section="Simulation     /     Attention and timing",
-                    body=Strategy(f.trait)+"\n\nThe computer reviews its choices every "+a.delay+" game steps, about "+msec+" milliseconds, when free to decide. It normally advances beyond a gap of "+a.space+" arena units. Its D attack reaches "+d.range+" units. A choice still has to pass through the move’s startup.",
+                    body=Strategy(f.trait)+"\n\nThe arcade fighter's base decision interval is "+a.delay+" game steps, about "+msec+" milliseconds. The simulation also weighs distance, target coverage and recent attacks. "+heavy.name+" on S reaches "+heavy.range+" units. It takes "+heavy.hit+" frames to make contact.",
                     notes="This describes programmed behavior. No historical source establishes a common mental state or reaction time for the group."},
                 new Chapter{title="Effort and recovery",section="Simulation     /     Guard endurance",
-                    body="Guard endurance     "+reserve+"% of baseline\n\nIncoming pressure is divided by "+f.endurance.ToString("F2")+" before rounding. A load of 20 would cost roughly "+Mathf.RoundToInt(20/f.endurance)+" points of guard at close range. Armor and remaining health are separate.\n\n"+f.moves[2]+" carries "+d.recovery+" recovery frames. "+f.moves[0]+" carries "+f.normals.a.recovery+". Missing the longer recovery leaves the rival more time to move.",
+                    body="Guard endurance     "+reserve+"% of baseline\n\nIncoming pressure is divided by "+f.endurance.ToString("F2")+" before rounding. A load of 20 would cost roughly "+Mathf.RoundToInt(20/f.endurance)+" points of guard at close range. Armor and remaining health are separate.\n\n"+heavy.name+" carries "+heavy.recovery+" recovery frames. "+light.name+" carries "+light.recovery+". A longer recovery leaves the rival more time to move after a miss.",
                     notes="Guard is a game resource. A person’s aerobic endurance, combat experience and fatigue cannot be reconstructed from a unit name."},
                 controls[1],controls[2]
             };

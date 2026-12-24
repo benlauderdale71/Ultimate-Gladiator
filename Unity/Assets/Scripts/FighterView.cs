@@ -244,6 +244,7 @@ namespace Gladiators
                 var keys=fighter.combos[clip-12].keys;
                 action=4+"asdef".IndexOf(keys[keys.Length-1]);
             }
+            gear.dropped=lostWeapon;
             gear.Pose(action,phase);
             if(fighter.Rig==2){
                 var head=pose[headIndex];var chest=pose[3];

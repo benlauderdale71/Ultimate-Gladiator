@@ -4,11 +4,30 @@ Open the `Unity` folder in Hub with **6000.5.7f1**, open **Assets/Scenes/Gladiat
 
 For the full-resolution Windows textures, clone the complete repository and keep `work/heroes9` alongside `Unity`. The scene can still use the optimized textures when those source files are unavailable. No web server, browser, npm dependencies or account sign-in is required to run the built game.
 
+## Combat controls
+
+Each fighter has four basic attacks and 52 combinations. Press **L** at the roster or **F1** in a fight for the selected fighter’s moves. Use **Page Up / Page Down** to switch pages. Use the arrow keys or click to highlight a row. Press **Enter** from the roster guide to preview the action in the Armory. In practice, Enter queues it against the dummy. Esc closes the guide.
+
+| Control | Action |
+| --- | --- |
+| A / S | Quick and committed upper-body attacks, including weapon and shield actions |
+| D / F | Two lower-body actions, such as a check, kick, trip or knee |
+| Down / Up / Space | Guard, dash or jump |
+| E | Distance attack or unarmed entry |
+| Q | Special when the meter is full |
+| T on the roster | Practice. B toggles dummy guard and L changes speed. |
+
+**In** means toward the opponent. **Out** means away. For example, from the left, tap Down then Right then S. From the right, use Down then Left then S. Allow at most 15 simulation ticks between direction changes and 14 from the last direction to the attack. Tap twice by releasing between taps. Two attack keys within 18 ticks produce a follow-up. The first action starts immediately. At normal speed, 60 ticks equal one second. A move can miss, be interrupted or encounter a guard. Listed power is a starting value before contact and armor adjustments.
+
+The moves combine a fighter’s equipment, footwork and stance with shared captured tracks, timed limb targets and procedural corrections. The historical names, timings and outcomes are game interpretations. For a separate Windows build choose **Gladiators > Build combat preview**. This writes **Builds/CombatPreview/Gladiators.exe**.
+
 ## Simulation
 
 Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
 
 F5 starts a perspective sequence with a 3840 × 2160 internal target. The display scales that frame to the available viewport. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
+
+Simulation selects from the same command set as Arcade. Guard, parry, shield, check, retreat, slip and clinch responses depend on the fighter and opening. A lost weapon stays on the floor, the disarmed fighter switches to empty-hand attacks, and a shield stays in use. A decisive hold requires prior control at close range. Penetrating hits can end a bout in one exchange or reduce mobility, attack strength and stamina. **H** controls visible injury detail. The persistent injuries, blood loss and single-hit lethality are limited to Simulation. They are gameplay estimates.
 
 ### Art used in the player
 
@@ -22,7 +41,7 @@ Each fighter has a stance and timing profile plus three melee tracks and a defen
 
 - [Motion index](../work/unity/CinemaTakes.csv) identifies each assignment, center frame at 120 Hz and active hand (R/L) or foot (F/G). Source material comes from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/) via [Bruce Hahne's BVH conversion](https://github.com/una-dinosauria/cmu-mocap). From the repo root, use **node work/unity/BakeCinemaTakes.cjs path/to/data --check** to verify the derived channels. Omit --check to regenerate. The source recordings are not included.
 - The six [Poly Haven](https://polyhaven.com/license) CC0 surfaces are [park sand](https://polyhaven.com/a/park_sand), [forest ground](https://polyhaven.com/a/forest_ground_04), [snow](https://polyhaven.com/a/snow_02), [cobblestone](https://polyhaven.com/a/grassy_cobblestone), [stone](https://polyhaven.com/a/stone_floor) and [planks](https://polyhaven.com/a/weathered_planks). Run **node work/unity/BakeDuelGround.cjs folder** with the 2K JPG diff, nor_gl and arm files together. The player loads a pair of packed maps for the current venue.
-- Run **work/unity/tests/CheckExpansion.ps1** to exercise each distinct fighter pairing, including seeded replay and combat variety checks.
+- Run **work/unity/tests/CheckLive.ps1** to exercise each distinct fighter pairing in the live decision model, including seeded replays. This headless check does not render the meshes. The dressed contact solver can change outcomes.
 
 The baked resources are committed. To regenerate them, restore the ArtSource files with ArtSource/restore.py and run node work/unity/BakeStudio.cjs from the repository root with sharp and three installed. Use Gladiators > Build expanded roster for the Windows player.
 
@@ -66,7 +85,8 @@ Run the following from the repository root. The PowerShell tests use the .NET SD
 
 - After replacing a baked expansion mesh, run **node work/unity/BakeFieldLight.cjs** to regenerate the matching per-vertex exposure, fold and curvature data in **Assets/Resources/FieldLight**.
 - **node work/unity/tests/CheckExpansionModels.cjs** checks the independent meshes, joint sequences, weights, textures, ground level and roster bindings.
-- **./work/unity/tests/CheckExpansion.ps1** tests the 114 profiles, 570 attack inputs and 6,441 pairings. Set **FIELD_TRIALS=1** in the environment to regenerate the 64-match results and verify the selected replay outcomes.
+- **./work/unity/tests/CheckCombatBook.ps1** checks repertoire, equipment and disarmed alternatives. **./work/unity/tests/CheckCommands.ps1** replays every combination from both sides at two distances.
+- **./work/unity/tests/CheckExpansion.ps1** tests 114 profiles and preserves the old choreography benchmark of 570 original attack inputs and 6,441 rehearsal pairings. Set **FIELD_TRIALS=1** in the environment to regenerate the 64-match results and verify the selected replay outcomes.
 - **node work/unity/FieldGuide.cjs** exports the offline HTML guide from those two test outputs. Supply a destination filename to override the default in outputs. To include current in-game portraits for all fighters, run the Windows executable with **-testRoster** first, then run **node work/unity/FieldGuide.cjs Unity/Builds/RosterPreview/FieldGuide.html Unity/Builds/RosterPreview/Checks**.
 - **node work/unity/tests/CheckProfileCoverage.cjs** uses the full roster run and profile export to write **ProfileCoverage.csv**. The review columns distinguish editorial follow-up from keyword checks. A matching term cannot establish historical accuracy.
 - **Gladiators > Check anatomy** renders a targeted sample of guard poses. Use the full Windows **-testRoster** for the complete set of guards, arena captures and motion checks. The tests can detect a reflected rig and extreme joint values. Examine the frames for finger contact, clothing intersections and awkward transitions.
@@ -157,25 +177,25 @@ For the attack and wardrobe refit, compare against the immediate pre-refit log w
 
 | Screen | Input | Action |
 | --- | --- | --- |
-| Roster | Arrows, 1–0, Page Up/Down, left click | Select a fighter. Page keys shift ten places. |
+| Roster | Arrows, Page Up/Down, left click | Select a fighter. Page keys switch groups. |
 | Roster | Q, right click | Pick the opponent. |
 | Roster | X, V | Compare attributes and range, inspect the selected fighter. |
 | Roster or Armory | Enter, T | Start a first-to-two CPU match or practice. |
 | Armory | Drag, Z or mouse wheel, N | Rotate, change zoom, cycle lighting. |
 | Armory | U, K, R | Change detailed/classic model, pose or move repeat. |
-| Armory | Y, B | Preview either full combo. The highlighted key shows the current strike. |
+| Armory | Y, B | Preview signature attacks. F1 opens the complete list. |
 | Armory | L, W | Cycle slow, quarter and full playback speed. Hide or show weapons and shields. |
-| Armory or fight | A, S, D, E, F | Preview or perform two close attacks, main weapon, distance attack and special. |
+| Armory or fight | A, S, D, F, E, Q | Preview or perform the two upper and two lower attacks, distance action and special. |
 | Fight | Left, Right, Up, Down, Space | Move, dash, guard, jump. |
-| Fight | Right + A | Driving check. Step forward to close the gap and push the opponent back. |
-| Fight | Left + S | Pull counter. Retreat briefly and return with the second attack. Hits during recovery get a damage bonus. |
+| Fight | Down then In then A | Enter with the fighter’s advancing upper action. |
+| Fight | In then Out then S | Use the fighter’s retreating counter. |
 | Practice | B, L, R | Toggle guard, half speed or reset the drill. |
 | Match | P, Esc, R | Pause, return to selection, restart. Enter also rematches after the final result. |
 | Roster, paused match or practice | J or comma | Cycle the 18 venues in either direction. |
 | Display | G, C, O, I | Switch 3D/illustrated, toggle capture blending, choose quality or show frame and texture information. |
 | General | H, M, F11 | Cycle gore/blood/clean, toggle audio, change full screen in the player. |
 
-Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. The readout shows the hit location, health lost, damage absorbed and armor wear. The practice partner recovers between exchanges. [All fighters and combo routes](../Fighters.md).
+Start with **T** and try **Down, In, S**, then **E** and **Q**. The readout shows the hit location, health lost, damage absorbed and armor wear. The practice partner recovers between exchanges.
 
 ## Arena and silhouette review
 

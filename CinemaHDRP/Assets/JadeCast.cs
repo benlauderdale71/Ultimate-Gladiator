@@ -40,12 +40,14 @@ namespace Gladiators
         bool ParsePair(string input)
         {
             var parts=input.Split(',');
-            if(parts.Length!=2||!int.TryParse(parts[0],out int a)||!int.TryParse(parts[1],out int b)||
+            int next=seed;
+            if((parts.Length!=2&&parts.Length!=3)||!int.TryParse(parts[0],out int a)||!int.TryParse(parts[1],out int b)||
+                parts.Length==3&&!int.TryParse(parts[2],out next)||
                 a==b||a<1||b<1||a>actors.CastCount||b>actors.CastCount){
-                Debug.LogWarning("Jade requires two distinct roster numbers, for example 13,17.");
+                Debug.LogWarning("Jade requires two distinct roster numbers and allows an optional seed, e.g. 13,17,7139.");
                 return false;
             }
-            castA=a;castB=b;return true;
+            castA=a;castB=b;seed=next;return true;
         }
         void Recast()
         {

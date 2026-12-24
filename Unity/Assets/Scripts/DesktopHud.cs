@@ -11,7 +11,7 @@ namespace Gladiators
         static BattleArena ctx;
         static readonly string[] levels={"AUTO","ULTRA","PERFORMANCE","4K UHD"},blood={"CLEAN","BLOOD","GORE"},
             lighting={"STUDIO","DAYLIGHT","FIRELIGHT"},poses={"STANCE","WALK","GUARD"},focus={"FULL FIGURE","ARMOR","FACE"};
-        static readonly KeyCode[] attacks={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.E,KeyCode.F};
+        static readonly KeyCode[] attacks={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.F,KeyCode.E,KeyCode.Q};
         internal static void Release(){
             if(icons)Object.Destroy(icons);if(laurels)Object.Destroy(laurels);if(challenge)Object.Destroy(challenge);
             if(dusk)Object.Destroy(dusk);if(halo)Object.Destroy(halo);
@@ -56,7 +56,7 @@ namespace Gladiators
             Type(s.material,x+16,y+115,w-32,27,17,Parchment,serif);
             Type("Head "+s.head+"   /   Body "+s.torso+"   /   Legs "+s.legs,x+12,y+146,w-24,25,16,Sand);
             body.wordWrap=true;
-            Type(ctx.armory?f.styleTip:f.distance.name+"   /   "+f.distance.range+" reach   /   "+f.distance.damage+" power",x+15,y+173,w-30,54,16,accent,body);
+            Type("E    "+f.distance.name+"   /   "+f.distance.range+" reach   /   "+f.distance.damage+" power",x+15,y+173,w-30,54,16,accent,body);
             body.wordWrap=false;
         }
         static void Chronicle(){
@@ -112,16 +112,17 @@ namespace Gladiators
             Attributes(f,40,top+93,320,Gold);
             Paint(58,top+339,284,1,Bronze);
             for(int i=0;i<2;i++){
-                var c=f.combos[i];
-                Chip(55,top+346+i*38,290,(i==0?"Y    ":"B    ")+c.keys.ToUpperInvariant()+"  /  "+c.name,
-                        i==0?KeyCode.Y:KeyCode.B,ctx.ComboPreview&&ctx.demoClip==12+i);
+                var c=CombatBook.Get(f,i==0?5:21);
+                Chip(55,top+346+i*38,290,(i==0?"Y    ":"B    ")+c.name,
+                        i==0?KeyCode.Y:KeyCode.B,ctx.Previewing&&ctx.demoSlot==c.slot);
             }
-            body.wordWrap=true;Type(f.tip,64,top+420,272,66,17,Sand,body);body.wordWrap=false;
+            Chip(55,top+437,290,"F1    ALL 56 TECHNIQUES",KeyCode.F1,true);
             Plate(right,top,324,499,RGB(26,24,25),Bronze);
             Type("MOVE PREVIEW",right+13,top+13,298,39,23,Gold,serif);
-            for(int i=0;i<5;i++){
-                string move=i<3?f.moves[i]:i==3?f.distance.name:f.specialName;
-                Chip(right+19,top+69+i*46,286,Keys[i]+"     "+move,attacks[i],ctx.Previewing&&ctx.demoClip==i+4);
+            for(int i=0;i<6;i++){
+                string move=i<4?CombatBook.Get(f,i).name:i==4?f.distance.name:f.specialName;
+                bool active=i<4?ctx.demoSlot==i:ctx.demoSlot<0&&ctx.demoClip==i+3;
+                Chip(right+19,top+59+i*41,286,Keys[i]+"     "+move,attacks[i],ctx.Previewing&&active);
             }
             Chip(right+19,top+316,286,"R    REPEAT   "+(ctx.repeat?"ON":"OFF"),KeyCode.R,ctx.repeat);
             Chip(right+19,top+358,286,"K    "+poses[ctx.pose],KeyCode.K);
@@ -133,7 +134,10 @@ namespace Gladiators
             Chip(cx-369,height-62,117,"NEXT    >",KeyCode.RightArrow);
             Chip(cx-245,height-62,207,"L    SPEED   "+ctx.SpeedLabel,KeyCode.L);
             Chip(right+19,top+507,286,ctx.hideGear?"W    SHOW WEAPONS":"W    HIDE WEAPONS",KeyCode.W,ctx.hideGear);
-            if(ctx.ComboPreview){
+            if(ctx.demoSlot>=0&&ctx.Previewing){
+                Paint(cx-342,height-139,684,42,Black);
+                Type(StrokeBuffer.Label(ctx.demoSlot)+"     /     "+CombatBook.Get(f,ctx.demoSlot).name,cx-330,height-139,660,42,21,Gold);
+            }else if(ctx.ComboPreview){
                 string keys=f.combos[ctx.demoClip-12].keys.ToUpperInvariant();
                 for(int i=0;i<keys.Length;i++){
                     float keyX=cx+(i-keys.Length*.5f)*53;
@@ -182,26 +186,18 @@ namespace Gladiators
                 Key(movement[i],x+129*i,y+13,65,active?Gold:Bronze);
                 Type(meaning[i],x+129*i+68,y+11,58,31,16,active?Gold:Parchment);
             }
-            for(int i=0;i<5;i++){
-                float k=x+530+i*171;
-                bool active=p.clip==4+i||i==4&&p.energy==100;
+            for(int i=0;i<6;i++){
+                float k=x+523+i*146;
+                bool active=i<4?p.attack?.technique?.slot%4==i:i==4?p.clip==7:p.clip==8||p.energy==100;
                 Key(Keys[i],k,y+13,31,active?Gold:Bronze);
-                Type(i<3?p.fighter.moves[i]:i==3?p.fighter.distance.name:"Special",k+39,y+8,119,35,17,active?Gold:Parchment,bold,TextAnchor.MiddleLeft);
-                if(i==3)Gauge(k+37,y+39,120,8,100*(1-p.rangeCooldown/(float)Mathf.Max(1,p.fighter.distance.cooldown)),false,Steel);
+                Type(i<4?CombatBook.Get(p.fighter,i).name:i==4?p.fighter.distance.name:"Special",k+37,y+8,103,35,17,active?Gold:Parchment,bold,TextAnchor.MiddleLeft);
+                if(i==4)Gauge(k+37,y+39,103,8,100*(1-p.rangeCooldown/(float)Mathf.Max(1,p.fighter.distance.cooldown)),false,Steel);
             }
             Hint("P","Pause",x+1410,y+13,32,145);
             Zone(x+1410,y+5,145,43,KeyCode.P);
-            string prefix=p.attack!=null?p.attack.path:p.path;
-            for(int j=0;j<2;j++){
-                var c=p.fighter.combos[j];float k=x+315*j;
-                int n=prefix!=null&&c.keys.StartsWith(prefix)?prefix.Length:0;
-                for(int i=0;i<c.keys.Length;i++){
-                    var color=i<n?Gold:Bronze;
-                    Key(c.keys[i].ToString().ToUpperInvariant(),k+35*i,y+65,29,color);
-                    if(i<n)Paint(k+35*i,y+92,29,3,Gold);
-                }
-                Type(c.name,k+117,y+61,181,34,16,n==c.keys.Length?Gold:Sand,bold,TextAnchor.MiddleLeft);
-            }
+            Chip(x,y+61,195,"F1    56 MOVES",KeyCode.F1,true);
+            var current=p.attack?.technique??CombatBook.Get(p.fighter,ctx.guideSlot==0?5:ctx.guideSlot);
+            Type(StrokeBuffer.Label(current.slot)+"    "+current.name,x+211,y+61,400,34,17,p.attack?.technique!=null?Gold:Sand,bold,TextAnchor.MiddleLeft);
             if(ctx.practice)Type(ctx.Readout,x+635,y+61,576,34,17,Steel);
             else{
                 Chip(x+654,y+61,164,"H    "+blood[ctx.gore],KeyCode.H);

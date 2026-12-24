@@ -139,6 +139,7 @@ namespace Gladiators
         float stopWeight,filmCover,filmWeaponMix;
         internal bool BladeAttack(Attack a){
             if(a==null||a.ranged||fighter.unarmed)return false;
+            if(a.technique!=null)return a.technique.weapon&&a.technique.pose==6;
             if(a.key=='d')return true;
             if(a.key=='a')return fighter.moves[0]=="Tap"||fighter.moves[0]=="Feint";
             return a.key=='s'&&(fighter.moves[1]=="Swing"||fighter.moves[1]=="Reach");

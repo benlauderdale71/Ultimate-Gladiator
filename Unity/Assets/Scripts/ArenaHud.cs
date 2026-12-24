@@ -25,7 +25,7 @@ namespace Gladiators
             "PERSIAN PALACE",
             "SHAOLIN TEMPLE",
             "THE ARENA OF TIME" };
-        static readonly string[] Keys = { "A", "S", "D", "E", "F" };
+        static readonly string[] Keys = { "A", "S", "D", "F", "E", "Q" };
         static readonly GUIContent Content = new GUIContent();
         static readonly string[] Counts = MakeCounts();
         static GUIStyle serif, body, bold;
@@ -158,7 +158,8 @@ namespace Gladiators
                 for(int i=zones.Count-1;i>=0;i--){
                     var item=zones[i];
                     if(!item.bounds.Contains(e.mousePosition))continue;
-                    if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
+                    if(item.fighter<=-100)game.SelectTechnique(-100-item.fighter);
+                    else if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
                     else if(item.fighter>=0)game.Select(item.fighter,e.button==1);
                     else game.Action(item.key);
                     e.Use();break;
@@ -176,6 +177,7 @@ namespace Gladiators
             {
                 Prepare();
                 GUI.contentColor = Color.white;
+                if(game.guideOpen){MoveGuide(roster.fighters[player],match==null,practice);return;}
                 if(game.history>=0){Chronicle();return;}
                 if (game.armory) Armory(roster.fighters[player]);
                 else if (match == null) { Selection(roster,player,cpu,arena);return; }
@@ -230,7 +232,7 @@ namespace Gladiators
             bool ready = f.energy >= 100 && f.projectile == null;
             Type("ARMOR", armorX + (right ? span - 73 : 0), 74, 73, 24, 15, Steel, bold, align, true);
             Gauge(armorX + (right ? 0 : 77), 80, span - 77, 13, f.armor, right, Steel);
-            Type(ready ? "F  READY" : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
+            Type(ready ? "Q  READY" : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
             Gauge(specialX + (right ? 0 : 88), 80, span - 88, 13, f.energy, right, ready ? Parchment : Gold);
             {
                 Type(f.guardLock>0?"BROKEN":f.blocking?"BLOCK":"GUARD", armorX + (right ? span - 73 : 0), 99, 73, 24, 15, Sand, bold, align, true);
@@ -295,17 +297,16 @@ namespace Gladiators
                 var f = roster.fighters[player];
                 Type("LEFT / RIGHT   Move      UP   Dash      DOWN   Guard      SPACE   Jump",
                     cx - 313, y + 94, 626, 35, 18, Sand);
-                Type("A   " + f.moves[0] + "       S   " + f.moves[1] + "       D   " + f.moves[2],
+                Type("A   " + CombatBook.Get(f,0).name + "       S   " + CombatBook.Get(f,1).name,
                     cx - 313, y + 139, 626, 31, 21, Parchment);
-                Type("E   " + f.distance.name + "       F   " + f.specialName,
+                Type("D   " + CombatBook.Get(f,2).name + "       F   " + CombatBook.Get(f,3).name,
                     cx - 313, y + 178, 626, 31, 20, Gold);
-                Type("RIGHT + A   Driving check         LEFT + S   Pull counter",
+                Type("E   " + f.distance.name + "       Q   " + f.specialName,
                     cx - 313, y + 207, 626, 26, 17, Parchment, body);
-                Type("Chain hits with " + f.combos[0].keys.ToUpperInvariant() + " or " + f.combos[1].keys.ToUpperInvariant(),
-                    cx - 313, y + 232, 626, 26, 16, Parchment, body);
-                Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing F",
-                    cx - 313, y + 257, 626, 30, 18, Sand, body);
+                Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing Q",
+                    cx - 313, y + 237, 626, 30, 18, Sand, body);
                 }
+                Chip(cx-146,y+272,292,"F1    ALL 56 TECHNIQUES",KeyCode.F1);
             }
             Paint(cx - 298, y + h - 83, 596, 1, Bronze);
             if (!done) Hint("P", "Resume", cx - 260, y + h - 55, 34, 145);

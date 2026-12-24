@@ -8,7 +8,9 @@ class DuelTest {
   static InputFrame neutral = new InputFrame(), guard = new InputFrame { guard=true };
   static Fighter[] roster;
   static void Test(bool ok, string name) { count++; if(!ok) { Console.WriteLine("FAIL "+name); failures++; } }
-  static InputFrame Key(char k) { return new InputFrame {a=k=='a',s=k=='s',d=k=='d',e=k=='e',f=k=='f'}; }
+  // Preserve authored sequences and their exact contact ticks. CommandTest
+  // exercises live keyboard edges and chains across the full roster.
+  static InputFrame Key(char k) { return new InputFrame {authoredReplay=true,a=k=='a',s=k=='s',d=k=='d',e=k=='e',f=k=='f'}; }
   static Duel Make(int id, int other, float x=.55f) { Duel d=new Duel(roster[id], roster[other], 42); d.left.x=-x; d.right.x=x; return d; }
   static void Advance(Duel d,int n) { for(int i=0;i<n;i++) d.Step(neutral,neutral); }
   static void Stats(Combatant c) {

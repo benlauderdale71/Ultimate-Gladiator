@@ -18,7 +18,7 @@ $out=Join-Path $root 'Logs/JadeLogic'
 $null=New-Item -ItemType Directory -Force -Path $out
 Get-ChildItem "$($refs.FullName)/*.dll" | ForEach-Object { '/reference:"'+$_.FullName+'"' } |
     Set-Content -Encoding UTF8 "$out/Jade.rsp"
-& $dotnet $compiler.FullName /nologo /nowarn:0649 /optimize+ /target:exe /define:JADE_HDRP /define:JADE_LOGIC "/out:$out/Jade.dll" "@$out/Jade.rsp" "$unity/Assets/Scripts/Duel.cs" "$root/Assets/JadeChoreography.cs" "$PSScriptRoot/JadeTest.cs"
+& $dotnet $compiler.FullName /nologo /nowarn:0649 /optimize+ /target:exe /define:JADE_HDRP /define:JADE_LOGIC "/out:$out/Jade.dll" "@$out/Jade.rsp" "$unity/Assets/Scripts/Duel.cs" "$unity/Assets/Scripts/CombatBook.cs" "$unity/Assets/Scripts/CombatCommands.cs" "$root/Assets/JadeChoreography.cs" "$PSScriptRoot/JadeTest.cs"
 if($LASTEXITCODE){throw 'Jade test compile failed'}
 '{"runtimeOptions":{"tfm":"net8.0","framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}' |
     Set-Content -Encoding ASCII "$out/Jade.runtimeconfig.json"

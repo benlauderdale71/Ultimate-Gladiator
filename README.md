@@ -2,6 +2,8 @@
 
 The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build expanded roster** to create the Windows preview. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** starts an untimed simulation with the selected pair. Use **Shift+F5** for the Martial Arts group.
 
+In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 52 combinations in addition to the four basics.
+
 The seven [art source packages](ArtPackages/README.md) are preserved separately from the active player assets.
 
 ## Browser edition v0.10

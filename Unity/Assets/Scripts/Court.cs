@@ -7,7 +7,6 @@ namespace Gladiators
         internal const int CourtColumns=19;
         static Texture2D icons,laurels,challenge,dusk,halo;
         static readonly Color Night=RGB(9,12,16),Amber=RGB(255,192,86),Azure=RGB(113,213,255);
-        static bool techniques;
         static Texture2D Art(string name){
             var file=Resources.Load<TextAsset>(name);
             var tex=new Texture2D(2,2,TextureFormat.RGBA32,true);
@@ -66,7 +65,7 @@ namespace Gladiators
             Hairline(x-164,seam-94,100,tone);Hairline(x+164,seam-94,100,tone);
             Type(f.title,x-w*.5f,seam-87,w,55,44,Parchment,serif,TextAnchor.MiddleCenter,true);
             Type(ctx.Homeland(f)+"     /     "+f.prop,x-w*.5f,seam-33,w,27,18,Sand,body,TextAnchor.MiddleCenter,true);
-            if(!ctx.compare&&!techniques){
+            if(!ctx.compare){
                 // Leave the animated model and its loadout visible in the
                 // middle. The outer cards show the same art as the grid.
                 float size=Mathf.Min(246,seam-206);
@@ -81,13 +80,7 @@ namespace Gladiators
             }
             float fx=enemy?width-303:20,top=seam-344;
             Plate(fx,top,283,233,Night,Bronze);
-            if(ctx.compare){Attributes(f,fx,top+3,283,tone);return;}
-            for(int i=0;i<5;i++){
-                Key(Keys[i],fx+12,top+12+i*35,32,tone);
-                Type(i<3?f.moves[i]:i==3?f.distance.name:f.specialName,fx+55,top+12+i*35,214,28,17,Parchment,bold,TextAnchor.MiddleLeft);
-            }
-            Paint(fx+14,top+188,255,1,Bronze);
-            Type("COMBOS    "+f.combos[0].keys.ToUpperInvariant()+"   /   "+f.combos[1].keys.ToUpperInvariant(),fx+12,top+192,259,35,16,tone);
+            Attributes(f,fx,top+3,283,tone);
         }
         static void Medal(Fighter f,float x,float y,float w,float h,bool first,bool second,bool over){
             Color color=first?Amber:second?Azure:over?Parchment:RGB(117,92,66);
@@ -179,7 +172,7 @@ namespace Gladiators
             Command(cx+207,bar,136,"T","PRACTICE",KeyCode.T);
             Command(cx+350,bar,138,"W","TRIAL",KeyCode.W);
             Command(cx+493,bar,156,"F5","SIMULATE",KeyCode.F5);
-            Command(cx+656,bar,123,"L","MOVES",KeyCode.L,techniques);
+            Command(cx+656,bar,123,"L","MOVES",KeyCode.L);
             bool fight=Hot(cx-190,bar-16,380,70);
             Paint(cx-241,bar-33,482,107,RGB(230,131,39,(byte)(fight?182:82)),halo);
             Paint(cx-190,bar-16,380,70,fight?Color.white:RGB(239,223,203),challenge);
@@ -188,7 +181,5 @@ namespace Gladiators
             Type("ENTER",cx+32,bar-3,81,43,17,Ink);
             Zone(cx-190,bar-16,380,70,KeyCode.Return);
         }
-        internal static void ToggleMoves(){techniques=!techniques;}
-        internal static void ClearMoves(){techniques=false;}
     }
 }

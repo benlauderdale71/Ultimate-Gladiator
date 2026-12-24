@@ -84,6 +84,26 @@ namespace Gladiators {
                 HDMaterial.ValidateMaterial(m);
                 return m;
             }
+            // Reuse the tangent XY already supplied with the scans. The
+            // nearest beams and plinths are several metres outside the ring.
+            // Keep one shared 1K normal map per scan, with filtered mips.
+            void Relief(string key,params (Material surface,float scale)[] coats){
+                var source=Read(key+"_n",true,true);
+                if(!source)return;
+                int mip=source.mipmapCount>1?1:0;
+                var normal=new Texture2D(Math.Max(1,source.width>>mip),Math.Max(1,source.height>>mip),
+                    TextureFormat.RGBA32,true,true) {
+                    name=key+" relief",wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Trilinear,anisoLevel=8
+                };
+                normal.SetPixels32(source.GetPixels32(mip));
+                normal.Apply(true,true);
+                Object.Destroy(source);
+                foreach(var coat in coats){
+                    coat.surface.SetTexture("_NormalMap",normal);
+                    coat.surface.SetFloat("_NormalScale",coat.scale);
+                    HDMaterial.ValidateMaterial(coat.surface);
+                }
+            }
             void Finishes(){
                 var plank=Read("weathered_planks");var granite=Read("stone_floor");
                 paving=Finish("Rain on basalt","919CAC",.64f,0,Read("grassy_cobblestone"));
@@ -122,6 +142,8 @@ namespace Gladiators {
                 enamel=Finish("Kingfisher inlay","15616A",.73f,.23f);
                 cord=Finish("Knotted silk","9C181B",.39f,0,plank);
                 window=Finish("Paper screens","FFAE66",.22f,0,null,74);
+                Relief("weathered_planks",(wood,.38f),(red,.175f),(lacquer,.071f));
+                Relief("stone_floor",(stone,.47f),(ivory,.149f));
                 leaves=new[]{
                     Finish("Deep pine","132B20",.28f),Finish("Winter needles","355334",.35f),Finish("Bright tips","74813E",.31f),
                     Finish("Dark maple","772116",.29f),Finish("Autumn maple","CE441C",.34f),Finish("Red gold","ED8026",.33f)
@@ -348,6 +370,25 @@ namespace Gladiators {
             void Medallion(Vector3 p,float r){
                 Rod(bronze,p,p-Z*.03f,r,r,24);
                 Rod(gold,p-Z*.03f,p-Z*.06f,r*.83f,r*.79f,24);
+                // The heavy ring is captive in a bronze staple, with a
+                // porcelain button below and a petalled border on the boss.
+                var eye=p+.33f*r*Y;
+                foreach(int sign in new[]{-1,1}){
+                    var foot=eye+sign*.19f*r*Y;
+                    Rod(bronze,foot-.049f*Z,foot-.712f*r*Z,.073f*r,.077f*r,8);
+                }
+                Rod(bronze,eye+(.19f*Y-.712f*Z)*r,eye-(.19f*Y+.712f*Z)*r,.078f*r,.078f*r,8);
+                var hub=p-.128f*r*Y;
+                Rod(bronze,hub-.056f*Z,hub-.071f*Z,.229f*r,.213f*r,12);
+                Rod(enamel,hub-.071f*Z,hub-.081f*Z,.181f*r,.126f*r,12);
+                for(int j=0;j<12;j++){
+                    float a=(j+.5f)*Tau/12;
+                    var spoke=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*r;
+                    var side=Vector3.Cross(spoke,Z);
+                    var centre=p+.597f*spoke-.0609f*Z;
+                    Quad(j%2==0?enamel:bronze,centre-.144f*spoke,centre-.087f*side,
+                        centre+.144f*spoke,centre+.087f*side);
+                }
                 for(int i=0;i<16;i++){
                     Vector3 On(float a)=>p+new Vector3(Mathf.Cos(a),Mathf.Sin(a)-.67f,-.53f)*r;
                     Rod(gold,On(Tau*i/16),On(Tau*(i+1)/16),.122f*r,.122f*r,6);

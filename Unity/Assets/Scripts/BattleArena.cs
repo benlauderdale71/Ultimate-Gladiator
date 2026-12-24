@@ -194,6 +194,7 @@ namespace Gladiators
         }
         void Choose()
         {
+            ClearInjuries();
             ExitFilm();watched=null;duel=null; paused=practice=dummyGuard=slow=false;
             fx.Reset();demoAge=-1;intro=result=0;Readout="";
             input=default(InputFrame); accumulator=0;
@@ -216,6 +217,7 @@ namespace Gladiators
         }
         void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false,int? filmSeed=null)
         {
+            ClearInjuries();
             if(first){round=1;wins=losses=0;dummyGuard=slow=false;Readout="";}
             armory=false;practice=drill;fx.Reset();
             if(first&&!watch)watched=null;
@@ -374,8 +376,13 @@ namespace Gladiators
                     Vector3 point=inFilm&&source.hasStrikePoint&&!contact.ranged?
                         Quaternion.Euler(0,axisAngle,0)*source.strikePoint:fx.ContactPoint(contact,target,source);
                     fx.Impact(contact,gore,point);
+                    if(inFilm)FilmDamage(target,point,contact);
                 }
                 pendingContacts.Clear();
+                if(inFilm){
+                    foreach(var mark in scars)mark.Fit(gore>0);
+                    foreach(var arm in lostArms)arm.Step(dt);
+                }
             }
             FootShadows(left,0,!inFilm);
             FootShadows(right,2,!armory&&!inFilm);
@@ -574,6 +581,13 @@ namespace Gladiators
                 view.filmAxis=axisAngle;
                 view.SetMeasure(actor,actionAge,side==1?right:left,side==1?markR:markL);
             }
+            view.SetCommand(driver,preview?demoAge:actionAge);
+            if(view.currentMove!=null&&clip>=4&&clip<=7){
+                float beat=clip==7?view.fighter.distance.hit:view.fighter.normals.Get("asd"[clip-4]).hit;
+                beat=Mathf.Clamp01(beat/view.Ticks(clip));
+                float u=view.moveTime;
+                phase=u<1?u*beat:Mathf.Lerp(beat,1,u-1);
+            }
             view.Drive(driver,preview?demoAge:actionAge,motionDt);
             if((actor?.attack!=null||armory&&Previewing)&&!view.illustrated){
                 int span=view.Ticks(clip);
@@ -591,6 +605,7 @@ namespace Gladiators
         void OnGUI(){if(roster!=null)ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);}
         void OnDestroy()
         {
+            ClearInjuries();
             CloseUhd();
             left?.Dispose();right?.Dispose();fx?.Dispose();ArenaHud.Release();StudioArt.Release();ReleaseCinema();
             Destroy(photo);Destroy(backdrop);Destroy(shade);

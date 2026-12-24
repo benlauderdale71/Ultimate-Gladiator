@@ -16,6 +16,7 @@ Shader "Gladiators/FieldPortrait" {
       Tags {"LightMode"="ForwardBase"}
       Cull Off
       CGPROGRAM
+      #pragma editor_sync_compilation
       #pragma vertex vertex10
       #pragma fragment portrait
       #pragma target 4.0
@@ -23,6 +24,7 @@ Shader "Gladiators/FieldPortrait" {
       #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
       #include "WarriorPass.cginc"
       #include "Artisan.cginc"
+      #include "StudioGroom.cginc"
       float4 _Skull,_Cut;
       float _Dress,_Uniform; sampler2D _StudioLinenN;
       UNITY_DECLARE_TEX2DARRAY(_Chasing);
@@ -163,9 +165,11 @@ Shader "Gladiators/FieldPortrait" {
           // Keep baked white highlights from competing with the live
           // reflection. The compression leaves source eye colour intact.
           color/=1+sclera*.97*max(0,dot(color,float3(.21,.71,.08))-.12);
+          eyeSocket(_Uniform,p.xy,abs(p.z),face*(1-smoothstep(4.1,8,d))*(1-saturate(_Blink)),color);
           float lamp=windowReflection(p.xy,gaze,a,b);
           float tear=corneaGlint(float2(p.x,p.y-lower-.25),float2(.094,2.41),a,b);
           glint=(lamp*.69+tear*.17)*wet*smoothstep(-.24,.53,dot(n,key10()));
+          if(_Uniform==55)glint*=.69;
       }
       float grainField(float2 p){
           float3 v=frac(float3(p.xyx)*float3(.1031,.11369,.13787));
@@ -205,15 +209,15 @@ Shader "Gladiators/FieldPortrait" {
               // The scan bakes both blue dye and its brown transition onto
               // the shoulder. Reconstruct that panel up to the collar,
               // preserving the relief and leaving the sash and hands alone.
-              float reach=abs(bind.x);
-              float shoulder=smoothstep(1.117,1.184,bind.y)*smoothstep(.073,.106,reach)
-                         *(1-smoothstep(.405,.534,reach));
-              float restoreDye=shoulder*(1-saturate(v.visibility.x+v.visibility.y));
+              float restoreDye=saffronSleeve(bind,v.visibility);
               float value=saturate(dot(a,float3(.21,.71,.08))*2.7);
               float3 saffron=float3(.69,.228,.009)*(.867+.213*value+.075*ridge);
               a=lerp(a,saffron,restoreDye);
               s.xy*=1-.46*restoreDye;
               mr.gb=lerp(mr.gb,float2(.77,.0),restoreDye);
+              float under=slateRepair(a,1-step(.5,v.surface.a),a);
+              mr.gb=lerp(mr.gb,float2(.795,0),under);
+              s.xy*=1-.32*under;
           }
           float bareLimbs=0;
           if(abs(_Uniform-53)<.1){
@@ -260,6 +264,7 @@ Shader "Gladiators/FieldPortrait" {
               float welt=(1-smoothstep(.001,.0035+fwidth(cut),abs(cut+.014)));
               welt+=.68*(1-smoothstep(.001,.003+fwidth(cut),abs(cut+.021)));
               float panel=smoothstep(.82,.89,bind.y)*(1-saturate(v.visibility.x+v.visibility.y))*(1-openSkin)*(1-warm);
+              panel*=1-smoothstep(1.375,1.462,bind.y);
               a+=panel*float3(.014,.029,.068)*fabricLight*(1+.12*tint);
               a=lerp(a,float3(.45,.306,.155)*fabricLight,saturate(.78*welt));
               // Sashiko-like crossing threads on a wrapped indigo belt. Its
@@ -377,6 +382,9 @@ Shader "Gladiators/FieldPortrait" {
               exposed*=1-mane;
           }
           float hair=saturate(mane*(1-smoothstep(.005,.038,mr.b)));
+          float whiskers=beardRegion(_Uniform,faceMM)*(1-metal);
+          exposed*=1-whiskers;
+          hair=max(hair,whiskers);
           if(abs(_Uniform-51)<.5){
               // The tied bun extends past the skull volume used for the
               // face. Do not run the jersey weave up through the hair.
@@ -385,6 +393,7 @@ Shader "Gladiators/FieldPortrait" {
               hair=max(hair,topknot);
               metal*=1-topknot;
           }
+          inkHair(_Uniform,hair,a);
           float hide=max(anatomy.z*(1-_Cut.x),palm*_Cut.z);
           hide=max(hide,.73*warm*(1-smoothstep(.054,.18,a.g))*(1-face));
           hide*=saturate(1-metal-exposed);
@@ -519,6 +528,10 @@ Shader "Gladiators/FieldPortrait" {
           float wornEdge=(.38+.62*saturate(wear+.5))*roll;
           dye+=sqrt(max(0,dye))*wornEdge*(.037*textile+.059*hide+.083*metal);
           surfaceUHD(bind,n,u,exposed,fabric,metal,dye,rough,normal);
+          float2 stitchSlope;
+          tailoredFinish(bind,headFrame.pixel,max(fabric,hide),metal,
+                         max(max(exposed,palm),max(hair,face)),dye,rough,stitchSlope);
+          normal=normalize(normal+rotate10(headFrame,float3(stitchSlope,0)));
           rough=lerp(rough,.54+.10*threadNoise,hair);
           rough=lerp(rough,.235,eye);
           // Silky bundles span several pixels at fight distance. Let single
@@ -527,24 +540,31 @@ Shader "Gladiators/FieldPortrait" {
           float knot=step(.5,1-abs(_Uniform-51))*crest;
           float curl=step(.5,1-abs(_Uniform-55))*crest;
           float ribbon=bind.x*(1-.31*knot)+.016*sin(19*bind.y+_Uniform)+.24*bind.z;
+          ribbon+=whiskers*.165*bind.x*sin(16*bind.y);
           float tuft=fibreField(float2(89*ribbon,17*bind.y+23*bind.z));
           float lockPhase=1120*ribbon+5*tuft;
           float locks=sin(lockPhase)*(1-smoothstep(1.1,3.12,fwidth(lockPhase)));
           float wisp=hair*(1-smoothstep(.0036,.008,headFrame.pixel));
           float bundles=lerp(.62*tuft+.24*locks,1.17*fleck+.48*threadNoise,curl);
           bundles=lerp(bundles,.82*tuft+.29*threadNoise+.09*locks,knot);
+          bundles+=whiskers*(.63*locks+.28*threadNoise-.21);
           dye*=1+(.63*bundles-.06)*wisp;
           normal=normalize(normal+rotate10(headFrame,float3(.22,.057,-.064))*bundles*wisp);
           float3 comb=rotate10(headFrame,float3(.16+.19*tuft,1,-.43*crest));
           float shear=dot(comb,key10()+view10)*rsqrt(.013+dot(comb,comb));
           float luster=exp2(-9*(shear-.17)*(shear-.17))+.34*exp2(-17*(shear+.37)*(shear+.37));
-          rough=lerp(rough,.64-.18*luster+.08*tuft,wisp);
+          float roots=saturate(.51-.34*bundles-.17*locks);
+          float occluded=wisp*roots*saturate(.43+.38*fold+.24*shelter);
+          dye*=1-.22*occluded;
+          rough=lerp(rough,.64-.18*luster+.08*tuft+.069*roots,wisp);
           // Closely spaced inside and outside turns can self-shadow twice
           // along the hem. Preserve broad cast shadows and the diffuse fold.
           ao=lerp(ao,max(ao,.86),cuff);
           shadow=lerp(shadow,max(shadow,.71),cuff);
           float3 col=color10(dye,n,normal,u,rough,metal,exposed,fabric,hide*.37,shadow,ao,light);
           col+=wisp*ao*shadow*luster*(.75+.55*bundles)*(.009+.054*sqrt(max(0,dye)));
+          col+=wisp*ao*shadow*(1-roots)*pow(saturate(-shear+.21),3)
+               *float3(.014,.009,.005)*saturate(.53+.47*crest);
           // Recover diffuse return in the shadow folds of unbleached wool,
           // night gear and dark binding. Keep the return tied to skylight.
           float upLight=saturate(.45+.55*dot(n,worldAxis(float3(0,1,0))));

@@ -9,7 +9,7 @@ namespace Gladiators
     public sealed partial class BattleArena
     {
         internal Duel Match => duel;
-        internal bool PilotPair => left.fighter.id==3 && right.fighter.id==1;
+        internal bool PilotPair => left.fighter.id==3 && right.fighter.id==1 && !duel.left.disarmed && !duel.right.disarmed;
         internal int CastCount => book.slots.Length;
         internal string Billing(int number) => roster.fighters[book.slots[number-1]].title;
         internal void Cast(int a,int b)
@@ -138,6 +138,9 @@ namespace Gladiators
             seed=next;time=after=tickBalance=0;
             finishFrames=0;warm=18;paused=false;
             actors.ScreenTest(seed,record);
+#if UNITY_EDITOR
+            actors.Match.rehearsal=compare;
+#endif
             actors.ShootFrame(0);
             shot=-1;lastExchange=-1;castExchange=0;eventA=eventB=null;
             if(record)Record();

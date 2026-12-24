@@ -514,7 +514,7 @@ namespace Gladiators
         }
         static InputFrame RouteKey(string keys,int index){
             char key=index>=0&&index<keys.Length?keys[index]:' ';
-            return new InputFrame{a=key=='a',s=key=='s',d=key=='d'};
+            return new InputFrame{authoredReplay=true,a=key=='a',s=key=='s',d=key=='d'};
         }
         void VerifyRoute(int id,int route){
             var f=left.fighter;
@@ -562,7 +562,7 @@ namespace Gladiators
                     var unit=side>0?bout.left:bout.right;
                     var rival=side>0?bout.right:bout.left;
                     unit.x=-side*1.08f;rival.x=side*1.08f;
-                    var opener=new InputFrame{a=step>0,s=step<0,attackAxis=step*side};
+                    var opener=new InputFrame{authoredReplay=true,a=step>0,s=step<0,attackAxis=step*side};
                     bout.Step(side>0?opener:default,side<0?opener:default);
                     var move=unit.attack;
                     Check(move!=null&&move.step==step&&unit.guard==88,"Directional startup "+id);
@@ -578,7 +578,7 @@ namespace Gladiators
             }
             var tired=new Duel(roster.fighters[id],roster.fighters[id],73);
             tired.left.guard=2;
-            tired.Step(new InputFrame{a=true,attackAxis=1},default);
+            tired.Step(new InputFrame{authoredReplay=true,a=true,attackAxis=1},default);
             Check(tired.left.attack?.step==0,"Low guard fallback "+id);
         }
 #if UNITY_EDITOR
@@ -784,7 +784,7 @@ namespace Gladiators
                 var background=plate.localToWorldMatrix;
                 bool captured=false;
                 for(int t=0;t<106;t++){
-                    input.f=t==0;TickDuel();
+                    input.q=t==0;TickDuel();
                     Present(Tick);
                     Check(left.ValidPose()&&right.ValidPose(),"Special animation "+i+" tick "+t);
                     if(!captured&&!string.IsNullOrEmpty(Readout)){

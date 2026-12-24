@@ -631,6 +631,9 @@ float4 fragment10(StageVertex IN):SV_Target {
     albedo*=1+localContrast*(.83-.36*skin);
     rough=clamp(rough-.12*localContrast-.021*skin+.024*cloth,.17,.95);
     surfaceUHD(vLocal,geomN,thread,skin*(1-eye),cloth,metal,albedo,rough,n);
+    float2 stitchSlope;
+    tailoredFinish(vLocal,frame.pixel,cloth,metal,max(skin,face),albedo,rough,stitchSlope);
+    n=normalize(n+rotate10(frame,float3(stitchSlope,0)));
     ao*=shelterFromOpponent(IN.view,geomN);
     float3 col=color10(albedo,geomN,n,thread,rough,metal,skin,cloth,oil,shade,ao,light);
     // Separate the fighters from the scenery with a broad side key,

@@ -17,6 +17,7 @@ Shader "Gladiators/Armaments" {
     SubShader {
         Tags {"RenderType"="Opaque"}
         CGPROGRAM
+        #pragma editor_sync_compilation
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
         #pragma surface surf Standard fullforwardshadows addshadow vertex:vert
         #pragma target 4.0
@@ -423,6 +424,20 @@ Shader "Gladiators/Armaments" {
                 float across=i.profile.x,along=i.profile.y;
                 float lengthMask=smoothstep(.018,.067,along)*(1-smoothstep(.57,.89,along));
                 float distanceFromFlute=abs(across-.5);
+                // Reflect a narrower honed land at a blade's cutting edge.
+                // Keep the shoulder dull and the scuff on the cutting side.
+                float sideFace=tradition==2?across:2*distanceFromFlute;
+                float runout=smoothstep(.048,.135,along)*(1-smoothstep(.96,.998,along));
+                float landWidth=.055+.013*sin(21*along+seed*3);
+                float burnished=smoothstep(1-landWidth-bladePixel,1-landWidth+bladePixel,sideFace);
+                float bevelKeep=runout*(1-smoothstep(.062,.21,bladePixel));
+                float brightEdge=burnished*bevelKeep;
+                float lineKeep=1-smoothstep(.0013,.0054,alongPixel);
+                float stria=sin(711*along+5.7*across+4*stain)*lineKeep;
+                float turn=scribed(sideFace-1+landWidth,.011,bladePixel)*bevelKeep;
+                dye*=1+brightEdge*(.16+.109*stria)-.14*turn;
+                slope.x+=.137*turn*sign(across-.5);
+                polished+=.107*brightEdge+.054*brightEdge*stria;
                 if(tradition==2){
                     // Clouded temper boundary running parallel to the cutting edge.
                     float tide=.765+.032*sin(34*along+seed*4)+.014*sin(93*along+1.3*stain);

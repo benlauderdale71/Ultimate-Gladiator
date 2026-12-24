@@ -52,6 +52,9 @@ namespace Gladiators
                 var f=variant?JsonUtility.FromJson<Fighter>(JsonUtility.ToJson(original)):original;
                 f.id=slot; f.number=e.number; f.model=e.rig;
                 if(variant)Equip(f,e);
+                f.styleTip="A   "+CombatBook.Get(f,0).name+"     /     S   "+CombatBook.Get(f,1).name+
+                    "\nD   "+CombatBook.Get(f,2).name+"     /     F   "+CombatBook.Get(f,3).name;
+                f.tip="E   "+f.distance.name+"     /     Q   "+f.specialName+"  (full meter)";
                 book.slots[i]=slot;result[slot]=f;
             }
             if(next!=size||Array.IndexOf(result,null)>=0)throw new InvalidDataException("Incomplete roster");
@@ -66,9 +69,6 @@ namespace Gladiators
                 throw new InvalidDataException("Missing stance "+e.number);
             f.guardPose=e.guard;f.bespoke=e.bespoke;
             f.title=e.label;f.trait=e.trait;
-            int split=e.tip.IndexOf(". ",StringComparison.Ordinal);
-            f.styleTip=split>0?e.tip.Substring(0,split+1):e.tip;
-            f.tip=split>0?e.tip.Substring(split+2):"Preview "+e.special+" with F. Use Y and B to review the two routes.";
             f.specialName=e.special.ToUpperInvariant();
             f.cloth=e.cloth; f.sash=e.sash;
             f.unarmed=e.strikes!=null&&e.strikes.Length==4;
@@ -205,6 +205,16 @@ namespace Gladiators
             if(story.chapters.Length!=19||extra.title!=f.title||extra.id!=id||extra.chapters.Length!=5)
                 throw new InvalidDataException("Profile mismatch "+id);
             var arenaPage=story.chapters[18];Array.Resize(ref story.chapters,24);
+            // Preserve the historical introduction. The resource's original
+            // controls describe the archived three-button choreography.
+            string intro=id==0?
+                "Let the opponent come to the shield. Compare a check at close quarters with a spear thrust at longer range. In the Armory, turn the fighter sideways to compare the reach and the protection of the shield.":
+                arenaPage.body.Split('\n')[0].TrimEnd();
+            string links=StrokeBuffer.Label(5)+"     "+CombatBook.Get(f,5).name+"\n"+
+                StrokeBuffer.Label(21)+"     "+CombatBook.Get(f,21).name;
+            arenaPage.body=intro+"\n\n"+f.styleTip+"\n"+f.tip+"\n\n"+links+
+                "\n\nIn means toward the rival. Out means away. Press L at selection or F1 during a bout to see all 56 techniques.";
+            if(id==0)arenaPage.notes="The moves, timing and damage are interpretations for the game. Earlier chapters identify the historical sources.";
             Array.Copy(extra.chapters,0,story.chapters,18,5);story.chapters[23]=arenaPage;
             return story;
         }
@@ -214,14 +224,20 @@ namespace Gladiators
             string action=f.unarmed?"Close entry":f.distance.kind=="bullet"?"Sidearm or rifle":"Thrown weapon";
             string header="Arcade preview     /     "+group+"     /     "+e.origin;
             var a=f.stats;
+            string Strike(int slot){
+                var m=CombatBook.Get(f,slot);
+                return StrokeBuffer.Label(slot)+"     "+m.name+"     /     "+m.hit+" frames";
+            }
+            string tip=e.number==95?e.tip.Replace("reach bonus on D","reach of S"):e.tip;
             return new Chronicle{id=f.id,title=f.title,period=e.origin.ToUpperInvariant()+"     /     "+group,
                 chapters=new[]{
                     new Chapter{title="Fighting style",section=header,
-                        body=label+"   /   "+f.style+"\n\n"+e.tip+"\n\n"+(f.unarmed?"E closes the gap without a projectile.":"D uses the "+f.prop.ToLowerInvariant()+". E uses the "+f.distance.name.ToLowerInvariant()+"."),
+                        body=label+"   /   "+f.style+"\n\n"+tip+"\n\n"+(f.unarmed?"E closes the gap without a projectile.":"S uses the "+f.prop.ToLowerInvariant()+". E uses the "+f.distance.name.ToLowerInvariant()+".")+
+                            "\n\nUse A and S for upper-body attacks. Use D and F for lower-body attacks. Open the move guide with L at selection or F1 during a bout.",
                         notes="These weapons and timings describe the arena loadout."},
                     new Chapter{title="Moves and timing",section="Training     /     First contact in game frames",
-                        body="A     "+f.moves[0]+"     /     "+f.normals.a.hit+" frames\nS     "+f.moves[1]+"     /     "+f.normals.s.hit+" frames\nD     "+f.moves[2]+"     /     "+f.normals.d.hit+" frames\nE     "+f.distance.name+"     /     "+f.distance.hit+" frames\nF     "+f.specialName+"     /     "+f.special.beats.Length+" beats\n\n"+f.combos[0].keys.ToUpperInvariant()+"     "+f.combos[0].name+"\n"+f.combos[1].keys.ToUpperInvariant()+"     "+f.combos[1].name,
-                        notes=action+" on E. The game advances at 60 steps per second. F uses a full meter."},
+                        body=Strike(0)+"\n"+Strike(1)+"\n"+Strike(2)+"\n"+Strike(3)+"\nE     "+f.distance.name+"     /     "+f.distance.hit+" frames\nQ     "+f.specialName+"     /     "+f.special.beats.Length+" beats\n\n"+Strike(5)+"\n"+Strike(21)+"\n\nIn means toward the rival. Out means away.",
+                        notes=action+" on E. The game advances at 60 steps per second. Q uses a full meter."},
                     new Chapter{title="Combat ratings",section="Arcade rules     /     "+label,
                         body="Strength     "+a.strength+"\nAgility     "+a.agility+"\nSkill     "+a.skill+"\nArmor     "+a.armor+"\n\n"+a.material+"\nCoverage     /     Head "+a.head+"     /     Body "+a.torso+"     /     Legs "+a.legs,
                         notes="These values balance the arcade match. They do not rate a culture, military unit or historical individual."}

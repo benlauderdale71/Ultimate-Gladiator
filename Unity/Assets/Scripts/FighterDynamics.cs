@@ -25,6 +25,7 @@ namespace Gladiators
         internal float lookHeight;
         internal void BeginRound(){
             walkFit=0;
+            support[0].fit=support[1].fit=0;
             if(plates!=null)foreach(var plate in plates)plate.Reset();
             priorGuard=Vector3.zero;
             fieldBody?.ResetDrape();
@@ -318,7 +319,15 @@ namespace Gladiators
             float torso=Ramp(.78f,1.17f,bind.y);
             if(!engaged)return Vector3.LerpUnclamped(p,upper.MultiplyPoint3x4(p),torso);
             var limb=Anatomy(bind);
-            return LimbPoint(p,bind,limb.x,limb.y,limb.z,limb.w);
+            var posed=LimbPoint(p,bind,limb.x,limb.y,limb.z,limb.w);
+            int side=bind.x<0?0:1;
+            ref var leg=ref support[side];
+            if(leg.fit>0){
+                int index=side==0?15:9;
+                if(bone==landmarks[index+2]&&bind==bindPoints[index+2])return Vector3.Lerp(posed,leg.fittedFoot,leg.fit);
+                if(bone==landmarks[index+1]&&bind==bindPoints[index+1])return Vector3.Lerp(posed,leg.fittedKnee,leg.fit);
+            }
+            return posed;
         }
         // Mesh normals are directions, not lengths. A blended normal can
         // collapse during a turn or cuff/sole transition; preserve a valid
@@ -339,7 +348,7 @@ namespace Gladiators
         void FitWalkingLegs(){
             if(sourcePose||!engaged||fieldBody!=null||bindPoints==null)return;
             walkFit=Mathf.MoveTowards(walkFit,clip==1?1:0,Mathf.Max(0,skinDelta)*10);
-            if(walkFit<=0)return;
+            if(walkFit<=0&&support[0].fit<=0&&support[1].fit<=0)return;
             Vector3 P(int i)=>PoseAnchor(Joint(i),landmarks[i],bindPoints[i]);
             var rootBind=(bindPoints[9]+bindPoints[15])*.5f;
             var center=(P(9)+P(15))*.5f;
@@ -358,15 +367,19 @@ namespace Gladiators
                 int j=s==0?15:9;
                 var ha=bindPoints[j];var ka=bindPoints[j+1];var fa=bindPoints[j+2];
                 var hb=P(j);var kb=P(j+1);var fb=P(j+2);
+                ref var leg=ref support[s];
+                if(leg.fit>0){kb=leg.fittedKnee;fb=leg.fittedFoot;}
                 var thigh=Quaternion.FromToRotation(pelvis*(ka-ha),kb-hb)*pelvis;
                 var shin=Quaternion.FromToRotation(pelvis*(fa-ka),fb-kb)*pelvis;
+                if(leg.fit>0)shin=leg.fittedShin;
                 for(int r=0;r<WalkLevels;r++){
                     float y=r/32f;
                     float t=y<ka.y?Mathf.InverseLerp(fa.y,ka.y,y):Mathf.InverseLerp(ka.y,ha.y,y);
                     var a=y<ka.y?Vector3.Lerp(fa,ka,t):Vector3.Lerp(ka,ha,t);
                     var b=y<ka.y?Vector3.Lerp(fb,kb,t):Vector3.Lerp(kb,hb,t);
-                    float belt=Ramp(ka.y+.02f,ha.y+.035f,y);
+                    float belt=Ramp(leg.fit>0?ha.y-.182f:ka.y+.02f,ha.y+.035f,y);
                     var q=Quaternion.Slerp(shin,thigh,Ramp(ka.y-.086f,ka.y+.09f,y));
+                    if(leg.fit>0)q=Quaternion.Slerp(leg.fittedTurn,q,CuffTurn(y));
                     q=Quaternion.Slerp(q,pelvis,belt);
                     // A single waist frame keeps the two hips sewn together.
                     float back=Ramp(rootBind.y,bindPoints[3].y,y);
@@ -380,14 +393,16 @@ namespace Gladiators
             float bottom=robe?.076f:.162f;
             for(int i=0;i<rest.Length;i++){
                 var p=rest[i];
-                if(p.y<=bottom||p.y>=1.26f||Mathf.Abs(p.x)>.418f)continue;
-                float fit=walkFit*Ramp(bottom,robe?.118f:.325f,p.y)*Ramp(1.26f,1.012f,p.y);
+                if(p.y>=1.26f||Mathf.Abs(p.x)>.418f)continue;
+                int side=p.x<0?0:1;
+                float fit=support[side].fit;
+                if(fit<=0)fit=walkFit*Ramp(bottom,robe?.118f:.325f,p.y);
+                fit*=Ramp(1.26f,1.012f,p.y);
                 fit*=Ramp(.418f,.293f,Mathf.Abs(p.x))*(1-Mathf.Abs(articulation[i].x));
                 if(fit<=0)continue;
-                float h=p.y*32;
+                float h=Mathf.Max(0,p.y*32);
                 int row=(int)h;
                 float f=h-row;
-                int side=p.x<0?0:1;
                 int k=side*WalkLevels+row;
                 var m=Blend(walkRings[k],walkRings[k+1],f);
                 float shared=sharedSupport==null?0:sharedSupport[i];

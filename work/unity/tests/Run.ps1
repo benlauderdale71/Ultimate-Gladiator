@@ -17,7 +17,7 @@ try {
     if ($LASTEXITCODE) { throw 'Browser scenario generation failed.' }
     foreach ($suite in 'Compare','DuelTest') {
         $exe = "$project/Logs/$suite.exe"
-        & "$sdk/dotnet.exe" $compiler.FullName /nologo /optimize+ /codepage:65001 /nostdlib @refs "/out:$exe" "$project/Assets/Scripts/Duel.cs" "$suite.cs"
+        & "$sdk/dotnet.exe" $compiler.FullName /nologo /optimize+ /codepage:65001 /nostdlib @refs "/out:$exe" "$project/Assets/Scripts/Duel.cs" "$project/Assets/Scripts/CombatBook.cs" "$project/Assets/Scripts/CombatCommands.cs" "$suite.cs"
         if ($LASTEXITCODE) { throw "Compile failed for $suite" }
         & $exe
         if ($LASTEXITCODE) { throw "Failed checks in $suite" }

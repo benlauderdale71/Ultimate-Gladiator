@@ -27,6 +27,7 @@ namespace Gladiators
         readonly Shader shader;
         Texture2D leatherGrain, metalGrain;
         bool disposed;
+        internal bool dropped;
 
         const int Iron = 0x414956, Steel = 0x94a4ae, Edge = 0xe2eaf0, Brass = 0xe4b869,
             Bronze = 0xa36a39, Wood = 0x80492c, Ash = 0xba8654, Ink = 0x222831,
@@ -213,12 +214,12 @@ namespace Gladiators
                 shield.localRotation=Quaternion.identity;
                 shield.position=left.position-shield.TransformVector(BoardHand);
             }
-            bool cast = clip == 7 && spare;
+            bool cast = !dropped && clip == 7 && spare;
             {
                 float u=Mathf.InverseLerp(releasePhase,1,phase);
                 OpenGrip=cast && id!=2 && !Pistol ? Mathf.SmoothStep(0,1,u/.21f)*(1-Mathf.SmoothStep(0,1,(u-.46f)/.51f)) : 0;
             }
-            Show(main, !cast);
+            Show(main, !cast&&!dropped);
             Show(spare, cast && (id==2 || Pistol || phase < releasePhase));
             if(id==2){
                 RifleActive=cast;

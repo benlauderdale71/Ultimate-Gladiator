@@ -221,7 +221,12 @@ namespace Gladiators
                         a.key=='d'&&(fighter.Rig==3||fighter.Rig==5||fighter.Rig==13);
                     bool kick=a.key=='s'&&a.finisher==null&&
                         (fighter.moves[1]=="Boot"||fighter.moves[1]=="Kick"||fighter.moves[1]=="Knee");
-                    if(kick&&Duel.LowSecondary(fighter.Rig)&&fighter.moves[1]!="Knee"&&actor.y<=0)
+                    if(a.technique!=null){
+                        kick=a.technique.lower;
+                        blade=a.technique.weapon&&a.technique.pose==6;
+                        high=a.technique.line==1;
+                    }
+                    if(kick&&(a.technique!=null?a.line==3:Duel.LowSecondary(fighter.Rig)&&fighter.moves[1]!="Knee")&&actor.y<=0)
                         lowArc=Ramp(-8,-1,t)*Ramp(10,2,t);
                     float leverage=blade?1:kick?.53f:a.step!=0?.82f:.62f;
                     float sign=blade?1:-1;
@@ -254,6 +259,8 @@ namespace Gladiators
                 if(a.step>0)drive+=.65f*Ramp(0,a.hit,age)*Ramp(a.hit+9,a.hit+1,age);
             }
             Motion technique=Technique(actor,age,gait,phase,ready);
+            if(currentMove!=null)CommandMotion(ref technique);
+            if(filmOpponent!=null)PartnerAction(actor,ref technique);
             if(filmOpponent!=null)CinemaAction(ref technique,a,age);
             float motionScale=Ramp(0,.63f,blendIn)*(actor.stun>0?.12f:1);
             bend+=technique.tilt;arc+=technique.lift*motionScale;
@@ -369,7 +376,7 @@ namespace Gladiators
         void SetArms(float dt){
             var attacker=Joint(12);
             var guard=Joint(6);
-            bool linked=!fighter.unarmed&&(fighter.Rig==1||fighter.Rig==5||fighter.Rig==11||fighter.Rig==13||fighter.Rig==18);
+            bool linked=!lostWeapon&&!fighter.unarmed&&(fighter.Rig==1||fighter.Rig==5||fighter.Rig==11||fighter.Rig==13||fighter.Rig==18);
             bool ranged=!fighter.unarmed&&(fighter.ranged&&(clip==6||clip==8)||clip==7);
             bool jointAim=ranged&&fighter.Rig!=0&&fighter.Rig!=4&&fighter.Rig!=17;
             if(linked||jointAim)attacker=Vector3.Lerp(attacker,guard,.5f);
@@ -425,9 +432,9 @@ namespace Gladiators
             }
             if(linked)adjust=LimitHiltTravel(FollowHilt(adjust,dt),dt,strike);
             rightHand=adjust*rightHand;
-            if(HeroOn)CarrySpear(dt,strike);
+            if(HeroOn&&!lostWeapon)CarrySpear(dt,strike);
             leftHand=(linked||jointAim?adjust:other)*leftHand;
-            if(!fighter.unarmed&&fighter.Rig!=0&&fighter.Rig!=2)SettleHandle(linked,dt);
+            if(!lostWeapon&&!fighter.unarmed&&fighter.Rig!=0&&fighter.Rig!=2)SettleHandle(linked,dt);
             if(filmOpponent!=null&&!sourcePose&&gear.HasShield&&!linked&&!jointAim&&partner.shield.sqrMagnitude>1e-8f){
                 var wrist=leftHand.MultiplyPoint3x4(Joint(8));
                 var shoulder=leftArm.MultiplyPoint3x4(Joint(6));
@@ -450,7 +457,7 @@ namespace Gladiators
                 if(gear.HasShield)radius-=.028f;
                 leftHand=Matrix4x4.Translate(Vector3.ClampMagnitude(reachL,radius)-reachL)*leftHand;
             }
-            if(fighter.Rig==1&&!fighter.bespoke&&!sourcePose){
+            if(!lostWeapon&&fighter.Rig==1&&!fighter.bespoke&&!sourcePose){
                 // Move the *pair* out of the skirt. The pommel sits below the
                 // lead fist, with a second hand's breadth clear of the guard.
                 Vector3 hilt=(rightHand*pose[bones+1]).GetColumn(3);
@@ -462,9 +469,13 @@ namespace Gladiators
                 rightHand=set*rightHand;
                 leftHand=set*leftHand;
             }
-            GuideFilmStroke(linked,dt);
+            if(!lostWeapon)GuideFilmStroke(linked,dt);
             CloseStrike(linked);
-            LimitFilmPenetration(linked,dt);
+            if(!lostWeapon)LimitFilmPenetration(linked,dt);
+            else if(fieldBody==null&&!sourcePose){
+                if(!gear.HasShield)FreeHand(ref leftHand,true);
+                FreeHand(ref rightHand,false);
+            }
             rBend=SolveArm(12,rightArm,rightHand,dt);
             lBend=SolveArm(6,leftArm,leftHand,dt);
             pose[bones]=leftHand*pose[bones];
@@ -531,6 +542,12 @@ namespace Gladiators
             internal Vector3 ankle,knee,pole;
             internal Matrix4x4 sweep;
             internal bool sweeping;
+            // Scanned rigs use a separate boot surface. Both it and the
+            // trouser rings need the same ankle and toe axis after IK.
+            internal float fit;
+            internal Vector3 fittedKnee,fittedFoot;
+            internal Quaternion fittedTurn,fittedShin;
+            internal Matrix4x4 fittedShoe;
         }
         readonly Support[] support=new Support[2];
         internal float floorX,floorY;
@@ -540,8 +557,12 @@ namespace Gladiators
         // Meshy SEAL walking take. Reduce the excursion for a fighting shuffle.
         static readonly float[] Roll={-3,-7,-12,-18,-20,-20,-17,-14,-9,-4,0,4,7,8,6,4,1};
         void Plant(int side,float dt){
-            if(dt<=0)return;
             ref var f=ref support[side];
+            if(dt<=0){
+                if(clip!=1&&currentMove==null)f.fit=0;
+                return;
+            }
+            f.fit=0;
             f.unlocking=Mathf.Max(0,f.unlocking-dt);
             int index=side==0?15:9;
             Vector3 hip=Joint(index),knee=hingeKnee[side],ankle=hingeAnkle[side];
@@ -568,7 +589,7 @@ namespace Gladiators
                 f.sweep=Around(ankle,Quaternion.AngleAxis(angle,Vector3.forward),Vector3.zero);
                 f.sweeping=true;
             }
-            if(cutLow>0&&lift>.48f){
+            if(currentMove==null&&cutLow>0&&lift>.48f){
                 Vector3 pivot=hip+shift;
                 Vector3 toe=soleCenters[side]-pivot;
                 float radius=Mathf.Sqrt(toe.x*toe.x+toe.y*toe.y);
@@ -701,7 +722,80 @@ namespace Gladiators
             f.knee=Vector3.ClampMagnitude(target-knee,.137f);
             if(f.planted>0)f.knee=Vector3.Lerp(f.knee,Vector3.ClampMagnitude(target-knee,.34f),f.planted);
             SetSupport(side,hip,knee,ankle,dt);
+            FitScannedLeg(side);
         }
+        // Retarget the source take on a measured two-bone chain. A donor
+        // can step with the opposite leg, so solve the support side as
+        // well. Never pass a borrowed ankle trajectory into a high kick.
+        void FitScannedLeg(int side){
+            if(FieldModel||!dynamicPose||sourcePose||classic||clip==11||bindPoints==null)return;
+            bool attack=currentMove!=null&&currentMove.lower&&moveLoad>0;
+            float walk=clip==1?standing*travelling*(1-steps.weight):0;
+            if(!attack&&walk<=0)return;
+            int j=side==0?15:9;
+            ref var leg=ref support[side];
+            var hip=PoseAnchor(Joint(j),landmarks[j],bindPoints[j]);
+            var ankle=bindPoints[j+2];
+            float a=Vector3.Distance(bindPoints[j+1],bindPoints[j]);
+            float b=Vector3.Distance(ankle,bindPoints[j+1]);
+            if(Mathf.Min(a,b)<.05f)return;
+            float sign=side==0?-1:1;
+            var axis=footwear[side].axis;
+            if(axis.sqrMagnitude<.5f)axis=Vector3.back;
+            var toe=Quaternion.AngleAxis(-sign*(side==0?26:8),Vector3.up)*Vector3.right;
+            Vector3 target,guide;
+            if(attack){
+                var plant=new Vector3(hip.x-.072f,ankle.y-floorY,hip.z+sign*.053f);
+                if(steps.weight>0)plant=Vector3.Lerp(plant,steps.Foot(side).target+Vector3.up*ankle.y,steps.weight);
+                target=plant;
+                guide=toe;
+                if(currentMove.leg==side+1){
+                    StrikeLeg(hip,sign,a+b,out var k,out var foot,out var toes);
+                    target=Vector3.Lerp(plant,foot,moveLoad);
+                    toe=Vector3.Slerp(toe,toes,moveLoad);
+                    guide=Vector3.Lerp(guide,(k-hip).normalized,moveLoad);
+                }
+                leg.fit=Ramp(0,.37f,moveLoad);
+            }else{
+                // Sole vertices sampled from the raw walk still carry the
+                // donor's heel lift. Use the same rocker as the hip solver
+                // so the shoe cannot inject a second impulse into the shin.
+                target=FootMark(side,ankle.y,out float roll);
+                target.y-=floorY;
+                guide=new Vector3(1,0,sign*.09f);
+                toe=Quaternion.AngleAxis(roll,Vector3.Cross(guide,Vector3.up))*guide.normalized;
+                leg.fit=walk;
+            }
+            var line=target-hip;
+            float length=line.magnitude;
+            if(length<.01f){leg.fit=0;return;}
+            var along=line/length;
+            var bend=Vector3.ProjectOnPlane(guide,along);
+            if(bend.sqrMagnitude<.0001f)bend=Vector3.ProjectOnPlane(Vector3.up,along);
+            float d=Mathf.Clamp(attack?length:WalkingReach(length,a+b),Mathf.Abs(a-b)+.002f,a+b-.002f);
+            float u=(d*d+a*a-b*b)/(2*d);
+            float h=Mathf.Sqrt(Mathf.Max(0,a*a-u*u));
+            leg.fittedKnee=hip+along*(u+a/(a+b)*(length-d))+bend.normalized*h;
+            leg.fittedFoot=target;
+            var shin=target-leg.fittedKnee;
+            if(attack&&currentMove.leg==side+1){
+                // The ball of the foot can reach away from the shin, but the
+                // instep cannot rotate back through it as the knee extends.
+                float anklePitch=Mathf.Atan2(shin.x,-shin.y)*Mathf.Rad2Deg;
+                float toePitch=Mathf.Atan2(toe.y,toe.x)*Mathf.Rad2Deg;
+                float tilt=Mathf.Clamp(toePitch,anklePitch-42,anklePitch+30)-toePitch;
+                toe=Quaternion.AngleAxis(tilt*moveLoad,Vector3.forward)*toe;
+            }
+            var rotation=Quaternion.LookRotation(-toe,Vector3.up)*Quaternion.Inverse(Quaternion.LookRotation(-axis,Vector3.up));
+            leg.fittedTurn=rotation;
+            leg.fittedShin=Quaternion.FromToRotation(rotation*(ankle-bindPoints[j+1]),shin)*rotation;
+            leg.fittedShoe=Matrix4x4.TRS(target-rotation*ankle,rotation,Vector3.one);
+        }
+        Vector3 DressedKnee(int side)=>Vector3.Lerp(hingeKnee[side]+support[side].knee,
+            support[side].fittedKnee,support[side].fit);
+        Vector3 DressedAnkle(int side)=>Vector3.Lerp(hingeAnkle[side]+support[side].ankle,
+            support[side].fittedFoot,support[side].fit);
+        static float CuffTurn(float y)=>Ramp(.064f,.182f,y);
         // The fighter faces local +X. A planted boot's nearly vertical,
         // reversed or limb-parallel toe axis cannot reliably identify the
         // knee's bending plane. Retain the forward guide in those cases.

@@ -248,7 +248,7 @@ namespace Gladiators
             var hips=(Joint(15)+Pelvis(0)+Joint(9)+Pelvis(1))*.5f;
             blockers[0]=new ClothCollider(hips,anchor+Vector3.right*.058f,cut.radius*.001f+.025f);
             for(int side=0;side<2;side++){
-                var knee=hingeKnee[side]+support[side].knee;
+                var knee=DressedKnee(side);
                 if(HeroOn){
                     var hip=legRoots[side];
                     var middle=Vector3.Lerp(hip,knee,.53f);
@@ -259,7 +259,7 @@ namespace Gladiators
                     continue;
                 }
                 blockers[1+side]=new ClothCollider(Joint(side==0?15:9)+Pelvis(side),knee,.124f);
-                blockers[3+side]=new ClothCollider(knee,hingeAnkle[side]+support[side].ankle,.087f);
+                blockers[3+side]=new ClothCollider(knee,DressedAnkle(side),.087f);
             }
             if(!HeroOn)return;
             for(int side=0;side<2;side++){

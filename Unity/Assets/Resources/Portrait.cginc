@@ -24,7 +24,14 @@ float3 lidTransmission(float2 p,float2 gaze,float top,float pixel,float visible)
     float iris=smoothstep(1.7,2.7,radius)*(1-smoothstep(4.6,5.4,radius));
     float sunlitIris=smoothstep(.4,4.9,-q.y)*iris;
     float pupil=1-smoothstep(1.42,2.57,radius);
+    // Broken collarette inside the iris. Fade its fine lobes separately
+    // from the larger limbal shadow so they do not pulse as the head turns.
+    float ring=radius-3.42-.22*spokes;
+    float collarette=exp2(-6.7*ring*ring)*(1-smoothstep(.22,.84,pixel));
+    float film=exp2(-1.33*(abs(p.x)-9.1)*(abs(p.x)-9.1))*outer;
+    float redness=film*(1-smoothstep(.57,1.54,pixel));
     return 1+visible*(thin*(iris*filaments*.15-rim*.16)
+          +collarette*float3(.114,.086,.051)-redness*float3(.019,.11,.13)
           +sunlitIris*float3(.114,.095,.066)-.129*pupil
           -outer*float3(.061,.081,.09)-corner*float3(.061,.177,.154)
           -cast*float3(.263,.278,.291));
@@ -105,9 +112,17 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     float furrow=falloff2(float2((x-6.7-.076*y)/1.73,(y-15)/9));
     float tissueFine=faceLOD*(1-smoothstep(.0009,.0034,f.pixel));
     albedo*=1+faceLOD*(.051*bite*hinge-.17*commissure)-tissueFine*(.19*lipJoin+.124*bite*furrow);
+    // Resolve the small ridge above the nostril and a softer opposing
+    // plane along the jaw. Both remain attached to the actor's eye frame.
+    float nasalWing=x-11.2+.4*(y+33)+.47*asymmetry-.84*bite;
+    float noseFold=falloff2(float2(nasalWing/2.13,(y+33)/5.7));
+    float chinDimple=falloff2(float2((x+asymmetry)/7.8,(y+70)/4.2));
+    float exertion=tissueFine*(.49+.51*bite);
+    albedo*=1-exertion*(.13*noseFold+.066*chinDimple);
     float2 cheekLoad=float2(side*.006*(x-45.4),.005*(y+56.1))*hinge*bite;
     float2 mouthLoad=float2(-.064*side*(x-6.7-.076*y)*furrow*bite,-.118*seamY*lipJoin);
-    n=normalize(n+rotate10(f,float3(faceLOD*cheekLoad+tissueFine*mouthLoad,0)));
+    float2 lipBase=float2(-.08*side*nasalWing*noseFold,-.026*(y+70)*chinDimple);
+    n=normalize(n+rotate10(f,float3(faceLOD*cheekLoad+tissueFine*mouthLoad+exertion*lipBase,0)));
     float film=faceLOD*(.36*bridge+.29*ala+.24*chin+.28*malarX*malarX*.002*cheek);
     rough=clamp(rough-.13*film*(.3+tighten)+.042*detail*(lines+fine),.24,.92);
 }
@@ -222,6 +237,12 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     float strength=nearDetail*skin;
     color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083);
     roughness+=strength*(.092*stipple+.065*blotch);
+    // Moisture gathers in discrete patches above the cheeks and along
+    // the nose before moving into the forehead under exertion.
+    float film=saturate(stipple*.84+blotch*.47+.26);
+    float damp=nearDetail*flesh*exertion*film*(.58*cheek+.86*forehead+.75*bridge);
+    color*=1-.079*damp;
+    roughness-=.12*damp;
     // Creases follow the lower orbital arc and gather toward the brow in effort.
     float q=y+9.7-.014*(x-32)*(x-32)+1.68*blotch;
     float fold=exp2(-q*q*.51)*orbit;

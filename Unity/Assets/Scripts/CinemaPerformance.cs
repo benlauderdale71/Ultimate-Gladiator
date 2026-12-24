@@ -318,10 +318,11 @@ namespace Gladiators {
             if(insideWeight<=0)return;
             var aim=opponent.Mark(a,filmOpponent.direction,filmOpponent.blocking&&opponent.shield,fighter.Rig);
             insideMark=root.InverseTransformPoint(aim+opponentStep);
-            if(fighter.unarmed||linked)return;
+            if(fighter.unarmed||lostWeapon||linked||a.technique?.lower==true)return;
             // A check or shield bash moves the free hand, never the hilt.
             // Respect the reach of the arm, especially on a missed lunge.
-            bool bash=gear.HasShield&&(a.key=='a'||a.key=='s'&&fighter.moves[1]=="Bash");
+            bool bash=gear.HasShield&&(a.technique!=null?a.technique.defense==GuardKind.Shield:
+                a.key=='a'||a.key=='s'&&fighter.moves[1]=="Bash");
             if(a.key!='a'&&!bash&&!(a.key=='s'&&fighter.moves[1]=="Punch"))return;
             Vector3 present=(leftHand*pose[bones]).GetColumn(3);
             var shoulder=upper.MultiplyPoint3x4(Joint(6));
@@ -346,7 +347,7 @@ namespace Gladiators {
             }
             reach=Vector3.Lerp(reach,check,partner.jam);
             if(a.ranged||insideWeight<=0)return reach;
-            bool grapple=Direction.form==Form.Clinch&&(a.key=='s'||a.key=='e');
+            bool grapple=a.technique!=null?ControlStroke(a.technique):Direction.form==Form.Clinch&&(a.key=='s'||a.key=='e');
             bool working=lead==(a.key=='a'||a.key=='e');
             if(!working&&!grapple)
                 return Vector3.Lerp(reach,new Vector3(.158f,.126f,-.064f*side),insideWeight*.86f);

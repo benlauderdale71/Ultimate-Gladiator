@@ -1,0 +1,122 @@
+using UnityEngine;
+
+namespace Gladiators
+{
+    public sealed partial class BattleArena
+    {
+        internal bool guideOpen;
+        internal int guideSlot, demoSlot=-1;
+        bool pausedBeforeGuide;
+        internal void SelectTechnique(int slot){
+            if(guideOpen&&(uint)slot<CombatBook.Count)guideSlot=slot;
+        }
+        void PreviewCommand(int slot){
+            if(still<=0&&zoom==0)angle=ReviewAngle;
+            var f=left.fighter;
+            var move=CombatBook.Get(f,slot);
+            demonstrator=new Combatant(f,1);
+            Duel.BeginCommand(demonstrator,move);
+            demonstrator.clip=demoClip=move.ranged?7:move.pose;
+            demoAge=0;demoStep=0;demoSlot=slot;
+            demoTotal=demonstrator.attack.total;
+        }
+        void ReplayMove(){
+            if(demoSlot>=0)PreviewCommand(demoSlot);
+            else Demo(demoClip);
+        }
+        bool GuideControls(){
+            if(history>=0)return false;
+            bool list=duel==null&&!armory;
+            bool toggle=list?Press(KeyCode.L)&&(query==null||click==KeyCode.L):Press(KeyCode.F1);
+            if(!guideOpen){
+                if(!toggle)return false;
+                query=null;rotating=false;
+                guideOpen=true;pausedBeforeGuide=paused;
+                if(duel!=null){paused=true;input=default;}
+                return true;
+            }
+            bool play=(duel==null||practice)&&(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter));
+            if(toggle||Press(KeyCode.Escape)||play){
+                guideOpen=false;paused=pausedBeforeGuide;
+                if(play&&duel==null){
+                    if(!armory){
+                        armory=true;illustrated=false;zoom=pose=0;
+                        angle=ReviewAngle;still=1.6f;hideGear=repeat=false;
+                    }
+                    PreviewCommand(guideSlot);
+                }else if(play){
+                    var actor=duel.left;
+                    actor.buttons.Clear();
+                    Duel.QueueCommand(actor,CombatBook.Get(actor.fighter,guideSlot));
+                    paused=false;
+                }
+                return true;
+            }
+            if(Press(KeyCode.PageUp)||Press(KeyCode.PageDown))guideSlot=(guideSlot+28)%56;
+            if(Press(KeyCode.UpArrow))guideSlot=(guideSlot+55)%56;
+            if(Press(KeyCode.DownArrow))guideSlot=(guideSlot+1)%56;
+            if(Press(KeyCode.LeftArrow))guideSlot=(guideSlot+42)%56;
+            if(Press(KeyCode.RightArrow))guideSlot=(guideSlot+14)%56;
+            if(Press(KeyCode.Home))guideSlot=0;
+            if(Press(KeyCode.End))guideSlot=55;
+            return true;
+        }
+    }
+
+    public static partial class ArenaHud
+    {
+        static void MoveGuide(Fighter fighter,bool roster,bool practice){
+            int current=ctx.guideSlot,page=current/28;
+            float x=(width-1540)*.5f,y=(height-858)*.5f;
+            Paint(0,0,width,height,RGB(5,7,10,232));
+            Plate(x,y,1540,858,RGB(24,22,21),Bronze);
+            Paint(x+3,y+3,1534,75,RGB(73,24,22));
+            Type(fighter.title,x+25,y+5,490,68,36,Parchment,serif,TextAnchor.MiddleLeft);
+            Type("TECHNIQUES    /    "+(page+1)+" OF 2",x+527,y+8,332,62,22,Gold,serif);
+            Chip(x+928,y+23,182,"PGUP    PREVIOUS",KeyCode.PageUp);
+            Chip(x+1120,y+23,182,"PGDN    NEXT",KeyCode.PageDown);
+            Chip(x+1312,y+23,202,"ESC    RETURN",KeyCode.Escape);
+            Type("A  S    Upper body        D  F    Lower body        E    "+fighter.distance.name+"        Q    "+fighter.specialName+"   (full meter)",
+                x+32,y+83,1476,36,19,Parchment);
+            Paint(x+770,y+133,1,558,Bronze);
+            for(int side=0;side<2;side++){
+                float l=x+21+side*759;
+                void Cell(string label,float dx,float w,float top,Color tint,bool left=false,float size=18){
+                    Type(label,l+dx,y+top,w,37,size,tint,bold,left?TextAnchor.MiddleLeft:TextAnchor.MiddleCenter);
+                }
+                Cell("INPUT",10,152,120,Sand,true,15);
+                Cell("TECHNIQUE",174,290,120,Sand,true,15);
+                Cell("INTENT",467,90,120,Sand,false,15);
+                Cell("DMG",562,53,120,Sand,false,15);
+                Cell("DEFENSE",623,102,120,Sand,false,15);
+                Paint(l,y+156,738,1,Bronze);
+                for(int row=0;row<14;row++){
+                    int slot=page*28+side*14+row;
+                    CombatMove m=CombatBook.Get(fighter,slot);
+                    float top=159+row*38;
+                    bool active=current==slot,hover=Hot(l,y+top,738,37);
+                    if(active||hover||row%2==0)Paint(l,y+top,738,37,active?RGB(103,53,26):hover?RGB(64,50,37):RGB(36,33,31));
+                    if(active)Paint(l,y+top,3,37,Gold);
+                    Zone(l,y+top,738,37,KeyCode.None,-100-slot);
+                    Cell(StrokeBuffer.Label(slot),10,152,top,Gold,true,17);
+                    Cell(m.name,174,290,top,Parchment,true);
+                    Cell(m.impact.ToString(),467,90,top,Sand,false,17);
+                    Cell(m.damage.ToString(),562,53,top,Parchment);
+                    Cell(m.defense==GuardKind.None?"-":m.defense.ToString(),623,102,top,Steel,false,17);
+                }
+            }
+            Paint(x+23,y+701,1494,1,Bronze);
+            var selected=CombatBook.Get(fighter,current);
+            string target=selected.line==1?"Head":selected.line==3?"Legs":"Body";
+            Type(StrokeBuffer.Label(current)+"     "+selected.name,x+32,y+709,625,45,23,Gold,serif,TextAnchor.MiddleLeft);
+            Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
+                x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
+            Type("Tap the arrows in order, then attack. In moves toward the opponent. Out moves away. For two buttons, tap in quick succession.",
+                x+32,y+755,1476,36,18,Sand,body,TextAnchor.MiddleLeft);
+            Type("Arrow keys select     /     60 frames per second     /     Damage before armor and modifiers",
+                x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
+            if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);
+            else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);
+        }
+    }
+}

@@ -300,6 +300,7 @@ namespace Gladiators {
                         hit.target.guardAge=7; // incidental catch, no perfect parry
                     }
                     var actual=hit;
+                    actual.caught=caught;
                     if(touch.kind==FilmSurface.Kind.Body)
                         actual.contactZone=touch.part==0?1:touch.part>=8&&touch.part<=11?3:2;
                     ResolveExchange(actual);

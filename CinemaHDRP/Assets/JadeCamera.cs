@@ -8,7 +8,7 @@ namespace Gladiators
     {
         int shot, lastExchange;
         int castExchange;
-        int CurrentExchange => actors.PilotPair ? actors.Match.JadeExchange : castExchange;
+        int CurrentExchange => actors.Match.IsJade ? actors.Match.JadeExchange : castExchange;
         object eventA,eventB;
         float cutTime, pan, zoom;
         Vector3 follow;
@@ -22,7 +22,7 @@ namespace Gladiators
             if((first!=null && first!=eventA)||(second!=null && second!=eventB))castExchange++;
             eventA=first;eventB=second;
             int exchange=CurrentExchange;
-            bool impact=actors.PilotPair?duel.JadeAccent>=.24f:
+            bool impact=duel.IsJade?duel.JadeAccent>=.24f:
                 (first!=null&&Mathf.Abs(first.age-first.hit)<=7)||
                 (second!=null&&Mathf.Abs(second.age-second.hit)<=7);
             var a=actors.Face(0);var b=actors.Face(1);

@@ -34,7 +34,8 @@ class Compare {
      };
      for(int i=0;i<60;i++){
        char k=i<seq.Length?seq[i]:' ';
-       d.Step(new InputFrame{a=k=='a',s=k=='s',d=k=='d',e=k=='e',f=k=='f'},new InputFrame{guard=guard});
+       // The comparison fixture was recorded using the browser's original layout.
+       d.Step(new InputFrame{authoredReplay=true,a=k=='a',s=k=='s',d=k=='d',e=k=='e',f=k=='f'},new InputFrame{guard=guard});
      }
      if(far&&!guard&&d.right.hp==100)misses++;
      var result=string.Join(" ",args[0],args[1],seq,args[3],d.right.hp,d.right.armor,d.left.energy,d.right.energy,(int)Math.Floor(d.right.guard+.5f),args[9]);

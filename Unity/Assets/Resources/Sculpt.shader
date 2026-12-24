@@ -13,6 +13,7 @@ Shader "Gladiators/Sculpt" {
       Tags {"LightMode"="ForwardBase"}
       Cull Off
       CGPROGRAM
+      #pragma editor_sync_compilation
       #pragma target 4.6
       #pragma vertex controlPoint
       #pragma hull refine

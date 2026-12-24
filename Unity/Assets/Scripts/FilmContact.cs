@@ -214,6 +214,16 @@ namespace Gladiators {
             var front=Vector3.right*facing;
             if(guarding&&shield)return Disc(boss+Vector3.up*(high?.18f:low?-.20f:0))+front*.055f;
             if(guarding&&weapon)return Vector3.Lerp(hilt,mid,.58f)+front*.04f;
+            if(attack.technique!=null){
+                var move=attack.technique;
+                if(move.impact==ImpactKind.Disarm&&weapon)return hilt;
+                if(move.impact==ImpactKind.Lock){
+                    if(move.line==1)return joint[4]+front*.102f*size;
+                    int hand=(joint[8].x-joint[14].x)*facing>0?8:14;
+                    return Vector3.Lerp(joint[hand-1],joint[hand],.46f);
+                }
+                if(move.impact==ImpactKind.Throw)return Vector3.Lerp(joint[0],joint[3],low?.12f:.77f)+front*.15f;
+            }
             if(high)return joint[5]+front*.142f*size;
             if(low){
                 int leg=(joint[10].x-joint[16].x)*facing>0?10:16;

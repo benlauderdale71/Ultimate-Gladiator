@@ -4,6 +4,7 @@ Shader "Gladiators/WetFloor" {
  Pass {
  ZTest Always ZWrite Off Cull Off
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma target 3.0
  #pragma vertex vert_img
  #pragma fragment frag

@@ -66,6 +66,7 @@ namespace Gladiators {
             if(game&&game.enabled&&game.fx!=null)game.StartCoroutine(game.ReviewRoster("all"));
         }
         IEnumerator ReviewRoster(string request){
+            if(request=="commands"){yield return ReviewCommands();yield break;}
             reviewing=true;
             string folder="Logs/Posture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss");
             Directory.CreateDirectory(folder);
@@ -84,12 +85,15 @@ namespace Gladiators {
             var joints=new Vector3[18];
             var ids=new System.Collections.Generic.HashSet<int>();
             bool strikes=request.StartsWith("fight:",StringComparison.Ordinal);
+            bool kicks=request.StartsWith("kick:",StringComparison.Ordinal);
+            bool fall=request.StartsWith("fall:",StringComparison.Ordinal);
             bool metrics=request.StartsWith("test:",StringComparison.Ordinal);
             bool layers=request.StartsWith("layers:",StringComparison.Ordinal);
             bool faces=layers||request.StartsWith("face:",StringComparison.Ordinal);
-            bool movie=strikes||metrics||request.StartsWith("walk:",StringComparison.Ordinal);
+            bool movie=strikes||kicks||fall||metrics||request.StartsWith("walk:",StringComparison.Ordinal);
+            if(fall)camera.orthographicSize=1.59f;
             if(faces){camera.orthographicSize=.35f;request=request.Substring(layers?7:5);}
-            if(strikes)camera.orthographicSize=1.285f;
+            if(strikes||kicks)camera.orthographicSize=1.285f;
             if(movie)request=request.Substring(strikes?6:5);
             bool quick=request=="quick"||request.StartsWith("quick:",StringComparison.Ordinal);
             if(quick && request.Length>5)request=request.Substring(6);
@@ -98,10 +102,14 @@ namespace Gladiators {
             bool previousBackground=Application.runInBackground;
             try{
                 Application.runInBackground=true;
-                FighterView.inspectFabric=strikes;
-                using(var stretch=strikes?new StreamWriter(Path.Combine(folder,"fabric.csv")):null)
+                FighterView.inspectFabric=strikes||fall||kicks;
+                using(var stretch=FighterView.inspectFabric?new StreamWriter(Path.Combine(folder,"fabric.csv")):null)
+                using(var strikesLog=kicks?new StreamWriter(Path.Combine(folder,"kicks.csv")):null)
+                using(var body=fall?new StreamWriter(Path.Combine(folder,"fall.csv")):null)
                 using(var boards=new StreamWriter(Path.Combine(folder,"shields.csv")))
                 using(var file=new StreamWriter(Path.Combine(folder,"posture.csv"))){
+                    strikesLog?.WriteLine("Number,Field,Sample,Slot,Leg,Line,Time,StrikeX,StrikeY,StrikeZ,KneeX,KneeY,SupportY,Valid");
+                    body?.WriteLine("Number,Sample,Phase,Side,Upper,Forearm,Thigh,Shin,ElbowBend,KneeBend,HeadY,HipY");
                     boards.WriteLine("Number,Clip,Sample,Grip,WidthM,HeightM,PalmOffsetMm,BandOffsetMm,WristToElbow");
                     stretch?.WriteLine("Number,Clip,Sample,Edges,PriorPeak,FinalPeak,PriorExcess,FinalExcess");
                     file.WriteLine("Number,Slot,Field,Clip,Sample,Side,HipX,HipY,HipZ,KneeX,KneeY,KneeZ,AnkleX,AnkleY,AnkleZ,Flexion,Forward,Length,Valid");
@@ -114,10 +122,18 @@ namespace Gladiators {
                             fx.BindMotion(v);v.BeginRound();v.high=v.ultra=true;v.integrity=1;
                             v.capture=capture;
                             var actor=v.Standby;
+                            CombatMove[] kicksByLeg=null;
+                            if(kicks){
+                                kicksByLeg=new CombatMove[2];
+                                for(int j=0;j<CombatBook.Count;j++){
+                                    var move=CombatBook.Get(f,j);
+                                    if(move.lower&&kicksByLeg[move.leg-1]==null)kicksByLeg[move.leg-1]=move;
+                                }
+                            }
                             v.root.position=Vector3.up*40;
                             v.root.rotation=Quaternion.identity;
                             bool snap=ids.Count>0||Array.IndexOf(new[]{1,2,4,13,17,22,33,40,51,55,60,68,70,91,104,114},n)>=0;
-                            for(int i=-7;i<(faces?0:strikes?120:movie?90:16);i++){
+                            for(int i=-7;i<(faces?0:strikes?120:kicks?64:fall?55:movie?90:16);i++){
                                 if(quick && i!= -7 && i!= -4 && i!= -1 && i!=0 && i!=3 && i!=5 && i!=10 && i!=15)continue;
                                 int clip=actor.clip=i<0?0:1;
                                 float distance=movie?i*1.2f/30:v.WalkMetres*i/16f;
@@ -148,6 +164,33 @@ namespace Gladiators {
                                         dt=total/(31f*60);
                                     }
                                 }
+                                if(fall&&i>=0){
+                                    actor.vx=actor.hp=v.floorX=v.stridePhase=0;
+                                    actor.attack=null;clip=actor.clip=11;
+                                    phase=Mathf.Clamp01(2f*i/v.Ticks(11));
+                                }
+                                if(kicks&&i>=0){
+                                    actor.vx=v.floorX=v.stridePhase=0;
+                                    int local=i%32;
+                                    var move=kicksByLeg[i/32];
+                                    if(move==null)throw new InvalidOperationException("No strike for leg "+(i/32+1)+" on "+n);
+                                    if(local==0)Duel.BeginCommand(actor,move);
+                                    if(local>24){
+                                        actor.attack=null;clip=actor.clip=0;
+                                        phase=(local-25)*.042f;
+                                        v.SetCommand(actor,0);
+                                    }else{
+                                        age=local<=12?move.hit*local/12f:move.hit+move.recovery*(local-12)/12f;
+                                        actor.attack.age=(int)age;
+                                        v.SetCommand(actor,age);
+                                        clip=actor.clip=move.pose;
+                                        int span=v.Ticks(clip);
+                                        float beat=(float)f.normals.s.hit/span;
+                                        float cycle=v.moveTime<1?v.moveTime*beat:Mathf.Lerp(beat,1,v.moveTime-1);
+                                        phase=StrikeAge(f,clip,cycle*span,span)/span;
+                                        dt=(local<=12?move.hit:move.recovery)/(12f*60);
+                                    }
+                                }
                                 actor.phase=phase;
                                 v.Drive(actor,age,dt);
                                 v.Animate(clip,phase,dt,0);
@@ -161,6 +204,15 @@ namespace Gladiators {
                                 bool valid=v.ValidFieldPose();
                                 for(int j=0;j<joints.Length;j++)
                                     if(!((joints[j]-v.root.position).sqrMagnitude<64))valid=false;
+                                if(kicks&&v.currentMove!=null){
+                                    var move=v.currentMove;
+                                    // Field landmarks start with the rear leg, legacy landmarks with the lead.
+                                    int leg=(v.FieldModel?move.leg==1:move.leg==2)?9:15;
+                                    var foot=joints[leg+2]-v.root.position;
+                                    var knee=joints[leg+1]-v.root.position;
+                                    float support=joints[26-leg].y-v.root.position.y;
+                                    strikesLog.WriteLine(FormattableString.Invariant($"{n},{v.FieldModel},{i},{move.slot},{move.leg},{move.line},{v.moveTime:F5},{foot.x:F5},{foot.y:F5},{foot.z:F5},{knee.x:F5},{knee.y:F5},{support:F5},{valid}"));
+                                }
                                 for(int s=0;s<2;s++){
                                     int start=9+s*6;
                                     var hip=joints[start]-v.root.position;
@@ -169,12 +221,20 @@ namespace Gladiators {
                                     var angle=Vector3.Angle(knee-hip,ankle-knee);
                                     float forward=Vector3.ProjectOnPlane(knee-hip,ankle-hip).x;
                                     float len=(knee-hip).magnitude+(ankle-knee).magnitude;
+                                    if(fall){
+                                        var a=joints[start-3]-joints[start-2];var b=joints[start-1]-joints[start-2];
+                                        body.WriteLine(FormattableString.Invariant($"{n},{i},{phase:F5},{s},{a.magnitude:F5},{b.magnitude:F5},{(hip-knee).magnitude:F5},{(ankle-knee).magnitude:F5},{180-Vector3.Angle(a,b):F2},{180-angle:F2},{joints[5].y-v.root.position.y:F5},{hip.y:F5}"));
+                                    }
                                     file.WriteLine(FormattableString.Invariant($"{n},{slot},{v.FieldModel},{clip},{i},{s},{hip.x:F4},{hip.y:F4},{hip.z:F4},{knee.x:F4},{knee.y:F4},{knee.z:F4},{ankle.x:F4},{ankle.y:F4},{ankle.z:F4},{angle:F2},{forward:F4},{len:F4},{valid}"));
                                 }
-                                if(snap && !metrics && (movie||i==-1||i==5||i==10)){
+                                if(snap && !metrics && (movie||i==-1||i==5||i==10) && (!fall||i==-1||i%3==0) && (!kicks||i==-1||i%4==0)){
                                     var aim=v.root.position+Vector3.up*.99f;
-                                    if(strikes)aim+=Vector3.right*.235f;
+                                    if(strikes||kicks)aim+=Vector3.right*.235f;
                                     camera.transform.rotation=Quaternion.Euler(1.5f,i==-1?-44f:strikes?-31f:movie?-22f:-9f,0);
+                                    if(fall){
+                                        aim+=new Vector3(-.19f,-.17f,0);
+                                        camera.transform.rotation=Quaternion.Euler(7,-9,0);
+                                    }
                                     if(faces){
                                         aim=joints[5]-Vector3.up*.026f;
                                         camera.transform.rotation=Quaternion.Euler(1.5f,-62,0);
@@ -208,7 +268,7 @@ namespace Gladiators {
                                     if(movie && i%8==7)yield return null;
                                 }
                             }
-                            boards.Flush();file.Flush();done++;
+                            boards.Flush();strikesLog?.Flush();file.Flush();done++;
                         }finally{stretch?.Flush();v.Dispose();}
                         if(done%10==0)Debug.Log($"Posture reviewed {done}");
                         yield return null;

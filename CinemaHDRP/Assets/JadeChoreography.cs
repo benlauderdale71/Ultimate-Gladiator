@@ -82,7 +82,7 @@ namespace Gladiators
         Attack live;
         Score score;
         Combatant lead;
-        bool IsJade=>left.fighter.id==3&&right.fighter.id==1;
+        internal bool IsJade=>rehearsal&&left.fighter.id==3&&right.fighter.id==1;
         public string JadeBeat=>score?.name??"Measure";
         public int JadeTicks=>filmTick;
         public int JadeNumber{get;private set;}

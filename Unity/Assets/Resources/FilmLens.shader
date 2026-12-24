@@ -3,6 +3,7 @@ Shader "Gladiators/FilmLens" {
  SubShader { Cull Off ZWrite Off ZTest Always
  Pass {
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma vertex vert_img
  #pragma fragment grade
  #pragma target 4.0

@@ -189,6 +189,7 @@ namespace Gladiators
             }
             for(int i=0;i<streamed;i++)skin.SetTexture(mapsTo[i],large[i]);
         }
+        Shader trimShader;
         bool BeginPose(float phase,float dt,int flash){
             time+=dt;
             gear.SetVisible(!gearHidden&&!fighter.unarmed);
@@ -221,6 +222,11 @@ namespace Gladiators
             }
             var selected=ultra&&detailShader?detailShader:basicShader;
             if(skin.shader!=selected){skin.shader=selected;BindSurface();}
+            if(trimShader!=selected){
+                CostumeFinish.Bind(skin,fighter.number);
+                if(fieldBody!=null)CostumeFinish.Bind(fieldBody.surface.sharedMaterial,fighter.number);
+                trimShader=selected;
+            }
             Stream();
             UpdateExpression(dt);
             float blink=Mathf.Repeat(time*60+73*fighter.Rig+53,173+(fighter.Rig*23)%96);
@@ -257,7 +263,7 @@ namespace Gladiators
             var side=Vector3.Cross(front,Vector3.up);
             float lift=0;
             if(engaged)for(int k=0;k<2;k++){
-                var d=hingeKnee[k]+support[k].knee-pivot;
+                var d=DressedKnee(k)-pivot;
                 float clearance=Ramp(.197f,.061f,Mathf.Abs(Vector3.Dot(d,side)));
                 lift=Mathf.Max(lift,(.137f+Vector3.Dot(d,front))*clearance);
             }
@@ -459,8 +465,8 @@ namespace Gladiators
                 // the silhouette of any panel already closer than the radius.
                 if(engaged&&m.weight>.06f&&rest[j].y<.84f){
                     for(int side=0;side<2;side++){
-                        var start=hingeKnee[side]+support[side].knee;
-                        var end=rest[j].y<.48f?hingeAnkle[side]+support[side].ankle:Joint(side==0?15:9)+Pelvis(side);
+                        var start=DressedKnee(side);
+                        var end=rest[j].y<.48f?DressedAnkle(side):Joint(side==0?15:9)+Pelvis(side);
                         var line=end-start;
                         float u=Mathf.Clamp01(Vector3.Dot(points[j]-start,line)/Mathf.Max(.001f,line.sqrMagnitude));
                         var delta=points[j]-start-line*u;

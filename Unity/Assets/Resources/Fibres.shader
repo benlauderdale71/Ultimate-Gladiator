@@ -7,6 +7,7 @@ Shader "Gladiators/Fibres" {
             Cull Off
             AlphaToMask On
             CGPROGRAM
+            #pragma editor_sync_compilation
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
@@ -87,6 +88,13 @@ Shader "Gladiators/Fibres" {
                 float tip=smoothstep(.48,.98,i.hair.x);
                 fiber*=1-.22*density*(1-tip);
                 fiber+=GammaToLinearSpace(tone)*scatter*tip*(.16+.27*density);
+                // The warmer secondary lobe slides in the opposite direction
+                // to the cuticle sheen. Keep the highlight off dense roots.
+                float tilt=th+.17-.085*family-.054*tip;
+                float bounce=FibreLobe(tilt,62.0,glintSpan)*(1-.67*density);
+                float transmission=saturate(dot(l,-UNITY_MATRIX_V[2].xyz)*.5+.5);
+                fiber*=1-.09*(1-root)*density;
+                fiber+=half3(.037,.022,.011)*bounce*root*(.31+.69*transmission);
                 float coverage=1-.58*smoothstep(.64,1,i.hair.x);
                 if(cutout)discard;
                 return half4(fiber,coverage*lerp(.76,1,card.a));

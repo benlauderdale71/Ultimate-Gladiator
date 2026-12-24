@@ -3,6 +3,7 @@ Shader "Gladiators/BootLeather" {
   Tags { "RenderType"="Opaque" }
   Cull Off
   CGPROGRAM
+  #pragma editor_sync_compilation
   #pragma surface surf Hide noforwardadd addshadow vertex:vert
   half4 LightingHide(SurfaceOutput s,half3 lightDir,half3 viewDir,half atten){
     half key=saturate(dot(s.Normal,lightDir)*.78+.22);
@@ -84,6 +85,14 @@ Shader "Gladiators/BootLeather" {
     o.Albedo=lerp(o.Albedo,max(o.Albedo*1.28,float3(.093,.065,.042)),.8*cord*activeHide);
     o.Gloss=clamp(o.Gloss+panel*(.023*polish+.008*wrinkles*toeFlex)
         +activeHide*(.009*cord-.017*hole),.001,.124);
+    // Burnished heel edge and a matte, abraded welt. Keep the deeply
+    // recessed outsole dark even on a raised and lit foot.
+    float layer=ArtisanLine(p.y-.019,.00154,px)*welt;
+    float edgeWear=welt*smoothstep(.015,.047,across)*(.71+.21*grain);
+    float scuff=panel*smoothstep(.034,.055,toe)*smoothstep(.06,.33,grain);
+    o.Albedo*=1-.31*layer+.14*edgeWear;
+    o.Albedo+=float3(.032,.018,.009)*scuff;
+    o.Gloss=clamp(o.Gloss+.017*edgeWear-.022*scuff-.012*layer,.001,.124);
     o.Alpha=1;
   }
   ENDCG

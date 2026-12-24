@@ -3,6 +3,7 @@ Shader "Gladiators/Athlete" {
  SubShader {
  Tags {"RenderType"="Opaque"}
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma target 4.0
  #pragma surface surf StandardSpecular fullforwardshadows addshadow vertex:vert
  UNITY_DECLARE_TEX2DARRAY(_Loom);

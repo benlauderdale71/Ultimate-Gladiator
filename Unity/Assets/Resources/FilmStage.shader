@@ -6,6 +6,7 @@ Shader "Gladiators/FilmStage" {
  Tags {"LightMode"="ForwardBase"}
  Cull Off ZWrite On
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma vertex vert
  #pragma fragment frag
  #pragma target 4.0
@@ -36,7 +37,7 @@ Shader "Gladiators/FilmStage" {
       // Distant cylindrical panorama anchored to the ring, independent of the dolly.
       float yaw=atan2(p.world.x,p.world.z);
       float2 loc=float2(1-abs(frac(.25+yaw*.31830989)*2-1),saturate(.255+p.world.y*.088));
-      float3 color=tex2Dbias(_MainTex,float4(loc,0,1.3)).rgb;
+      float3 color=tex2Dbias(_MainTex,float4(loc,0,.76)).rgb;
       float3 sky=tex2D(_StudioNoon,skyUV).rgb;
       color=lerp(color,sky*sky,roman*smoothstep(2.4,6.3,p.world.y)*.84);
       return half4(color*.55+.006,1);
@@ -44,7 +45,8 @@ Shader "Gladiators/FilmStage" {
    if(_Kind>1.5){
       float3 n=normalize(p.n);
       float3 light=tex2D(_StudioNoon,float2(.53,saturate(.5-.35*n.y))).rgb;
-      float grain=hash(floor(p.world.xy*142+p.world.z*37));
+      float mm=length(fwidth(p.world));
+      float grain=lerp(.5,hash(floor(p.world.xy*142+p.world.z*37)),1-smoothstep(.002,.009,mm));
       float3 stone=lerp(float3(.145,.092,.051),float3(.44,.314,.192),p.col.r);
       float sun=saturate(dot(n,normalize(_WorldSpaceLightPos0.xyz)));
       float depth=length(p.world.xz);
@@ -56,6 +58,14 @@ Shader "Gladiators/FilmStage" {
       float bounce=smoothstep(.0,.53,p.world.y);
       float trim=smoothstep(1.80,1.86,p.world.y);
       stone=lerp(stone,stone*float3(.55,.32,.22),trim);
+      // Porphyry and ochre tesserae along the vaulted gallery. 320
+      // periods close the entire ring without a split beside the stairs.
+      float2 repeat=float2(frac(wall.x*(320.0/(6.283185*8.6))+.5)-.5,(p.world.y-1.98)*5.92);
+      float rail=abs(repeat.y);
+      float inlay=abs(abs(repeat.x)+rail-.277);
+      float aa=.53*5.92*mm;
+      float reveal=(1-smoothstep(.035,.069+aa,inlay))+(1-smoothstep(.023,.046+aa,abs(rail-.442)));
+      stone=lerp(stone,float3(.42,.256,.099),saturate(reveal)*(1-smoothstep(.014,.052,mm))*.77);
       return half4(stone*(.08+.23*light+.52*sun)*age*(.23+.77*exposed)*(.43+.57*bounce)+.009,1);
    }
    float2 x=p.world.xz;
@@ -67,6 +77,11 @@ Shader "Gladiators/FilmStage" {
    float scatter=_GroundProps.w;
    color=lerp(color,varied,.23*scatter);
    float2 tilt=map.rg*2-1;
+   // The same tangent and cavity samples control dry ridges and dark
+   // joints. Break up repeating peaks on sand, snow and the wild ground.
+   float groove=saturate(dot(tilt,tilt)*.81+.53*(map.b-.47));
+   color*=1-groove*(.157-.079*scatter);
+   tilt*=lerp(.92,1.19,saturate(.72+varied.g-map.b));
    float3 normal=normalize(float3(tilt.x,1,tilt.y));
    float3 sun=normalize(_WorldSpaceLightPos0.xyz);
    float3 halfV=normalize(sun-dir);

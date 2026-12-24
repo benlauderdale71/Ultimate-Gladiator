@@ -6,6 +6,7 @@ Shader "Gladiators/Tailored equipment" {
  Tags {"RenderType"="Opaque"}
  Cull Off
  CGPROGRAM
+ #pragma editor_sync_compilation
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
  #pragma target 4.0
  #pragma surface surf Standard fullforwardshadows addshadow vertex:vert

@@ -146,6 +146,7 @@ namespace Gladiators
             demonstrator.attack=a;
         }
         void Demo(int clip,int step=0,float carry=0){
+            demoSlot=-1;
             if(step==0&&still<=0&&zoom==0)angle=ReviewAngle;
             demoClip=clip;demoStep=step;demoAge=carry;
             demoTotal=left.Ticks(clip);
@@ -160,7 +161,7 @@ namespace Gladiators
             fx.Tone(clip==8?159:235,clip==8?.32f:.09f);
         }
         void AdvanceDemo(float dt){
-            if(demoAge<0){if(repeat&&(wait-=dt)<=0)Demo(demoClip);return;}
+            if(demoAge<0){if(repeat&&(wait-=dt)<=0)ReplayMove();return;}
             demoAge+=dt*60*demoSpeed;
             if(demoAge<demoTotal)return;
             if(ComboPreview&&demoStep+1<left.fighter.combos[demoClip-12].keys.Length)
@@ -170,8 +171,8 @@ namespace Gladiators
         void Preview(float dt){
             if(Press(KeyCode.W))hideGear=!hideGear;
             if(Press(KeyCode.L))demoSpeed=demoSpeed==1?.58f:demoSpeed<.4f?1:.25f;
-            if(Press(KeyCode.Y))Demo(12);
-            if(Press(KeyCode.B))Demo(13);
+            if(Press(KeyCode.Y))PreviewCommand(5);
+            if(Press(KeyCode.B))PreviewCommand(21);
             if(Press(KeyCode.U))classic[player]=!classic[player];
             if(Press(KeyCode.K)){pose=(pose+1)%3;repeat=false;demoAge=-1;}
             if(Press(KeyCode.N))studio=(studio+1)%3;
@@ -179,9 +180,10 @@ namespace Gladiators
                 zoom=(zoom+(Input.mouseScrollDelta.y<0?2:1))%3;
                 angle=ReviewAngle;still=2.84f;
             }
-            if(Press(KeyCode.R)){repeat=!repeat;if(repeat&&demoAge<0)Demo(demoClip);}
-            if(Press(KeyCode.A))Demo(4);if(Press(KeyCode.S))Demo(5);if(Press(KeyCode.D))Demo(6);
-            if(Press(KeyCode.E))Demo(7);if(Press(KeyCode.F))Demo(8);
+            if(Press(KeyCode.R)){repeat=!repeat;if(repeat&&demoAge<0)ReplayMove();}
+            if(Press(KeyCode.A))PreviewCommand(0);if(Press(KeyCode.S))PreviewCommand(1);
+            if(Press(KeyCode.D))PreviewCommand(2);if(Press(KeyCode.F))PreviewCommand(3);
+            if(Press(KeyCode.E))Demo(7);if(Press(KeyCode.Q))Demo(8);
             AdvanceDemo(dt);
             if(Input.GetMouseButtonDown(0)&&click==KeyCode.None){rotating=true;drag=Input.mousePosition.x;}
             if(!Input.GetMouseButton(0))rotating=false;
@@ -267,7 +269,7 @@ namespace Gladiators
             return true;
         }
         void Controls(float dt){
-            if(FindFighter()||Browse())return;
+            if(GuideControls()||FindFighter()||Browse())return;
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
             #if UNITY_STANDALONE && !UNITY_EDITOR
             if(duel!=null&&Press(KeyCode.F10)){
@@ -289,14 +291,13 @@ namespace Gladiators
                 bool previous=Press(KeyCode.Comma);
                 if(previous||Press(KeyCode.J))CycleVenue(previous?-1:1);
             }
-            if(Press(KeyCode.Escape)){armory=compare=opponentCursor=false;ArenaHud.ClearMoves();Choose();return;}
+            if(Press(KeyCode.Escape)){armory=compare=opponentCursor=false;Choose();return;}
             if(duel==null){
                 if(Press(KeyCode.V)){
                     armory=!armory;illustrated=false;zoom=pose=0;angle=ReviewAngle;still=1.6f;
                     hideGear=repeat=rotating=false;demoAge=-1;
                 }
-                if(Press(KeyCode.X)&&!armory){compare=!compare;ArenaHud.ClearMoves();}
-                if(Press(KeyCode.L)&&!armory){compare=false;ArenaHud.ToggleMoves();}
+                if(Press(KeyCode.X)&&!armory)compare=!compare;
                 int change=(Press(KeyCode.RightArrow)?1:0)-(Press(KeyCode.LeftArrow)?1:0);
                 int columns=armory?(PageSize+1)/2:ArenaHud.CourtColumns;
                 if(Press(KeyCode.DownArrow))change+=columns;
@@ -315,7 +316,7 @@ namespace Gladiators
                 }
                 for(int i=0;i<Mathf.Min(10,PageSize);i++)
                     if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(At(i),false);
-                if(Press(KeyCode.Q)){
+                if(!armory&&Press(KeyCode.Q)){
                     int other=Relative(cpu,1);
                     if(other==player)other=Relative(other,1);
                     Select(other,true);
@@ -341,6 +342,10 @@ namespace Gladiators
             input.left|=Press(KeyCode.LeftArrow);
             input.right|=Press(KeyCode.RightArrow);
             input.guard|=Press(KeyCode.DownArrow);
+            input.leftPress|=Press(KeyCode.LeftArrow);
+            input.rightPress|=Press(KeyCode.RightArrow);
+            input.downPress|=Press(KeyCode.DownArrow);
+            input.q|=Press(KeyCode.Q);
             bool check=Press(KeyCode.A),counter=Press(KeyCode.S);
             if(check||counter){
                 bool forward=input.right||Input.GetKey(KeyCode.RightArrow);
@@ -358,7 +363,7 @@ namespace Gladiators
             float dt=Mathf.Min(.1f,Time.deltaTime);
             fps=Mathf.Lerp(fps,1/Mathf.Max(.001f,Time.unscaledDeltaTime),.08f);
             Controls(dt);click=KeyCode.None;
-            if(history>=0)return;
+            if(history>=0||guideOpen)return;
             if(intro>0) {
                 Duel.Buffer(duel.left,input);
                 input=default;

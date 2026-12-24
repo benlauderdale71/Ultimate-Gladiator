@@ -12,6 +12,35 @@ public sealed class WindowsContent : BuildPlayerProcessor
     [MenuItem("Gladiators/Build expanded roster %&F9")]
     public static void RosterPlayer()=>Build("RosterPreview");
 
+    [MenuItem("Gladiators/Build combat preview")]
+    public static void CombatPlayer()=>Build("CombatPreview");
+
+    // Local editor job for a fresh build beside the last released preview.
+    // Keep the normal play session available after the build finishes.
+    [InitializeOnLoadMethod]
+    static void ListenForBuild(){EditorApplication.update+=CheckForBuild;}
+    static double nextCheck;
+    static void CheckForBuild(){
+        if(EditorApplication.timeSinceStartup<nextCheck)return;
+        nextCheck=EditorApplication.timeSinceStartup+1;
+        const string request="Logs/CombatBuild.once",waiting="Gladiators.BuildCombat";
+        if(EditorApplication.isCompiling||EditorApplication.isUpdating||BuildPipeline.isBuildingPlayer)return;
+        if(File.Exists(request)){
+            File.Delete(request);
+            if(UnityEngine.SceneManagement.SceneManager.GetActiveScene().isDirty&&!EditorApplication.isPlaying){
+                Debug.LogWarning("Combat build skipped while there are unsaved scene changes.");
+                return;
+            }
+            SessionState.SetInt(waiting,EditorApplication.isPlaying?2:1);
+            if(EditorApplication.isPlaying){EditorApplication.ExitPlaymode();return;}
+        }
+        int state=SessionState.GetInt(waiting,0);
+        if(state==0||EditorApplication.isPlayingOrWillChangePlaymode)return;
+        SessionState.EraseInt(waiting);
+        try{CombatPlayer();}
+        finally{if(state==2)EditorApplication.delayCall+=EditorApplication.EnterPlaymode;}
+    }
+
     static void Build(string output)
     {
         var target=NamedBuildTarget.Standalone;

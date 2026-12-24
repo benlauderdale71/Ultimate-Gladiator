@@ -8,6 +8,7 @@ Shader "Gladiators/Woven mantle" {
   Tags { "RenderType"="Opaque" }
   Cull Off
   CGPROGRAM
+  #pragma editor_sync_compilation
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
   #pragma target 4.0
   UNITY_DECLARE_TEX2DARRAY(_Loom);

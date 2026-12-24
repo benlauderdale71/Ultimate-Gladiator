@@ -62,6 +62,7 @@ namespace Gladiators
             bake = Own(new Material(shader));
             bake.SetFloat("_Rig",actor.fighter.number==17?1:actor.fighter.number==13?3:10);
             bake.SetFloat("_Identity",actor.fighter.number);
+            CostumeFinish.Bind(bake,actor.fighter.number);
             // Transfer the fitted material layout, rather than borrowing the
             // colour response of the animation donor for every expansion rig.
             Material skin=actor.PrincipalSkin;

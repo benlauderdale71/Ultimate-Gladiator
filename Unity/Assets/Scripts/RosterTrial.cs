@@ -117,10 +117,10 @@ namespace Gladiators
                 Action(KeyCode.RightBracket);Browse();Check(account.id==Relative(id,1),"Next "+id);
                 Action(KeyCode.LeftBracket);Browse();Check(account.id==id,"Previous "+id);
                 click=KeyCode.None;history=-1;
-                foreach(char key in "asdef"){
+                foreach(char key in "asdfeq"){
                     var game=new Duel(fighter,all[Relative(id,1)],42);
-                    game.left.x=-.55f;game.right.x=.55f;game.left.energy=100;
-                    var press=new InputFrame{a=key=='a',s=key=='s',d=key=='d',e=key=='e',f=key=='f'};
+                    game.left.x=-53/110f;game.right.x=53/110f;game.left.energy=100;
+                    var press=new InputFrame{a=key=='a',s=key=='s',d=key=='d',e=key=='e',f=key=='f',q=key=='q'};
                     bool shot=false;float damage=0;
                     for(int j=0;j<100;j++){
                         game.Step(j==0?press:default,default);

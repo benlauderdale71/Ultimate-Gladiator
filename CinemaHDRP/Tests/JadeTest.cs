@@ -31,7 +31,8 @@ static class JadeTest {
         int viking=0,blocked=0,landed=0,exchanges=0,late=0,early=0;
         for(int seed=0;seed<times.Length;seed++){
             requireSeed=seed;
-            Duel Pair()=>new Duel(roster[3],roster[1],seed){simulation=true};
+            // This fixture verifies the archived twelve-score rehearsal.
+            Duel Pair()=>new Duel(roster[3],roster[1],seed){simulation=true,rehearsal=true};
             var d=Pair();
             var replay=seed<8?Pair():null;
             int previous=0,seen=0;
@@ -78,8 +79,16 @@ static class JadeTest {
         Check(viking>0&&viking<times.Length&&landed>0&&blocked>0,"one-sided outcomes");
         Check(titles.Count==12&&marks.Count==33&&reads.Count==5,"repertoire coverage incomplete");
         Check(early+late==0,"outside 30-60s design window");
-        var other=new Duel(roster[1],roster[3],923){simulation=true};
+        var other=new Duel(roster[1],roster[3],923){simulation=true,rehearsal=true};
         for(int i=0;i<300&&!other.finished;i++)other.Watch();
         Check(other.JadeNumber==0&&other.JadeExchange==0,"pilot leaked to another matchup");
+        var live=new Duel(roster[3],roster[1],923){simulation=true};
+        bool chose=false;
+        for(int i=0;i<1500&&!live.finished;i++){
+            live.Watch();
+            chose|=live.left.attack?.technique!=null||live.right.attack?.technique!=null;
+            Check(live.JadeNumber==0&&live.JadeExchange==0,"authored score leaked into live simulation");
+        }
+        Check(chose,"live duel never selected a technique");
     }
 }
