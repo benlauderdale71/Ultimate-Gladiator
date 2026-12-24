@@ -412,10 +412,14 @@ namespace Gladiators
             PoseShell();
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
-            // The head pieces move rigidly, with no eyelid correction or
-            // extra normal normalization in the facial expression path.
-            foreach(var item in headAdjustments)
-                surfacePoints[item.vertex]+=head.MultiplyVector(item.offset);
+            // The reference decoder uses the original bind shape, just as
+            // SkinGroups selects rest rather than dressed for that path.
+            // A rigid helmet or hair refit is a change in silhouette, not
+            // an animation delta. Apply it to all displayed poses.
+            if(!sourcePose){
+                foreach(var item in headAdjustments)
+                    surfacePoints[item.vertex]+=head.MultiplyVector(item.offset);
+            }
             foreach(var f in features){
                 surfacePoints[f.vertex]+=head.MultiplyVector(f.offset+f.blink*eyelids);
                 var before=surfaceNormals[f.vertex];
