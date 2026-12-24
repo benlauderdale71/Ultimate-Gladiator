@@ -26,14 +26,15 @@ namespace Gladiators {
                     if(id==51)continue;
                     models++;
                     var val=Array.ConvertAll(m.Groups[2].Value.Split(','),x=>int.Parse(x));
-                    int[] ids;Vector3[] points,normal;Vector3 eyes,shoulders;
+                    int[] ids;Vector3[] points,normal;Vector3 eyes,shoulders,skull;
                     float unit=Mathf.Clamp((val[3]-val[0])/64f,.81f,1.48f);
                     using(var r=new BinaryReader(File.OpenRead("Unity/Assets/StreamingAssets/Expansion/"+id+".bytes"))){
                         if(r.ReadUInt32()!=0x31505247||r.ReadInt32()!=id)throw new InvalidDataException("Identity mismatch");
                         int n=r.ReadInt32(),count=r.ReadInt32(),bones=r.ReadInt32();
                         var bind=new Dictionary<string,Vector3>();
                         for(int j=0;j<bones;j++)bind.Add(r.ReadString(),ReadV(r));
-                        eyes=bind["Head"]+.0005f*new Vector3(val[0]+val[3],val[1]+val[4],-val[2]-val[5]);
+                        skull=bind["Head"];
+                        eyes=skull+.0005f*new Vector3(val[0]+val[3],val[1]+val[4],-val[2]-val[5]);
                         shoulders=(bind["LeftArm"]+bind["RightArm"])*.5f;
                         points=new Vector3[n];normal=new Vector3[n];
                         for(int i=0;i<n;i++)points[i]=ReadV(r);
@@ -41,6 +42,51 @@ namespace Gladiators {
                         r.BaseStream.Position+=n*16;
                         ids=new int[count];
                         for(int j=0;j<count;j+=3){ids[j]=r.ReadUInt16();ids[j+2]=r.ReadUInt16();ids[j+1]=r.ReadUInt16();}
+                    }
+                    var capture=(Vector3[])points.Clone();
+                    int[] complete=ids;
+                    ids=FitHeadPieces(id,complete,points,normal,skull);
+                    int trimmed=(complete.Length-ids.Length)/3;
+                    if((id==56||id==69||id==113)!=(trimmed>0)||trimmed>3100)
+                        throw new InvalidDataException("Unexpected trim "+id+" "+trimmed);
+                    if(trimmed>0){
+                        var intact=new HashSet<int>(ids);
+                        foreach(int i in complete){
+                            if(intact.Contains(i))continue;
+                            var local=(capture[i]-eyes)*(1000/unit);
+                            if(id==69 ? local.z<45||local.y< -131 : local.y<62)
+                                throw new InvalidDataException("Trimmed a protected surface "+id);
+                        }
+                        Console.WriteLine($"{id}: trimmed {trimmed} detached hair triangles");
+                    }
+                    int topknot=0;
+                    for(int i=0;i<points.Length;i++){
+                        if(points[i].Equals(capture[i]))continue;
+                        topknot++;
+                        var local=points[i]-eyes;
+                        if(id!=22||local.y<.095f||local.y>.19f||Mathf.Abs(local.x)>.044f||
+                            normal[i].sqrMagnitude<.98f||normal[i].sqrMagnitude>1.02f)
+                            throw new InvalidDataException($"Invalid tied hair {id} ({local.x}, {local.y}, {local.z}) normal {normal[i].sqrMagnitude}");
+                    }
+                    if(id==22&&topknot!=2178)throw new InvalidDataException("Crest registration "+topknot);
+                    if(id==113){
+                        var used=new HashSet<int>(ids);
+                        var uv=new Vector2[points.Length];
+                        var joints=new byte[points.Length*4];
+                        var weights=new byte[points.Length*4];
+                        int start=ids.Length;
+                        ids=RestoreCrown(ids,points,normal,skull,uv,joints,weights,9,out var slots);
+                        if(slots==null||slots.Length!=673||ids.Length-start!=1296*3)
+                            throw new InvalidDataException("Crown missing");
+                        foreach(int i in slots)
+                            if(used.Contains(i)||joints[4*i]!=9||weights[4*i]!=255||normal[i].sqrMagnitude<.99f)
+                                throw new InvalidDataException("Crown overlaps scan indices or lacks head attachment");
+                        for(int k=start;k<ids.Length;k+=3){
+                            int a=ids[k],b=ids[k+1],c=ids[k+2];
+                            var area=Vector3.Cross(points[b]-points[a],points[c]-points[a]);
+                            if(Vector3.Dot(area,normal[a])<=0)throw new InvalidDataException("Inverted crown");
+                        }
+                        Console.WriteLine("113: verified 1296 crown triangles in 673 spare slots");
                     }
                     var old=(Vector3[])points.Clone();
                     var weld=new Dictionary<Vector3,Vector3>();

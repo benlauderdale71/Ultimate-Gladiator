@@ -1,9 +1,10 @@
+param([ValidateSet('Windows','CombatPreview','RosterPreview')][string]$Variant='Windows')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-$build = Join-Path $root 'Unity/Builds/Windows'
+$build = Join-Path $root "Unity/Builds/$Variant"
 $exe = Join-Path $build 'Gladiators.exe'
 $maps = Join-Path $build 'Gladiators_Data/StreamingAssets/Fighters'
-if (!(Test-Path -LiteralPath $exe)) { throw 'Build Windows x64 in the Gladiators menu first.' }
+if (!(Test-Path -LiteralPath $exe)) { throw "Build $Variant in the Gladiators menu first." }
 foreach ($id in 0..19) {
     $model = switch ($id) { 1 {'samurai'} 3 {'viking'} default { "$id" } }
     $src = Join-Path $root "work/heroes9/$model.glb"
@@ -13,11 +14,12 @@ foreach ($id in 0..19) {
     }
 }
 Write-Output 'Verified all 20 packaged model files by SHA-256.'
-$log = Join-Path $root 'Unity/Logs/GladiatorsVerification.log'
+$name=if($Variant -eq 'Windows'){'GladiatorsVerification.log'}else{"${Variant}Verification.log"}
+$log = Join-Path $root "Unity/Logs/$name"
 $null = New-Item -Path (Split-Path $log) -ItemType Directory -Force
 $player = Start-Process -FilePath $exe -WorkingDirectory $build -ArgumentList @(
     '-batchmode','-screen-fullscreen','0','-screen-width','960','-screen-height','540',
-    '-gladiatorsVerify','-logFile',('"' + $log + '"')
+    '-noaudio','-gladiatorsVerify','-logFile',('"' + $log + '"')
 ) -WindowStyle Hidden -PassThru
 if (!$player.WaitForExit(300000)) {
     $player.Kill()

@@ -124,6 +124,12 @@ Shader "Gladiators/Spartan portrait" {
         rough=clamp(rough-.081*shine+.022*crease,.33,.77);
         rgb*=1+muscle*_Expression.w*float3(.044,-.026,-.039);
         spec=lerp(float3(.026,.023,.021),float3(.034,.032,.03),shine);
+        // The deep-set cheek pieces shade both the eye opening and the
+        // centre gap. Limit the glint on skin behind the polished rim.
+        float shelter=smoothstep(41,84,p.z)*(1-smoothstep(51,75,abs(p.x)));
+        rgb*=1-.66*shelter;
+        occ*=1-.42*shelter;
+        spec*=1-.54*shelter;
         light=rgb*float3(.039,.013,.006)*pow(1-saturate(i.viewDir.z),2);
         float stain=smoothstep(.54,.62,_Weather.x*.5+.18*noise+.45*cheek);
         rgb=lerp(rgb,float3(.09,.004,.002),stain*.64);
@@ -144,8 +150,8 @@ Shader "Gladiators/Spartan portrait" {
         iris*=1-.72*bell((radius-5.27)/.62);
         iris=lerp(float3(.0016,.001,.0009),iris,smoothstep(1.9-f,1.98+f,radius));
         rgb=lerp(iris,float3(.175,.141,.114),smoothstep(5.58-f,5.64+f,radius));
-        occ=.44+.42*bell((p.y+.75)/2.76);
-        rgb*=.43+.51*bell((p.y+.9)/3.9);
+        occ=.31+.34*bell((p.y+.75)/2.76);
+        rgb*=.25+.41*bell((p.y+.9)/3.9);
         float localX=abs(p.x)-30;
         float corner=pow(saturate(abs(localX)/13.0),3);
         float wet=bell((p.y-.115*localX+2.51-.011*localX*localX)/.32);
@@ -282,7 +288,8 @@ Shader "Gladiators/Spartan portrait" {
         if(region<1.5)hair=lerp(hair,float3(.112,.071,.042),smoothstep(1.31,1.72,tint));
         float clump=sin(p.x*.46+.18*p.z+2.3*sin(.04*p.y));
         float strandTone=1+area*(.24*clump+.13*fleck(floor(p.xy)));
-        if(_Layer>3.5)hair*=float3(.68,.47,.45);
+        if(_Layer>3.5)hair*=float3(.87,.56,.54);
+        else hair*=.46;
         rgb=hair*tint*strandTone*lerp(.32,1.19,ends);
         spec=lerp(.006,.015,ends);
         rough=.64-.13*ends;

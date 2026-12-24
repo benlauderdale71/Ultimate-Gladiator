@@ -247,6 +247,34 @@ namespace Gladiators {
             return Vector3.Lerp(sample,Vector3.ClampMagnitude(pose,length),sumo?.98f:tie?.96f:.90f);
         }
 
+        // An extended guard occupies space in front of the torso. A flat
+        // chest stop alone lets the checking wrist disappear into a sleeve,
+        // even when the fingers stop short of the chest. Begin wrapping the
+        // elbow before the hand reaches it and retain the lower belt track.
+        void SumoGuardPass(ref Vector3 wrist,Vector3 shoulder,float sign,float drop,float chest){
+            var m=currentMove;
+            float gap=palmDistance-chest-wrist.x;
+            float overlap=Ramp(.52f,.25f,gap)*(1-drop);
+            if(overlap<=0)return;
+            bool hold=m!=null&&HandTie(m);
+            bool over=hold&&(m.slot==44||m.slot==45||m.slot==25)&&sign<0;
+            bool pushing=m!=null&&!m.lower&&PalmDrive(m)&&
+                (LeadingHand(m)==(sign>0)||ShoulderPost(m)||m.slot==29||m.slot==52);
+            // The shoulder tracks in and out with the trunk. The sleeve is
+            // opposite the fighter centreline, independent of that turn.
+            float width=palmPartner==51?.382f:palmPartner==49?.318f:.307f;
+            float clear=Ramp(-.30f,-.119f,wrist.y-shoulder.y);
+            float lane=Mathf.Lerp(.226f,width,clear);
+            float load=overlap*(m==null?.43f:.43f+.57f*moveLoad);
+            wrist.z+=sign*Mathf.Max(0,lane-sign*wrist.z)*load;
+            if(over||pushing){
+                // Come over a forearm on the high grip, or show the heel
+                // of the palm on a push. Keep the low charge at belt level.
+                float lift=over?.096f:m.stroke=="ram"?.035f:.069f;
+                wrist.y+=lift*overlap*moveLoad*clear;
+            }
+        }
+
         // The wrist is only the root of an open hand. Reserve the remaining
         // length of the fingers and the other fighter's chest in front of the
         // wrist. Work in fighter space so a lunge advances the shoulder but
@@ -257,6 +285,7 @@ namespace Gladiators {
             bool heavy=BeltFight;
             bool hold=currentMove!=null&&HandTie(currentMove);
             float chest=palmPartner==51?.302f:palmPartner==49?.164f:.181f;
+            if(heavy)SumoGuardPass(ref point,shoulder,sign,drop,chest);
             float fingers=heavy?(hold?.143f:.195f):hold?.086f:palmPartner==51?.156f:.114f;
             float face=palmDistance-chest-fingers;
             // The measured simulation mark may be nearer than the root
@@ -297,6 +326,25 @@ namespace Gladiators {
             float reach=Ramp(first?.56f:.69f,first?.94f:1.065f,moveTime);
             float release=Ramp(enteredHold?1.86f:1.61f,enteredHold?1.42f:1.22f,moveTime);
             return reach*release;
+        }
+
+        // Let the trailing heel rise as the hip passes the ankle. The foot
+        // and toes share one rigid transform on this scan. Rotate about the
+        // end of the loaded sole, not its ankle, to keep the toes planted.
+        // Distances are measured along each foot's fitted longitudinal axis.
+        void SumoPushOff(int side,Vector3 hip,Vector3 toeLine,float height,
+                         ref Vector3 ankle,ref Quaternion facing){
+            float load=moveLoad*Ramp(.072f,.31f,hip.x-ankle.x)*
+                       Ramp(.065f,.006f,ankle.y-height);
+            if(load<=0)return;
+            Vector3 forward=facing*toeLine;
+            float angle=load*Ramp(-.19f,-.01f,forward.y)*12f;
+            if(angle<=0)return;
+            var axis=Vector3.Cross(forward,Vector3.up).normalized;
+            var pivot=toeLine*(side==0?.2664f:.2708f)-Vector3.up*height;
+            var tipped=Quaternion.AngleAxis(-angle,axis)*facing;
+            ankle+=facing*pivot-tipped*pivot;
+            facing=tipped;
         }
 
         // Sumo-style foot checks stay low. The foot can slide into a block

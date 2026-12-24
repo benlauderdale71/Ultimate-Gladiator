@@ -9,6 +9,74 @@ namespace Gladiators {
             readonly Quaternion[] turnPads=new Quaternion[2];
             readonly Vector3[] fromWrist=new Vector3[2],palmSide=new Vector3[2];
             readonly float[] palmLength=new float[2];
+
+            // The Guard's imported short thumb was assigned to the pinky,
+            // and its four long digits share one stitched surface. The old
+            // knuckle pivots were 21 mm from the wrist, folding the palm.
+            // Fit the real axes before measuring the grip socket. Coordinates
+            // here are millimetres in the plane of each scanned hand.
+            static Vector3 GuardHandAxis(int side)=>new Vector3(side==0?-.9594f:.9594f,0,-.282f);
+            static Vector3 GuardHandRow(int side)=>new Vector3(side==0?-.282f:.282f,0,.9594f);
+            void GuardHandPivots(int side,string prefix,int wrist){
+                var origin=bind[wrist];
+                var axis=GuardHandAxis(side);
+                var row=GuardHandRow(side);
+                Vector3 Point(float x,float y,float z)=>origin+.001f*(axis*x+
+                    Vector3.up*(y-6*side)+row*(z+4*side));
+                void Finger(string digit,float z){
+                    int j=Required(prefix+"Hand"+digit+"1");
+                    bind[j]=Point(85,14,z);
+                    bind[j+1]=Point(120,13,z);
+                    bind[j+2]=Point(145,11,z);
+                }
+                Finger("Index",-21);
+                Finger("Middle",-2);
+                Finger("Ring",17);
+                Finger("Pinky",35);
+                int thumb=Required(prefix+"HandThumb1");
+                bind[thumb]=Point(42,-5,-41);
+                bind[thumb+1]=Point(65,-12,-55);
+                bind[thumb+2]=Point(80,-15,-65);
+            }
+            void GuardHandWeights(){
+                for(int side=0;side<2;side++){
+                    int wrist=arm[side]+2;
+                    int finger=Required(names[wrist]+"Middle1");
+                    int thumb=Required(names[wrist]+"Thumb1");
+                    var axis=GuardHandAxis(side);
+                    var row=GuardHandRow(side);
+                    for(int i=0;i<source.Length;i++){
+                        int at=4*i,share=0;
+                        for(int k=at;k<at+4;k++)
+                            if(joints[k]>=wrist&&joints[k]<fingerEnd[side])share+=weights[k];
+                        if(share==0)continue;
+                        var p=(source[i]-bind[wrist])*1000;
+                        float x=Vector3.Dot(p,axis);
+                        float z=Vector3.Dot(p,row)-side*4;
+                        // Preserve the original sleeve-to-wrist blend. Move
+                        // the joined digits on the same three hinges so that
+                        // adjacent vertices never twist in opposite directions.
+                        float away=Ramp(48,82,x);
+                        float web=Ramp(-18-25*away,-65+9*away,z+.32f*(p.y+6*side))*Ramp(14,73,x);
+                        bool shortDigit=web>0;
+                        int bone=shortDigit?thumb:finger;
+                        float a=shortDigit?web:Ramp(65,103,x);
+                        float b=shortDigit?a*Ramp(44,69,x):Ramp(103,134,x);
+                        float c=shortDigit?b*Ramp(69,92,x):Ramp(134,157,x);
+                        int w1=Mathf.RoundToInt(share*a);
+                        int w2=Mathf.RoundToInt(share*b);
+                        int w3=share<255?0:Mathf.RoundToInt(share*c);
+                        joints[at]=(byte)(share<255?wrist-1:bone+2);
+                        joints[at+1]=(byte)wrist;
+                        joints[at+2]=(byte)bone;
+                        joints[at+3]=(byte)(bone+1);
+                        weights[at]=(byte)(255-share+w3);
+                        weights[at+1]=(byte)(share-w1);
+                        weights[at+2]=(byte)(w1-w2);
+                        weights[at+3]=(byte)(w2-w3);
+                    }
+                }
+            }
             void IndexHands(){
                 // Build compact sets once. Unrelated skin and loose sleeves do
                 // not inherit a knuckle correction when the body is skinned.

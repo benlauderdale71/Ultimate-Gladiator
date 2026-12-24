@@ -161,6 +161,8 @@ namespace Gladiators {
             partial void CommandLeg(FighterView owner,int side,Vector3 origin,float sign,ref Vector3 hinge,
                 ref Vector3 target,ref Quaternion facingFoot){
                 if(owner.currentMove.leg!=side+1){
+                    if(identity==51&&!owner.currentMove.lower)
+                        owner.SumoPushOff(side,origin,toeLine[side],bind[leg[side]+2].y,ref target,ref facingFoot);
                     if(!owner.currentMove.lower)return;
                     float angle=owner.SupportTurn(sign);
                     if(angle!=0){

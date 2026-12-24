@@ -20,13 +20,34 @@ for(const [i,[,kind,dye,height,repeats,id,name]] of hems.entries()){
 assert.equal(new Set(hems.map(h=>h.slice(1,5).join('-'))).size,hems.length);
 assert.equal(new Set(hems.map(h=>h[1])).size,12);
 const atlas='CinemaHDRP/Assets/Resources/PrincipalAtlas.shader';
+// PrincipalLook uses numeric pass indices. The chart is drawn first, then
+// both UV borders are padded with pass 2 before pass 1 paints each map.
+const atlasStages=[['project','chartFragment'],['vert_img','paint'],['vert_img','padChart']];
+const look=read('CinemaHDRP/Assets/PrincipalLook.cs');
+assert.match(look,/bake\.SetPass\(\s*0\s*\)/);
+assert.match(look,/Graphics\.Blit\(\s*tex\s*,\s*map\s*,\s*bake\s*,\s*1\s*\)/);
+for(const [region,target] of ['edge','tags'].entries()){
+    const dispatch=new RegExp('bake\\.SetFloat\\(\\s*"_PadRegions"\\s*,\\s*'+region+
+        '\\s*\\);\\s*Graphics\\.Blit\\(\\s*chart\\s*,\\s*'+target+'\\s*,\\s*bake\\s*,\\s*2\\s*\\)');
+    assert.match(look,dispatch,'Missing atlas padding for '+target);
+}
 const arcade='Armaments AthleteSkin BootLeather Dermis Fibres FieldPortrait Forge Hoplite Lamellar Mantle Menpo Pigment Sculpt Wardrobe'.split(' ');
 const scenery='ArenaPlate CinemaScenery FilmLens FilmStage Guardian Sparks WetFloor'.split(' ');
 let passes=0;
 for(const file of [...arcade.concat(scenery).map(x=>assets+x+'.shader'),atlas]){
     const programs=[...read(file).matchAll(/CGPROGRAM([\s\S]*?)ENDCG/g)];
     const sculpt=file===assets+'Sculpt.shader';
-    assert.equal(programs.length,file===atlas||sculpt?2:1,file);
+    assert.equal(programs.length,file===atlas?atlasStages.length:sculpt?2:1,file);
+    if(file===atlas){
+        const stages=programs.map(([,body])=>['vertex','fragment'].map(stage=>{
+            const directives=[...body.matchAll(new RegExp('^\\s*#pragma\\s+'+stage+'\\s+(\\w+)','gm'))];
+            assert.equal(directives.length,1,file+' '+stage);
+            return directives[0][1];
+        }));
+        assert.deepEqual(stages,atlasStages,'Unexpected PrincipalAtlas pass order or entry point');
+        assert.match(programs[0][1],/SV_Target0\b[\s\S]*SV_Target1\b/);
+        assert.match(programs[2][1],/\b_PadRegions\b/);
+    }
     if(sculpt){
         assert.match(programs[0][1],/#pragma fragment coverage/);
         assert.match(programs[1][1],/#pragma fragment shadeVisible/);

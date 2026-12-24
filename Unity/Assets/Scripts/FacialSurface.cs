@@ -132,6 +132,7 @@ namespace Gladiators {
                 mesh.vertices=portrait;mesh.normals=shading;mesh.uv=uv;
                 mesh.SetUVs(1,portrait);mesh.SetUVs(2,shading);mesh.SetUVs(3,region);
                 mesh.colors32=shade;mesh.SetTriangles(output,0,false);
+                if(identity==51)FitProportions(triangles);
                 mesh.bounds=new Bounds(Vector3.up,new Vector3(5,5,5));
 #if UNITY_EDITOR
                 Debug.Log($"Head fit {identity} patches={full} added={spans.Length} expressions={expression.Length}");

@@ -22,6 +22,24 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
     float fabric=dyed*max(cloth,.65)*(1-smoothstep(-169,-108,y));
     float patina=.86+.21*weather+.18*ridge-.16*recess;
 
+    // Keep the chin and neck in the same palette. The SEAL's camouflage
+    // shader used to desaturate the exposed throat along with the equipment.
+    // The Nubian scan has cyan reflections and a pale shoulder seam baked in.
+    [branch] if(rig==17&&y< -85&&y> -395){
+        float neck=smoothstep(89,113,-y)*(1-smoothstep(174,220,-y))*
+                   (1-smoothstep(38,57,x))*smoothstep(-158,-99,z);
+        float blueSpill=smoothstep(.004,.055,c.g-c.r)*smoothstep(.004,.047,c.b-c.r);
+        float shoulder=smoothstep(120,155,-y)*(1-smoothstep(235,283,-y))*
+                       smoothstep(111,152,x)*(1-smoothstep(278,339,x));
+        float upperChest=smoothstep(167,189,-y)*(1-smoothstep(226,263,-y))*
+                         (1-smoothstep(16,31,abs(p.x-.16*(y+192))))*smoothstep(-77,-38,z);
+        float bleed=max(shoulder,upperChest)*smoothstep(.014,.072,lumo);
+        float tissue=saturate(max(neck,.97*bleed)*(1-.38*metal));
+        float3 brown=float3(.154,.062,.035)*clamp(.78+.73*lumo+.17*ridge-.21*recess,.61,1.19);
+        c=lerp(c,brown,tissue);
+        rough=lerp(rough,.53,tissue);
+        c=lerp(c,float3(.21,.113,.053)*(.79+.81*lumo),blueSpill*smoothstep(96,146,-y));
+    }
     // The dark, inside edges carry the weight of the folds. Keep metallic
     // fittings and shirt fronts independent of the body-wide dyes.
     [branch] if(fabric>.002){
@@ -86,13 +104,14 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         // replace the scan's full beard with short dark follicles on skin.
         float depth=-y+.0051*x*x;
         float lips=(1-smoothstep(4,9,abs(y+58+.004*x*x)))*(1-smoothstep(19,29,x));
-        float chin=smoothstep(44,66,depth)*(1-lips)*(1-smoothstep(69,94,x))*
-                   smoothstep(-58,-14,z)*(1-smoothstep(106,121,depth))*(1-eyes);
+        float chin=smoothstep(54,71,depth)*(1-lips)*(1-smoothstep(67,90,x))*
+                   smoothstep(-67,-26,z)*(1-smoothstep(94,108,depth))*(1-eyes);
         float grit=frac(52.982*frac(dot(floor(float2(p.x+.43*z,y-.35*z)*1.21),float2(.06711,.00584))));
         float stubble=smoothstep(.66,.96,grit)*fibre;
         float crease=1-.21*stampLine(y+69+.003*x*x,2,px)*(1-smoothstep(8,22,x));
-        float3 jawTone=float3(.237,.102,.059)*clamp(.73+1.87*lumo,.76,1.29);
-        jawTone*=crease*(1-.54*stubble-.096*(1-fibre))*(1-.48*smoothstep(89,111,depth));
+        float chinPlane=exp2(-dot(float2(x/21,(y+79)/9),float2(x/21,(y+79)/9)));
+        float3 jawTone=float3(.199,.087,.052)*clamp(.71+1.63*lumo,.76,1.23);
+        jawTone*=crease*(1-.49*stubble-.084*(1-fibre))*(1+.14*chinPlane-.59*smoothstep(78,102,depth));
         c=lerp(c,jawTone,chin);
         rough=lerp(rough,.58+.11*stubble,chin);
         slope=lerp(slope,.038*float2(stubble,grit*fibre),chin);
@@ -102,11 +121,11 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         // Fold the retained chest surface into the shoulder plaid. The fold
         // runs under the beard's former tip, past the circular cloak pin.
         float seam=-y+.46*x;
-        float collar=smoothstep(156,166,seam)*smoothstep(-421,-333,y)*
+        float collar=smoothstep(132,144,seam)*smoothstep(-421,-333,y)*
                      smoothstep(-92,-35,z)*(1-smoothstep(176,249,x))*(1-smoothstep(-116,-83,y));
-        float throat=smoothstep(102,115,depth)*(1-smoothstep(68,98,x))*smoothstep(-67,-11,z)*
-                     (1-smoothstep(154,168,seam));
-        c=lerp(c,float3(.098,.039,.022)*(.78+1.54*lumo),throat);
+        float throat=smoothstep(90,101,depth)*(1-smoothstep(83,107,x))*smoothstep(-91,-32,z)*
+                     (1-smoothstep(143,157,seam));
+        c=lerp(c,float3(.072,.033,.021)*(.67+1.28*lumo),throat);
         float fold=sin(.104*seam+.022*z);
         float2 sett=float2(p.x+.38*y+.37*z,y-.41*p.x-.32*z+4*fold)/101;
         float2 lineDist=abs(frac(sett+.5)-.5);
@@ -130,11 +149,27 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         // Dark ceramic plates, charcoal webbing and subdued pigment.
         float exposedFace=smoothstep(-54,-13,z)*(1-smoothstep(44,71,x))*
                           smoothstep(-106,-80,y)*(1-smoothstep(26,42,y));
-        float cover=(1-exposedFace)*(1-eyes);
+        float neck=smoothstep(98,118,-y)*(1-smoothstep(146,177,-y))*
+                   (1-smoothstep(56,84,x))*smoothstep(-149,-99,z);
+        neck*=smoothstep(.012,.054,lumo)*(1-metal);
+        float cover=(1-max(exposedFace,neck))*(1-eyes);
         float web=1-smoothstep(.002,.005,abs(frac(b.y/.044)*.044-.004));
         web*=smoothstep(.96,1.086,b.y)*(1-smoothstep(1.337,1.46,b.y))*nearView;
         c=lerp(c,(.53+.12*weather-.13*web)*lerp(c,lumo*float3(.96,1.002,1.061),.66),cover);
         rough=lerp(rough,.686+.071*web-.154*metal,cover*.8);
+        float tendon=stampLine(x-43-.27*(y+130),6,px);
+        float3 throat=float3(.215,.097,.059)*clamp(.64+1.22*lumo+.12*tendon-.21*recess,.44,1.18);
+        c=lerp(c,throat,neck);
+        rough=lerp(rough,.536,neck);
+    }
+    if(rig==3||rig==9){
+        float mane=smoothstep(53,96,-y)*(1-smoothstep(172,245,-y));
+        mane*=smoothstep(48,76,x)*(1-smoothstep(210,262,x))*(1-metal);
+        float scarf=rig==9?smoothstep(97,150,-y)*(1-smoothstep(210,278,-y)):0;
+        float mantle=rig==9?max(mane,scarf):mane;
+        float cool=smoothstep(.002,.028,c.b-c.r);
+        float3 shade=rig==9?float3(.52,.631,.84):float3(1.39,.988,.693);
+        c=lerp(c,shade*lumo*(.81+.39*stamp),mantle*(rig==9?.84*cool:.72));
     }
     [branch] if(y< -225 || y>355 || x>235 || z< -314 || z>170){
         baseColor=max(.0013,c);return;
@@ -198,11 +233,47 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
     }
     if(rig==8||rig==9||rig==12||rig==15||rig==16){
         float textile=cap*(1-metal);
-        float3 swatch=rig==8?float3(.754,.479,.303):rig==9?float3(.456,.35,.54):
+        // Follow the diagonal wrap above both brows. At the temples the silk
+        // drops behind the ears, so a horizontal cut would stain the forehead
+        // and leave a band of the original dye along the hanging end.
+        if(rig==8){
+            float foldEdge=y+.79*x;
+            float binding=max(smoothstep(55,73,foldEdge),smoothstep(63,91,x));
+            float orange=smoothstep(.025,.122,c.r-c.b)*(1-smoothstep(.078,.195,c.b/max(.023,c.r)));
+            // At the back the grey tie belongs to the fan, even where the
+            // original surface assigned a reflective finish to its threads.
+            float tie=smoothstep(100,148,y)*smoothstep(82,141,-z);
+            textile=max(binding*orange*(1-metal),tie);
+            metal*=1-tie;
+            rough=lerp(rough,.69,textile);
+        }
+        float3 swatch=rig==8?float3(.79,.71,.66):rig==9?float3(.456,.35,.54):
             rig==12?float3(.953,.853,.72):rig==15?float3(.863,.734,.613):float3(.596,.565,.56);
         float pleat=sin(y*.285+p.x*(rig==8?.222:.066)-.041*z+weather);
         c*=1+textile*(swatch*(1+.117*pleat*nearView)-1);
         slope.y+=.059*pleat*nearView*textile;
+        if(rig==8){
+            // Saffron silk and a small chased brooch at the crossing fold.
+            float silk=textile;
+            float fold=sin(.263*(y-.72*p.x+.11*z)+.61*sin(y*.21+.19*p.x));
+            float yarn=sin(1.62*(y-.81*p.x+.11*z)+.9*fold);
+            float fan=smoothstep(276,364,y-.67*z-.44*p.x);
+            float pleats=sin(22*atan2(y-148,83-p.x-.35*z)+.63*fold);
+            float3 saffron=float3(1.61,.386,.048)*clamp(lumo,.028,.38)*
+                            (.83+.16*fold+.089*yarn*fibre+.12*stamp+.135*pleats*fan*nearView);
+            c=lerp(c,saffron,silk*.84);
+            float2 delta=float2(p.x-7,y-105);
+            float radius=length(delta);
+            float petals=cos(8*atan2(delta.y,delta.x+.0001));
+            float gem=stampLine(radius,5,px);
+            float boss=stampLine(radius-11-2*petals,2,px);
+            float pin=stampLine(radius,11+2*petals,px)*smoothstep(-46,-18,z);
+            float3 alloy=lerp(float3(.49,.25,.082)*(.74+.88*boss),float3(.31,.135,.057),gem);
+            c=lerp(c,alloy,pin);
+            rough=lerp(rough,.313,pin);metal=lerp(metal,.78,pin);
+            slope+=pin*delta*.02;
+            slope.y+=silk*(.08*fold+.036*yarn*fibre+.091*pleats*fan*nearView);
+        }
     }
     if(rig==10){
         float fan=smoothstep(-60,23,y)*smoothstep(68,104,x);
@@ -213,6 +284,18 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         float vermilion=smoothstep(.048,.28,c.r-c.g)*warm*(1-skin)*(1-eyes);
         c*=1-vermilion*float3(.143,.274,.23);
         rough=lerp(rough,.299+.14*recess,vermilion*.65);
+    }
+    if(rig==1){
+        // Matte indigo lining under the separate lacquer guard. Restrict
+        // the gilding to the raised crescent, clear of the red crown braid.
+        float liner=smoothstep(94,122,-y)*(1-smoothstep(168,204,-y))*
+                    (1-smoothstep(49,87,x))*smoothstep(-129,-67,z);
+        c=lerp(c,float3(.012,.016,.03)*clamp(.62+3*lumo,.72,1.93),liner*.93);
+        float horn=smoothstep(88,131,y)*max(smoothstep(40,74,x),smoothstep(136,187,y));
+        float3 gold=float3(1.38,.88,.373)*clamp(lumo,.031,.46)*(.82+.29*stamp);
+        c=lerp(c,gold,horn*.86);
+        metal=lerp(metal,.706,horn);
+        rough=lerp(rough,.391+.135*recess,horn);
     }
     baseColor=max(.0013,c);rough=clamp(rough,.19,.924);
 }

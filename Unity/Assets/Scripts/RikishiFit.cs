@@ -143,12 +143,79 @@ namespace Gladiators {
             }
 
             void FitRikishi(int[] triangles){
+                for(int i=0;i<source.Length;i++)world[i]=RikishiShape(source[i]);
+                CommitSculpt(triangles,false);
+            }
+
+            // The raw character has a 98 mm pupil span, equally thick upper
+            // and lower arms and a cylindrical ankle. Refit the envelope only
+            // after recording the studio coordinates, so skin, the woven neck
+            // binding, hair roots and fine facial movements stay registered.
+            // All variables here are metres in the T pose, front toward -Z.
+            static Vector3 Proportions(Vector3 p){
+                float x=Mathf.Abs(p.x),y=p.y,z=-p.z,sign=Mathf.Sign(p.x);
+                Vector3 q=p;
+                if(y>1.19f && x<.36f){
+                    float throat=Ramp(1.23f,1.475f,y)*Ramp(.324f,.149f,x);
+                    float skull=Ramp(1.221f,1.405f,y)*Ramp(.288f,.142f,x);
+                    float nape=Ramp(-.156f,.045f,z);
+                    // Preserve a thick sternomastoid behind the angle of the
+                    // jaw. Draw the cheek pads up and back to uncover the neck.
+                    float cheek=Lobe(x-.081f,y-1.455f,.071f,.067f);
+                    q.x-=(.244f-.106f*cheek)*skull*(p.x-.002f);
+                    q.y+=skull*(.008f-.226f*(y-1.535f));
+                    q.z+=throat*(.201f*(z-.031f)+.008f*nape);
+                    float fold=Lobe(x-.065f,y-1.377f+.164f*x,.094f,.014f)*nape;
+                    q.z+=.0047f*fold-.007f*cheek*throat;
+                    // Seat the fan against the wrapped root. Flatten and
+                    // turn its tip rather than leaving a tall spherical cap.
+                    float bun=Ramp(1.681f,1.765f,y);
+                    q.y-=bun*(.004f+.05f*p.x);
+                    q.z+=.008f*bun;
+                }
+                if(y>1.15f && x>.18f && x<.738f){
+                    float arm=Ramp(1.15f,1.295f,y)*Ramp(.18f,.326f,x)*Ramp(.738f,.68f,x);
+                    float cap=RoundPatch((x-.334f)/.083f);
+                    float tricep=RoundPatch((x-.436f)/.068f);
+                    float elbow=RoundPatch((x-.534f)/.043f);
+                    float flexor=RoundPatch((x-.598f)/.047f);
+                    float wrist=Ramp(.582f,.693f,x);
+                    float bend=Ramp(.536f,.743f,x);
+                    float axis=.064f-.139f*bend;
+                    float depth=p.z-axis;
+                    q.z+=arm*depth*(-.09f+.087f*cap-.066f*elbow+.084f*flexor-.08f*wrist);
+                    q.y+=arm*((y-1.376f)*(.135f*cap+.125f*tricep-.084f*elbow+.07f*flexor)
+                            -.008f*tricep+.005f*cap);
+                    // Fossa on the inside of the elbow and the olecranon on
+                    // the opposite side. Stay clear of the finger chains.
+                    q.z+=arm*(.007f*Lobe(x-.531f,y-1.367f,.017f,.062f)*Ramp(-.005f,-.065f,depth)
+                         +.008f*elbow*Ramp(.047f,.115f,depth));
+                }
+                if(y>.077f && y<.57f && x>.056f){
+                    float side=Ramp(.056f,.15f,x);
+                    float lower=Ramp(.077f,.146f,y)*Ramp(.57f,.407f,y)*side;
+                    float ankle=RoundPatch((y-.159f)/.086f);
+                    float belly=RoundPatch((y-.308f)/.089f);
+                    float knee=RoundPatch((y-.417f)/.060f);
+                    float shaft=sign>0?.241f:.259f;
+                    float depth=p.z-(.132f-.192f*y);
+                    q.x-=(p.x-sign*shaft)*lower*(.203f*ankle+.094f*belly+.066f*knee);
+                    q.z-=depth*lower*(.174f*ankle+.133f*belly+.068f*knee);
+                    q.z+=lower*(.012f*belly*Ramp(.01f,.11f,depth)
+                        -.012f*knee*Ramp(-.01f,-.107f,depth)*RoundPatch((x-shaft)/.07f));
+                }
+                return q;
+            }
+            void FitProportions(int[] triangles){
+                for(int i=0;i<source.Length;i++)world[i]=Proportions(source[i]);
+                CommitSculpt(triangles,true);
+            }
+            void CommitSculpt(int[] triangles,bool wholeBody){
                 // Transport the original artist's normals by the difference
                 // between the geometric normals before and after sculpting.
                 // UV-island duplicates get exactly the same position delta.
                 var pre=new Vector3[source.Length];
                 var post=new Vector3[source.Length];
-                for(int i=0;i<source.Length;i++)world[i]=RikishiShape(source[i]);
                 for(int t=0;t<triangles.Length;t+=3){
                     int a=triangles[t],b=triangles[t+1],c=triangles[t+2];
                     Vector3 old=Vector3.Cross(source[b]-source[a],source[c]-source[a]);
@@ -161,7 +228,7 @@ namespace Gladiators {
                 var first=new Dictionary<Vector3,int>(4096);
                 for(int i=0;i<source.Length;i++){
                     var p=source[i];
-                    if(p.y<=1.315f||Mathf.Abs(p.x)>.202f)continue;
+                    if(!wholeBody&&(p.y<=1.315f||Mathf.Abs(p.x)>.202f))continue;
                     if(!first.TryGetValue(p,out int id)){first.Add(p,i);continue;}
                     pre[id]+=pre[i];post[id]+=post[i];
                 }
@@ -178,7 +245,7 @@ namespace Gladiators {
 
             // Additional render edges sit on the skinned surface. Preserve
             // the original topology for IK, contacts, the hem solver and UVs.
-            struct KnitEdge { internal int a,b; }
+            struct KnitEdge { internal int a,b,twin; internal float crown; }
             struct KnitPoint {
                 internal int index,frame;
                 internal Vector3 upright, slope;
@@ -281,6 +348,16 @@ namespace Gladiators {
             void CutSinglet(List<int> triangles,ref Vector2[] uv,ref Color32[] shade,List<Vector4> region){
                 int original=portrait.Length;
                 var rest=new List<Vector3>(portrait);
+                var smooth=new List<Vector3>(shading);
+                var welded=new Dictionary<Vector3,Vector3>();
+                for(int i=0;i<original;i++){
+                    var p=rest[i];
+                    if(Mathf.Abs(p.x)<.195f&&p.y>.55f)continue;
+                    welded.TryGetValue(p,out var sum);
+                    welded[p]=sum+shading[i];
+                }
+                for(int i=0;i<original;i++)
+                    if(welded.TryGetValue(rest[i],out var sum))smooth[i]=sum.normalized;
                 var extra=new List<KnitEdge>(7400);
                 var midpoints=new Dictionary<ulong,int>(7400);
                 var output=new List<int>(triangles.Count+48000);
@@ -290,15 +367,23 @@ namespace Gladiators {
                     float x=Mathf.Abs(p.x);
                     bool hand=x>.680f&&p.y>1.255f;
                     bool bun=p.y>1.684f&&x<.093f;
-                    if(!bun&&!hand&&(p.y<.595f || p.y>1.51f || x>.405f || (p.y>1.35f && x<.11f)))return -1;
-                    float spacing=hand?FingerSpacing(p):bun?.0076f:p.z>.035f?.044f:p.y>1.16f||p.y<.83f?.021f:.027f;
+                    bool limb=(x>.240f&&x<.690f&&p.y>1.208f)||(x>.106f&&p.y<.540f&&p.y>.083f);
+                    if(!limb&&!bun&&!hand&&(p.y<.595f || p.y>1.51f || x>.405f || (p.y>1.35f && x<.11f)))return -1;
+                    float spacing=hand?FingerSpacing(p):bun?.0076f:limb?.029f:p.z>.035f?.044f:p.y>1.16f||p.y<.83f?.021f:.027f;
                     if((end-begin).sqrMagnitude<spacing*spacing)return -1;
                     if(a>b)(a,b)=(b,a);
                     ulong key=((ulong)(uint)a<<32)|(uint)b;
                     if(midpoints.TryGetValue(key,out int index))return index;
                     index=rest.Count;
                     midpoints.Add(key,index);
-                    rest.Add(p);extra.Add(new KnitEdge{a=a,b=b});
+                    var na=smooth[a];var nb=smooth[b];
+                    Vector3 n=(na+nb).normalized;
+                    // Recover the curvature of the upper arm and calf between
+                    // widely-spaced rings, in the posed surface normal frame.
+                    float crown=limb&&!hand?Mathf.Clamp(.117f*Vector3.Dot(nb-na,rest[b]-rest[a]),
+                        -.001f,.0037f)*Ramp(.49f,.89f,Vector3.Dot(na,nb)):0;
+                    smooth.Add(n);
+                    rest.Add(p);extra.Add(new KnitEdge{a=a,b=b,crown=crown});
                     return index;
                 }
                 void Tri(int a,int b,int c){output.Add(a);output.Add(b);output.Add(c);}
@@ -349,6 +434,11 @@ namespace Gladiators {
                             samples[i]=RikishiFold(p,region[i].w);
                         else if(p.y>1.684f&&Mathf.Abs(p.x)<.093f)samples[i]=KnotFold(p);
                         else if(Mathf.Abs(p.x)>.68f&&p.y>1.255f)samples[i]=FingerSurface(p,shading[i],ref shade[i]);
+                    }
+                    if(id!=i&&i>=original){
+                        // A split UV can have two different imported normals.
+                        // Evaluate the curved midpoint only on the first copy.
+                        knitEdges[i-original].twin=id+1;
                     }
                     if(id!=i&&samples[id].chest>2.5f)shade[i]=shade[id];
                     ids[i]=id;
@@ -404,7 +494,7 @@ namespace Gladiators {
                 rim=Mathf.Min(rim,.099f*(.58f-armWeight));
                 float u=x/.145f;
                 // Match the bind-space cut in PortraitFit.rikishiBib.
-                float neckHeight=Mathf.Lerp(1.356f,1.203f,Ramp(.028f,-.128f,p.z))+.170f*u*u;
+                float neckHeight=Mathf.Lerp(1.356f,1.219f,Ramp(.028f,-.128f,p.z))+.170f*u*u;
                 float neckDistance=(neckHeight-y)/(1+12*x);
                 // Ease over the two sides of the binding. A sharper step
                 // reverses the thin diagonal triangles at the neck opening.
@@ -431,7 +521,9 @@ namespace Gladiators {
                 float lower=y+.038f*Mathf.Sin(7*p.x+.18f);
                 float slack=(.29f+.71f*side)*(RoundPatch((lower-.892f)/.026f)-
                               .58f*RoundPatch((lower-.853f)/.018f));
-                float ripple=(.0069f*tuck+.0064f*pull)*front+.0055f*slack;
+                float gather=y-1.022f+.31f*(x-.2f)+.021f*Mathf.Sin(p.x*16+1);
+                float fan=flank*front*(RoundPatch(gather/.018f)-.69f*RoundPatch((gather-.024f)/.014f));
+                float ripple=(.0088f*tuck+.0087f*pull)*front+.0062f*slack+.0053f*fan;
                 float chest=Ramp(.836f,1.27f,y);
                 float belly=Ramp(.77f,.934f,band)*Ramp(1.225f,1.016f,y)*(.22f+.78f*front)*width;
                 float collar=Ramp(1.306f,1.478f,y)*Ramp(.121f,.192f,x)*Ramp(.32f,.263f,x);
@@ -441,7 +533,7 @@ namespace Gladiators {
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
                     rest=trim+fabric*(.004f+.0043f*tape+ripple),
                     belly=belly,
-                    tension=front*fabric*flank*(.003f*tuck+.004f*pull),
+                    tension=front*fabric*flank*(.003f*tuck+.004f*pull+.0017f*fan),
                     breathing=.0045f*belly+.0056f*body*front*Ramp(.298f,.147f,x)*RoundPatch((y-1.229f)/.132f),
                     crease=ripple*fabric
                 };
@@ -454,6 +546,8 @@ namespace Gladiators {
                     var edge=knitEdges[k];
                     portrait[i]=(portrait[edge.a]+portrait[edge.b])*.5f;
                     shading[i]=(shading[edge.a]+shading[edge.b]).normalized;
+                    if(edge.twin>0)portrait[i]=portrait[edge.twin-1];
+                    else if(edge.crown!=0)portrait[i]+=shading[i]*edge.crown;
                 }
                 // The pelvis and two elbows already have damped second-order
                 // responses in Drape. Reuse them so hold, pause, snap to a new

@@ -271,25 +271,49 @@ namespace Gladiators {
             bool coat=design==5||design==9||design==15||design==17;
             bool closed=plate||coat||design==4||design==6;
             float yoke=top-(design==1?.043f:0);
-            CutLining(belt,closed?yoke:0);
+            // The originals wear this second garment over an already dressed
+            // scan. Turn the opening back into the scan at the neck, and keep
+            // the binding, lames and facing on a single curve through motion.
+            bool tailored=fighter.id<20&&design!=1;
+            float Neck(float angle){
+                float c=Mathf.Cos(angle);
+                if(!tailored)return yoke+.018f*Mathf.Cos(2*angle)-.021f*c;
+                float centre=Mathf.Max(0,c);
+                float fall=coat?.028f:.016f;
+                return yoke+.009f-.017f*c-fall*centre*centre+.005f*Mathf.Sin(2*angle);
+            }
+            // Keep all of the original body below a V-shaped front until it
+            // overlaps the folded edge. This also covers the shoulder turns.
+            float overlap=tailored?(coat?.030f:.017f):0;
+            CutLining(belt,closed?yoke-overlap:0);
             if(closed){
                 // Continuous dark backing closes the spaces between overlapping
                 // lames. At the neck, a rolled binding follows the yoke.
                 Panel(72,10,plate?"382a23":cut.cloth,plate?2:cut.fiber,11,(u,v)=>{
                     float a=u*2*Mathf.PI;
-                    float neck=yoke+.018f*Mathf.Cos(2*a)-.021f*Mathf.Cos(a);
+                    float neck=Neck(a);
                     return new Vector4(u,Mathf.Lerp(belt-.015f,neck-.009f,v),-.004f,0);
                 });
                 if(design==1)collarIndex=layout.Count+6*97;
-                Panel(96,6,plate?"65432b":cut.sash,plate?2:cut.fiber,12,(u,v)=>{
+                string binding=tailored&&coat?cut.cloth:plate?"65432b":cut.sash;
+                Panel(96,6,binding,plate?2:cut.fiber,12,(u,v)=>{
                     float a=u*2*Mathf.PI;
-                    float neck=yoke+.018f*Mathf.Cos(2*a)-.021f*Mathf.Cos(a);
+                    float neck=Neck(a);
+                    if(tailored){
+                        float turn=Ramp(.43f,.99f,v);
+                        float edge=(plate?.016f:.010f)+.003f*Mathf.Sin(Mathf.PI*v);
+                        return new Vector4(u,neck-.013f+.021f*v-.005f*turn,Mathf.Lerp(edge,-.008f,turn),0);
+                    }
                     return new Vector4(u,neck-.012f+.013f*v,(design==1?.023f:.014f)+.005f*Mathf.Sin(v*Mathf.PI),0);
                 });
                 int rows=design==2?5:design==7?6:design==10?7:1;
                 int n=design==2?5:design==10?12:design==14?6:design==7?2:design==1?2:design==4?1:2;
                 int surface=design==14?2:plate?3:design==4?3:design==15?2:cut.fiber;
                 string tint=plate||design==4||design==15?cut.plate:cut.cloth;
+                // The Musketeer's baldric crosses a blue wool doublet.
+                if(fighter.id==16){surface=cut.fiber;tint=cut.cloth;}
+                if(fighter.id==18)tint="4f2429";
+                if(fighter.id==1)tint="252635";
                 for(int row=0;row<rows;row++)for(int part=0;part<n;part++){
                     float start=(float)part/n-(plate?.5f/n:0);
                     Panel(design==1?144:Mathf.Max(5,72/n),design==1?86:rows==1?18:5,tint,surface,design==4?6:design==6?7:plate?1:0,(u,v)=>{
@@ -297,8 +321,7 @@ namespace Gladiators {
                         float a=t*6.283185f;
                         float h=(row+v)/rows;
                         float slope=coat?.043f*cut.cross*Mathf.Sin(a):0;
-                        float neckline=.018f*Mathf.Cos(2*a)-.021f*Mathf.Cos(a)-(design==1?.043f:0);
-                        float y=Mathf.Lerp(belt-.008f,top+neckline,h)+slope*(1-h);
+                        float y=Mathf.Lerp(belt-.008f,Neck(a),h)+slope*(1-h);
                         float ridge=Mathf.Sin(u*Mathf.PI);
                         float roll=rows==1?.003f*Mathf.Sin(6.28f*h):.012f*(1-v);
                         float fold=0;
@@ -309,7 +332,9 @@ namespace Gladiators {
                         }else if(design==1){
                             fold=Repousse(a,h);
                         }
-                        return new Vector4(t,y,(plate?.014f:.0095f)+ridge*.003f+roll+fold,0);
+                        float depth=(plate?.014f:.0095f)+ridge*.003f+roll+fold;
+                        if(tailored)depth-=Ramp(.84f,1,h)*(plate?.0065f:.005f);
+                        return new Vector4(t,y,depth,0);
                     });
                 }
             }
@@ -380,11 +405,18 @@ namespace Gladiators {
             float rimHeight=plate?.032f:coat?.024f:design==3?.012f:.018f;
             Wrap(belt,fabric?.076f:.061f,rimHeight,cut.sash,fabric?cut.fiber:2,design==12?4:3,fall);
             if(plate){
-                if(design!=1)Wrap(top-.028f,.019f,.032f,design==2?"935036":"927650",design==2?2:3,9);
+                if(tailored){
+                    Panel(96,6,design==2?"75442f":"847049",design==2?2:3,9,(u,v)=>
+                        new Vector4(u,Neck(u*2*Mathf.PI)-.033f+.017f*v,.0185f+.002f*Mathf.Sin(v*Mathf.PI),0));
+                }else if(design!=1)Wrap(top-.028f,.019f,.032f,design==2?"935036":"927650",design==2?2:3,9);
                 if(design==7||design==14){
                     for(int side=-1;side<=1;side+=2){
-                        Panel(5,18,design==1?"805733":"513622",2,3,(u,v)=>
-                            new Vector4(side*(.064f+.086f*v+.04f*(u-.5f)),Mathf.Lerp(belt+.046f,top-.014f,v),.031f+.004f*Mathf.Sin(u*3.14f),0));
+                        Panel(5,18,"513622",2,3,(u,v)=>{
+                            float t=side*(.064f+.086f*v+.04f*(u-.5f));
+                            float join=tailored?Neck(t*2*Mathf.PI)-.024f:top-.014f;
+                            return new Vector4(t,Mathf.Lerp(belt+.046f,join,v),
+                                .031f+.004f*Mathf.Sin(u*3.14f)-(tailored?.016f*Ramp(.74f,1,v):0),0);
+                        });
                     }
                 }
             }

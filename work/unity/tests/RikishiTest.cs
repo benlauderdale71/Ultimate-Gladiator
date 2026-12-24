@@ -116,6 +116,33 @@ namespace Gladiators {
                 }
                 portrait=(Vector3[])source.Clone();shading=(Vector3[])normal.Clone();
                 CutSinglet(faces,ref uv,ref shade,regions);
+                var studio=(Vector3[])source.Clone();
+                FitProportions(triangles);
+                float span=(Proportions(new Vector3(.051f,1.538f,-.199f))-
+                            Proportions(new Vector3(-.047f,1.538f,-.199f))).magnitude;
+                int changedArms=0,changedCalves=0,flipped=0;
+                for(int i=0;i<count;i++){
+                    Vector3 p=studio[i];
+                    float distance=(p-source[i]).magnitude;
+                    if(p.y<.073f||Mathf.Abs(p.x)>.739f)Check(distance<1e-6f,"Contact surface displaced");
+                    if(distance>.001f&&p.y<.46f)changedCalves++;
+                    if(distance>.001f&&Mathf.Abs(p.x)>.339f&&p.y>1.19f)changedArms++;
+                    Check(normal[i].sqrMagnitude>.5f&&normal[i].sqrMagnitude<1.1f,"Invalid transported normal");
+                }
+                for(int j=0;j<triangles.Length;j+=3){
+                    int a=triangles[j],b=triangles[j+1],c=triangles[j+2];
+                    var old=Vector3.Cross(studio[b]-studio[a],studio[c]-studio[a]);
+                    var next=Vector3.Cross(source[b]-source[a],source[c]-source[a]);
+                    if(old.sqrMagnitude>1e-11f&&Vector3.Dot(old,next)<=0)flipped++;
+                }
+                Console.WriteLine($"Fitted eye spacing {1000*span:F2} mm, {changedArms} arm and {changedCalves} lower leg samples, {flipped} inverted faces.");
+                Check(span>.069f&&span<.077f&&flipped==0&&changedCalves>200&&changedArms>200,"Envelope regression");
+                Array.Copy(source,portrait,count);Array.Copy(normal,shading,count);
+                for(int i=0;i<knitEdges.Length;i++){
+                    var e=knitEdges[i];
+                    portrait[count+i]=(portrait[e.a]+portrait[e.b])*.5f;
+                    shading[count+i]=(shading[e.a]+shading[e.b]).normalized;
+                }
                 int size=portrait.Length;
                 int locks=0,cloth=0,digits=0;
                 foreach(var cut in knitPoints){

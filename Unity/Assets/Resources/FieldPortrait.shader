@@ -222,7 +222,7 @@ Shader "Gladiators/FieldPortrait" {
               mr.gb=lerp(mr.gb,float2(.795,0),under);
               s.xy*=1-.32*under;
           }
-          float bareLimbs=0;
+          float bareLimbs=0,rikishiFabric=0;
           if(abs(_Uniform-53)<.1){
               // The karate scan has flesh pigment extending over both loose
               // sleeves. Their flared cuffs end at x = +/- .60 m in bind
@@ -260,8 +260,8 @@ Shader "Gladiators/FieldPortrait" {
               float zone=saturate(openSkin*(1-warm*(1-.82*seam)));
               float fabricLight=.89+.28*saturate(5*a.g)+.075*ridge;
               float tint=fibreField(bind.xy*239+bind.z*83);
-              float3 limb=float3(.307,.141,.088)*lerp(fabricLight,1,seam)*(1+.051*tint-.12*fold);
-              a=lerp(a,limb,zone);
+              float3 limbPigment=float3(.307,.141,.088)*lerp(fabricLight,1,seam)*(1+.051*tint-.12*fold);
+              a=lerp(a,limbPigment,zone);
               bareLimbs=openSkin;
               mr.gb=lerp(mr.gb,float2(.55,0),zone);
               float welt=(1-smoothstep(.001,.0035+fwidth(cut),abs(cut+.014)));
@@ -273,8 +273,11 @@ Shader "Gladiators/FieldPortrait" {
               float seamWeight;
               float clothPixel=max(length(ddx(bind)),length(ddy(bind)));
               float cutSkin=rikishiBib(bind,v.visibility.w,tint,ridge,clothPixel,a,seamWeight);
-              bareLimbs=max(bareLimbs,cutSkin);
-              float chest=smoothstep(.846,.915,bind.y)*(1-smoothstep(1.36,1.415,bind.y));
+              float across=smoothstep(.792,.855,bind.y)*(1-smoothstep(1.42,1.47,bind.y))*
+                   (1-smoothstep(.393,.486,abs(bind.x)));
+              bareLimbs=lerp(bareLimbs,cutSkin,across);
+              rikishiFabric=across*(1-cutSkin);
+              float chest=smoothstep(.817,.905,bind.y)*(1-smoothstep(1.401,1.447,bind.y));
               relief*=1-.37*chest;
               s.xy*=1-.58*chest;
               mr.gb=lerp(mr.gb,float2(lerp(.765,.49,cutSkin),0),chest);
@@ -299,6 +302,14 @@ Shader "Gladiators/FieldPortrait" {
               s.xy=lerp(s.xy,float2(.036*weave,.09*row),wrap*.77);
               mr.gb=lerp(mr.gb,float2(.78,.0),wrap);
               relief*=1-.46*wrap;
+              // Keep the material on the torso continuous across the old
+              // atlas. It had a shadowed seam through the sternum and wrists.
+              float limb=saturate(bareLimbs+smoothstep(.475,.589,abs(bind.x)));
+              s.xy*=1-.87*limb;
+              s.z=lerp(s.z,1,limb);
+              relief*=1-.67*limb;
+              shelter*=1-.26*limb;
+              mr.gb=lerp(mr.gb,float2(.53,0),limb);
           }
           float cuff=0;
           if(abs(_Uniform-56)<.1){
@@ -403,7 +414,9 @@ Shader "Gladiators/FieldPortrait" {
               float topknot=smoothstep(15,37,faceMM.y)*(1-smoothstep(.092,.16,abs(bind.x)))
                            *(1-smoothstep(.013,.083,a.g))*(1-exposed);
               hair=max(hair,topknot);
-              metal*=1-topknot;
+              metal=0;
+              hair*=1-saturate(rikishiFabric+bareLimbs);
+              exposed=max(bareLimbs,exposed*(1-rikishiFabric))*(1-hair);
           }
           inkHair(_Uniform,hair,a);
           float hide=max(anatomy.z*(1-_Cut.x),palm*_Cut.z);
@@ -553,9 +566,10 @@ Shader "Gladiators/FieldPortrait" {
           // strands resolve only in close-ups, along the combed direction.
           float crest=smoothstep(26,78,faceMM.y);
           float knot=step(.5,1-abs(_Uniform-51))*crest;
-          float curl=step(.5,1-abs(_Uniform-55))*crest;
+          // Both close cuts break up into flecks, without long parallel locks.
+          float curl=step(abs(_Uniform-54.5),.6)*crest;
           float ribbon=bind.x*(1-.31*knot)+.016*sin(19*bind.y+_Uniform)+.24*bind.z;
-          ribbon+=whiskers*.165*bind.x*sin(16*bind.y);
+          ribbon+=whiskers*(.165*bind.x*sin(16*bind.y)+.0041*threadNoise+.0013*fineGrain);
           float gather=atan2(bind.x+.0001,.123-bind.z);
           ribbon=lerp(ribbon,.075*gather+.002*sin(13*gather+16*bind.y)+.023*bind.y,knot);
           float tuft=fibreField(float2(89*ribbon,17*bind.y+23*bind.z));
@@ -564,7 +578,9 @@ Shader "Gladiators/FieldPortrait" {
           float wisp=hair*(1-smoothstep(.0036,.008,headFrame.pixel));
           float bundles=lerp(.62*tuft+.24*locks,1.17*fleck+.48*threadNoise,curl);
           bundles=lerp(bundles,.82*tuft+.29*threadNoise+.09*locks,knot);
-          bundles+=whiskers*(.63*locks+.28*threadNoise-.21);
+          // The broad phase is useful on long head hair but repeated as
+          // dark parallel bars on cropped beards. Break it up at two scales.
+          bundles=lerp(bundles,.35*tuft+.07*locks+.41*threadNoise+.28*fineGrain-.04,whiskers);
           dye*=1+(.63*bundles-.06)*wisp;
           normal=normalize(normal+rotate10(headFrame,float3(.22,.057,-.064))*bundles*wisp);
           dye*=1-.32*knot*wisp;
@@ -613,7 +629,12 @@ Shader "Gladiators/FieldPortrait" {
           col*=1-(.079+.104*shading)*softSkin-.157*headShade;
           float cavities=saturate(.38*shelter+.55*relief);
           col*=1-cavities*(.21+.105*fabric)*(1-.86*cuff);
-          col*=1+clamp(dot(a-neighbors,levels)/(.039+dot(neighbors,levels)),-.36,.31)*(.34+.20*softSkin);
+          // Source sharpening is valid only where that source still supplies
+          // the base colour. On a recut garment it brings the old edges back.
+          float preserve=abs(_Uniform-51)<.5?0:1;
+          if(_Uniform==28)preserve*=1-face;
+          if(_Uniform==82)preserve*=1-breast;
+          col*=1+clamp(dot(a-neighbors,levels)/(.039+dot(neighbors,levels)),-.36,.31)*(.34+.20*softSkin)*preserve;
           // Roll off the brightest skin and fabric highlights in linear space.
           float luminance=dot(col,levels);
           col/=1+max(luminance-.39,0)*(.32*softSkin+.125*fabric);

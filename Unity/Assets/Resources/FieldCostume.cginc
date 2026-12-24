@@ -9,6 +9,82 @@ float3 fieldPigment(float3 dye,float3 pigment,float coverage){
     return lerp(dye,shade,saturate(coverage));
 }
 
+// In the Eagle scan a black triangle was baked straight across the human
+// nose and lips. Recover the albedo under that paint in the actor's eye
+// frame. The mouth seam and nostrils follow the existing sculpt. The two
+// cheek stripes stop before the white feathers, even in profile.
+void eaglePaint(float3 mm,float head,float px,float wear,float thread,
+                inout float skin,inout float3 dye,inout float rough,inout float2 slopes){
+    float x=abs(mm.x),drop=-mm.y;
+    float face=head*smoothstep(-46,-19,mm.z)*(1-smoothstep(32,51,mm.z))
+              *(1-smoothstep(51,64,x))*(1-smoothstep(92,112,drop));
+    float start=1+9*smoothstep(5,26,x);
+    face*=smoothstep(start-4,start+4,drop);
+    [branch] if(face>.002){
+        float2 aperture=float2((x-10)/4.4,(drop-45-.12*x)/2.8);
+        float nostril=courtBell(aperture);
+        float lipLine=drop-(69+.059*x+1.12*cos(.37*x));
+        float mouth=1-smoothstep(17,29,x);
+        float lips=courtBell(float2(x/23,lipLine/7.3));
+        float seam=tailorStroke(lipLine,1.15,px*1000)*mouth;
+        float groove=courtBell(float2((x-14-.43*(drop-42))/4,(drop-56)/14));
+        float cheek=courtBell(float2((x-38)/22,(drop-24)/17));
+        float3 base=float3(.273,.105,.056)*clamp(1+.17*thread+.11*wear+.07*cheek-.24*groove,.53,1.37);
+        base*=1-lips*float3(.15,.38,.30);
+        base*=1-.82*nostril-.74*seam;
+        float aa=clamp(px*730,.7,3.2);
+        float track=x-37-3.8*sin(drop*.037)-.75*thread;
+        float paint=(1-smoothstep(7-aa,7+aa,abs(track)))*smoothstep(11-aa,14+aa,drop);
+        base=lerp(base,float3(.133,.008,.009)*(1+.21*wear+.16*thread),.92*paint);
+        dye=lerp(dye,base,face);
+        skin=lerp(skin,1-.73*paint,face);
+        rough=lerp(rough,.535+.09*paint-.064*lips+.06*thread,face);
+        slopes.xy+=face*float2(.09*groove*sign(mm.x),-.17*sign(lipLine)*seam);
+    }
+    // Deep brown mantle and a warm buff fringe. Keep the black beak and
+    // the pale ends of the feathers separate from the feather shafts.
+    float crown=head*smoothstep(68,102,mm.y)*(1-smoothstep(16,67,mm.z));
+    float warm=smoothstep(.021,.12,dye.r-dye.b);
+    dye*=1-crown*warm*float3(.52,.45,.28);
+}
+
+void fieldGroom(float id,float3 mm,float head,float fine,float thread,float wear,
+                inout float3 dye,inout float rough,inout float2 slopes){
+    float x=abs(mm.x),y=mm.y;
+    float temple=smoothstep(41,71,x);
+    float hairline=54-27*temple+.077*mm.x+2.3*sin(.13*mm.x);
+    float zone=smoothstep(hairline-4,hairline+6,y);
+    float3 tone=float3(.012,.009,.007);
+    if(id==69){
+        zone=smoothstep(69,86,x)*smoothstep(-150,-94,y)*(1-smoothstep(28,58,y))*
+             (1-smoothstep(-62,-27,mm.z));
+        tone=float3(.027,.012,.006);
+    }else if(id==22){
+        zone=smoothstep(46-26*temple,62-24*temple,y);
+        tone=float3(.031,.016,.009);
+    }else if(id==113){
+        zone=max(smoothstep(40-13*temple,49-13*temple,y),smoothstep(45,70,-mm.z)*smoothstep(-5,39,y));
+        tone=lerp(float3(.011,.008,.006),float3(.075,.064,.051),.73*temple);
+    }else if(id==54){
+        tone=lerp(float3(.014,.012,.010),float3(.060,.055,.050),.23+.56*temple);
+    }else if(id==53||id==77){
+        tone=lerp(tone,float3(.107,.089,.075),temple*(id==53?.56:.29));
+    }else if(id==50){
+        zone=smoothstep(56,65,y);
+    }
+    float mass=head*zone*(1-smoothstep(163,211,x));
+    float flow=mm.x+.29*mm.z+.14*y+3.5*sin(.072*y+.039*mm.z);
+    float lock=sin(.38*flow+3*wear)+.57*cos(.67*flow+.22*y);
+    float comb=sin(1.41*flow+.45*lock+.12*y)*fine;
+    float stipple=(id==6||id==54||id==55||id==113)?1:0;
+    float hair=lerp(.23*lock+.29*comb+.34*thread,.73*thread+.52*wear,stipple);
+    if(id==54)hair+=fine*1.7*smoothstep(.17,.42,thread+.21*wear);
+    float3 strands=tone*clamp(.87+hair+min(.31,courtLuma(dye)*1.7),.28,2.11);
+    dye=lerp(dye,strands,mass*(id==113||id==22?.982:.88));
+    rough=lerp(rough,clamp(.59+.12*hair,.42,.75),mass);
+    slopes+=mass*float2(.15*hair,.13*thread-.043*lock);
+}
+
 // Front height, half breadth, centre height and minimum Z, in millimetres.
 // These dimensions follow the individual plate bags in the rest meshes.
 // No straps are added over the field shirts, jump harness or the snow smock.
@@ -47,10 +123,42 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
 
     // Shoulder-length beards carry locks that extend well below the
     // short facial projection. Bind each lock to the jaw in millimetres.
-    if(id==8||id==9||id==10||id==12||id==15||id==22||id==24||id==29){
+    [branch] if(id==8||id==10){
+        // The long locks extend past the head weights onto the upper
+        // chest. Keep the helmet, shoulder straps and lip opening clear.
+        float u=faceMM.x,side=abs(u),drop=-y;
+        float depth=faceMM.z;
+        float root=90-36*smoothstep(12,56,side);
+        if(id==8)root=max(root,98-24*smoothstep(5,44,side));
+        float edge=id==8?255:242;
+        float zone=smoothstep(root-12,root+4,drop)*(1-smoothstep(edge-29,edge+7,drop+.33*side));
+        zone*=smoothstep(-95,-42,depth)*(1-smoothstep(85,113,side));
+        zone*=1-smoothstep(.046,.17,dye.r-dye.b);
+        float flow=u*(1+.0016*drop)+.28*depth+4*sin(.049*drop+.034*u)+2*wear;
+        float lock=sin(.33*flow)+.61*cos(.69*flow+.07*drop);
+        float fibre=sin(1.69*flow+.51*lock+.17*drop)+.62*sin(3.22*flow+.8*thread);
+        float ash=smoothstep(.27,1.47,lock+.63*fibre+.54*thread);
+        float3 dark=id==8?float3(.016,.013,.012):float3(.010,.006,.004);
+        float3 light=id==8?float3(.113,.099,.085):float3(.046,.027,.015);
+        float3 strands=lerp(dark,light,lerp(.28,ash,mid))*
+                       clamp(1+.28*lock*mid+.31*fibre*fine+.45*thread+.31*wear,.36,2.05);
+        dye=lerp(dye,strands,.965*zone);
+        rough=lerp(rough,.61+.07*thread,zone);
+        slopes+=zone*float2(.19*lock*mid+.18*fibre*fine,.14*thread);
+    }
+    if(id==16){
+        float temple=smoothstep(43,53,abs(faceMM.x))*smoothstep(-86,-53,faceMM.z);
+        float seam=temple*(1-smoothstep(6,16,abs(y-4)));
+        float fade=smoothstep(-56,-29,faceMM.z);
+        float3 base=lerp(float3(.033,.019,.014),float3(.336,.150,.087),fade);
+        dye=lerp(dye,base*(1+.11*thread+.08*wear),seam*.96);
+        rough=lerp(rough,.56+.04*thread,seam);
+        slopes*=1-.9*seam;
+    }
+    if(id==9||id==12||id==15||id==22||id==24||id==29){
         float u=faceMM.x;
         float root=-y+.34*abs(u);
-        float ends=id==22||id==10||id==9?-195:-153;
+        float ends=id==22||id==9?-195:-153;
         float tuft=smoothstep(43,69,root)*smoothstep(ends-18,ends+32,y);
         tuft*=(1-smoothstep(49,83,abs(u)))*smoothstep(-51,-12,faceMM.z);
         tuft*=saturate(head*1.32)*(1-metal);
@@ -58,24 +166,25 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
         float bristle=.32*sin(wave*.89)+.27*sin(wave*1.91+.37*y)+.44*thread;
         float copper=(id==9||id==22||id==24)?1:0;
         float3 whisker=copper>.5?float3(.088,.032,.012):float3(.013,.009,.007);
-        if(id==8)whisker=float3(.048,.041,.034);
         float3 strand=whisker*clamp(.56+5.3*lum,.53,1.5)*(1+mid*(.56*bristle+.29*wear));
         dye=lerp(dye,strand,.77*tuft);
         rough=lerp(rough,.635+.12*bristle,tuft);
         slopes.x+=tuft*mid*.2*bristle;
     }
-    if(id==53||id==54||id==57||id==69){
-        float temple=smoothstep(34,66,abs(faceMM.x));
-        float fringe=smoothstep(47-20*temple,62-24*temple,y);
-        float coverage=head*(1-metal)*max(hair,fringe);
-        float silver=id==53?temple*.53:id==54?.54:0;
-        float grain=.42*thread+.23*sin(1.1*faceMM.x+.096*y+.44*faceMM.z)*fine;
-        float3 color=lerp(float3(.012,.009,.008),float3(.125,.115,.103),silver);
-        color*=clamp(.79+lum*1.7+grain,.31,1.87);
-        if(id==69)coverage=head*(1-metal)*smoothstep(57,81,abs(faceMM.x))*(1-smoothstep(25,44,y));
-        dye=lerp(dye,color,.84*coverage);
-        slopes.x+=coverage*.14*grain;
+    [branch] if(id==28)eaglePaint(faceMM,head,px,wear,thread,skin,dye,rough,slopes);
+    if(id==22){
+        // Tie back the hair at the existing raised brow band, which has
+        // a strip of forehead pigment baked through its centre.
+        float seam=y-32-.0012*faceMM.x*faceMM.x;
+        float tie=tailorStroke(seam,12,px*1000)*head;
+        float dart=tailorStroke(abs(seam)-9,1.32,px*1000);
+        dye=lerp(dye,float3(.045,.015,.006)*(.91+.19*thread+.22*wear+.59*dart),tie);
+        rough=lerp(rough,.57+.08*thread,tie);
+        skin*=1-tie;
     }
+    [branch] if(id==6||id==22||id==50||id==52||id==53||id==54||id==55||id==56||
+                id==57||id==60||id==69||id==77||id==111||id==112||id==113)
+        fieldGroom(id,faceMM,head,fine,thread,wear,dye,rough,slopes);
     if(id==50){
         float band=head*tailorStroke(y-(46+.034*faceMM.x),9.2,px*1000)*(1-metal);
         float braid=sin(faceMM.x*1.36+faceMM.z*.53+sin(.8*y))*fine;
@@ -83,6 +192,40 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
         float3 cord=lerp(float3(.085,.009,.008),float3(.354,.166,.055),fleck);
         dye=lerp(dye,cord*(1+.43*braid+.18*thread),band);
         slopes.y+=.145*band*braid;
+    }
+    [branch] if(id==45||id==46||id==47||id==48){
+        // The source tricorn has a strip of scalp colour across the crown.
+        // The front and back faces of both upturned edges share one dye.
+        float hat=head*smoothstep(id==46?27:18,id==46?44:38,y);
+        float3 felt=id==45?float3(.155,.073,.033):float3(.009,.012,.022);
+        float brass=smoothstep(.017,.091,dye.r-dye.b)*smoothstep(.045,.144,lum);
+        float coverage=hat*(id==46?.94:id==45?.77:.51*(1-brass));
+        float nap=.13*thread+.19*wear+.34*ridge;
+        dye=lerp(dye,felt*clamp(.85+nap+.22*saturate(7*lum),.37,1.48),coverage);
+        rough=lerp(rough,.736+.09*thread,coverage);
+        if(id==45){
+            float shirt=fabric*smoothstep(1.03,1.19,p.y)*smoothstep(.044,.19,lum)*
+                        smoothstep(.008,.049,dye.b-dye.r);
+            dye=fieldPigment(dye,float3(.82,.81,.78),.82*shirt);
+            dye*=1-shirt*(.51-.14*ridge);
+        }
+        if(id==47||id==48){
+            float coat=fabric*smoothstep(.043,.21,dye.r-dye.g);
+            dye*=1-coat*float3(.31,.36,.39);
+        }
+    }
+    [branch] if(id==7||id==11||id==22){
+        float body=smoothstep(.24,.49,p.y)*(1-smoothstep(1.36,1.51,p.y));
+        float red=smoothstep(.017,.112,dye.r-dye.b);
+        if(id==11){
+            // The two sleeves were different colours on the same tunic.
+            float cuff=smoothstep(.17,.245,x)*(1-smoothstep(.56,.65,x))*smoothstep(1.04,1.16,p.y);
+            float ochre=cuff*red*smoothstep(.17,.29,dye.g/max(.003,dye.r))*(1-metal);
+            dye=lerp(dye,float3(.126,.012,.008)*clamp(.41+3.87*lum,.43,1.8),ochre);
+        }else{
+            float cloak=body*red*(1-saturate(skin+metal+region.y));
+            dye*=1-cloak*float3(.53,.49,.43);
+        }
     }
     [branch] if(id>=61 && id<=100){
         // The original field gear has a blue ambient cast baked into
@@ -106,6 +249,27 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
         dye=fieldPigment(dye,finish,.83*shell);
         dye*=1-shell*(.33+.22*smoothstep(.06,.18,lum)-.25*ridge-.32*wear);
         rough=lerp(rough,clamp(.603+.16*wear-.21*ridge,.34,.83),shell);
+        // Preserve the coloured badges. The berets in the source albedo
+        // range from light mint and turquoise to a striped field pattern.
+        if(id==65||id==73||id==88||id==93||id==100||id==94){
+            float wool=head*smoothstep(21,43,y)*(1-saturate(metal));
+            float3 cloth=id==93||id==100?float3(.084,.009,.017):
+                         id==94?float3(.013,.018,.027):float3(.011,.029,.022);
+            float knit=clamp(.73+.19*wear+.14*thread+.23*ridge+.51*saturate(lum*5),.34,1.71);
+            dye=lerp(dye,cloth*knit,wool*.88);
+            rough=lerp(rough,.778+.11*thread,wool);
+        }
+        if(id==82){
+            // Replace the baked, illegible lettering on the chest patch
+            // with a blank woven panel between the shoulder straps.
+            float panel=max(abs(p.y-1.354)-.023,x-.043-.29*(p.y-1.354));
+            float tape=(1-smoothstep(-.002,.003,panel))*smoothstep(.113,.146,p.z);
+            float piping=tailorStroke(panel+.005,.00125,px)*mid;
+            float3 loop=float3(.026,.023,.014)*(.85+.36*thread+.14*wear+.37*piping);
+            dye=lerp(dye,loop,tape);
+            rough=lerp(rough,.83+.06*thread,tape);
+            slopes.y+=tape*(.12*piping+.095*thread);
+        }
         // Distinct pattern scales for the helmet covers, winter outer layer
         // and woodland combat dress. Filter each band as it leaves the screen.
         bool covered=id==64||id==72||id==82||id==86||id==91||id==97;
@@ -147,6 +311,17 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
         dye=fieldPigment(dye,tone,plate*(.43+.34*bronze));
         dye*=1+plate*(.36*ridge+.32*wear-.205);
         rough=lerp(rough,clamp(.443-.166*ridge+.235*wear+.086*thread,.25,.73),plate*.72);
+        if(id==41){
+            // Keep the actual rigid visor and dark eye slots. Oxidised
+            // steel recesses and a narrow chased rim relieve the flat silver.
+            float brow=y-24+.00065*faceMM.x*faceMM.x;
+            float guard=head*plate*smoothstep(-148,-94,y)*(1-smoothstep(7,27,y));
+            float trim=head*plate*tailorStroke(brow,2.65,px*1000);
+            dye*=1-plate*(.27-.13*ridge)-guard*(.33-.17*wear);
+            dye=lerp(dye,float3(.32,.152,.046)*(.81+.27*ridge+.16*wear),trim);
+            rough=lerp(rough,.459+.118*wear-.13*ridge,guard);
+            slopes.y+=.16*trim*sign(brow);
+        }
     }else if(id==58||id==60){
         // Hand tape crosses the wrist at a shallow angle. The boxer keeps
         // his knuckles clear, Lethwei keeps the existing cloth on the palm.
@@ -181,6 +356,24 @@ void fieldCostume(float id,float3 p,float3 faceMM,float px,float textile,float h
         dye*=1+.096*gi*rib;
         rough=lerp(rough,.781+.112*thread,gi*.65);
         slopes.y+=.11*gi*rib;
+        // Work in the registered chest frame so the two lapels meet at
+        // their actual overlap. The taekwondo dobok has a black V collar.
+        float drop=-faceMM.y;
+        float centre=id==56?7:id==53?6:2;
+        float tip=id==56?242:id==53?260:id==52?243:226;
+        float taper=id==56?.53:id==54?.63:.43;
+        float across=abs(faceMM.x-centre)+(drop-tip)*taper;
+        float front=smoothstep(-.066,-.006,p.z)*smoothstep(72,108,drop)*(1-smoothstep(285,322,drop));
+        float band=front*tailorStroke(across-18,19,1000*px);
+        float seam=tailorStroke(across-33,1.2,1000*px)+tailorStroke(across-27,1.05,1000*px);
+        float edge=tailorStroke(across-37,2.7,1000*px);
+        if(id==56){
+            float3 black=float3(.011,.011,.014)*(.94+.19*rib+.27*thread+.38*seam);
+            dye=lerp(dye,black,.99*band);
+            skin*=1-band;
+        }else dye*=1+band*(.08-.24*seam-.33*edge);
+        slopes.x+=band*sign(faceMM.x-centre)*(.17*edge-.051*seam);
+        rough=lerp(rough,.794+.09*thread,band);
     }else if(id==9||id==22||id==24){
         float copper=head*hair*(1-metal)*smoothstep(-81,-14,faceMM.z);
         dye=fieldPigment(dye,id==24?float3(.62,.29,.141):float3(.91,.314,.126),.74*copper);

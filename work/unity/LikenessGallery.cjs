@@ -1,10 +1,26 @@
-// Run CheckLive.ps1 --guide, then supply paths to the saved face: and proof:
-// Unity review folders and an output .html file. Uses the in-game roster order.
+// Run CheckLive.ps1 --guide, then supply paths to two saved proof:
+// Unity review folders and an output .html file. Optional proof folders
+// after the output path replace whole fighter sets, latest first.
 const fs=require("fs"),path=require("path"),sharp=require("sharp");
-const [baseline,review,destination]=process.argv.slice(2);
+const [baseline,review,destination,...updates]=process.argv.slice(2);
 const data=JSON.parse(fs.readFileSync("Unity/Logs/MoveGuide.json","utf8").replace(/^\uFEFF/,""));
 const court=fs.readFileSync("Unity/Assets/Resources/CourtPortraits.bytes");
 if(!baseline||!review||!destination||baseline===review||data.length!==114)throw Error("Missing comparison data");
+function proofFolder(folder){
+    const lines=fs.readFileSync(path.join(folder,"posture.csv"),"utf8").trim().split(/\r?\n/);
+    const ids=new Map();
+    for(const line of lines.slice(1)){
+        const cells=line.split(","),id=Number(cells[0]),side=Number(cells[5]);
+        if(!data[id-1]||cells[4]!=="-1"||![0,1].includes(side)||cells.at(-1)!=="True")
+            throw Error("Invalid guard pose in "+folder+" for "+id);
+        ids.set(id,(ids.get(id)||0)|(1<<side));
+    }
+    if(!ids.size||[...ids.values()].some(x=>x!==3))throw Error("Incomplete poses in "+folder);
+    return {folder,ids};
+}
+const current=[...updates.reverse(),review].map(proofFolder);
+if(proofFolder(baseline).ids.size!==114||current.at(-1).ids.size!==114)
+    throw Error("A complete roster is required for both builds");
 async function encode(img,width,q=86){
     const result=await img.resize({width,withoutEnlargement:true}).webp({quality:q,effort:4}).toBuffer();
     return "data:image/webp;base64,"+result.toString("base64");
@@ -14,10 +30,14 @@ async function fighter(f,i){
        f.combinations.length!==3||f.combinations.some(r=>r.slots.length!==3||r.slots.some(n=>!f.moves[n])))
         throw Error("Incomplete commands for "+f.title);
     const stem=String(f.number).padStart(3,"0");
+    const {folder:latest}=current.find(item=>item.ids.has(f.number));
     const capture=(folder,suffix)=>sharp(path.join(folder,stem+"-"+suffix+".jpg"));
     f.photos=await Promise.all([
         encode(sharp(court).extract({left:i%19*352,top:Math.floor(i/19)*352,width:352,height:352}),352,91),
-        encode(capture(baseline,"00"),760,88),encode(capture(review,"00"),760,91),encode(capture(review,"Full"),630,88)]);
+        encode(capture(baseline,"00"),760,90),encode(capture(latest,"00"),760,91),
+        encode(capture(latest,"Full"),760,89),encode(capture(baseline,"Full"),760,89)]);
+    if(f.number===51)for(const view of [-92,-18,49,-143])
+        f.photos.push(await encode(capture(latest,"View"+view),760,92));
 }
 async function build(){
     for(let n=0;n<data.length;n+=4)
@@ -58,6 +78,18 @@ dialog{width:min(900px,96vw);max-height:96dvh;padding:15px;background:#171a1d;co
 footer{margin-top:28px;padding-top:16px;border-top:1px solid #504339;font-size:13px}
 @media(max-width:850px){#cards{grid-template-columns:repeat(2,1fr)}#routes{grid-template-columns:1fr}nav{gap:6px}#pick{max-width:63vw;flex:1}#query{width:100%}.brand{font-size:19px}#info{margin:10px 0}#cards{gap:5px 10px}}
 #compare{color:#ffdfa4;border-color:#997049}
+#roster{display:flex;gap:6px;overflow:auto;padding:6px 1px 10px;scrollbar-color:#816342 #1c1f20}
+#roster button{padding:0;min-width:68px;border-radius:0;border:2px solid transparent;opacity:.73}
+#roster button[aria-pressed=true]{opacity:1;border-color:#f9c77d}
+#roster button:hover{opacity:1}
+#roster img{width:66px;height:66px;object-fit:cover}
+#angles{margin:10px 0 18px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#angles:empty{display:none}
+.choice{display:flex;gap:6px;flex-wrap:wrap}
+.reference{object-fit:contain;background:#191a1d}
+figure:nth-child(3) .photo{border-color:#c19961}
+figure:nth-child(3) figcaption{color:#ffdb9c}
+@media(min-width:1000px){#cards{grid-template-columns:.9fr 1fr 1fr .9fr}#cards img{height:clamp(320px,42vh,520px)}}
 #study{width:min(690px,96vw)}
 #split{position:relative;width:min(100%,54vh);margin:14px auto 0;aspect-ratio:760/980;--at:48%;overflow:hidden}
 #split img{position:absolute;inset:0;height:100%;width:100%;margin:0;object-fit:cover}
@@ -67,9 +99,12 @@ footer{margin-top:28px;padding-top:16px;border-top:1px solid #504339;font-size:1
 </style></head>
 <body><main><header><div><div class="brand">GLADIATORS</div><small>Bloodlines of War &nbsp; / &nbsp; Fighter study</small></div>
 <nav aria-label="Fighter"><button id="back" aria-label="Previous fighter">&#8592;</button><select id="pick" aria-label="Choose fighter"></select><button id="next" aria-label="Next fighter">&#8594;</button><button id="sumo">Sumo</button></nav></header>
+<div id="roster" role="group" aria-label="Selector portraits"></div>
 <div class="line" id="info"><div aria-live="polite"><small id="where"></small><h1 id="who"></h1><p id="style"></p></div>
-<button id="compare">Compare faces &nbsp; &#8596;</button></div>
+<div class="choice"><button id="faces" aria-pressed="true">Face</button><button id="guard" aria-pressed="false">Full body</button>
+<button id="compare">Compare &nbsp; &#8596;</button></div></div>
 <section id="cards" aria-label="Model comparison"></section>
+<div id="angles"></div>
 <h2>Three-hit combinations</h2><p>Tap the three keys in sequence. Both opening attacks must connect. A block or dodge breaks the chain.</p>
 <section id="routes"></section>
 <div class="how">Press <b>L</b> on the roster or <b>F1</b> in the Armory, practice or a match. Press <b>Tab</b> for combos and use the up and down arrows to choose one. <b>Enter</b> previews it in the Armory or tries it in practice.</div>
@@ -79,7 +114,7 @@ footer{margin-top:28px;padding-top:16px;border-top:1px solid #504339;font-size:1
 <select id="group" aria-label="Type"><option>All moves</option><option>Basic attacks</option><option>Upper body</option><option>Lower body</option><option>Defensive options</option><option>Ranged</option><option>Finishers</option></select>
 <button id="flip" aria-pressed="false"></button><span class="muted" id="count" aria-live="polite"></span></div>
 <div class="scroll"><table><thead><tr><th>Input</th><th>Technique</th><th>Target</th><th>Impact</th><th>Defense</th><th>Base damage</th><th>Contact</th><th>Recovery</th></tr></thead><tbody id="moves"></tbody></table></div>
-<footer><p>The first image comes from the selector. The next two show Unity close-ups of the previous and updated models. For a few fighters the close-up uses another angle or hides a raised shield or club to reveal the face. The final view shows the updated fighter in guard. Lighting in a match varies with the arena.</p>
+<footer><p>The selector portrait is the art reference. The other views are Unity renders. Choose Face or Full body, then Compare to slide between builds. Close-ups may use a different angle, open the eyelids or hide a raised weapon or shield to show the face. Full-body views keep the equipment visible. Lighting varies with the arena.</p>
 <p>All 114 fighters &middot; 6,384 move entries &middot; 342 combinations built from those moves. Damage in combat depends on contact, defense and equipment.</p></footer>
 </main><dialog id="zoom"><div class="line"><b id="caption"></b><button id="close">Close</button></div><img id="large" alt=""><div class="line"><button id="prevPhoto">&#8592; Previous view</button><button id="nextPhoto">Next view &#8594;</button></div></dialog>
 <dialog id="study"><div class="line"><b id="studyTitle"></b><button id="done">Close</button></div>
@@ -88,8 +123,8 @@ footer{margin-top:28px;padding-top:16px;border-top:1px solid #504339;font-size:1
 <div class="line"><small>Before</small><span>Drag to compare</span><small>Updated</small></div></dialog>
 <script>
 const data=/*FIGHTERS*/;
-const $=id=>document.getElementById(id), names=["Selector","Before","Updated","Full body"];
-let index=50, photo=0, flipped=false;
+const $=id=>document.getElementById(id), names=["Selector","Previous face","New face","New guard","Previous guard","Front","Side","Rear quarter","Reverse angle"];
+let index=50, photo=0, flipped=false, full=false;
 const pick=$("pick"),zoom=$("zoom");
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e;}
 function keys(str){
@@ -104,14 +139,14 @@ function keys(str){
  return wrap;
 }
 function enlarge(n){
- photo=(n+4)%4;const f=data[index];$("caption").textContent=f.title+" / "+names[photo];
+ const f=data[index];photo=(n+f.photos.length)%f.photos.length;$("caption").textContent=f.title+" / "+names[photo];
  $("large").src=f.photos[photo];$("large").alt=$("caption").textContent;
  if(!zoom.open)zoom.showModal();
 }
 $("slide").oninput=()=>$("split").setAttribute("style","--at:"+$("slide").value+"%");
 $("compare").onclick=()=>{
  const f=data[index];$("studyTitle").textContent=f.title;
- $("old").src=f.photos[1];$("updated").src=f.photos[2];$("slide").value=48;
+ $("old").src=f.photos[full?4:1];$("updated").src=f.photos[full?3:2];$("slide").value=48;
  $("slide").oninput();$("study").showModal();
 };
 $("done").onclick=()=>$("study").close();
@@ -119,12 +154,27 @@ function render(){
  const f=data[index];pick.value=index;
  $("where").textContent=f.origin+"   /   "+(index+1)+" of "+data.length;
  $("who").textContent=f.title;$("style").textContent=[f.style,f.equipment,f.distance].join("   \u00b7   ");
- $("cards").replaceChildren();$("routes").replaceChildren();
- f.photos.forEach((src,n)=>{
+ $("routes").replaceChildren();
+ [...$("roster").children].forEach((b,j)=>b.setAttribute("aria-pressed",String(index===j)));
+ const active=$("roster").children[index];
+ $("roster").scrollLeft=active.offsetLeft-$("roster").offsetLeft-$("roster").clientWidth/2+active.clientWidth/2;
+ showPhotos();
+ $("angles").replaceChildren();
+ if(f.photos.length>5){
+   $("angles").append(el("small","More angles"));
+   for(let n=5;n<f.photos.length;n++){const b=el("button",names[n]);b.onclick=()=>enlarge(n);$("angles").append(b)}
+ }
+ function showPhotos(){
+ $("cards").replaceChildren();
+ $("faces").setAttribute("aria-pressed",String(!full));$("guard").setAttribute("aria-pressed",String(full));
+ (full?[0,4,3,2]:[0,1,2,3]).forEach(n=>{
+  const src=f.photos[n];
   const fig=el("figure"),button=el("button",undefined,"photo"),img=el("img");
   img.src=src;img.alt=f.title+" "+names[n];if(!n)img.className="reference";
   button.onclick=()=>enlarge(n);button.append(img);fig.append(el("figcaption",names[n]),button);$("cards").append(fig);
  });
+ }
+ $("faces").onclick=()=>{full=false;showPhotos()};$("guard").onclick=()=>{full=true;showPhotos()};
  for(const c of f.combinations){
   const box=el("article"),head=el("div",undefined,"line"),attacks=c.slots.map(i=>f.moves[i].name);
   head.append(keys(c.input),el("small",c.intent));box.append(head,el("strong",attacks[2]),el("p",attacks.join(" \u2192 ")));$("routes").append(box);
@@ -145,7 +195,12 @@ function drawMoves(){
  $("count").textContent=rows.rows.length+" of "+f.moves.length+" techniques";
  rows.parentElement.parentElement.scrollTop=0;
 }
-data.forEach((f,i)=>pick.add(new Option(f.title,String(i))));
+data.forEach((f,i)=>{
+ pick.add(new Option(f.title,String(i)));
+ const b=el("button"),img=el("img");
+ img.src=f.photos[0]; img.alt=f.title; img.loading="lazy"; b.title=f.title;
+ b.onclick=()=>go(i);b.append(img);$("roster").append(b);
+});
 function go(n){index=(n+data.length)%data.length;render()}
 pick.onchange=()=>go(Number(pick.value));$("back").onclick=()=>go(index-1);$("next").onclick=()=>go(index+1);$("sumo").onclick=()=>go(50);
 $("query").oninput=$("group").onchange=drawMoves;$("flip").onclick=()=>{flipped=!flipped;drawMoves()};

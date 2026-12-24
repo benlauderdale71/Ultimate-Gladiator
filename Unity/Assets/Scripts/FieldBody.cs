@@ -362,6 +362,7 @@ namespace Gladiators {
                         while(end<bones&&names[end].StartsWith(prefix+"Hand",StringComparison.Ordinal))end++;
                         fingerEnd[side]=end;
                         int palm=Required(prefix+"Hand");
+                        if(identity==48)GuardHandPivots(side,prefix,palm);
                         var knuckle=bind[Required(prefix+"HandMiddle1")]-bind[palm];
                         // Center the shaft under the middle metacarpal, allowing for
                         // the thickness of the glove. The two wrists are asymmetric.
@@ -391,6 +392,7 @@ namespace Gladiators {
                     for(int i=0;i<count;i++)uv[i]=new Vector2(r.ReadSingle(),1-r.ReadSingle());
                     joints=r.ReadBytes(4*count);weights=r.ReadBytes(4*count);
                     RepairShoulder();
+                    if(identity==48)GuardHandWeights();
                     IndexHands();
                     if(identity==56)for(int i=0;i<count;i++){
                         ref var point=ref source[i];
@@ -405,6 +407,10 @@ namespace Gladiators {
                         triangles[i]=r.ReadUInt16();triangles[i+2]=r.ReadUInt16();triangles[i+1]=r.ReadUInt16();
                     }
                     if(identity==51||identity==56)triangles=CleanShells(triangles);
+                    triangles=FitHeadPieces(identity,triangles,source,normal,bind[head]);
+                    int[] crown=null;
+                    if(identity==113)
+                        triangles=RestoreCrown(triangles,source,normal,bind[head],uv,joints,weights,head,out crown);
                     if(identity==51){FitRikishi(triangles);FitWrap();}
                     if(identity==56)ShapeCuffs();
                     for(int i=0;i<count;i++){
@@ -448,6 +454,7 @@ namespace Gladiators {
                         throw new InvalidDataException("Mismatched surface "+identity);
                     var localShade=new Color32[count];
                     for(int i=0,j=12;i<count;i++,j+=4)localShade[i]=new Color32(field[j],field[j+1],field[j+2],255);
+                    if(crown!=null)foreach(int i in crown)localShade[i]=new Color32(241,233,128,255);
                     // The monk's apron and trousers overlap in bind space.
                     // Locate the cloth by connected shell, even at a UV split.
                     if(underRobe!=null)for(int i=0;i<count;i++)if(underRobe[i])localShade[i].a=0;

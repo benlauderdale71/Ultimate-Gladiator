@@ -5,6 +5,30 @@ namespace Gladiators
 {
     internal static class RegaliaTest
     {
+        static void CheckHoplite(){
+            using(var m=new BinaryReader(File.OpenRead("Unity/Assets/Resources/Desktop/Hoplite.bytes"))){
+                if(m.ReadUInt32()!=0x31504F48)throw new Exception("Invalid fitted head");
+                for(int layer=0;layer<5;layer++){
+                    int n=m.ReadInt32(),indices=m.ReadInt32(),changed=0,flips=0;
+                    var source=new Vector3[n];var fit=new Vector3[n];
+                    for(int i=0;i<n;i++){
+                        source[i]=new Vector3(m.ReadSingle(),m.ReadSingle(),-m.ReadSingle());
+                        fit[i]=RegaliaFit.HopliteVertex(layer,source[i]);
+                        if((fit[i]-source[i]).sqrMagnitude>1e-9f)changed++;
+                        m.BaseStream.Position+=12;
+                    }
+                    for(int j=0;j<indices;j+=3){
+                        int a=m.ReadInt32(),b=m.ReadInt32(),c=m.ReadInt32();
+                        Vector3 area=Vector3.Cross(source[b]-source[a],source[c]-source[a]);
+                        if(area.sqrMagnitude<1e-17f)continue;
+                        Vector3 end=Vector3.Cross(fit[b]-fit[a],fit[c]-fit[a]);
+                        if(!(Vector3.Dot(end,area)>.01f*area.sqrMagnitude))flips++;
+                    }
+                    Console.WriteLine($"Spartan head layer {layer}: {changed}/{n}, inversions {flips}");
+                    if(flips!=0||(layer<2?changed!=0:changed==0))throw new Exception("Invalid Spartan head fit");
+                }
+            }
+        }
         static void Main(){
             int invalid=0;
             for(int id=0;id<20;id++){
@@ -42,6 +66,7 @@ namespace Gladiators
                     invalid+=flips;
                 }
             }
+            CheckHoplite();
             if(invalid>0)throw new Exception("Invalid projected areas");
         }
     }

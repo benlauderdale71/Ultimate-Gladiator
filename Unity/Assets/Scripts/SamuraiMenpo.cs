@@ -255,7 +255,7 @@ namespace Gladiators
                             map[i]=new Color32(166,255,255,177);
                             continue;
                         }
-                        float gilt=.75f+.17f*Ramp(.91f,.94f,(y+.5f)/Size);
+                        float gilt=.67f+.16f*Ramp(.91f,.94f,(y+.5f)/Size);
                         rgb[i]=new Color32((byte)(249*gilt),(byte)(210*gilt),(byte)(136*gilt),255);
                         map[i]=new Color32(128,255,255,159);
                         continue;
@@ -263,13 +263,20 @@ namespace Gladiators
                     float rim=Mathf.Min(b,Mathf.Min((9-a)*2.4f,18-b));
                     float edge=Ramp(.84f,.39f,rim);
                     float cheek=Ramp(1.8f,3.5f,a)*Ramp(8,6,a)*BellCurve((b-3.2f)*.83f,0);
-                    float nostril=BellCurve((a-1.64f)/.87f,(b-5.28f+.29f*(a-1.64f))/.59f);
-                    float lip=Mathf.Max(Mathf.Abs(b-10.04f)/1.78f,a/5.13f);
+                    // An arched mouth opening, rolled vermilion lip and
+                    // recessed nasal vents follow the raised cheek ridges.
+                    float nostril=BellCurve((a-1.43f)/.97f,(b-4.86f+.42f*(a-1.43f))/.49f);
+                    float cheekFold=BellCurve((b-4.95f+.37f*(a-4f))/.26f,(a-5.24f)/2.45f);
+                    float u=a/5.48f,v=Mathf.Abs(b-10.03f-.19f*u+.5f*u*u)/1.96f;
+                    float lip=Mathf.Sqrt(Mathf.Sqrt(u*u*u*u+v*v*v*v));
                     float mouth=Ramp(1.04f,.95f,lip);
-                    float black=Mathf.Max(mouth,Ramp(.20f,.39f,nostril));
-                    float crease=.25f*BellCurve((b-14)*1.7f,0)+.24f*BellCurve((b-6)*1.6f,0);
-                    float dye=.89f+.12f*cheek+.10f*grain-.28f*edge-crease-.18f*Ramp(5.7f,9,a);
-                    float shine=.69f+.08f*grain+.05f*cheek-.19f*crease;
+                    float black=Mathf.Max(mouth,Ramp(.21f,.41f,nostril));
+                    float crease=.22f*BellCurve((b-14)*1.7f,0)+.18f*BellCurve((b-6)*1.6f,0)+.22f*cheekFold;
+                    float roll=BellCurve((lip-1.1f)/.078f,0)+.66f*BellCurve((rim-.47f)/.115f,0);
+                    float mottling=Mathf.Sin(7.13f*a+4.33f*b)*Mathf.Sin(1.6f*a-8.31f*b);
+                    float dye=Mathf.Clamp(.81f+.14f*cheek+.12f*grain-.28f*edge-crease-.23f*Ramp(5.7f,9,a)
+                        +.16f*roll+.058f*mottling,.18f,1.25f);
+                    float shine=.632f+.13f*grain+.084f*cheek-.23f*crease+.069f*roll+.032f*mottling;
                     rgb[i]=Color32.Lerp(new Color32((byte)(181*dye),(byte)(29*dye),(byte)(32*dye),255),
                         new Color32(16,8,11,255),black);
                     map[i]=new Color32(8,(byte)(255-122*black-111*crease),255,(byte)(255*Mathf.Lerp(shine,.24f,black)));

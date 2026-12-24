@@ -23,9 +23,11 @@ float3 castPigment(float2 uv,int level,out float2 relief){
 // Read two scales of the cheek to separate pigment from studio lighting.
 void rikishiFinish(float3 b,float3 p,float px,inout float3 dye,inout float rough,inout float2 slopes){
     float x=abs(b.x);
-    float arm=smoothstep(.284,.39,x)*smoothstep(1.115,1.242,b.y);
+    float arm=smoothstep(.265,.371,x)*smoothstep(1.13,1.26,b.y);
     float leg=1-smoothstep(.427,.487,b.y);
-    float limb=max(arm,leg);
+    float breast=1-smoothstep(.118,.155,x);
+    breast*=smoothstep(1.211,1.248,b.y)*(1-smoothstep(1.382,1.434,b.y))*smoothstep(.045,.127,b.z);
+    float limb=max(max(arm,leg),breast);
     float2 slope,spare;
     [branch] if(limb>.003){
         float3 q=b*1000;
@@ -47,30 +49,64 @@ void rikishiFinish(float3 b,float3 p,float px,inout float3 dye,inout float rough
         float wrist=courtBell(float2(crease/4,0))+.59*courtBell(float2((crease+10)/2.7,0));
         float joint=courtBell(float2((abs(q.x)-528)/62,0))+courtBell(float2((q.y-315)/65,0));
         float sun=.53*sin(.031*q.x+.047*q.z)+.32*sin(.057*q.y-.094*q.z);
-        float3 color=float3(.247,.118,.073)*(1+.063*sun+.96*variation-.142*wrist);
-        color*=1+float3(.035,-.08,-.094)*joint;
+        float ax=abs(q.x);
+        float palm=smoothstep(694,811,ax)*(1-smoothstep(845,929,ax));
+        float flex=smoothstep(26,91,q.z+61)*(1-smoothstep(129,160,q.z));
+        float creaseLine=ax-528-9*sin(.019*q.y)-.24*(q.y-1370);
+        float compression=flex*(courtBell(float2(creaseLine/3.8,0))+.53*courtBell(float2((creaseLine-8)/3,0)));
+        float elbow=courtBell(float2((ax-533)/44,(q.y-1375)/74));
+        float ulnar=courtBell(float2((ax-604)/126,(q.y-1393+6*sin(.04*ax))/27));
+        float fold=courtBell(float2((q.y-1338+.71*ax)/5.4,ax/105));
+        float chin=courtBell(float2((q.y-1366)/40,ax/102));
+        float3 color=float3(.238,.114,.068)*(1+.093*sun+1.28*variation-.16*wrist);
+        color*=1+float3(.05,-.081,-.103)*joint+.084*ulnar-.17*elbow-.27*compression*elbow;
+        // Warm the outside of the upper arm and settle the crease where
+        // the deltoid meets the biceps. Both follow the bind-space contour.
+        float deltoid=courtBell(float2((ax-354)/97,(q.y-1418)/118));
+        float pit=courtBell(float2((ax-352)/82,(q.y-1266)/61));
+        float ridgeLine=ax-420+.27*(q.y-1367)+.092*q.z;
+        float transition=courtBell(float2(ridgeLine/25,(q.y-1391)/81));
+        color*=1+float3(.044,-.032,-.053)*deltoid-.19*pit-.117*transition;
+        color*=1+breast*(.18-.28*fold-.29*chin);
+        color*=1+float3(.041,-.038,-.062)*palm;
         // Reintroduce skin folds and nail pigment only beyond the seam.
         float detail=smoothstep(.784,.87,x)+leg*(1-smoothstep(.082,.159,b.y));
-        float blend=limb*(.964-.29*detail);
+        float blend=limb*(.976-.34*detail);
         dye=lerp(dye,color,blend);
-        rough=lerp(rough,.522+.055*sun-.103*variation,limb);
+        rough=lerp(rough,.497+.066*sun-.15*variation+.047*elbow-.032*deltoid,limb);
         slopes+=limb*clamp(.61*slope,-.093,.093);
     }
     float2 earP=float2((p.z+92)+.23*p.y,p.y);
     float ear=smoothstep(65,76,abs(p.x))*(1-smoothstep(.73,1.17,length((earP+float2(0,2))/float2(13,19))));
     [branch] if(ear>.001){
-        float2 photo=float2(242+earP.x*1.86,1254-657+earP.y*4.45);
+        float2 photo=float2(232+earP.x*2.53,1254-653+earP.y*5.31);
         float3 pigment=castPigment(photo*.8165869,0,slope);
-        dye=lerp(dye,max(.007,pigment)*.81,ear*.79);
+        dye=lerp(dye,max(.007,pigment)*.67,ear*.86);
         slopes+=ear*clamp(slope*.47,-.094,.094);
+    }
+    float cap=smoothstep(1.563,1.656,b.y)*(1-smoothstep(.127,.169,x));
+    [branch] if(cap>.001){
+        // Comb backward toward the base of the chonmage. A second, finer
+        // pass follows the outer arcs instead of running across the hairline.
+        float yaw=atan2(b.x-.003,b.z-.063);
+        float h=clamp((b.y-1.562)*7.1,0,1);
+        float2 texel=float2(621+276*sin(.86*yaw),1254-277+83*h);
+        float3 locks=castPigment(texel*.8165869,px>.0014?1:0,slope);
+        float fiber=.38*sin(213*yaw+15*h)+.22*sin(385*yaw+14*h);
+        float layer=smoothstep(1.58,1.646,b.y)*(1-smoothstep(.022,.068,courtLuma(dye)));
+        float f=1-smoothstep(.00055,.0019,px);
+        float gloss=clamp(courtLuma(locks),.0015,.090);
+        dye=lerp(dye,float3(.87,.84,.82)*(.003+.50*gloss)*(1+fiber*f),cap*layer*.88);
+        slopes.x+=cap*layer*clamp(.11*fiber*f+.19*slope.x,-.08,.08);
     }
     float tie=smoothstep(1.681,1.712,b.y)*(1-smoothstep(.077,.099,x));
     [branch] if(tie>.001){
         float yaw=atan2(b.x+.003,b.z-.067);
-        float2 photo=float2(615+199*sin(yaw*.69),1167+clamp((b.y-1.739)*1970,-56,49));
+        float2 photo=float2(615+247*sin(yaw*.69),1167+clamp((b.y-1.739)*1970,-56,49));
         float3 braid=castPigment(photo*.8165869,0,slope);
         float glint=clamp(courtLuma(braid),.002,.088);
-        dye=lerp(dye,float3(.92,.93,1.11)*(.0028+.67*glint),tie);
+        float cord=courtBell(float2((b.y-1.704)/.005,0));
+        dye=lerp(dye,float3(.94,.91,.89)*(.0028+.76*glint)+float3(.019,.011,.006)*cord,tie);
         rough=lerp(rough,.46-.86*glint,tie);
         slopes+=tie*clamp(slope,-.1,.1);
     }
@@ -121,13 +157,28 @@ void castFace(float3 p,float footprint,float skin,float metal,float hair,float e
     float underLid=courtBell(float2(offset.x/14,(y+3.5)/1.29));
     float bridge=courtBell(float2(x/9,(y+20)/19));
     float beard=smoothstep(35,71,-y)*(1-smoothstep(.018,.092,courtLuma(tone)));
-    tone*=lerp(.82,.92,heavy)*(1+.45*detail-.62*blink*underLid);
+    // Light already reaches the mesh through the arena's key and shadows.
+    // Lift only the low frequencies of the shaded eye socket and preserve
+    // the pupil, wet margin and lashes at the registered pixel position.
+    float orbital=courtBell(offset/float2(20,10));
+    float soft=1-smoothstep(.02,.124,courtLuma(wider));
+    float white=smoothstep(.008,.096,courtLuma(tone));
+    float returnLight=(.24+.71*soft)*orbital*(1-blink);
+    tone*=lerp(.85,.91,heavy)*(1+.56*detail-.62*blink*underLid);
+    tone*=1+returnLight*(.52+.76*white);
+    float eyelight=aperture*(1-smoothstep(1.7,4.7,abs(q.y)))*(1-blink);
+    tone+=eyelight*(.002+.012*white)*float3(.91,.95,1);
     tone*=1+.11*bridge;
     if(_CourtCloth.w==55 || _CourtCloth.w==37 || _CourtCloth.w==38 || _CourtCloth.w==101)
         tone*=float3(.68,.615,.585);
     if(_CourtCloth.w==77)tone*=float3(.98,.925,.871);
     if(_CourtCloth.w==29||_CourtCloth.w==30||_CourtCloth.w==32)tone*=float3(.67,.579,.52);
     if(_CourtCloth.w==6)tone*=float3(.86,.794,.75);
+    // Roll the edge through the actor's real side plane so complexion and
+    // beard roots do not end in a straight line across the lower cheek.
+    float jawRolloff=smoothstep(37,67,-y)*smoothstep(23,56,x);
+    float blend=clamp((.048+courtLuma(dye))/(.048+courtLuma(tone)),.72,1.26);
+    tone*=lerp(1,blend,.47*jawRolloff*(1-beard));
     float amount=weight*lerp(.975,.997,heavy);
     dye=lerp(dye,max(.0015,tone),amount);
     float finish=clamp(.514+.14*beard-.075*bridge-.042*detail-.05*effort-.17*openEye*(1-blink),.29,.71);

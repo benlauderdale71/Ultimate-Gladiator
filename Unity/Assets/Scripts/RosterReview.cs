@@ -8,6 +8,10 @@ using UnityEditor;
 namespace Gladiators {
     internal sealed partial class FighterView {
         internal Material ReviewSurface=>fieldBody?.surface.sharedMaterial;
+        internal void OpenReviewEyes(){
+            if(ReviewSurface)ReviewSurface.SetFloat("_Blink",0);
+            if(skin)skin.SetFloat("_Blink",0);
+        }
         internal void ReviewEquipment(bool visible)=>gear.SetVisible(visible&&!fighter.unarmed);
     }
 
@@ -74,6 +78,7 @@ namespace Gladiators {
             if(request=="frames"){reviewing=true;try{yield return FrameTest();}finally{reviewing=false;}yield break;}
             if(request=="commands"){yield return ReviewCommands();yield break;}
             if(request=="sumocombos"){yield return ReviewSumoCombos();yield break;}
+            if(request=="sumostudy"){yield return ReviewSumoCombos(true);yield break;}
             reviewing=true;
             string folder="Logs/Posture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss");
             Directory.CreateDirectory(folder);
@@ -140,7 +145,7 @@ namespace Gladiators {
                             }
                             v.root.position=Vector3.up*40;
                             v.root.rotation=Quaternion.identity;
-                            bool snap=ids.Count>0||Array.IndexOf(new[]{1,2,4,13,17,22,33,40,51,55,60,68,70,91,104,114},n)>=0;
+                            bool snap=proof||ids.Count>0||Array.IndexOf(new[]{1,2,4,13,17,22,33,40,51,55,60,68,70,91,104,114},n)>=0;
                             for(int i=-7;i<(faces?0:strikes?120:kicks?64:fall?55:movie?90:16);i++){
                                 if(quick && i!= -7 && i!= -4 && i!= -1 && i!=0 && i!=3 && i!=5 && i!=10 && i!=15)continue;
                                 int clip=actor.clip=i<0?0:1;
@@ -265,7 +270,8 @@ namespace Gladiators {
                                         }
                                         // A high shield or swinging club can fill the entire
                                         // close-up. Restore it for the full in-guard capture.
-                                        bool obscured=proof&&(n==4||n==106||n==113);
+                                        bool obscured=proof&&(n==4||n==5||n==106||n==113);
+                                        if(proof)v.OpenReviewEyes();
                                         if(obscured)v.ReviewEquipment(false);
                                         try{Photograph((i+1).ToString("D2"));}
                                         finally{if(obscured)v.ReviewEquipment(true);}
@@ -274,6 +280,14 @@ namespace Gladiators {
                                             camera.transform.rotation=Quaternion.Euler(1.5f,-44f,0);
                                             camera.transform.position=v.root.position+Vector3.up*.99f-camera.transform.forward*4;
                                             Photograph("Full");
+                                            if(n==51){
+                                                camera.orthographicSize=.50f;
+                                                foreach(int yaw in new[]{-92,-18,49,-143}){
+                                                    camera.transform.rotation=Quaternion.Euler(1.5f,yaw,0);
+                                                    camera.transform.position=aim-camera.transform.forward*4;
+                                                    Photograph("View"+yaw);
+                                                }
+                                            }
                                             camera.orthographicSize=.35f;
                                         }
                                         // The inspection stage owns this copy of the material.
@@ -294,9 +308,14 @@ namespace Gladiators {
                                 }
                             }
                             boards.Flush();strikesLog?.Flush();file.Flush();done++;
-                        }finally{stretch?.Flush();v.Dispose();}
+                        }finally{
+                            stretch?.Flush();
+                            // Destroy runs at end of frame. Hide this actor before the next camera render.
+                            v.root.gameObject.SetActive(false);
+                            v.Dispose();
+                        }
                         if(done%10==0)Debug.Log($"Posture reviewed {done}");
-                        yield return null;
+                        if(!proof||done%5==0)yield return null;
                     }
                 }
             }finally{

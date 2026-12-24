@@ -82,3 +82,14 @@ The full `ReplayTest.once` run with the same cast and seed finished in 2,924 tic
 | End hold overlap | 0.0 mm | 0.0 mm |
 
 The strict 5 mm check still flags the weapon-to-body maximum and the own-shield sweep. Near the rim, motion beyond the original contact plane can include travel past the edge. The residual alone cannot distinguish a rim escape from tunnelling. The sampled 0.8 mm result does not establish clearance throughout the swing. A separate trial of short straight wrist translations failed to clear the worst body contact and was removed. No engine warnings were logged for the final replay.
+
+## Fighter likeness and Sumo motion review
+
+The 114 selector tiles are the visual references. The Sumo refit changes the shape of the moving mesh after recording the face and cloth coordinates. The revised head, neck, arms, waist, knees and ankles still use the existing skeleton. A wider back yoke and a higher front neckline keep the indigo top clear of the chest fold. The Imperial Guard has separate hand pivots and weights for the joined fingers on his scan.
+
+To reproduce the comparison, use the Unity editor with the roster open. Place one request at a time in `Unity/Logs/Review.once`. Wait for the completion line in the editor log after each request.
+
+- `proof:all` writes a face, a full guard and two stance measurements for each fighter in the new `Posture-*` directory. The full guard retains weapons. Four close-ups hide equipment to expose the face. The Sumo set also includes four other camera angles. To retake just a few fighters, use a comma-separated list such as `proof:8,10,16,21,48,51,54,113`.
+- `sumostudy` records the Sumo against the Monk at Jade Gate. Each numbered frame corresponds to one combat tick, including hit stops. Check `routes.csv` in the resulting `SumoCombos-*` folder for contact times and completion. The two 3840 by 2160 stills use a closer camera. The 1920 by 1080 sequence is an offline recording and does not measure live frame rate.
+
+From the repository root, run `work/unity/tests/CheckLive.ps1 --guide` and then `node work/unity/LikenessGallery.cjs <earlier-proof> <current-proof> <new-file.html> [retake-folder ...]`. Supply complete sets for both builds. For each retaken fighter the last matching folder replaces all current views together. Open the resulting file in a browser to compare faces, guards and move lists. For a separate performance test of the built player use `work/unity/tests/MeasurePlayer.ps1`.

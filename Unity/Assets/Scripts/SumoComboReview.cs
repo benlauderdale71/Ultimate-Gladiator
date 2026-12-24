@@ -22,7 +22,7 @@ namespace Gladiators {
 
         // Editor only. Request "sumocombos" from the roster with Game view
         // visible. One numbered file per 60 Hz arcade tick including hit-stop.
-        IEnumerator ReviewSumoCombos(){
+        IEnumerator ReviewSumoCombos(bool study=false){
             if(duel!=null||armory||verifying){
                 Debug.LogWarning("Sumo combo review needs the fighter roster.");
                 yield break;
@@ -38,6 +38,44 @@ namespace Gladiators {
             int frame=0,successes=0;
             var endOfFrame=new WaitForEndOfFrame();
             Texture2D image=null;
+            // Render the arena camera directly to avoid editor chrome, pause
+            // overlays or a hidden game tab affecting the recorded frames.
+            RenderTexture stage=null,flat=null;
+            float oldAspect=eye.aspect;
+            void Allocate(int width,int height){
+                if(image)Destroy(image);
+                if(stage)RenderTexture.ReleaseTemporary(stage);
+                if(flat)RenderTexture.ReleaseTemporary(flat);
+                image=new Texture2D(width,height,TextureFormat.RGB24,false);
+                stage=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
+                flat=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
+            }
+            void Shoot(string name,Vector3 center,float lens,float yaw){
+                var target=eye.targetTexture;
+                var active=RenderTexture.active;
+                var pos=eye.transform.position;
+                var rot=eye.transform.rotation;
+                float size=eye.orthographicSize;
+                try{
+                    eye.targetTexture=stage;eye.aspect=16f/9;
+                    eye.orthographicSize=lens;
+                    eye.transform.rotation=Quaternion.Euler(0,yaw,0);
+                    eye.transform.position=center-eye.transform.forward*7;
+                    // Project the contact line through the actual capture lens.
+                    // Otherwise the wide camera's rain rings land on the arms.
+                    if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
+                    eye.Render();
+                    Graphics.Blit(stage,flat);
+                    RenderTexture.active=flat;
+                    image.ReadPixels(new Rect(0,0,image.width,image.height),0,0,false);
+                    File.WriteAllBytes(Path.Combine(folder,name),image.EncodeToJPG(97));
+                }finally{
+                    RenderTexture.active=active;eye.targetTexture=target;
+                    eye.transform.SetPositionAndRotation(pos,rot);
+                    eye.orthographicSize=size;eye.aspect=oldAspect;
+                    if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
+                }
+            }
             void Photograph(string name,bool guide=false){
                 if(Screen.width!=image.width||Screen.height!=image.height)
                     throw new InvalidOperationException("Game view resized during combo capture");
@@ -62,16 +100,20 @@ namespace Gladiators {
                 guideOpen=showCombinations=true;seriesIndex=0;
                 LightRig();Present(Tick);
                 yield return null;
-                yield return endOfFrame;
-                image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-                Photograph("Combinations.png",true);
+                if(study){
+                    Allocate(1920,1080);
+                }else{
+                    yield return endOfFrame;
+                    image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                    Photograph("Combinations.png",true);
+                }
                 guideOpen=showCombinations=false;
                 Debug.Log($"SUMO_START {folder} 51/49 Jade Gate {image.width}x{image.height} 60 Hz");
                 using(var csv=new StreamWriter(Path.Combine(folder,"routes.csv"))){
                     csv.WriteLine("Route,Command,Opening,FollowUp,StartFrame,EndFrame,Hit1,Hit2,Hit3,Hits,Success");
                     for(int index=0;index<3;index++){
                         StartMatch(false,true,false,false,51049+index);
-                        intro=0;
+                        intro=0;paused=false;
                         duel.left.x=-.5f;duel.right.x=.5f;
                         priorL.Reset(duel.left);priorR.Reset(duel.right);
                         var line=CombatBook.Combination(duel.left.fighter,index);
@@ -92,8 +134,21 @@ namespace Gladiators {
                             AdvancePresentation();
                             clock+=Tick;accumulator=Tick;
                             LightRig();Present(Tick);
-                            yield return endOfFrame;
-                            Photograph(frame.ToString("D4")+".jpg");
+                            if(study){
+                                if(frame==6){
+                                    var joints=new Vector3[18];
+                                    left.FilmJoints(joints,false);
+                                    Allocate(3840,2160);
+                                    Shoot("Guard.jpg",joints[5]+new Vector3(.023f,-.074f,0),.342f,-44);
+                                    Shoot("Profile.jpg",joints[5]+new Vector3(.041f,-.064f,0),.361f,-19);
+                                    Allocate(1920,1080);
+                                }
+                                Shoot(frame.ToString("D4")+".jpg",new Vector3(0,1.01f,0),1.135f,0);
+                                if(frame%12==11)yield return null;
+                            }else{
+                                yield return endOfFrame;
+                                Photograph(frame.ToString("D4")+".jpg");
+                            }
                             frame++;
                             bool rest=tick>28&&duel.left.attack==null&&duel.left.buttons.Count==0&&
                                 duel.right.stun==0&&duel.freeze==0&&duel.right.recoilAge>=duel.right.recoilTicks;
@@ -108,6 +163,8 @@ namespace Gladiators {
                 }
                 Debug.Log($"SUMO_END {folder} frames={frame} completed={successes}/3");
             }finally{
+                if(stage)RenderTexture.ReleaseTemporary(stage);
+                if(flat)RenderTexture.ReleaseTemporary(flat);
                 if(image)Destroy(image);
                 int current=arena;
                 (player,cpu,arena,clock,fighterClock,wins,losses,round)=settings;

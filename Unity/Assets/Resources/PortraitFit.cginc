@@ -59,7 +59,16 @@ void portraitSurface(float3 bind,float3 p,float footprint,float skin,float eye,
         dye=lerp(dye,hue*clamp(.6+1.92*lum,.62,1.21),painted);
         rough=lerp(rough,.526-.084*exert,painted);
 #if SHADER_TARGET >= 40 || defined(SHADER_API_D3D11)
-        if(_CastTile.w>.5)rikishiFinish(bind,p,footprint,dye,rough,slopes);
+        if(_CastTile.w>.5){
+            float3 finish=dye;float gloss=rough;float2 grain=slopes;
+            rikishiFinish(bind,p,footprint,finish,gloss,grain);
+            // A sleeve and an upper arm share the same X range. Keep
+            // forearm pigmentation out of the chest and shoulder fabric.
+            float coverage=max(bare,smoothstep(1.52,1.59,bind.y));
+            dye=lerp(dye,finish,coverage);
+            rough=lerp(rough,gloss,coverage);
+            slopes=lerp(slopes,grain,coverage);
+        }
 #endif
     }
     if(look==8||x>116||y>166||y< -204||p.z< -219||p.z>98)return;
@@ -175,18 +184,22 @@ void portraitSurface(float3 bind,float3 p,float footprint,float skin,float eye,
 float rikishiBib(float3 b,float armWeight,float grain,float ridge,float px,inout float3 color,out float edging){
     float x=abs(b.x),y=b.y;
     float front=smoothstep(-.028,.128,b.z);
-    float depth=lerp(1.356,1.203,front);
-    float scoop=y-depth-.17*(x/.145)*(x/.145);
+    // Lay the back yoke continuously up to the nape. The front neckline
+    // clears the compressed fold between the chest and abdomen in guard.
+    float depth=lerp(1.477,1.268,front);
+    float scoop=y-depth-.14*(x/.15)*(x/.15);
     float opening=.264+.074*(1-smoothstep(1.15,1.41,y))+.105*(1-smoothstep(1.16,1.33,y));
     // Separate the underarm from the flank even when the bent arm
     // shares the same horizontal slice of the bind pose as the torso.
-    float arm=max(x-opening,.099*(armWeight-.58));
-    float cut=max(arm,scoop/(1+12*x));
+    // Arm weights jump at the armpit on the original scan. Use the upper
+    // arm's smooth contour for the visible hem and the weights only inside.
+    float hollow=1-smoothstep(1.238,1.319,y);
+    float arm=max(x-opening,.099*(armWeight-.58)-.145*(1-hollow));
+    float cut=max(arm,scoop/(1+10*x));
     float aa=clamp(.56*px,.0007,.0045);
     float skin=smoothstep(-aa,aa,cut);
-    float chest=smoothstep(.846,.921,y)*(1-smoothstep(1.49,1.529,y));
-    float throat=(1-smoothstep(1.338,1.411,y))+(smoothstep(.143,.20,x));
-    float support=saturate(throat);
+    float chest=smoothstep(.779,.824,y)*(1-smoothstep(1.49,1.529,y));
+    float support=max(1-smoothstep(1.402,1.447,y),smoothstep(.128,.186,x));
     float panel=chest*support*(1-smoothstep(.456,.523,x));
     float edge=tailorStroke(cut+.010,.009,px);
     float seam=tailorStroke(cut+.015,.00092,px)+tailorStroke(cut+.003,.00091,px);
@@ -199,12 +212,27 @@ float rikishiBib(float3 b,float armWeight,float grain,float ridge,float px,inout
     float pull=smoothstep(.07,.27,x)*smoothstep(.94,1.064,y);
     float needle=sin(900*x+222*y)*saturate(1-360*px);
     nap*=1+pull*(.26*crest-.48*tuck)+.11*needle-.11*tailorStroke(arm+.032,.004,px);
-    float3 navy=float3(.012,.015,.029)*nap;
+    float back=1-smoothstep(-.104,.041,b.z);
+    float gathering=y-1.022+.31*(x-.2)+.021*sin(b.x*16+1);
+    float flap=y-1.132-.105*x-.021*sin(b.x*8+.44);
+    float foldShade=courtBell(float2((gathering-.022)/.012,0))+
+                     .73*courtBell(float2((flap+.028)/.015,0));
+    float lift=courtBell(float2(gathering/.017,0))+.62*courtBell(float2(flap/.023,0));
+    float pleat=(.26*lift-.37*foldShade)*smoothstep(.065,.264,x)*(1-.74*back);
+    float thread=sin(1291*b.x+803*b.z+2.1*sin(71*y)+12*lift)*saturate(1-367*px);
+    float axillaPull=y-1.191+.45*(.26-x)+.007*sin(24*b.x+3*b.z);
+    float tensionZone=courtBell(float2((x-.208)/.103,(y-1.146)/.12));
+    float draw=courtBell(float2((axillaPull-.012)/.012,0))-
+               1.41*courtBell(float2(axillaPull/.007,0));
+    nap*=1+pleat+.11*thread+.29*draw*tensionZone;
+    float3 navy=float3(.0132,.0149,.025)*nap;
     navy*=1+edge*(.21+.19*rib)+.29*seam-.36*tailorStroke(cut+.021,.0025,px);
     float pit=courtBell(float2((x-.32)/.048,(y-1.22)/.105));
     float collar=courtBell(float2(x/.085,(y-1.30)/.032));
     float3 chestColor=float3(.299,.133,.082)*(1-.41*pit-.13*collar+.073*grain+.086*ridge);
     chestColor*=1-.18*tailorStroke(cut-.003,.004,px);
+    float lapel=tailorStroke(cut+.012,.011,px);
+    navy*=1-.28*tailorStroke(cut+.023,.0037,px)+.18*lapel;
     color=lerp(color,lerp(navy,chestColor,skin),panel);
     edging=(edge+.43*seam)*panel;
     return skin*panel;

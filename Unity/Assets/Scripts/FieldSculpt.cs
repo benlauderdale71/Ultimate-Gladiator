@@ -127,6 +127,222 @@ namespace Gladiators {
                     +b*((1-a)*chart[index+161]+a*chart[index+162]));
             }
             static float Zone(float a,float b){return Mathf.Exp(-(a*a+b*b));}
+
+            // The source export made translucent wisps into opaque sheets. Work
+            // on complete connected shells, welding exact UV seams first. Never
+            // cut a triangle out of the continuous scalp, face or garment.
+            // Run once on load, before fitting the normals or the cloth solver.
+            static int[] FitHeadPieces(int id,int[] indices,Vector3[] vertices,Vector3[] normals,Vector3 skull){
+                if(id!=22 && id!=56 && id!=69 && id!=113)return indices;
+                var parents=new int[vertices.Length];
+                var first=new Dictionary<Vector3,int>();
+                int Root(int i){
+                    while(i!=parents[i]){
+                        parents[i]=parents[parents[i]];
+                        i=parents[i];
+                    }
+                    return i;
+                }
+                for(int i=0;i<parents.Length;i++){
+                    if(!first.TryGetValue(vertices[i],out int anchor))first[vertices[i]]=anchor=i;
+                    parents[i]=anchor;
+                }
+                for(int t=0;t<indices.Length;t+=3){
+                    int root=Root(indices[t]);
+                    parents[Root(indices[t+1])]=root;
+                    parents[Root(indices[t+2])]=root;
+                }
+                var bounds=new Dictionary<int,Bounds>();
+                var population=new Dictionary<int,int>();
+                for(int i=0;i<parents.Length;i++){
+                    int root=parents[i]=Root(i);
+                    var p=vertices[i]-skull;
+                    if(!bounds.TryGetValue(root,out var box)){
+                        box=new Bounds(p,Vector3.zero);
+                        population[root]=0;
+                    }
+                    box.Encapsulate(p);
+                    bounds[root]=box;
+                    population[root]++;
+                }
+                if(id==22){
+                    // The imported fan is an independent shell sitting on a
+                    // complete scalp. Tuck the base into the crown, round the
+                    // sides and keep the part and the scalp's weights intact.
+                    foreach(var pair in bounds){
+                        var b=pair.Value;
+                        if(b.min.y<.136f||b.max.y>.342f||b.size.x<.215f||b.size.x>.265f||
+                           b.size.z>.063f||Mathf.Abs(b.center.x)>.022f)continue;
+                        var scale=new Vector3(.313f,.417f,1.49f);
+                        var middle=skull+b.center;
+                        var target=skull+new Vector3(-.0045f,.207f,.002f);
+                        for(int i=0;i<parents.Length;i++){
+                            if(parents[i]!=pair.Key)continue;
+                            var q=Vector3.Scale(vertices[i]-middle,scale);
+                            vertices[i]=target+q;
+                            var n=normals[i];
+                            normals[i]=new Vector3(n.x/scale.x,n.y/scale.y,n.z/scale.z).normalized;
+                        }
+                    }
+                    return indices;
+                }
+                var remove=new HashSet<int>();
+                foreach(var pair in bounds){
+                    var b=pair.Value;
+                    if(population[pair.Key]>96)continue;
+                    var lo=b.min;var hi=b.max;
+                    if(id==56 && lo.y>.184f && hi.y<.236f && lo.x>-.089f && hi.x<-.046f &&
+                       lo.z>-.018f && hi.z<.048f)remove.Add(pair.Key);
+                    if(id==69 && lo.y>-.038f && hi.y<.16f && lo.x>-.20f && hi.x<.20f &&
+                       lo.z>-.03f && hi.z<.205f)remove.Add(pair.Key);
+                    if(id==113 && lo.y>.146f && hi.y<.269f && lo.x>-.116f && hi.x<.13f &&
+                       lo.z>-.17f && hi.z<.09f)remove.Add(pair.Key);
+                }
+                if(remove.Count==0)return indices;
+                var result=new List<int>(indices.Length);
+                for(int t=0;t<indices.Length;t+=3){
+                    if(remove.Contains(parents[indices[t]]))continue;
+                    result.Add(indices[t]);result.Add(indices[t+1]);result.Add(indices[t+2]);
+                }
+                return result.ToArray();
+            }
+
+            // The Osage export has a torn open surface beneath the detached
+            // hair cards. Reuse the unreferenced vertices for a closed crown
+            // with a tucked lower edge. The source arrays and the baked
+            // lighting file keep their existing indices and lengths.
+            static int[] RestoreCrown(int[] indices,Vector3[] vertices,Vector3[] normals,Vector3 skull,
+                Vector2[] uv,byte[] joints,byte[] weights,int headIndex,out int[] slots){
+                const int around=48,rows=14;
+                int needed=around*rows+1;
+                var used=new bool[vertices.Length];
+                foreach(int i in indices)used[i]=true;
+                var free=new List<int>(needed);
+                int reference=-1;
+                float nearest=float.PositiveInfinity;
+                var origin=skull+new Vector3(.0095f,.088f,-.126f);
+                const float mm=.001046875f;
+                for(int i=0;i<vertices.Length;i++){
+                    if(!used[i]){
+                        if(free.Count<needed&&vertices[i].y>skull.y+.145f)free.Add(i);
+                        continue;
+                    }
+                    var local=(vertices[i]-origin)/mm;
+                    var d=(local-new Vector3(-70,53,82)).sqrMagnitude;
+                    if(d<nearest){nearest=d;reference=i;}
+                }
+                slots=free.ToArray();
+                if(slots.Length!=needed||reference<0){slots=null;return indices;}
+                var tint=uv[reference];
+                var centre=origin+mm*new Vector3(7,43,81);
+                void Vertex(int k,Vector3 p,Vector3 n){
+                    int i=free[k];
+                    vertices[i]=centre+mm*p;
+                    normals[i]=n.normalized;
+                    uv[i]=tint+new Vector2(p.x,p.z)*.000011f;
+                    for(int j=0;j<4;j++){
+                        joints[i*4+j]=(byte)headIndex;
+                        weights[i*4+j]=(byte)(j==0?255:0);
+                    }
+                }
+                for(int row=0;row<rows;row++){
+                    float angle=Mathf.PI*.5f*row/rows;
+                    float rise=Mathf.Sin(angle),radius=Mathf.Cos(angle);
+                    float taper=row==0?.81f:row==1?.94f:1;
+                    for(int j=0;j<around;j++){
+                        float a=2*Mathf.PI*j/around;
+                        float x=Mathf.Cos(a)*radius,z=Mathf.Sin(a)*radius;
+                        float wave=1.36f*Mathf.Sin(11*a+row*.59f)+.83f*Mathf.Cos(7*a-row);
+                        var p=new Vector3(x*(83+wave)*taper,96*rise+wave*radius,z*(99+wave)*taper);
+                        Vertex(row*around+j,p,new Vector3(x/83,rise/96,z/99));
+                    }
+                }
+                Vertex(needed-1,new Vector3(0,96,0),Vector3.up);
+                var result=new List<int>(indices.Length+(2*rows-1)*around*3);
+                result.AddRange(indices);
+                for(int row=0;row<rows;row++)for(int j=0;j<around;j++){
+                    int a=row*around+j,b=row*around+(j+1)%around;
+                    int top=row==rows-1?needed-1:a+around;
+                    result.Add(free[a]);result.Add(free[top]);result.Add(free[b]);
+                    if(row==rows-1)continue;
+                    result.Add(free[b]);result.Add(free[top]);result.Add(free[b+around]);
+                }
+                return result.ToArray();
+            }
+
+            // Work in the actor's eye frame. Leave eyes and the brows under
+            // the brim fixed. These changes move the actual silhouette.
+            // The Teutonic scan has a central ridge and a recessed rim at
+            // eye level. Blend to a single dome, leaving the ear and lids fixed.
+            static float KnightContour(Vector3 p,out Vector3 offset){
+                offset=p-new Vector3(0,10,94);
+                float temple=Ramp(42,50,Mathf.Abs(p.x))*Ramp(90,52,p.z)*Ramp(24,9,Mathf.Abs(p.y-3));
+                return Mathf.Max(Ramp(45,94,p.y),temple*.88f);
+            }
+            static Vector3 HatAndHair(int id,Vector3 p){
+                float x=Mathf.Abs(p.x),y=p.y,z=-p.z;
+                if(id==16){
+                    float blend=KnightContour(p,out var d);
+                    float r=new Vector3(d.x/78,d.y/102,d.z/110).magnitude;
+                    return d*(blend*(1/Mathf.Max(.6f,r)-1));
+                }
+                if(id==69){
+                    float crown=Ramp(44,100,y)*Ramp(173,145,y)*Ramp(-241,-166,z);
+                    float curl=Ramp(74,122,x)*Ramp(-143,-83,y)*Ramp(64,4,y)*Ramp(-32,-99,z);
+                    float wave=Mathf.Sin(y*.106f+.042f*z+1.8f*Mathf.Sign(p.x));
+                    float bend=wave+Mathf.Sin(.17f*y+.089f*z)*.44f;
+                    float front=Ramp(38,88,z)*Ramp(13,47,y);
+                    return new Vector3(-13*crown+curl*(4*bend-.105f*p.x),
+                        -4*crown+.074f*p.x*crown+curl*(3*wave-8)+front*7,
+                        front*18+curl*(5*bend-8));
+                }
+                if(y< -10||x>230||z< -305)return Vector3.zero;
+                if(id==22){
+                    float wrap=Ramp(10,30,y)*Ramp(86,52,y)*Ramp(-88,2,z);
+                    return new Vector3(0,0,wrap*11);
+                }
+                if(id==46||id==47||id==48){
+                    float brim=Ramp(23,60,z)*Ramp(10,23,y)*Ramp(109,46,y);
+                    if(id==47)brim=Ramp(23,67,z)*Ramp(-7,8,y)*Ramp(89,46,y);
+                    if(id==48)brim=Ramp(18,66,z)*Ramp(-10,0,y)*Ramp(86,39,y);
+                    float top=Ramp(42,101,y);
+                    return new Vector3((id==46?-.061f:.023f)*p.x*top,
+                        brim*(id==48?24:12)+top*(id==46?9:-4)+.047f*top*p.x,
+                        brim*3-3*top);
+                }
+                if(id==61||id==62){
+                    // Shallow, flared steel brim of the two early field helmets.
+                    float breadth=Mathf.Sqrt(x*x+(z+72)*(z+72));
+                    float edge=Ramp(94,141,breadth)*Ramp(10,19,y)*Ramp(88,49,y);
+                    float plate=Ramp(38,163,y);
+                    return new Vector3(edge*.153f*p.x,edge*12-plate*15,-edge*.145f*(z+72));
+                }
+                if(id==111||id==112){
+                    float tied=Ramp(59,133,y)*Ramp(4,-63,z);
+                    float twist=Mathf.Sin(.063f*y+.018f*z);
+                    return tied*new Vector3((id==111?-.30f:-.11f)*p.x+3*twist,
+                        -18*Ramp(125,238,y),.15f*(z+147)+3*twist);
+                }
+                if(id==113){
+                    // Bring protruding remnants of the old crest under the
+                    // crown. Scale only the outermost points, never the root.
+                    var offset=p-new Vector3(7,43,81);
+                    var radial=new Vector3(offset.x/83,offset.y/96,offset.z/99);
+                    float r=radial.magnitude;
+                    float ease=Ramp(62,95,y)*Ramp(1.01f,1.17f,r);
+                    return -offset*(ease*Mathf.Min(.23f,Mathf.Max(0,r-1.01f)/Mathf.Max(.01f,r)));
+                }
+                if(id==6||id==50||id==52||id==53||id==54||id==55||id==56||id==57||
+                   id==59||id==60||id==77){
+                    float top=Ramp(51,97,y)*Ramp(-215,-138,z);
+                    float wave=Mathf.Sin(.151f*p.x+.069f*z)+.47f*Mathf.Cos(.274f*p.x-.119f*z);
+                    float volume=id==50||id==52||id==53||id==55?1:.47f;
+                    float front=Ramp(-88,-8,z);
+                    return top*volume*new Vector3(4*wave+3*front,
+                        7+3*wave+4*front,-front*(5+3*wave));
+                }
+                return Vector3.zero;
+            }
             static Vector3 CranialForm(int id,in HeadCut shape,Vector3 p,short[] scan,short[] charts){
                 float x=Mathf.Abs(p.x),y=p.y,z=-p.z;
                 float side=p.x/Mathf.Sqrt(p.x*p.x+36);
@@ -144,11 +360,6 @@ namespace Gladiators {
                 // fade separates the tied hair from the upper ear.
                 float cap=Ramp(30,102,y)*Ramp(-229,-120,z)*Ramp(154,82,x)*Ramp(304,184,y);
                 Vector3 change=new Vector3(0,shape.crown*cap,0);
-                if(id==69){
-                    float hairLock=Ramp(71,115,x)*Ramp(-218,-95,z)*Ramp(35,-18,y)*Ramp(-187,-98,y);
-                    change.x-=.156f*hairLock*p.x;
-                    change.y-=15*hairLock;
-                }
                 if(id==55||id==56||id==57||id==60||id==59||id==77){
                     // Break the smooth, uniform bowl of the cropped hair.
                     float wave=Mathf.Sin(.13f*p.x+.053f*z)+.55f*Mathf.Sin(.29f*p.x-.097f*z);
@@ -228,12 +439,6 @@ namespace Gladiators {
                         float s=Mathf.Sign(p.x);
                         return new Vector3(tuft*(.22f*(p.x-65*s)+1.3f*Mathf.Sin(.25f*y))-12*s*tip,
                             -24*tip+1.24f*tuft*Mathf.Sin(.27f*p.x),-.24f*tuft*(z+90));
-                    }
-                    if(id==22){
-                        // Draw the wide crest in toward the tied hair.
-                        float top=Ramp(81,163,y);
-                        return top*new Vector3(-.39f*(p.x-5),-18*Ramp(137,256,y),
-                            .21f*(z+133)+1.6f*Mathf.Cos(.21f*p.x));
                     }
                     return Vector3.zero;
                 }
@@ -325,12 +530,13 @@ namespace Gladiators {
                     var mm=(p-eyes)/scale;
                     var delta=ShoulderForm(id,cut,p,shoulders);
                     if(id==58)delta+=BoxerBinding(p);
-                    if(mm.y> -153&&mm.y<400&&Mathf.Abs(mm.x)<230&&Mathf.Abs(mm.z)<290)
-                        delta+=scale*CranialForm(id,cut,mm,scan,charts);
+                    if(mm.y> -153&&mm.y<400&&Mathf.Abs(mm.x)<230&&Mathf.Abs(mm.z)<306)
+                        delta+=scale*(CranialForm(id,cut,mm,scan,charts)+HatAndHair(id,mm));
                     if(id==8||id==9||id==10||id==12||id==22||id==24){
                         delta+=scale*GroomField(id,mm);
                         delta=Vector3.ClampMagnitude(delta,.0308f);
                     }
+                    if(id==16||id==69||id==111||id==113)delta=Vector3.ClampMagnitude(delta,.0308f);
                     temp[i]=p+delta;
                 }
                 PreserveLids(triangles,points,temp);
@@ -347,6 +553,14 @@ namespace Gladiators {
                 // change. Retain the hard edges of armour and UV islands.
                 for(int i=0;i<points.Length;i++){
                     points[i]=temp[i];
+                    if(id==16){
+                        float weight=KnightContour((points[i]-eyes)/scale,out var d);
+                        if(weight>0){
+                            var smooth=new Vector3(d.x/(78*78),d.y/(102*102),d.z/(110*110)).normalized;
+                            normals[i]=(normals[i]*(1-weight)+smooth*weight).normalized;
+                            continue;
+                        }
+                    }
                     Vector3 a=a0[i],b=a1[i];
                     float len=Mathf.Sqrt(a.sqrMagnitude*b.sqrMagnitude);
                     if(len<1e-17f)continue;
