@@ -25,6 +25,22 @@ public sealed class WindowsContent : BuildPlayerProcessor
         nextCheck=EditorApplication.timeSinceStartup+1;
         const string request="Logs/CombatBuild.once",waiting="Gladiators.BuildCombat";
         if(EditorApplication.isCompiling||EditorApplication.isUpdating||BuildPipeline.isBuildingPlayer)return;
+        // The editor can discard a delayed play callback while importing scripts.
+        // Only start reviews in the saved game scene, never in a scene being edited.
+        if(File.Exists("Logs/StopPreview.once")){
+            File.Delete("Logs/StopPreview.once");
+            if(EditorApplication.isPlaying&&
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().path=="Assets/Scenes/Gladiators.unity")
+                EditorApplication.ExitPlaymode();
+            return;
+        }
+        if(File.Exists("Logs/Preview.once")){
+            var s=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if(!s.isLoaded||s.path!="Assets/Scenes/Gladiators.unity"||(!EditorApplication.isPlaying&&s.isDirty))return;
+            File.Delete("Logs/Preview.once");
+            if(!EditorApplication.isPlayingOrWillChangePlaymode)EditorApplication.EnterPlaymode();
+            return;
+        }
         if(File.Exists(request)){
             File.Delete(request);
             if(UnityEngine.SceneManagement.SceneManager.GetActiveScene().isDirty&&!EditorApplication.isPlaying){

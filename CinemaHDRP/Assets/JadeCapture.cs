@@ -10,7 +10,7 @@ namespace Gladiators
 {
     public sealed partial class JadePlayer
     {
-        const int FrameRate=30, Width=3840, Height=2160;
+        const int FrameRate=60, Width=3840, Height=2160;
         bool recording,awaitingRead,still;
         int stillWarmup;
         int frames;
@@ -82,7 +82,7 @@ namespace Gladiators
             frames=0;
             recording=true;
             Debug.Log($"Jade: cast {castA}/{castB} | {actors.Billing(castA)} | {actors.Billing(castB)}");
-            Debug.Log("Jade: recording 3840 x 2160 at 30 fps to "+take);
+            Debug.Log("Jade: recording 3840 x 2160 at "+FrameRate+" fps to "+take);
 #endif
         }
         void Still()
@@ -121,7 +121,7 @@ namespace Gladiators
             if(sound!=null&&!sound.Write(movie,after)){
                 EndTake();throw new IOException("Audio encoding failed.");
             }
-            if(frames==0 || frames==96 || frames%90==0 || finishFrames==1 || finishFrames==80){
+            if(frames==0 || frames==192 || frames%(3*FrameRate)==0 || finishFrames==1 || finishFrames==160){
                 File.WriteAllBytes(take+"-"+frames.ToString("D4")+".jpg",pixels.EncodeToJPG(96));
                 Debug.Log($"Jade: frame {frames} / {time:F1}s, health {actors.Match.left.hp} vs {actors.Match.right.hp}");
             }

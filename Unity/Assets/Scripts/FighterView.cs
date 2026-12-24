@@ -223,6 +223,7 @@ namespace Gladiators
                       pose[bones+3].GetColumn(3).y>.01f?sockets[3]:null);
             if(data.bespoke)
                 fieldBody=new FieldBody(this);
+            GroupSkin();
             Animate(0,0,1,0);
         }
 
@@ -258,6 +259,7 @@ namespace Gladiators
         }
         internal bool waitForPair;
         internal void SkinFrame(bool overlap){
+            solveHair=fieldBody==null&&hair&&hair.enabled;
             if(overlap){pendingSkin=Task.Run(skinJob);return;}
             SolveMesh();
             Upload();
@@ -272,38 +274,8 @@ namespace Gladiators
             job.GetAwaiter().GetResult();
             Upload();
         }
-        // Blended bone matrices are generally not orthogonal. Transform
-        // shading directions with their inverse transpose (cofactor form)
-        // rather than the position matrix; keep a finite fallback at singular poses.
-        static Vector3 SkinNormal(Matrix4x4 m,Vector3 n){
-            Vector3 a=m.GetColumn(0),b=m.GetColumn(1),c=m.GetColumn(2);
-            var x=Vector3.Cross(b,c);var y=Vector3.Cross(c,a);var z=Vector3.Cross(a,b);
-            float determinant=Vector3.Dot(a,x);
-            if(Mathf.Abs(determinant)<1e-6f)return PoseNormal(m.MultiplyVector(n),n);
-            var transformed=x*n.x+y*n.y+z*n.z;
-            if(determinant<0)transformed=-transformed;
-            return PoseNormal(transformed,n);
-        }
         void SolveMesh(){
-            var shape=sourcePose?rest:dressed;
-            for(int i=0;i<rest.Length;i++){
-                // Sum influences once, then transform the entire local frame.
-                int start=i*4;
-                Matrix4x4 m=default;
-                bool rigid=false;
-                for(int j=start;j<start+4;j++){
-                    if(weights[j]==0)continue;
-                    ref readonly var a=ref pose[joints[j]];
-                    if(weights[j]==255){m=a;rigid=true;break;}
-                    float w=weights[j]*(1f/255f);
-                    m.m00+=a.m00*w;m.m01+=a.m01*w;m.m02+=a.m02*w;m.m03+=a.m03*w;
-                    m.m10+=a.m10*w;m.m11+=a.m11*w;m.m12+=a.m12*w;m.m13+=a.m13*w;
-                    m.m20+=a.m20*w;m.m21+=a.m21*w;m.m22+=a.m22*w;m.m23+=a.m23*w;
-                }
-                points[i]=m.MultiplyPoint3x4(shape[i]);
-                // Single-bone rigid vertices keep their cheaper authored path.
-                normals[i]=rigid?PoseNormal(m.MultiplyVector(normal[i]),normal[i]):SkinNormal(m,normal[i]);
-            }
+            SkinGroups(sourcePose?rest:dressed);
             ShapeLimbs();
             if(engaged){
                 MeasureFeet();
@@ -332,7 +304,8 @@ namespace Gladiators
                 ClearGround(0);ClearGround(1);
             }
             FitUnderlay();
-            if(FullSurface&&!(waitForPair&&fieldBody!=null))ResolveSurface();
+            if(FullSurface&&fieldBody==null)ResolveSurface();
+            if(solveHair)Comb(skinFlash);
             MeasureFeet();
             PoseShoes();
         }
@@ -362,6 +335,10 @@ namespace Gladiators
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
             skin.SetFloat("_Fighter",fighter.Rig);BindLoom(skin);
+            if(skin.shader==detailShader){
+                if(id==1)skin.EnableKeyword("SCULPT_MENPO");
+                else if(id==3)skin.EnableKeyword("SCULPT_NORSE");
+            }
             int tile=portrait[id];
             skin.SetVector("_PortraitTile",new Vector4((tile%2)*.5f,(tile/2)*.5f,0,0));
             skin.SetVector("_Complexion",complexion);
@@ -403,12 +380,14 @@ namespace Gladiators
             UpdateClothes();DrapeMantle();UploadCuffs();
             // Preserve the refined body for instant gear and source-pose
             // changes even while the equipped Spartan hides its renderer.
-            Comb(skinFlash);
+            UploadGroom();
             if(shikoro)FitNeckGuard();
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
             Mesh target=FullSurface?refined:mesh;
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
-            target.SetVertices(FullSurface?surfacePoints:points);target.SetNormals(FullSurface?surfaceNormals:normals);
+            var vertices=FullSurface?surfacePoints:points;
+            target.SetVertices(vertices,0,vertices.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+            target.SetNormals(FullSurface?surfaceNormals:normals);
             target.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }

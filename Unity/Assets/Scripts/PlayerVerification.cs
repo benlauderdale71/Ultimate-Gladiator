@@ -242,6 +242,10 @@ namespace Gladiators
             verifyFighter=UnityEditor.SessionState.GetInt(VerifyKey+".fighter",-1);
             UnityEditor.SessionState.EraseInt(VerifyKey+".fighter");
 #else
+            #if !JADE_HDRP
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-renderStudy")>=0){StartCoroutine(RenderStudy());return;}
+#endif
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-frameTest")>=0){StartCoroutine(FrameTest());return;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-courtStill")>=0){StartCoroutine(PortraitProof());return;}
             if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-wardrobeStudy")>=0)verifyFighter=-15;
             else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-testRoster")>=0)verifyFighter=-4;
@@ -650,7 +654,7 @@ namespace Gladiators
             Debug.Log("PROFILES_COMPLETE fighters="+profileNames.Count);
 
 
-            foreach(var name in new[]{"Hoplite","AthleteSkin","Dermis","Wardrobe","BootLeather","Forge","Sculpt","Lamellar","Fibres","Armaments","Pigment","Mantle","Guardian","WetFloor","ArenaPlate","Sparks"}){
+            foreach(var name in new[]{"Hoplite","AthleteSkin","Dermis","Wardrobe","BootLeather","Forge","Sculpt","Lamellar","Menpo","Fibres","Armaments","Pigment","Mantle","Guardian","WetFloor","ArenaPlate","Sparks"}){
                 if(name=="Sculpt"&&!SystemInfo.supportsTessellationShaders)continue;
                 var shader=Resources.Load<Shader>(name);
                 Check(shader&&shader.isSupported,name);

@@ -248,6 +248,64 @@ namespace Gladiators {
                 new Interpretation(Drive, Chamber, Heavy, 58, 61, -13, 16, 7, 4), // 113 Osage Warrior
                 new Interpretation(Wall, Chamber, Lunge, 55, 52, 29, 17, 21, 7), // 114 Nez Perce Warrior
             };
+
+            // The first movement follows the directional input. Use the
+            // return from that movement to reconnect with the next guard.
+            // The order here follows CombatBook.approaches, four keys per row.
+            static readonly Inflection[] entries={
+                Cover,Rise,Slip,Drive,Tuck,Reverse,Feign,Lunge,
+                Stop,Brace,Probe,Cross,Knee,Spring
+            };
+            internal static Inflection Approach(CombatMove m){
+                if(m.ranged)return m.step<0?Stop:m.step>0?Drive:m.line==1?Brace:Probe;
+                return entries[m.slot/4];
+            }
+            // Pick from the performed actions by mechanics rather than by
+            // name or donor clip. A heel push and a sweep can share a source
+            // skeleton but need opposite arrangements of the arms.
+            internal static Inflection Action(CombatMove m,GuardForm form){
+                if(m.ranged)return m.impact==ImpactKind.Shot?Frame:m.line==1?Fall:Reach;
+                switch(m.legPath){
+                    case LegPath.FootCheck:return Stop;
+                    case LegPath.ShinBlock:return Cover;
+                    case LegPath.LowRound:return Round;
+                    case LegPath.Knee:return m.leg==1?Knee:Drive;
+                    case LegPath.FrontKick:return Chamber;
+                    case LegPath.HeelPush:return Spring;
+                    case LegPath.Crescent:return Lift;
+                    case LegPath.HighRound:return Wheel;
+                    case LegPath.Sweep:return Sweep;
+                    case LegPath.Trip:return Grip;
+                    case LegPath.Reap:return Pull;
+                    case LegPath.Hook:return HookBack;
+                    case LegPath.Pivot:return Slip;
+                }
+                if(m.defense==GuardKind.Shield)return m.line==1?Rim:Ram;
+                switch(m.impact){
+                    case ImpactKind.Throw:return m.line==3?Snap:m.line==2?Pull:Turn;
+                    case ImpactKind.Lock:return m.finish?Pin:Grip;
+                    case ImpactKind.Disarm:return m.weapon?Beat:Catch;
+                    case ImpactKind.Thrust:
+                        if(m.defense==GuardKind.Check)return Stop;
+                        if(m.line==1)return Rise;
+                        if(m.line==3)return Shaft;
+                        if(m.lean>=7)return Lunge;
+                        return form==GuardForm.Point?Point:Spear;
+                    case ImpactKind.Cut:
+                        if(m.defense==GuardKind.Retreat)return Draw;
+                        if(m.line==2)return Return;
+                        if(m.line==3)return Sweep;
+                        if(m.line==1)return m.yaw<0?Chop:Lift;
+                        return form==GuardForm.Axe?Heavy:Slice;
+                }
+                if(m.weapon)return m.line==1?Heavy:m.line==3?Sweep:m.defense==GuardKind.Block?Shaft:Round;
+                if(m.defense==GuardKind.Clinch)return Grip;
+                if(m.defense==GuardKind.Parry)return Beat;
+                if(m.defense==GuardKind.Block)return m.push>32?Ram:Frame;
+                if(m.line==2)return Cross;
+                if(m.line==1)return m.pitch>9?Lift:m.pose==6?Hook:Jab;
+                return m.defense==GuardKind.Slip?Tuck:Palm;
+            }
         }
 
         void IndividualGuard(ref BodyTake pose,Combatant actor){
@@ -410,9 +468,88 @@ namespace Gladiators {
         static float AccentCurve(float u,float peak){
             return Ramp(0,peak,u)*Ramp(1,peak,u);
         }
+        // A smooth acceleration into and out of a turn. Both speed and
+        // acceleration vanish at the boundary of the protected contact.
+        static float EasePhase(float x){
+            x=Mathf.Clamp01(x);
+            return x*x*x*(10+x*(6*x-15));
+        }
+        static float WeightCurve(float t,float apex){
+            return EasePhase(t<apex?t/apex:(1-t)/(1-apex));
+        }
+        void CommandTransfer(ref BodyTake pose,CombatMove m,float u,float room,float sign,bool preparing){
+            var route=Repertoire.Approach(m);
+            var contact=Repertoire.Action(m,balance.form);
+            var step=preparing?route.entry:route.exit;
+            var strike=preparing?contact.entry:contact.exit;
+            // The rear leg loads before the arm on a committed swing. For
+            // a stop, the hands arrive first and gather back to cover quickly.
+            bool check=m.defense==GuardKind.Parry||m.defense==GuardKind.Check;
+            bool draw=m.defense==GuardKind.Retreat||m.defense==GuardKind.Slip;
+            float inertia=Mathf.Clamp01((m.hit-6)*.052f+(m.push-13)*.006f);
+            float beat=Mathf.Clamp(.46f+.105f*inertia-.067f*(balance.cadence-1)
+                +(check?-.078f:draw?.041f:0)+(m.ranged?-.043f:0),.32f,.63f);
+            if(!preparing)beat=.37f+.19f*inertia+(draw?-.041f:0);
+            float stride=Mathf.Clamp(balance.step*2.4f,.65f,1.2f);
+            float width=Mathf.Clamp(balance.width*3,.63f,1.3f);
+            float form=balance.form==GuardForm.Wall||balance.form==GuardForm.Rifle?.56f:
+                       balance.form==GuardForm.Pike||balance.form==GuardForm.Point?.72f:
+                       balance.form==GuardForm.Flow||balance.form==GuardForm.Sabre?1.18f:1;
+            float gather=room*WeightCurve(u,preparing?.32f:.65f);
+            float load=room*WeightCurve(u,beat-.08f);
+            float lift=room*WeightCurve(u,beat+.02f);
+            float trail=room*WeightCurve(u,beat+(check?-.044f:.12f));
+            float guard=room*WeightCurve(u,beat+(preparing?-.082f:.078f));
+            float angle=(m.yaw<0?-1:1)*sign;
+            float travel=preparing?1:-1;
+            var weight=step.weight*(.53f*gather)+strike.weight*(.44f*load);
+            weight.x*=stride;
+            weight.y*=m.lower?.55f:1;
+            weight.z=sign*form*(weight.z+.00037f*m.side*load);
+            pose.root+=weight;
+            pose.chest+=new Vector3(weight.x*.35f,weight.y*.17f,-weight.z*.63f);
+            float wind=sign*form*(step.yaw*gather*.25f+strike.yaw*lift*.32f);
+            pose.shoulder+=wind;
+            pose.hip+=sign*form*(step.yaw*gather*.11f+strike.yaw*load*.16f);
+            // Keep both hands on their respective sides. The forearm leads
+            // the arc, the grip comes through, and the free hand counters.
+            var tool=step.hand*(gather*.56f)+strike.hand*(trail*.66f);
+            var free=step.free*(gather*.64f)+strike.free*(guard*.63f);
+            // When a rear-hip weapon strike follows the same footwork as a
+            // shorter cut, draw across the hip and let the heavier arc run
+            // on. A short check instead stays compact behind the forearm.
+            if(m.weapon&&!m.ranged&&(m.slot&3)==3){
+                tool.x-=.023f*travel*load;
+                tool.z+=.021f*angle*travel*trail;
+                free.y+=.014f*guard;
+                pose.hip-=angle*2.4f*load;
+            }else if(m.weapon&&!m.ranged&&(m.slot&3)==0){
+                tool.x+=.017f*guard;
+                free.y-=.012f*gather;
+            }
+            tool.z=(tool.z*sign+.0017f*m.yaw*travel*(trail-.47f*load))*form;
+            tool.y+=.00098f*m.pitch*travel*trail;
+            free.z=sign*(free.z-m.side*.00047f*guard)*form;
+            free.y+=guard*(balance.guard*.001f+(m.lower?.012f:0));
+            if(m.ranged){tool*=.40f;free*=.53f;}
+            if(m.defense==GuardKind.Shield)tool.z=Mathf.Min(0,tool.z);
+            pose.weapon+=tool;
+            pose.guard+=free;
+            pose.elbow+=new Vector3(.43f*tool.x,.56f*tool.y,.66f*tool.z+.018f*angle*lift);
+            pose.offElbow+=new Vector3(.54f*free.x,.67f*free.y,.58f*free.z-.012f*angle*load);
+            // The sole solver applies the step only off the floor. A loaded
+            // knee turns with the transfer while the anchored shoe stays put.
+            var stepArc=new Vector3(.019f*m.step*stride,.007f*width,.00069f*m.side*sign)*gather;
+            var knee=new Vector3(.009f*load,0,.014f*angle*lift)*width;
+            if((m.step<0)==preparing){
+                pose.rear+=stepArc;pose.knee+=knee;
+            }else{
+                pose.front+=stepArc;pose.backKnee+=knee;
+            }
+        }
         void IndividualStrike(ref BodyTake pose,Attack action,int slot,int beat,float t,float gain){
             int id=fighter.number;
-            if(id<1||id>Repertoire.cast.Length||gain<=0||action.ranged||sourcePose||classic)return;
+            if(id<1||id>Repertoire.cast.Length||gain<=0||sourcePose||classic)return;
             ref readonly var score=ref Repertoire.cast[id-1];
             var arc=slot==0?score.opener:slot==1?score.secondary:score.finish;
             bool preparing=t<1;
@@ -429,6 +566,10 @@ namespace Gladiators {
             peak=Mathf.Clamp(peak,.24f,.72f);
             float room=gain*(filmOpponent!=null?.73f:1);
             if(action.Count>1||action.Chain>1)room*=.82f;
+            if(action.technique!=null){
+                CommandTransfer(ref pose,action.technique,u,room,sign,preparing);
+            }
+            if(action.ranged)return;
             int pass=(strokePass+beat)%3;
             CarryStroke(ref pose,slot,pass,u,peak,room,sign,preparing);
             var key=preparing?arc.entry:arc.exit;

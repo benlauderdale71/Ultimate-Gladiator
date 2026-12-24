@@ -209,6 +209,7 @@ namespace Gladiators {
                     handle=corrected;
                 }
                 socket.localRotation=q;
+                handle=GraspAxis(side).normalized;
             }
             var radial=OnPlane(toward,handle,side==0?Vector3.back:Vector3.right);
             var prior=Vector3.ProjectOnPlane(handNormal[side],handle);
@@ -217,9 +218,7 @@ namespace Gladiators {
                 float speed=Mathf.Lerp(1440,500,guardBlend)*skinDelta;
                 radial=Quaternion.AngleAxis(Mathf.Clamp(turn,-speed,speed),handle)*prior.normalized;
             }
-            handNormal[side]=radial;
             var grip=Quaternion.LookRotation(radial,handle);
-            hands[side].SetLocalPositionAndRotation(center,grip);
             var dorsal=grip*Vector3.right*(side==0?1:-1);
             // A pole lies against the palm, offset from the hand's centreline.
             // Allow the metacarpals to incline while the knuckles wrap diagonally.
@@ -255,7 +254,15 @@ namespace Gladiators {
             if(side==1&&gear.BracedBoard){
                 gear.FitBand(center,wrist,elbow);
                 handle=GraspAxis(side).normalized;
+                // Seating the forearm band rotates the board about the fist.
+                // Rebuild the finger frame around the final handle, preserving
+                // the fixed wrist and the damped palm direction in its plane.
+                radial=OnPlane(radial,handle,toward);
+                grip=Quaternion.LookRotation(radial,handle);
+                dorsal=grip*Vector3.left;
             }
+            handNormal[side]=radial;
+            hands[side].SetLocalPositionAndRotation(center,grip);
             var slip=Vector3.Dot(elbow-shoulder,arm)-Vector3.Distance(filteredElbow[side],shoulder);
             shoulder+=arm*Mathf.Clamp(slip,-.012f,.012f);
             armRoots[side]=shoulder;

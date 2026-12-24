@@ -50,6 +50,9 @@ namespace Gladiators {
         void EnterFilm(){
             if(!inFilm){
                 previousGrade=grade;previousArt=illustrated;previousCapture=capture;
+                // Auto uses the display resolution. Explicit UHD, offline
+                // captures and reproducible tests keep the exact UHD target.
+                filmAtDisplay=grade==0&&!verifying;
                 grade=3;ApplyQuality();illustrated=false;capture=true;
             }
 #if JADE_HDRP
@@ -78,6 +81,7 @@ namespace Gladiators {
             eye.orthographic=true;eye.nearClipPlane=.3f;eye.farClipPlane=24;
             eye.transform.rotation=Quaternion.identity;plate.gameObject.SetActive(true);
             shadowL.gameObject.SetActive(true);shadowR.gameObject.SetActive(true);
+            filmAtDisplay=false;
             grade=previousGrade;illustrated=previousArt;capture=previousCapture;ApplyQuality();
             left.filmGuard=right.filmGuard=left.filmWear=right.filmWear=0;
         }
@@ -121,13 +125,18 @@ namespace Gladiators {
         void RelieveOverlap(bool fitted=false){
             var l=left.surface;var r=right.surface;
             if(!fitted&&(duel.finished||(!l.weapon&&!r.weapon)))return;
-            float Clearance(Vector3 delta){
+            // Reject a trial step as soon as one surface fails its required
+            // separation. Steps used to calculate a distance still evaluate
+            // the exact minimum, including both directions of a board catch.
+            float Clearance(Vector3 delta,float stop=float.NegativeInfinity){
                 float gap=1;
                 if(fitted){
-                    if(l.weapon)gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,true).gap;
-                    if(r.weapon)gap=Mathf.Min(gap,l.Trace(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,true).gap);
-                    gap=l.CoreGap(r,delta,gap);
-                    return r.CoreGap(l,-delta,gap);
+                    if(l.weapon)gap=r.WeaponGap(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,100,stop);
+                    if(gap<stop)return gap;
+                    if(r.weapon)gap=l.WeaponGap(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,gap,stop);
+                    if(gap<stop)return gap;
+                    gap=l.CoreGap(r,delta,gap,stop);
+                    return gap<stop?gap:r.CoreGap(l,-delta,gap,stop);
                 }
                 if(l.weapon){
                     gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
@@ -155,7 +164,7 @@ namespace Gladiators {
                     var step=shift+Quaternion.AngleAxis(k*36,Vector3.up)*Vector3.left*.014f;
                     if(step.x>.018f||step.sqrMagnitude>.098f*.098f)continue;
                     step=2*(Vector3.ClampMagnitude(clearanceOffset+step*.5f,limit)-clearanceOffset);
-                    float score=Clearance(step);
+                    float score=Clearance(step,best);
                     if(score>best){next=step;best=score;}
                 }
                 if(next==shift&&best<-.037f){
@@ -167,7 +176,7 @@ namespace Gladiators {
                         for(int k=-3;k<=3;k++){
                             var test=Quaternion.AngleAxis(k*32,Vector3.up)*Vector3.left*(ring*.032f);
                             test=2*(Vector3.ClampMagnitude(clearanceOffset+test*.5f,limit)-clearanceOffset);
-                            float score=Clearance(test);
+                            float score=Clearance(test,best+.0002f);
                             if(score>best+.0002f){next=test;best=score;}
                         }
                         if(best>settle)break;
@@ -194,7 +203,7 @@ namespace Gladiators {
                         if(gap>=settle){
                             for(int j=0;j<6;j++){
                                 float mid=(lo+hi)*.5f;
-                                if(Clearance(Test(mid))>=settle)hi=mid;else lo=mid;
+                                if(Clearance(Test(mid),settle)>=settle)hi=mid;else lo=mid;
                             }
                             candidate=Test(hi);
                             float score=candidate.sqrMagnitude*(1+.045f*ray);
@@ -214,7 +223,7 @@ namespace Gladiators {
                 float lo=0,hi=1;
                 for(int k=0;k<7;k++){
                     float t=(lo+hi)*.5f;
-                    if(Clearance(shift*t)>=settle)hi=t;else lo=t;
+                    if(Clearance(shift*t,settle)>=settle)hi=t;else lo=t;
                 }
                 shift*=hi;
             }

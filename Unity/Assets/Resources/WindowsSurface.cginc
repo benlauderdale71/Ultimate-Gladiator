@@ -35,20 +35,15 @@
      float2 base=float2(fmod(tile,3.0),floor(tile/3.0));
      return pageLod(_WeaveMap,(base+uv)/3.0,level).rgb-float3(.502,.502,.5294);
    }
-   float3 sample10(float2 uv,float tile,float lod){
-     float level=clamp(lod,0.0,5.0);
-     float2 st=frac(uv),dist=min(st,1.0-st);
-     float pad=exp2(level)/512.0;
-     float2 edge=.5*(1.0-smoothstep(((float2)(0.0)),((float2)(pad)),dist));
-     st=clamp(st,pad,1.0-pad);
+   float3 sample10(float2 st,float2 edge,float tile,float level,float fade){
      float3 a=page10(st,tile,level);
-     if(edge.x>0.0)a=lerp(a,page10(float2(1.0-st.x,st.y),tile,level),edge.x);
-     if(edge.y>0.0){
+     [branch] if(edge.x>0.0)a=lerp(a,page10(float2(1.0-st.x,st.y),tile,level),edge.x);
+     [branch] if(edge.y>0.0){
        float3 b=page10(float2(st.x,1.0-st.y),tile,level);
-       if(edge.x>0.0)b=lerp(b,page10(1.0-st,tile,level),edge.x);
+       [branch] if(edge.x>0.0)b=lerp(b,page10(1.0-st,tile,level),edge.x);
        a=lerp(a,b,edge.y);
      }
-     return a*(1.0-smoothstep(3.2,5.15,lod));
+     return a*fade;
    }
    float3 relief9(float3 restN,Frame10 f,float3 p,float3 normal,float tile,float meters,float amount,out float toneB){
      float3 w=abs(restN);
@@ -57,9 +52,16 @@
      toneB=0.0;
      if(lod>=5.15||amount<.001)return normal;
      float3 a=p*float3(1.0,-1.0,1.0)/meters;
-     float3 x=sample10(a.zy,tile,lod);
-     float3 y=sample10(a.xz,tile,lod);
-     float3 z=sample10(a.xy,tile,lod);
+     // Each axis belongs to two projections. Calculate its wrapped interval
+     // only once, with exactly the same guard width at fractional mip levels.
+     float level=clamp(lod,0.0,5.0),pad=exp2(level)/512.0;
+     float3 st=frac(a),dist=min(st,1.0-st);
+     float3 edge=.5*(1.0-smoothstep(0.0,pad,dist));
+     st=clamp(st,pad,1.0-pad);
+     float fade=1.0-smoothstep(3.2,5.15,lod);
+     float3 x=sample10(st.zy,edge.zy,tile,level,fade);
+     float3 y=sample10(st.xz,edge.xz,tile,level,fade);
+     float3 z=sample10(st.xy,edge.xy,tile,level,fade);
      float3 g=float3(y.r*w.y+z.r*w.z,-x.g*w.x-z.g*w.z,x.r*w.x+y.g*w.y);
      toneB=dot(float3(x.b,y.b,z.b),w)*amount;
      return normalize(normal+rotate10(f,g)*(1.82*amount));
@@ -97,7 +99,7 @@
      if(unity_OrthoParams.w<.5)ray=mul((float3x3)UNITY_MATRIX_I_V,ray);
      float sky=smoothstep(-.15-rough*.3,.21+rough*.5,ray.y);
      float3 c=lerp(float3(.12,.085,.056),float3(.32,.50,.77),sky);
-     if(metal>.025&&reflectivity>.5){
+     [branch] if(metal>.025&&reflectivity>.5){
        // A continuous reflection domain, no polar seam or screen offset.
        float2 uv=float2(.5,.46)+float2(.44,-.4)*ray.xy;
        float3 env=LinearToGammaSpace(pageLod(_ArenaMap,uv,2.2+rough*3.7).rgb);
@@ -196,14 +198,15 @@
    }
 
    float grainHash(float3 p){
-     p=frac(p*.1031);
      p+=dot(p,p.zyx+31.32);
      return frac((p.x+p.y)*p.z);
    }
    float grain3(float3 p){
      float3 k=floor(p),f=frac(p); f=f*f*(3.0-2.0*f);
-     return lerp(lerp(lerp(grainHash(k),grainHash(k+float3(1,0,0)),f.x),lerp(grainHash(k+float3(0,1,0)),grainHash(k+float3(1,1,0)),f.x),f.y),
-                lerp(lerp(grainHash(k+float3(0,0,1)),grainHash(k+float3(1,0,1)),f.x),lerp(grainHash(k+float3(0,1,1)),grainHash(k+float3(1,1,1)),f.x),f.y),f.z);
+     // A lattice cell needs six distinct scaled coordinates, not 24.
+     float3 a=frac(k*.1031),b=frac((k+1)*.1031);
+     return lerp(lerp(lerp(grainHash(a),grainHash(float3(b.x,a.yz)),f.x),lerp(grainHash(float3(a.x,b.y,a.z)),grainHash(float3(b.xy,a.z)),f.x),f.y),
+                lerp(lerp(grainHash(float3(a.xy,b.z)),grainHash(float3(b.x,a.y,b.z)),f.x),lerp(grainHash(float3(a.x,b.yz)),grainHash(b),f.x),f.y),f.z);
    }
    #include "UhdFinish.cginc"
    float3 wounds10(float3 vLocal,float4 stains,float3 color,float3 light,float3 n,Frame10 f,float amount,float face,float shade){
@@ -213,7 +216,8 @@
      uvw.x+=tilt*uvw.y;
      float scatter=grain3(uvw*float3(49.0,64.0,38.0));
      float smear=grain3(uvw*float3(116.0,22.0,102.0));
-     float fleck=lerp(.5,grain3(uvw*157.0),1.0-smoothstep(.0022,.0068,f.pixel));
+     float fleck=.5;
+     [branch] if(f.pixel<.0068)fleck=lerp(.5,grain3(uvw*157.0),1.0-smoothstep(.0022,.0068,f.pixel));
      float val=.45*scatter+.41*smear+.14*fleck;
      float threshold=.796-.216*amount;
      float aa=.018+min(.067,12.0*f.pixel);
@@ -286,7 +290,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float skin=max(face,max(body,.65*limb))*hue*(1.0-smoothstep(.015,.34,metal))*smoothstep(.084,.31,d.r);
     // Soften the joins under the moustache and retain dark fibre
     // detail inside the recess between the lower lip and the chin.
-    if(role9==3.0){
+    [branch] if(role9==3.0 && z>.114 && h>1.465 && h<1.544 && w<.061){
       float beard=smoothstep(.114,.141,z)*smoothstep(1.465,1.49,h)*(1.0-smoothstep(1.532,1.544,h))*(1.0-smoothstep(.032,.061,w));
       float root=grain3(vLocal*float3(530.0,66.0,345.0));
       float3 strand=float3(.33,.237,.166)*(.48+.96*root);
@@ -316,7 +320,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float detL=sxL.x*syL.y-sxL.y*syL.x;
     float radiusL=length(eL*float2(.395,1.0));
     float densityL=(1.0-smoothstep(7.5,10.5,radiusL))*(1.0-smoothstep(9.0,17.0,abs(zL)));
-    if(densityL>.002){
+    [branch] if(densityL>.002){
       float halfL=sqrt(max(0.0,1.0-eL.x*eL.x/301.0));
       float upperL=halfL*6.3-.2-(8.5*halfL+1.65)*lids10.x;
       float lowerL=-5.25*halfL-.1+2.35*halfL*lids10.x;
@@ -395,7 +399,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float cheek=exp(-.00153*(mx-43.0)*(mx-43.0)-.0016*(my+28.0)*(my+28.0))*face;
     float flesh=skin*face*(1.0-smoothstep(57.0,88.0,mx))*smoothstep(-106.0,-78.0,my);
     float facialShine=0.0;
-    if(materialMaps>.5&&flesh>.001){
+    [branch] if(materialMaps>.5&&flesh>.001){
       float2 uv=float2(.5,.3789)+faceMM.xy*float2(.0044556,-.004);
       float lod=clamp(log2(max(.99,frame.pixel*146000.0/skinFit10.w)),0.0,4.0);
       uv=clamp(uv,.034,.966);
@@ -448,10 +452,10 @@ float4 fragment10(StageVertex IN):SV_Target {
     // Millimetre-scale skin from HSR0042 in bind space. Mirror inside
     // the uninterrupted patch to exclude markings at the outer edges.
     float bodySkin=skin*(1-head)*smoothstep(.29,.52,h);
-    if(materialMaps>.5&&bodySkin>.02){
+    [branch] if(materialMaps>.5&&bodySkin>.02){
       float lod=clamp(log2(max(.99,frame.pixel*2000)),0.0,5.0);
       float weight=bodySkin*(1-smoothstep(2.5,4.0,lod));
-      if(weight>.001){
+      [branch] if(weight>.001){
         // Blend bind-space skin projections continuously instead of
         // switching texture planes abruptly at a dominant-normal boundary.
         float3 blend=abs(restN);
@@ -530,6 +534,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
     // Feather compression marks in the thin nasal wings without
     // blurring eyelids, jewellery, war paint or the nostril openings.
+    [branch] if(flesh>0 || (face>0 && (role9==18.0||role9==19.0))){
     if(role9==18.0||role9==19.0){
         float nose=gauss11(float2(mx/18,(my+36)/15))*face;
         float blemish=smoothstep(.024,.14,dot(blurred-d,float3(.26,.62,.12)));
@@ -552,6 +557,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float smileLine=gauss11(float2((mx-16+.44*(my+40))/2.2,(my+51)/13));
     albedo*=1+flesh*(.066*lowerLid-.081*smileLine-.13*tearLine);
     rough=lerp(rough,.29,tearLine*flesh);
+    }
     float shelter=material13(IN.visibility,frame,restN,l,faceMM,vLocal,skin,flesh,cloth,metal,eye,albedo,n,rough,ao,shade);
     if(role9==18.0){
         // The baked nostril shadows touch the UV seam on this scan.
@@ -589,7 +595,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     rough=sqrt(sqrt(rough*rough*rough*rough+variance));
     float3 light;
     float3 thread=rotate10(frame,float3(0.0,1.0,0.0));
-    if(role9==2.0){
+    [branch] if(role9==2.0){
       // Quantize the print in bind space, keeping seams aligned across UV islands.
       float3 grid=floor(vLocal*float3(79.,106.,86.));
       float field=.56*grain3(grid*.103)+.30*grain3(grid*.29)+.14*grain3(grid*.67);

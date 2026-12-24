@@ -205,6 +205,7 @@ namespace Gladiators {
             // Recompute the wrist landmarks used for skinning and diagnostics.
             for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
             FilmJoints(surface.joint,true);
+            surface.PrepareLinks();
         }
 
         // Descending cuts can cross a forearm in a single frame. Sweep the
@@ -274,6 +275,19 @@ namespace Gladiators {
             foreach(var hit in contacts){
                 var source=hit.attacker==left?l:r;
                 var target=source==l?r:l;
+                if(hit.attack.technique?.impact==ImpactKind.Disarm){
+                    var touch=target.surface.GripContact(source,hit.attack.technique.weapon);
+                    // One game tick of tolerance at a closing speed of 1.5 m/s.
+                    // Retain the remaining authored contact frames on a miss.
+                    if(touch.gap>.025f){
+                        hit.attack.struck=hit.beat-1;
+                        continue;
+                    }
+                    source.strikePoint=touch.point;source.hasStrikePoint=true;
+                    var contact=hit;contact.contactZone=2;
+                    ResolveExchange(contact);
+                    continue;
+                }
                 bool delivery=source.BladeAttack(hit.attack);
 #if JADE_HDRP
                 delivery|=source.jadeVerified;

@@ -175,6 +175,7 @@ namespace Gladiators {
         readonly Spring[] neckLatch=new Spring[4];
         Vector3 priorGuard;
         void BindNeckGuard(){
+            if(fighter.number==17)menpo=new Menpo(root);
             shikoro=new Mesh{name="Shikoro"};shikoro.MarkDynamic();
             var go=new GameObject("Kabuto neck guard");
             go.transform.SetParent(root,false);
@@ -213,6 +214,7 @@ namespace Gladiators {
         }
         void FitNeckGuard(){
             var m=pose[headIndex];if(dynamicPose)m=skull*m;
+            menpo?.Pose(m,eyePoint);
             var up=m.MultiplyVector(Vector3.up).normalized;
             var forward=m.MultiplyVector(Vector3.forward).normalized;
             float dt=skinDelta;

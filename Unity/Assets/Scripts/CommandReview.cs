@@ -5,6 +5,72 @@ using System.IO;
 using UnityEngine;
 namespace Gladiators {
     public sealed partial class BattleArena {
+        // Find a naturally occurring opening disarm, then replay every tick
+        // through both dressed fighters. Nothing here injects a move or a result.
+        IEnumerator ReviewDisarms(string request){
+            if(duel!=null||armory||verifying)yield break;
+            string[] fields=request.Split(':');
+            int a=49,b=17,seed=1;
+            if(fields.Length>1&&(fields.Length!=4||!int.TryParse(fields[1],out a)||
+                !int.TryParse(fields[2],out b)||!int.TryParse(fields[3],out seed)||
+                a==b||a<1||a>book.slots.Length||b<1||b>book.slots.Length||seed<=0||seed>int.MaxValue-20000)){
+                Debug.LogWarning("Expected disarm or disarm:attacker:defender:initialSeed");yield break;
+            }
+            var old=(player,cpu,clock,fighterClock,wins,losses,round);
+            var flags=(fx.muted,Application.runInBackground);
+            int attempts=0,success=0,confirmed=0;
+            reviewing=verifying=true;
+            try{
+                Application.runInBackground=true;fx.muted=true;
+                player=book.slots[a-1];cpu=book.slots[b-1];Choose();
+                var f=left.fighter;var g=right.fighter;
+                Debug.Log($"DISARM_START pair={a}/{b} initial={seed} hz=60");
+                for(int i=0;i<20000&&attempts<12&&confirmed==0;i++){
+                    if(i%160==0)yield return null;
+                    int trial=seed+i;
+                    var sim=new Duel(f,g,trial){simulation=true};
+                    sim.left.x=-255/110f;sim.right.x=255/110f;
+                    bool first=false,opening=false;
+                    sim.OnContact+=h=>{
+                        if(!first)opening=h.disarmed&&h.source==sim.left;
+                        first=true;
+                    };
+                    while(sim.FilmFrame<250&&!first&&!sim.finished)sim.Watch();
+                    if(!opening)continue;
+                    attempts++;
+                    int actual=-1;
+                    for(int repeat=0;repeat<2;repeat++){
+                        clock=fighterClock=0;
+                        StartMatch(false,true,false,true,trial);intro=129;accumulator=Tick;
+                        bool lost=false;int release=-1,unarmed=0;
+                        duel.OnContact+=h=>{
+                            if(h.disarmed&&h.source==duel.left){lost=true;release=duel.FilmFrame;}
+                        };
+                        for(int t=0;t<129+sim.FilmFrame+100&&!duel.finished;t++){
+                            TickDuel();clock+=Tick;Present(Tick);
+                            if(t%14==0)yield return null;
+                            if(!lost&&duel.FilmFrame>sim.FilmFrame+3)break;
+                            if(!lost||duel.FilmFrame<=release)continue;
+                            if(right.Gear.InHand||right.surface.weapon||lostArms.Count==0||
+                                !lostArms[0].prop||!lostArms[0].prop.gameObject.activeInHierarchy||
+                                duel.right.attack?.technique?.weapon==true)
+                                throw new InvalidOperationException("Lost weapon still active or missing");
+                            unarmed++;
+                            if(unarmed==80)break;
+                        }
+                        Debug.Log($"DISARM_TRIAL seed={trial} repeat={repeat} headless={sim.FilmFrame} release={release} emptyTicks={unarmed}");
+                        if(!lost||unarmed<36)break;
+                        if(repeat==0){success=trial;actual=release;}
+                        else if(release==actual)confirmed=trial;
+                    }
+                }
+            }finally{
+                (player,cpu,clock,fighterClock,wins,losses,round)=old;
+                fx.muted=flags.Item1;Application.runInBackground=flags.Item2;
+                Choose();reviewing=verifying=false;Present(0);
+                Debug.Log($"DISARM_END pair={a}/{b} attempts={attempts} successful={success} replayed={confirmed}");
+            }
+        }
         // Replay ordinary controls, shader changes and real contact resolution
         // together. No direct pose, health or winner overrides in this review.
         IEnumerator ReviewCommands(){

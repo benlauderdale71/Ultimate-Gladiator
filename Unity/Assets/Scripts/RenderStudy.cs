@@ -1,0 +1,103 @@
+#if (UNITY_EDITOR || UNITY_STANDALONE_WIN) && !JADE_HDRP
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using Stopwatch=System.Diagnostics.Stopwatch;
+namespace Gladiators {
+    public sealed partial class BattleArena {
+        // Hold one dressed pose. Drain the GPU before and after each group of
+        // draws. Isolated layer times are diagnostic and are not frame rates.
+        IEnumerator RenderStudy(){
+            if(duel!=null||armory||verifying)yield break;
+            var was=(player,cpu,grade,Application.runInBackground,fx.muted,clock,fighterClock);
+            verifying=true;
+#if UNITY_EDITOR
+            reviewing=true;
+#endif
+            var pixel=new Texture2D(1,1,TextureFormat.RGBA32,false);
+            var archive=new List<(Renderer,bool)>();
+            var names=new Dictionary<string,long>();
+            var shape=RenderTexture.GetTemporary(1920,1080,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
+            var thin=RenderTexture.GetTemporary(1920,1080,24,RenderTextureFormat.ARGB32);
+            var flat=RenderTexture.GetTemporary(1920,1080,0,RenderTextureFormat.ARGB32);
+            var old=eye.targetTexture;var prevActive=RenderTexture.active;
+            var ms=QualitySettings.antiAliasing;var lights=QualitySettings.pixelLightCount;
+            var cascades=QualitySettings.shadowCascades;
+            void Hide(string keep){
+                foreach(var item in archive){
+                    bool on=keep=="all"||(keep!=""&&item.Item1.sharedMaterial.shader.name.IndexOf(keep,StringComparison.OrdinalIgnoreCase)>=0);
+                    item.Item1.forceRenderingOff=item.Item2||!on;
+                }
+            }
+            void Drain(){
+                var prev=RenderTexture.active;
+                Graphics.Blit(eye.targetTexture,flat);
+                RenderTexture.active=flat;
+                pixel.ReadPixels(new Rect(0,0,1,1),0,0,false);
+                RenderTexture.active=prev;
+            }
+            void Probe(string label){
+                eye.Render();Drain();
+                var sw=Stopwatch.StartNew();
+                for(int i=0;i<8;i++){eye.Render();Graphics.Blit(eye.targetTexture,flat);}
+                Drain();sw.Stop();
+                Debug.Log($"STAGE_GPU {label} {sw.Elapsed.TotalMilliseconds/8:F2}ms");
+            }
+            try{
+                Application.runInBackground=true;fx.muted=true;
+                player=book.slots[12];cpu=book.slots[16];grade=0;Choose();ApplyQuality();
+                StartMatch(false);intro=0;eye.enabled=false;
+                for(int i=0;i<180;i++){
+                    Present(Tick);yield return null;
+                    if(i>5&&left.FullMaps&&right.FullMaps)break;
+                }
+                for(int frame=0;frame<96;frame++){
+                    input=new InputFrame{right=duel.right.x-duel.left.x>1.31f,a=frame==25,d=frame==61,s=frame==94};
+                    TickDuel();accumulator=Tick;clock+=Tick;LightRig();Present(Tick);
+                    if(frame%10==0)yield return null;
+                }
+                eye.targetTexture=shape;eye.aspect=16f/9;
+                foreach(var actor in new[]{left,right})foreach(var r in actor.root.GetComponentsInChildren<Renderer>()){
+                    if(!r.enabled||!r.sharedMaterial||r.forceRenderingOff)continue;
+                    var name=r.sharedMaterial.shader.name;
+                    var mf=r.GetComponent<MeshFilter>();
+                    names.TryGetValue(name,out long verts);
+                    names[name]=verts+(mf&&mf.sharedMesh?mf.sharedMesh.vertexCount:0);
+                    archive.Add((r,false));
+                }
+                Debug.Log("STAGE_GPU geometry "+string.Join(" ",names));
+                Probe("full");yield return null;
+                foreach(var actor in new[]{left,right}){
+                    actor.root.gameObject.SetActive(false);
+                    Probe(actor==left?"right only":"left only");
+                    actor.root.gameObject.SetActive(true);yield return null;
+                }
+                Hide("");Probe("background");yield return null;
+                Hide("all");QualitySettings.shadowCascades=0;Probe("single shadow");yield return null;
+                lamps[0].shadows=LightShadows.None;Probe("unshadowed");yield return null;
+                QualitySettings.pixelLightCount=1;Probe("one light");yield return null;
+                eye.targetTexture=thin;eye.allowMSAA=false;Probe("no AA");yield return null;
+                eye.targetTexture=shape;eye.allowMSAA=true;QualitySettings.pixelLightCount=lights;
+                foreach(var name in names.Keys){Hide(name);Probe(name);yield return null;}
+            }finally{
+                Hide("all");eye.targetTexture=old;eye.enabled=true;eye.ResetAspect();
+                RenderTexture.active=prevActive;
+                RenderTexture.ReleaseTemporary(shape);RenderTexture.ReleaseTemporary(thin);
+                RenderTexture.ReleaseTemporary(flat);Destroy(pixel);
+                (player,cpu,grade,Application.runInBackground,fx.muted,clock,fighterClock)=was;
+                QualitySettings.shadowCascades=cascades;
+                QualitySettings.pixelLightCount=lights;QualitySettings.antiAliasing=ms;
+#if UNITY_EDITOR
+                Choose();ApplyQuality();verifying=reviewing=false;Present(0);
+#else
+                // Process the quit request even in a hidden diagnostic player.
+                Application.runInBackground=true;
+                Application.Quit(0);
+#endif
+                Debug.Log("STAGE_GPU end");
+            }
+        }
+    }
+}
+#endif

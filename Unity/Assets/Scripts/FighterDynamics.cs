@@ -423,12 +423,14 @@ namespace Gladiators
         void ApplyBody(){
             if(!dynamicPose)return;
             AlignSleeves();
+            var hip0=engaged?Pelvis(0):Vector3.zero;
+            var hip1=engaged?Pelvis(1):Vector3.zero;
             for(int i=0;i<points.Length;i++){
                 Vector2 w=influence[i];
                 var limb=articulation[i];
-                var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w):Vector3.zero;
+                var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w,rest[i].x<0?hip0:hip1):Vector3.zero;
                 if(engaged&&sharedSupport!=null&&sharedSupport[i]>0){
-                    var other=LegOffset(rest[i].x<0?1:0,rest[i].y,limb.z,limb.w);
+                    var other=LegOffset(rest[i].x<0?1:0,rest[i].y,limb.z,limb.w,rest[i].x<0?hip1:hip0);
                     lower=Vector3.LerpUnclamped(lower,other,sharedSupport[i]);
                 }
                 if(engaged&&rest[i].y<.91f){

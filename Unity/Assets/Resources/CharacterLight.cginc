@@ -33,17 +33,20 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
     if(_Fighter==7||_Fighter==11||_Fighter==13||_Fighter==17||_Fighter==18||_Fighter==19){
         float hair=hairRegion(face,dye,metal,skin);
         float detail=1-smoothstep(.00058,.0036,frame.pixel);
-        if(hair*detail>.001){
+        [branch] if(hair*detail>.001){
             float3 p=face*.001;
             float knot=smoothstep(.092,.147,p.y);
             float part=p.x-.015+.009*sin(p.y*22+_Fighter);
             float strand=part*(1.0+.76*smoothstep(.035,.16,p.y))+.12*p.z;
             float ribbon=lerp(strand,p.y+.42*p.z+3*p.x*p.x,knot);
             float breakup=grain3(float3(192*ribbon,32*p.y,29*p.z))-.5;
-            float fibre=grain3(float3(516*ribbon,16*p.y+breakup,43*p.z))-.5;
-            float wave=(.37*sin(ribbon*1250+5*breakup)+1.19*fibre+.54*breakup)*detail;
-            if(_Fighter==7||_Fighter==11||_Fighter==19)
+            float wave;
+            [branch] if(_Fighter==7||_Fighter==11||_Fighter==19)
                 wave=detail*(1.9*(grain3(p*396)-.5)+.91*(grain3(p*141)-.5));
+            else {
+                float fibre=grain3(float3(516*ribbon,16*p.y+breakup,43*p.z))-.5;
+                wave=(.37*sin(ribbon*1250+5*breakup)+1.19*fibre+.54*breakup)*detail;
+            }
             float3 tangent=normalize(float3(-part*3,1,-.42)+knot*float3(1,-.76,.5));
             float3 along=rotate10(frame,tangent);
             float pDot=dot(along,normalize(key+view10));
@@ -54,7 +57,7 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
             rough=lerp(rough,.65+.13*breakup+.13*wave,hair*detail);
         }
     }
-    if(_Fighter==3){
+    [branch] if(_Fighter==3 && local.z>.157 && local.y>1.32 && local.y<1.538 && abs(local.x)<.084){
         // The crest of the braid lies under several layers of swept hair.
         // Shade the undercoat in rest space, leaving the lips and collar clear.
         float lock=smoothstep(.157,.195,local.z)*smoothstep(1.32,1.416,local.y)
@@ -70,10 +73,11 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
     float3 slope=.0017*(du*frame.ux+dv*frame.uy);
     slope*=rsqrt(max(1,3.8*dot(slope,slope)));
     n=normalize(n-.73*strength*slope*span);
-    if(span<.002)return shadow;
+    if(span<.002 || (skin==0 && metal==0 && cloth==0))return shadow;
     float grain=grain3(local*float3(386,394,301)+_Fighter*1.41)-.5;
     float mottled=grain3(local*float3(51,31,47)+_Fighter*.62)-.5;
-    float threads=grain3(local*float3(65,354,137)+.055*grain)-.5;
+    float threads=0;
+    [branch] if(metal!=0 || cloth!=0)threads=grain3(local*float3(65,354,137)+.055*grain)-.5;
     // Separate broad oxidation from brushed ridges and darkened seams.
     float temper=metal*span;
     float oxide=smoothstep(.09,.40,mottled)*(.25+.75*valley);
@@ -85,6 +89,7 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
     // Broken-up pigmentation at a larger scale than pores. Avoid applying a
     // painted stripe to a helmet or the eyes through the anatomical mask.
     float dermis=span*skin*(1-eye);
+    if(dermis==0)return shadow;
     float capillary=grain3(local*119+_Fighter*.167)-.5;
     dye*=1+dermis*(float3(.15,.32,.35)*mottled+float3(.095,-.05,-.13)*capillary+.11*grain);
     float x=abs(face.x),y=face.y,q=x-32;
@@ -122,9 +127,11 @@ float3 finish13(float3 color,float3 n,float3 light,float3 face,float3 dye,float 
     // second, glossy scalp under them.
     if(_Fighter==7||_Fighter==11||_Fighter==13||_Fighter==17||_Fighter==18||_Fighter==19){
         float hair=hairRegion(face,dye,metal,skin);
-        float curl=grain3(face*float3(.37,.31,.28))-.5;
-        float group=grain3(face*float3(.129,.034,.076))-.5;
-        color*=lerp(1,.42+.31*curl+.27*group,hair);
+        [branch] if(hair!=0){
+            float curl=grain3(face*float3(.37,.31,.28))-.5;
+            float group=grain3(face*float3(.129,.034,.076))-.5;
+            color*=lerp(1,.42+.31*curl+.27*group,hair);
+        }
     }
     return max(.0001,color);
 }

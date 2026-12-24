@@ -20,12 +20,19 @@ for(const [i,[,kind,dye,height,repeats,id,name]] of hems.entries()){
 assert.equal(new Set(hems.map(h=>h.slice(1,5).join('-'))).size,hems.length);
 assert.equal(new Set(hems.map(h=>h[1])).size,12);
 const atlas='CinemaHDRP/Assets/Resources/PrincipalAtlas.shader';
-const arcade='Armaments AthleteSkin BootLeather Dermis Fibres FieldPortrait Forge Hoplite Lamellar Mantle Pigment Sculpt Wardrobe'.split(' ');
+const arcade='Armaments AthleteSkin BootLeather Dermis Fibres FieldPortrait Forge Hoplite Lamellar Mantle Menpo Pigment Sculpt Wardrobe'.split(' ');
 const scenery='ArenaPlate CinemaScenery FilmLens FilmStage Guardian Sparks WetFloor'.split(' ');
 let passes=0;
 for(const file of [...arcade.concat(scenery).map(x=>assets+x+'.shader'),atlas]){
     const programs=[...read(file).matchAll(/CGPROGRAM([\s\S]*?)ENDCG/g)];
-    assert.equal(programs.length,file===atlas?2:1,file);
+    const sculpt=file===assets+'Sculpt.shader';
+    assert.equal(programs.length,file===atlas||sculpt?2:1,file);
+    if(sculpt){
+        assert.match(programs[0][1],/#pragma fragment coverage/);
+        assert.match(programs[1][1],/#pragma fragment shadeVisible/);
+        for(const [,pass] of programs)assert.match(pass,/#pragma domain evaluateSurface/);
+        assert.match(read(file),/ZWrite Off ZTest Equal/);
+    }
     for(const [,body] of programs){
         assert.match(body,/^\s*#pragma\s+editor_sync_compilation\b/m,file);
         passes++;

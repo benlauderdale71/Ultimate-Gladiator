@@ -1054,6 +1054,8 @@ namespace Gladiators {
                 if(armed&&!lead)closing*=1-v.gear.OpenGrip;
                 if(bare&&v.lostWeapon)closing=v.currentMove!=null&&!v.currentMove.lower?
                     Ramp(.015f,.28f,v.lastPhase)*Ramp(.96f,.61f,v.lastPhase):.16f;
+                if(bare&&v.currentMove?.impact==ImpactKind.Disarm)
+                    closing=.08f+.71f*Ramp(lead?.7f:.8f,1.04f,v.moveTime)*Ramp(1.5f,1.17f,v.moveTime);
                 closure[side]=!warm||dt>.28f?closing:Mathf.Lerp(closure[side],closing,1-Mathf.Exp(-dt*36));
                 for(int finger=hand+1;finger+2<fingerEnd[side];finger+=3){
                     var parent=transform[hand];

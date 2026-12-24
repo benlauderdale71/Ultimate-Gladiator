@@ -30,7 +30,7 @@ namespace Gladiators
         }
         static void Tools(bool show){
             if(show&& !ctx.paused){
-                Chip(22,17,166,"O    "+levels[ctx.grade],KeyCode.O);
+                Chip(22,17,166,"O    "+(ctx.FullDisplay?"NATIVE":levels[ctx.grade]),KeyCode.O);
                 Chip(196,17,134,"H    "+blood[ctx.gore],KeyCode.H);
                 Chip(338,17,154,ctx.Muted?"M    MUTED":"M    SOUND",KeyCode.M);
                 Chip(width-490,17,162,ctx.illustrated?"G    ARTWORK":"G    3D",KeyCode.G);
@@ -40,7 +40,7 @@ namespace Gladiators
             if(ctx.stats){
                 float y=show?61:176;
                 Paint(18,y,356,56,Black);
-                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     "+levels[ctx.grade],24,y,344,28,16,Gold);
+                Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     "+(ctx.FullDisplay?"NATIVE":levels[ctx.grade]),24,y,344,28,16,Gold);
                 Type(ctx.Textures+"    /    "+(ctx.capture?"Capture blend":"Authored")+"    /    F12   4K",24,y+26,344,25,15,Sand);
             }
         }

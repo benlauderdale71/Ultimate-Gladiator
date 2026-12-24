@@ -44,7 +44,7 @@ float3 lidTransmission(float2 p,float2 gaze,float top,float pixel,float visible)
 void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float blink,
                   inout float3 albedo,inout float3 n,inout float rough){
     float w=tissue*(1-smoothstep(.0037,.0105,f.pixel));
-    if(w<.006)return;
+    [branch] if(w<.006)return;
     float side=mm.x<0?-1:1;
     float x=abs(mm.x),y=mm.y;
     float tighten=saturate(.82*effort+.18*blink);
@@ -215,7 +215,7 @@ void cornea(float2 p,float2 st,float2 ds,float2 dt,float2 dxMM,float2 dyMM,
 
 void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
                 float skin,float exertion,inout float3 color,inout float3 n,inout float roughness){
-    if(skin<.002)return;
+    [branch] if(skin<.002)return;
     float nearDetail=1-smoothstep(.0011,.005,frame.pixel);
     float x=abs(faceMM.x),y=faceMM.y;
     float orbit=falloff2(float2((x-32)*.061,(y+10)*.165));
@@ -225,15 +225,16 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     float redness=cheek*.44+bridge*.17+orbit*.21;
     color*=1+flesh*(redness*float3(.088,-.082,-.067)-orbit*float3(.075,.098,.079));
     roughness+=flesh*(.049*orbit-.064*bridge-.041*forehead);
-    if(nearDetail<.002)return;
+    [branch] if(nearDetail<.002)return;
     // Complexion mottling and fine stipple have different cell sizes.
     // Average the unresolved band toward zero independently so broad
     // colour variation survives after the fine pore-sized noise retires.
     float footprint=length(frame.dx)+length(frame.dy);
     float blotchKeep=1-smoothstep(.5,1.35,footprint*143);
     float stippleKeep=1-smoothstep(.5,1.35,footprint*351);
-    float blotch=(grain3(local*143+seed*39)-.5)*blotchKeep;
-    float stipple=(grain3(local*351+seed*61)-.5)*stippleKeep;
+    float blotch=0,stipple=0;
+    [branch] if(blotchKeep>0)blotch=(grain3(local*143+seed*39)-.5)*blotchKeep;
+    [branch] if(stippleKeep>0)stipple=(grain3(local*351+seed*61)-.5)*stippleKeep;
     float strength=nearDetail*skin;
     color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083);
     roughness+=strength*(.092*stipple+.065*blotch);
@@ -256,7 +257,7 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
 void garmentDetail(Frame10 frame,float3 local,float3 dxView,float3 dyView,
                    float cloth,float metal,float sheltered,inout float3 color,inout float roughness,inout float3 n){
     float lod=1-smoothstep(.002,.009,frame.pixel);
-    if(lod<.002||cloth+metal<.03)return;
+    [branch] if(lod<.002||cloth+metal<.03)return;
     // Compare projected and rest-space areas to pick out folds under load.
     float area=length(cross(dxView,dyView))/max(1e-10,length(cross(frame.dx,frame.dy)));
     float gathered=saturate((1-area)*2.2);

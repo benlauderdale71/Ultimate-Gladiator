@@ -270,6 +270,40 @@ namespace Gladiators {
                 internal int id;
                 internal float amount,decision,hang;
             }
+            // Separate leg volumes follow the articulated knees. The front
+            // and back panels can open at their actual vents without either
+            // panel collapsing through the upper trouser leg.
+            struct TrouserLeg {
+                internal Vector3 top,axis;
+                internal float inverseLength;
+                internal void Fit(Vector3 hip,Vector3 knee){
+                    top=hip;axis=knee-hip;
+                    inverseLength=1/Mathf.Max(.001f,axis.sqrMagnitude);
+                }
+                internal void Separate(ref Vector3 point,float ease,float travel){
+                    var d=point-top;
+                    float along=Mathf.Clamp01(Vector3.Dot(d,axis)*inverseLength);
+                    var radial=d-axis*along;
+                    // The gathered trouser is widest under the waist. The
+                    // narrowing annulus follows the seated thigh to the knee.
+                    float radius=.126f-.019f*along;
+                    float sq=radial.sqrMagnitude;
+                    if(sq>=radius*radius||sq<.000001f)return;
+                    float length=Mathf.Sqrt(sq);
+                    point+=radial*(ease*Mathf.Min(travel,radius-length)/length);
+                }
+            }
+            TrouserLeg rightThigh,leftThigh;
+            void ClearTrousers(float travel){
+                foreach(var v in robe){
+                    int i=v.id;
+                    float ease=Ramp(.99f,.88f,source[i].y);
+                    // Points along the middle can lie over either thigh.
+                    // A split corner belongs only to its own side.
+                    if(source[i].x<.069f)rightThigh.Separate(ref world[i],ease,travel);
+                    if(source[i].x>-.069f)leftThigh.Separate(ref world[i],ease,travel);
+                }
+            }
             SkirtPoint[] robe,leggings;
             void MapWideSleeves(int[] triangles){
                 if(identity!=49)return;
@@ -300,7 +334,13 @@ namespace Gladiators {
                     if(source[i].y>.316f&&source[i].y<.378f)spans[Find(i)]|=4;
                 }
                 underRobe=new bool[source.Length];
-                for(int i=0;i<source.Length;i++)underRobe[i]=(spans[Find(i)]&4)!=0;
+                for(int i=0;i<source.Length;i++){
+                    underRobe[i]=(spans[Find(i)]&4)!=0;
+                    // Only the outer apron belongs on the belt suspensions.
+                    // A second application on the lining produces a sideways
+                    // kick through the robe every time a foot changes support.
+                    if(underRobe[i])hems[i]=0;
+                }
                 wideSleeves=new Cuff[2][];
                 // The monk's front and back apron bridge BOTH thighs in the
                 // scan. They are open at the sides, unlike the trouser legs.
@@ -309,16 +349,20 @@ namespace Gladiators {
                 var hem=new List<SkirtPoint>();var pants=new List<SkirtPoint>();
                 foreach(int i in folds){
                     var p=source[i];
+                    if(underRobe[i]){
+                        if(p.y>.24f){
+                            int j=leg[p.x<0?0:1];
+                            pants.Add(new SkirtPoint{id=i,amount=Ramp(.744f,.628f,p.y)*Ramp(.256f,.393f,p.y),
+                                hang=Ramp(.639f,.871f,p.y),decision=Ramp(bind[j+1].y+.095f,bind[j+1].y-.091f,p.y)});
+                        }
+                        continue;
+                    }
                     float release=Ramp(.948f,.748f,p.y);
-                    if(release<.001f)continue;
+                    if(p.y>.994f)continue;
                     bool sash=p.z<-.115f&&p.y>.644f&&Mathf.Abs(p.x)<.086f;
                     if(spans[Find(i)]==3||sash){
                         hem.Add(new SkirtPoint{id=i,amount=release,decision=Ramp(.044f,.006f,p.z),
                             hang=Ramp(.03f,.46f,bind[hips].y-p.y)});
-                    }else if(underRobe[i]&&p.y>.24f&&p.y<.745f){
-                        int j=leg[p.x<0?0:1];
-                        pants.Add(new SkirtPoint{id=i,amount=Ramp(.744f,.628f,p.y)*Ramp(.256f,.393f,p.y),
-                            decision=Ramp(bind[j+1].y+.095f,bind[j+1].y-.091f,p.y)});
                     }
                 }
                 robe=hem.ToArray();leggings=pants.ToArray();
@@ -350,6 +394,11 @@ namespace Gladiators {
                     return Mathf.Clamp(Mathf.Atan2(-thigh.z,-thigh.y)*Mathf.Rad2Deg,-87,126);
                 }
                 float a=Angle(0),b=Angle(1);
+                void FitThigh(ref TrouserLeg volume,int joint){
+                    var m=transform[joint];
+                    volume.Fit(m.MultiplyPoint3x4(bind[joint]),m.MultiplyPoint3x4(bind[joint+1]));
+                }
+                FitThigh(ref rightThigh,leg[0]);FitThigh(ref leftThigh,leg[1]);
                 float lead=Mathf.Max(0,Mathf.Max(a,b)),trail=Mathf.Min(0,Mathf.Min(a,b));
                 float turn=Ramp(8,56,lead-trail);
                 float follow=falling?1:.79f+.17f*turn;
@@ -400,7 +449,12 @@ namespace Gladiators {
                         release=Mathf.Lerp(release,Ramp(.954f,.835f,p.y),lift);
                         air*=1-.74f*lift;
                     }
-                    world[v.id]=Vector3.Lerp(world[v.id],fitted+air,release);
+                    // The waist of the robe and the trouser waistband share
+                    // a frame. Remove the donor's opposing thigh rotations
+                    // at the seam before freeing the front and back panels.
+                    float waist=Ramp(.745f,.885f,p.y)*Ramp(.994f,.926f,p.y);
+                    var belt=Vector3.Lerp(world[v.id],pelvis.MultiplyPoint3x4(p),waist);
+                    world[v.id]=Vector3.Lerp(belt,fitted+air,release);
                     direction[v.id]=PoseNormal(Vector3.Lerp(direction[v.id],rotation*normal[v.id],release),direction[v.id]);
                 }
                 foreach(var v in leggings){
@@ -413,6 +467,12 @@ namespace Gladiators {
                     var wanted=(p-bind[j+1]).magnitude;
                     fit+=radial.normalized*Mathf.Clamp(wanted-radial.magnitude,0,.018f);
                     world[i]=Vector3.Lerp(world[i],fit,v.amount*(.55f+.31f*turn));
+                    if(v.hang>0){
+                        // Gather the material into the waistband. The open
+                        // leg below the vent retains its full scanned shape.
+                        var tucked=hip+Vector3.Scale(p-hip,new Vector3(.90f,1,.88f));
+                        world[i]=Vector3.Lerp(world[i],pelvis.MultiplyPoint3x4(tucked),v.hang);
+                    }
                 }
             }
             void DrapeSleeves(){
@@ -449,10 +509,21 @@ namespace Gladiators {
                     }
                     var upper=SleeveFrame(top,elbow-shoulder);
                     var lower=SleeveFrame(top+1,hand-elbow);
+                    var shoulderFrame=torso.rotation;
+                    var shift=elbow-shoulder-upper*(bind[top+1]-bind[top]);
                     foreach(var cut in wideSleeves[side]){
                         int i=cut.id;
                         var frame=Quaternion.Slerp(upper,lower,cut.mix);
-                        var point=elbow+frame*(source[i]-bind[top+1])+trailing[side+1]*sleeves[i];
+                        var point=elbow+frame*(source[i]-bind[top+1]);
+                        if(cut.mix==0){
+                            // The swivel used to displace the entire shoulder
+                            // with the elbow. Anchor the cap and carry the
+                            // elbow's offset gradually down the upper sleeve.
+                            float x=Mathf.Abs(source[i].x);
+                            frame=Quaternion.Slerp(shoulderFrame,upper,Ramp(.147f,.303f,x));
+                            point=shoulder+frame*(source[i]-bind[top])+shift*Ramp(.20f,.34f,x);
+                        }
+                        point+=trailing[side+1]*sleeves[i];
                         var local=inverse.MultiplyPoint3x4(point);
                         var radial=new Vector3(local.x,0,local.z-.006f);
                         float r=radial.magnitude;
@@ -776,6 +847,7 @@ namespace Gladiators {
                 Tauten(longLinks,false,.72f,.026f);
                 Tauten(longLinks,true,.72f,.026f);
                 for(int pass=0;pass<budget;pass++){
+                    if(robe!=null&&(pass==0||pass==3||pass==6))ClearTrousers(.016f);
                     float strength=1.16f*Mathf.Min(1,budget-pass);
                     bool reverse=(pass&1)!=0;
                     if(pass==2||pass==3||pass==6)Tauten(longLinks,reverse,.92f,.022f);
@@ -918,6 +990,7 @@ namespace Gladiators {
             void SettleFolds(Matrix4x4 pelvis){
                 if(robe!=null)HangRobe(pelvis);
                 SwingPanels();
+                if(robe!=null)ClearTrousers(.039f);
                 if(wideSleeves!=null)DrapeSleeves();
                 // Soft strain limits act only on compressed or stretched strips. A
                 // weak bending constraint rounds collapsed folds instead of ironing

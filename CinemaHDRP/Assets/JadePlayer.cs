@@ -197,7 +197,7 @@ namespace Gladiators
             viking.Apply();samurai.Apply();
             if(actors.Match.finished){
                 after+=ticks/60f;
-                if(++finishFrames==94 && actors.PilotPair)Debug.Log("Jade contact "+actors.ContactSummary());
+                if(++finishFrames==188 && actors.PilotPair)Debug.Log("Jade contact "+actors.ContactSummary());
                 if(finishFrames==1)Debug.Log($"Jade: winner {actors.Match.winner}, {time:F2}s, {CurrentExchange} exchanges, seed {seed}. Traces {actors.traces}, max overlap {actors.deepest*1000:F1} mm at tick {actors.deepestSample}, shield crossings {actors.crossings}");
             }
             Ground();SyncProjectiles();Frame(ticks/60f);

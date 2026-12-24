@@ -65,18 +65,13 @@ namespace Gladiators {
                     throw new System.InvalidOperationException("UHD camera target unavailable");
                 resolve=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
                 image=new Texture2D(width,height,TextureFormat.RGB24,false);
-                Debug.Log($"UHD_START {folder} {a}/{b} seed={seed} frames={frames} 3840x2160 30fps");
+                Debug.Log($"UHD_START {folder} {a}/{b} seed={seed} frames={frames} 3840x2160 60fps");
                 for(int i=0;i<frames;i++){
-                    int span=0;
-                    for(int step=0;step<2;step++){
-                        TickDuel();span++;
-                        // A strike that lands on tick one needs both dressed
-                        // poses adjudicated before tick two advances the duel.
-                        if(step==0&&!duel.PendingFilmHit)continue;
-                        accumulator=Tick*.999f;
-                        clock+=Tick*span;
-                        Present(Tick*span);span=0;
-                    }
+                    // Render and adjudicate every 60 Hz combat tick once.
+                    TickDuel();
+                    accumulator=Tick;
+                    clock+=Tick;
+                    Present(Tick);
                     var active=RenderTexture.active;
                     try{
                         eye.aspect=(float)width/height;
@@ -87,7 +82,7 @@ namespace Gladiators {
                     }finally{RenderTexture.active=active;}
                     File.WriteAllBytes(Path.Combine(folder,i.ToString("D4")+".jpg"),image.EncodeToJPG(94));
                     count++;
-                    if(count%30==0)Debug.Log($"UHD_FRAME {folder} {count}/{frames}");
+                    if(count%60==0)Debug.Log($"UHD_FRAME {folder} {count}/{frames}");
                     if(count%3==0)yield return null;
                 }
             }finally{

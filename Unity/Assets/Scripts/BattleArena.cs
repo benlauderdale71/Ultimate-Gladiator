@@ -209,7 +209,7 @@ namespace Gladiators
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
         }
-        
+
         internal MatchTrials watched;
         internal void WatchMatch(){
             watched=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
@@ -326,6 +326,9 @@ namespace Gladiators
             float poseDt=hitStop?0:dt;
             fighterClock+=poseDt;
             left.waitForPair=right.waitForPair=inFilm;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR
+            if(timing)startSample=Now();
+#endif
             if(inFilm)PlanPair(poseDt);
             Show(left,shadowL,1,menu?null:duel.left,armory?0:-offset,poseDt);
             if(!armory){
@@ -355,8 +358,14 @@ namespace Gladiators
                 left.FinalGuard(right);right.FinalGuard(left);
                 left.SkinFrame(overlapFighters);
                 try{right.SkinFrame(false);}finally{left.FinishPose();}
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR
+                if(timing){long t=Now();modelTime+=t-startSample;startSample=t;}
+#endif
                 ResolvePair();StagePair(dt);fx.filmAxis=axisAngle;
             }
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR
+            if(timing){if(inFilm)contactTime+=Now()-startSample;else modelTime+=Now()-startSample;}
+#endif
             eye.orthographicSize=halfH;
             eye.transform.position=new Vector3(x,y,-7);
             // The floor line and scenery share one permanent arena coordinate system.

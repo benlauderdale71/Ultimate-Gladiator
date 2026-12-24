@@ -316,8 +316,13 @@ namespace Gladiators {
             float age=linkAge;
             insideWeight=Ramp(.26f*a.hit,a.hit-.43f,age)*Ramp(a.hit+Mathf.Min(8,(a.total-a.hit)*.63f),a.hit+1,age);
             if(insideWeight<=0)return;
-            var aim=opponent.Mark(a,filmOpponent.direction,filmOpponent.blocking&&opponent.shield,fighter.Rig);
-            insideMark=root.InverseTransformPoint(aim+opponentStep);
+            bool peel=a.technique?.impact==ImpactKind.Disarm;
+            // Keep the release line of a successful grip break for its short
+            // follow-through. An empty hand should not snap to the chest.
+            if(!peel||!a.connected||!filmOpponent.disarmed){
+                var aim=opponent.Mark(a,filmOpponent.direction,filmOpponent.blocking&&opponent.shield,fighter.Rig);
+                insideMark=root.InverseTransformPoint(aim+opponentStep);
+            }
             if(fighter.unarmed||lostWeapon||linked||a.technique?.lower==true)return;
             // A check or shield bash moves the free hand, never the hilt.
             // Respect the reach of the arm, especially on a missed lunge.
@@ -354,7 +359,13 @@ namespace Gladiators {
             var contact=insideMark-shoulder-Vector3.right*(grapple?.061f:.092f);
             bool hook=a.key=='s'&&fighter.moves[1]=="Hook"||a.key=='d'&&fighter.moves[2]=="Hook";
             float approach=Ramp(.29f*a.hit,a.hit,linkAge);
-            if(grapple){
+            if(a.technique?.impact==ImpactKind.Disarm){
+                float close=Ramp(.19f,lead?.75f:.97f,approach);
+                float release=Ramp(a.hit+1,a.hit+6,linkAge);
+                contact.z+=side*(.121f-.070f*close)+.048f*release;
+                contact.y+=side*.031f-.083f*release;
+                contact.x-=.074f*(1-close)+.106f*release;
+            }else if(grapple){
                 // Frame both shoulders, then pull the near arm in. Stagger
                 // the second hand so both forearms do not close at once.
                 float frame=Ramp(0,lead?.51f:.87f,approach);

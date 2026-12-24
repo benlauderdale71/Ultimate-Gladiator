@@ -55,6 +55,7 @@ namespace Gladiators {
                 if(take==7||since<.19f)return;
                 take=7;cutTime=elapsed;return;
             }
+            if(LooseWeaponCue>0)return;
             if(elapsed<cutAt)return;
             if(!release&&since>.18f&&elapsed<cutAt+.78f)return;
             bool close=gap<2.1f;
@@ -107,6 +108,12 @@ namespace Gladiators {
                 var winner=duel.winner>0?l:duel.winner<0?r:mid;
                 target=Vector3.Lerp(mid,winner,.28f)+Vector3.up*.81f;
                 yaw=18+slide*26;high=1.09f+slide*2.13f;dist=4.25f+slide*.61f;fov=37;
+            }
+            float release=LooseWeaponCue;
+            if(release>0){
+                target=Vector3.Lerp(target,mid+Vector3.up*.92f,.86f*release);
+                dist=Mathf.Lerp(dist,Mathf.Max(dist,4.14f),release);
+                fov=Mathf.Lerp(fov,Mathf.Max(fov,38),release);
             }
             float tan=Mathf.Tan(fov*Mathf.Deg2Rad*.5f);
             if(!shoulder){

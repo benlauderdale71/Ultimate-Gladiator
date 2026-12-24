@@ -68,7 +68,10 @@ namespace Gladiators
             if(tex.Length!=10*n||attr.Length!=15*n)throw new InvalidDataException("Hair guides");
             locks=new Vector3[7*n];directions=new Vector3[7*n];
             clumpIndex=new byte[n];
+            strandScatter=new Vector2[n];
             for(int i=0;i<n;i++){
+                float angle=anchors[i*11+8];
+                strandScatter[i]=new Vector2(Mathf.Sin(angle*15.34f),Mathf.Cos(angle*3.58f));
                 var p=rest[(int)anchors[i*11]/3]-eyePoint;
                 int col=Mathf.Clamp((int)((p.x+.114f)*52),0,11);
                 int row=Mathf.Clamp((int)((p.y+.25f)*16),0,5);
@@ -159,37 +162,58 @@ namespace Gladiators
                 if(escape>0)hairSpeed-=outward*escape;
             }
         }
+        bool solveHair;
+        // One fighter already solves concurrently with its opponent. Limit nested
+        // parallelism and always join a phase before its arrays are consumed.
+        readonly int meshWorkers=System.Environment.ProcessorCount>=12?4:System.Environment.ProcessorCount>=8?2:1;
+        Vector2[] strandScatter;
+        Matrix4x4 combHead;
+        float combWind;
+        int combWorkers;
+        System.Action<int> combTask;
+        // The mesh and material stay on the main thread. The deforming
+        // strands only consume solved vertex arrays and per-fighter springs.
         void Comb(int flash){
-            if(!hair||!hair.enabled)return;
-            strandMaterial.mainTexture=skin.mainTexture;
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
             FollowHead(head.MultiplyPoint3x4(eyePoint));
             AdvanceGroom(head);
+            combHead=head;
+            combWind=.039f*Mathf.Sin(time*3.72f+fighter.Rig)+.42f*Mathf.Clamp01(flash*.15f);
+            combWorkers=anchors.Length>=4096*11?meshWorkers:1;
+            if(combWorkers==1)CombRange(0);
+            else System.Threading.Tasks.Parallel.For(0,combWorkers,combTask??(combTask=CombRange));
+        }
+        void CombRange(int batch){
+            var head=combHead;
+            float wind=combWind;
             var side=head.MultiplyVector(Vector3.right);
             var vertical=head.MultiplyVector(Vector3.up);
             var down=head.MultiplyVector(new Vector3(0,-.94f,-.36f));
-            float wind=.039f*Mathf.Sin(time*3.72f+fighter.Rig)+.42f*Mathf.Clamp01(flash*.15f);
             var p=anchors;
             var follicle=FullSurface?surfacePoints:points;
             var roots=FullSurface?surfaceNormals:normals;
-            for(int i=0,j=0;i<p.Length;i+=11,j+=7){
+            int total=p.Length/11,first=batch*total/combWorkers,stop=(batch+1)*total/combWorkers;
+            for(int i=first*11,j=first*7;i<stop*11;i+=11,j+=7){
                 int a=(int)p[i]/3,b=(int)p[i+1]/3,c=(int)p[i+2]/3;
                 float s=p[i+3],t=p[i+4],h=p[i+5],len=p[i+6];
-                float wave=Mathf.Sin(p[i+8]+time*2.88f),bend=p[i+7]+.055f*wave+wind;
+                float wave=Mathf.Sin(p[i+8]+time*2.88f);
                 bool fur=p[i+10]>.5f;
                 var pos=follicle[a]*s+follicle[b]*t+follicle[c]*h;
                 // Barycentric normals shorten across curved follicles. Keep the
                 // authored lift and root seating in metric units.
                 var nn=PoseNormal(roots[a]*s+roots[b]*t+roots[c]*h,roots[a]);
-                var span=side*p[i+9];
-                // A long lock trails the moving head more than a short tuft.
-                bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);
-                var mid=pos+len*(.52f*down+nn*(fur?.38f:.21f)+side*(.42f*bend+.04f*wave));
-                locks[j]=pos-span-nn*.00041f;locks[j+1]=pos+span-nn*.00041f;
-                locks[j+2]=mid-.5f*span;locks[j+3]=mid+.5f*span;
-                locks[j+4]=pos+len*(down+nn*(fur?.32f:.16f)+side*bend);
-                if(p[i+10]<0){
+                Vector3 mid,span;
+                if(p[i+10]>=0){
+                    span=side*p[i+9];
+                    float bend=p[i+7]+.055f*wave+wind;
+                    // A long lock trails the moving head more than a short tuft.
+                    bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);
+                    mid=pos+len*(.52f*down+nn*(fur?.38f:.21f)+side*(.42f*bend+.04f*wave));
+                    locks[j]=pos-span-nn*.00041f;locks[j+1]=pos+span-nn*.00041f;
+                    locks[j+2]=mid-.5f*span;locks[j+3]=mid+.5f*span;
+                    locks[j+4]=pos+len*(down+nn*(fur?.32f:.16f)+side*bend);
+                }else{
                     bool brow=p[i+10]==-2;
                     bool longHair=p[i+10]==-3,curled=p[i+10]==-4;
                     bool cropped=p[i+10]==-6,swept=p[i+10]==-7;
@@ -239,8 +263,8 @@ namespace Gladiators
                 float loose=(fur?.16f:p[i+10]==-3?.93f:.54f)*Ramp(.011f,.096f,len);
                 var guide=tuft[clumpIndex[i/11]];
                 var trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
-                float scatter=Mathf.Sin(p[i+8]*15.34f);
-                trail+=side*(len*.052f*scatter)+nn*(len*.026f*Mathf.Cos(p[i+8]*3.58f));
+                var scatter=strandScatter[i/11];
+                trail+=side*(len*.052f*scatter.x)+nn*(len*.026f*scatter.y);
                 trail.y-=loose*len*.085f;
                 // Constrain the tip to its styled length. Project inward
                 // motion away from the surface to avoid burying a clump.
@@ -260,7 +284,12 @@ namespace Gladiators
                 directions[j+4]=directions[j+5]=(tip-mid).normalized;
                 directions[j+6]=(tip-quarter).normalized;
             }
-            strands.SetVertices(locks);strands.SetUVs(2,directions);
+        }
+        void UploadGroom(){
+            if(!solveHair)return;
+            if(strandMaterial.mainTexture!=skin.mainTexture)strandMaterial.mainTexture=skin.mainTexture;
+            strands.SetVertices(locks,0,locks.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+            strands.SetUVs(2,directions);
         }
         void ReleaseFibres(){
             if(strands)Object.Destroy(strands);

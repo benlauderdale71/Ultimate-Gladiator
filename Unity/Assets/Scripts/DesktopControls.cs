@@ -17,6 +17,10 @@ namespace Gladiators
         internal bool ComboPreview=>Previewing&&demoClip>=12;
         internal string SpeedLabel=>demoSpeed==1?"FULL":demoSpeed<.4f?"1/4":"SLOW";
         internal float fps;
+        // A full-detail camera can draw directly into the current window.
+        // Keep the selected shadow, shader and multisampling settings intact.
+        bool filmAtDisplay;
+        internal bool FullDisplay=>grade==3&&filmAtDisplay;
         internal string Textures=>illustrated?"Illustrated":Original?"Classic":high&&left.FullMaps?"Full maps":high?"Streaming / optimized":"Optimized";
         bool[] classic;
         // Negated source yaw angles convert the original camera convention to Unity.
@@ -46,11 +50,14 @@ namespace Gladiators
             fx.Tone(318+roster.fighters[player].Rig*11);
         }
         bool Press(KeyCode k)=>Input.GetKeyDown(k)||click==k;
-        float sampleTime;
+        float sampleTime,rateWindow;
+        int rateSamples;
         int samples,lowSamples,fastSamples;
         bool reduced;
         void AutoQuality(){
-            if(grade!=0||duel==null||paused||duel.finished||intro>0)return;
+            // Auto on a full-map desktop must keep the selected geometry,
+            // shadows, reflection pass and AA across long frames.
+            if(high||grade!=0||duel==null||paused||duel.finished||intro>0)return;
             sampleTime+=Time.unscaledDeltaTime;samples++;
             if(sampleTime<.75f)return;
             float measured=samples/sampleTime;
@@ -63,24 +70,33 @@ namespace Gladiators
             eye.allowMSAA=!reduced;
             QualitySettings.pixelLightCount=reduced?2:4;
         }
-        void ApplyQuality(){
+        void ApplyQuality(bool keepWindow=false){
 #if JADE_HDRP
             high=true; reduced=false;
             Shader.SetGlobalFloat("_DetailUHD",1);
 #else
             reduced=false;sampleTime=0;samples=lowSamples=fastSamples=0;
-            if(grade==3&&!OpenUhd()){Debug.LogWarning("UHD target unavailable. Using Ultra.");grade=1;}
-            if(grade!=3)CloseUhd();
+            if(grade==3&&!FullDisplay&&!OpenUhd()){Debug.LogWarning("UHD target unavailable. Using Ultra.");grade=1;}
+            if(grade!=3||FullDisplay)CloseUhd();
             high=grade==3||grade==1||grade==0&&SystemInfo.graphicsMemorySize>=3500;
             Shader.SetGlobalFloat("_DetailUHD",grade==3?1:grade==1?.78f:high?.53f:0);
             QualitySettings.anisotropicFiltering=high?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Enable;
             QualitySettings.shadowResolution=high?ShadowResolution.VeryHigh:ShadowResolution.Medium;
+            // Both fighters share a narrow lane. One full-resolution shadow
+            // map over the camera's entire visible set gives the lane more
+            // texels than a four-way atlas spanning the default 150 metres.
+            QualitySettings.shadowCascades=0;
+            QualitySettings.shadowDistance=grade==3?36:24;
             eye.allowMSAA=grade!=2;
             QualitySettings.antiAliasing=grade==1?8:grade==2?0:4;
-            QualitySettings.vSyncCount=1;
+            // Use the display cadence on normal and high-refresh panels.
+            // A display running below 59 Hz must not throttle input and poses.
+            double hz=Screen.currentResolution.refreshRateRatio.value;
+            QualitySettings.vSyncCount=hz>=59?1:0;
+            Application.targetFrameRate=hz>=59?-1:60;
             QualitySettings.pixelLightCount=grade==2?2:4;
 #if UNITY_STANDALONE && !UNITY_EDITOR
-            if(!verifying&&(grade!=0||Time.frameCount>1)){
+            if(!verifying&&!keepWindow&&!FullDisplay&&(grade!=0||Time.frameCount>1)){
                 // Let Ultra use a 4K display while retaining window and aspect limits.
                 int native=Mathf.Min(Display.main.systemWidth,Display.main.systemHeight*16/9);
                 int w=grade==2?1280:grade==3?Mathf.Min(native,3840):grade==1?Mathf.Clamp(native,2560,3840):Mathf.Clamp(native,1280,1920);
@@ -273,7 +289,7 @@ namespace Gladiators
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
             #if UNITY_STANDALONE && !UNITY_EDITOR
             if(duel!=null&&Press(KeyCode.F10)){
-                grade=inFilm?3:1;ApplyQuality();
+                filmAtDisplay=false;grade=inFilm?3:1;ApplyQuality();
                 Screen.SetResolution(3840,2160,FullScreenMode.FullScreenWindow);
             }
 #endif
@@ -283,8 +299,15 @@ namespace Gladiators
                 gore=(gore+2)%3;
                 if(gore==0){left.weaponBlood=right.weaponBlood=0;fx.ClearBlood();}
             }
-            if(Press(KeyCode.O)){grade=grade==1?3:grade==3?2:grade==2?0:1;ApplyQuality();}
-            if(Press(KeyCode.F12)){grade=grade==3?0:3;ApplyQuality();}
+            if(Press(KeyCode.O)){
+                filmAtDisplay=false;
+                grade=grade==1?3:grade==3?2:grade==2?0:1;ApplyQuality();
+            }
+            if(Press(KeyCode.F12)){
+                if(inFilm){filmAtDisplay=grade==3&&!filmAtDisplay;grade=3;}
+                else grade=grade==3?0:3;
+                ApplyQuality(inFilm);
+            }
             if(!inFilm&&Press(KeyCode.C)&&!paused)capture=!capture;
             if(!inFilm&&Press(KeyCode.G)){armory=false;illustrated=!illustrated;}
             if(duel==null||practice||paused){
@@ -361,7 +384,13 @@ namespace Gladiators
             if(verifying)return;
 #endif
             float dt=Mathf.Min(.1f,Time.deltaTime);
-            fps=Mathf.Lerp(fps,1/Mathf.Max(.001f,Time.unscaledDeltaTime),.08f);
+            rateWindow+=Time.unscaledDeltaTime;
+            rateSamples++;
+            if(rateWindow>=.5f){
+                // Count actual presentations per elapsed second, including
+                // long frames. Averaging reciprocal delta times overstates FPS.
+                fps=rateSamples/rateWindow;rateWindow=0;rateSamples=0;
+            }
             Controls(dt);click=KeyCode.None;
             if(history>=0||guideOpen)return;
             if(intro>0) {

@@ -138,7 +138,9 @@ namespace Gladiators {
                 float inhale=Mathf.Sin(v.time*(3.14f+v.effort*.94f)+identity*.874f);
                 foreach(var e in expression)
                     portrait[e.i]+=face.MultiplyVector(e.rest+e.strain*v.effort+e.breath*inhale);
-                mesh.SetVertices(portrait);mesh.SetNormals(shading);
+                // Bounds are fixed at binding and include all possible falls.
+                mesh.SetVertices(portrait,0,portrait.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+                mesh.SetNormals(shading);
             }
         }
     }

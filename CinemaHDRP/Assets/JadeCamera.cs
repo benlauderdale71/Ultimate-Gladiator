@@ -33,7 +33,7 @@ namespace Gladiators
             if(shot<0)next=0;
             else if(duel.finished && after>.82f)next=7;
             else if(!duel.finished && exchange>0 && lastExchange!=exchange &&
-                time-cutTime>1.72f && !impact){
+                time-cutTime>1.72f && !impact && actors.LooseWeaponCue==0){
                 next=coverage[(exchange-1)%coverage.Length];
                 if(next==shot)next=1+(next%6);
                 lastExchange=exchange;
@@ -59,6 +59,12 @@ namespace Gladiators
             }
             Vector3 mid=Vector3.Lerp(centre,(a+b)*.5f,.41f)+(high-low)*bias;
             mid.y=aim+(shot==2||shot==3||shot==6?Mathf.Clamp(((a.y+b.y)*.5f-1.63f)*.58f,-.29f,.18f):0);
+            // Widen just long enough to retain the loose weapon through
+            // touchdown. The move itself continues at the normal tick rate.
+            float release=actors.LooseWeaponCue;
+            mid.y=Mathf.Lerp(mid.y,.91f,release);
+            rad=Mathf.Lerp(rad,Mathf.Max(rad,4.19f),release);
+            fov=Mathf.Lerp(fov,Mathf.Max(fov,39),release);
             float span=1-Mathf.Exp(-dt*6.5f);
             float width=Mathf.Max(1.96f,gap+1.12f);
             float distance=Mathf.Max(rad,width/(2*1.77778f*Mathf.Tan(fov*.5f*Mathf.Deg2Rad)));

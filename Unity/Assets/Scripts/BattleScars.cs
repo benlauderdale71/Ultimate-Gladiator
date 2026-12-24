@@ -4,10 +4,11 @@ namespace Gladiators {
     public sealed partial class Equipment {
         internal Transform ReleaseProp(){
             var prop=SecondaryActive?spare:main;
-            if(!prop)return null;
+            if(!prop||!prop.gameObject.activeInHierarchy||dropped)return null;
             var fallen=Object.Instantiate(prop.gameObject,prop.position,prop.rotation);
             fallen.transform.localScale=prop.lossyScale;
             fallen.name="Lost "+prop.name;
+            dropped=true;
             prop.gameObject.SetActive(false);
             return fallen.transform;
         }
@@ -128,26 +129,58 @@ namespace Gladiators {
         }
         sealed class LooseArm {
             internal Transform prop;
-            readonly Vector3 start,land;
+            readonly Vector3 start,velocity,pivot,extent;
             readonly Quaternion from,to;
-            readonly float duration;
+            readonly float duration,spin,lift;
             float elapsed;
-            public LooseArm(Transform obj,int sign){
-                prop=obj;from=obj.rotation;start=obj.position;
-                duration=Mathf.Sqrt(Mathf.Max(.08f,start.y)/4.905f)+.13f;
-                to=Quaternion.Euler(0,sign*34,90);
-                obj.rotation=to;
-                float floor=obj.position.y;
-                foreach(var r in obj.GetComponentsInChildren<Renderer>())floor=Mathf.Min(floor,r.bounds.min.y);
-                obj.rotation=from;
-                land=new Vector3(start.x-sign*.53f,start.y-floor+.009f,start.z-.57f);
+            public LooseArm(Transform obj,Vector3 forward,CombatMove technique){
+                // Rotate about the actual dropped mesh, not its former hilt.
+                // Local X is the flat of a blade and Y follows a shaft.
+                prop=obj;from=obj.rotation;
+                var box=obj.GetComponent<MeshFilter>().sharedMesh.bounds;
+                var s=obj.lossyScale;
+                pivot=Vector3.Scale(box.center,s);
+                extent=Vector3.Scale(box.extents,new Vector3(Mathf.Abs(s.x),Mathf.Abs(s.y),Mathf.Abs(s.z)));
+                start=obj.position+from*pivot;
+                int side=technique.yaw<0?-1:1;
+                var outside=Vector3.Cross(forward,Vector3.up);
+                // Clear the fighters' feet. A lever sends the weapon further
+                // sideways than a two-handed peel.
+                float impulse=technique.weapon?1.66f:1.34f;
+                velocity=(outside*side+forward*.32f)*impulse;
+                lift=technique.weapon?1.19f:.62f;
+                float height=Mathf.Max(.01f,start.y-extent.x-.006f);
+                duration=(lift+Mathf.Sqrt(lift*lift+19.62f*height))/9.81f;
+                var axis=(forward+.39f*side*outside).normalized;
+                if(Vector3.Dot(axis,from*Vector3.up)<0)axis=-axis;
+                var normal=Vector3.Dot(from*Vector3.right,Vector3.up)<0?Vector3.down:Vector3.up;
+                to=Quaternion.LookRotation(Vector3.Cross(normal,axis),axis);
+                spin=(technique.weapon?52f:35f)*side;
             }
             public void Step(float dt){
-                elapsed+=dt;float t=Mathf.Clamp01(elapsed/duration);
-                prop.position=Vector3.Lerp(start,land,t)+Vector3.up*(4.905f*duration*duration*t*(1-t));
-                prop.rotation=Quaternion.Slerp(from,to,t)*Quaternion.Euler(360*t,0,0);
+                if(elapsed>=duration+.26f){
+                    elapsed=Mathf.Min(duration+.57f,elapsed+dt);return;
+                }
+                elapsed+=dt;
+                float flight=Mathf.Min(elapsed,duration);
+                float t=flight/duration;
+                float skid=Mathf.Clamp01((elapsed-duration)/.26f);
+                float drift=skid*(2-skid);
+                var orient=Quaternion.AngleAxis(spin*(4*t*(1-t)-.16f*drift),Vector3.up)*
+                    Quaternion.Slerp(from,to,t*(2-t));
+                var center=start+velocity*(flight+.069f*drift);
+                center.y+=flight*(lift-4.905f*flight)+.026f*Mathf.Sin(Mathf.PI*skid);
+                // Support of the turned mesh bounds prevents a tip from
+                // passing below the floor even on a dropped long spear.
+                var up=Quaternion.Inverse(orient)*Vector3.up;
+                float floor=Mathf.Abs(up.x)*extent.x+Mathf.Abs(up.y)*extent.y+Mathf.Abs(up.z)*extent.z;
+                center.y=Mathf.Max(center.y,floor+.006f);
+                prop.SetPositionAndRotation(center-orient*pivot,orient);
             }
+            internal float Cue=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.29f,elapsed))*
+                Mathf.SmoothStep(1,0,Mathf.InverseLerp(duration+.12f,duration+.57f,elapsed));
         }
+        internal float LooseWeaponCue=>lostArms.Count==0?0:lostArms[lostArms.Count-1].Cue;
         readonly List<Scar> scars=new List<Scar>();
         readonly List<LooseArm> lostArms=new List<LooseArm>();
         Material stainMat,cutMat;
@@ -163,8 +196,13 @@ namespace Gladiators {
         }
         void FilmDamage(FighterView target,Vector3 point,Duel.ContactReport hit){
             if(hit.disarmed){
+                string name=target.Gear.SecondaryActive?hit.target.fighter.distance.name:hit.target.fighter.prop;
                 var prop=target.Gear.ReleaseProp();
-                if(prop)lostArms.Add(new LooseArm(prop,hit.target.direction));
+                if(prop){
+                    var direction=Quaternion.Euler(0,axisAngle+pairFacing,0)*(Vector3.right*hit.source.direction);
+                    lostArms.Add(new LooseArm(prop,direction,hit.technique));
+                    Debug.Log($"FILM_DISARM tick={duel.FilmFrame} source={hit.source.fighter.title} move={hit.move} target={hit.target.fighter.title} weapon={name}");
+                }else Debug.LogWarning($"Disarm at tick {duel.FilmFrame} had no held prop");
             }
             if(!hit.wound||gore==0||hit.technique==null||scars.Count>=20)return;
             if(!stainMat)stainMat=BloodFinish(new Color(.58f,.023f,.016f),.52f);

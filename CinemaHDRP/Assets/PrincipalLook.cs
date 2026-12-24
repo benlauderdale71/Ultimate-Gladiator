@@ -167,6 +167,11 @@ namespace Gladiators
             }
             else if (name == "Gladiators/Lamellar")
                 Atlas(result, Texture2D.whiteTexture, 1, 1024);
+            else if (name == "Gladiators/Menpo")
+            {
+                result.SetTexture("_BaseColorMap",source.mainTexture);
+                result.SetTexture("_MaskMap",source.GetTexture("_MaskMap"));
+            }
             else if (clothing)
             {
                 var palette = Textile(mesh);

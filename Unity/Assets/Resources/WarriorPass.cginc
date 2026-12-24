@@ -5,6 +5,14 @@
       float _Impact,_Fighter,_OtherEye,_ArenaTime,_Blink,_Blood,_Integrity,_Effort;
       float _Preview,_StudioLight,_Venue,_ContactQuality;
       float4 _Eyes,_Complexion,_PortraitTile;
+      // Preserve the same material equations. Folding the rig index at
+      // compile time removes the unused garment and face branches on
+      // the two heaviest principal actors. Other rigs use the uniform.
+      #if defined(SCULPT_MENPO)
+        #define _Fighter 1.0
+      #elif defined(SCULPT_NORSE)
+        #define _Fighter 3.0
+      #endif
       #define armory _Preview
       #define studio _StudioLight
       #define environment (_Preview>.5?0.0:_Venue)

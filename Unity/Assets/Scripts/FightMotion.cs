@@ -754,7 +754,7 @@ namespace Gladiators
                     target=Vector3.Lerp(plant,foot,moveLoad);
                     toe=Vector3.Slerp(toe,toes,moveLoad);
                     guide=Vector3.Lerp(guide,(k-hip).normalized,moveLoad);
-                }
+                }else guide=toe=Quaternion.AngleAxis(SupportTurn(sign),Vector3.up)*toe;
                 leg.fit=Ramp(0,.37f,moveLoad);
             }else{
                 // Sole vertices sampled from the raw walk still carry the
@@ -821,9 +821,11 @@ namespace Gladiators
             torsoCorrection*(.34f*(1-travelling*standing))+
             Vector3.right*(side==0?-1:1)*(measured.support+.0013f*take.hip)-take.chest*.29f;
         Vector3 LegOffset(int side,float y,float hip,float bend){
-            var leg=support[side];
+            return LegOffset(side,y,hip,bend,Pelvis(side));
+        }
+        Vector3 LegOffset(int side,float y,float hip,float bend,Vector3 pivotOffset){
+            ref readonly var leg=ref support[side];
             float boot=1-hip-bend;
-            var pivotOffset=Pelvis(side);
             // The weights form a partition of unity even on a deep lunge.
             return leg.ankle*boot+pivotOffset*hip*(1-Ramp(.78f,1.17f,y))+leg.knee*bend;
         }

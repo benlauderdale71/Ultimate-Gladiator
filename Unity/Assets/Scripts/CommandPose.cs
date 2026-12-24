@@ -9,8 +9,13 @@ namespace Gladiators {
             currentMove=a?.technique;
             moveTime=currentMove==null?0:Mathf.Clamp(age<=a.hit?age/Mathf.Max(1,a.hit):
                 1+(age-a.hit)/Mathf.Max(1,a.total-a.hit),0,2);
-            moveLoad=Bell(moveTime,.035f,.76f,1.14f,1.94f);
+            moveLoad=currentMove?.lower==true?LegLoad(LegProgress(moveTime)):Bell(moveTime,.035f,.76f,1.14f,1.94f);
         }
+        // Partition one stroke between the planted foot, the bent chamber
+        // and the extended ankle. The same weights drive both rig families.
+        const float kneeLead=.66f;
+        static float LegProgress(float phase)=>Ramp(0,1,phase<=1?phase:(2-phase)/.98f);
+        static float LegLoad(float p)=>p*(1+kneeLead*(1-p));
         static float Bell(float x,float start,float peak,float hold,float end){
             return Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,peak,x))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(end,hold,x));
         }
@@ -63,14 +68,48 @@ namespace Gladiators {
                     start=.28f;contactY=-.72f;chamberY=-.64f;travel=.83f;turn=.37f;guideY=-.08f;break;
             }
             if(sweep){toeY=-.18f;guideY=-.11f;}
-            float open=Bell(moveTime,start,1,1.045f,end);
+            // A fast check may have only five ticks to arrive. Two nested
+            // ease-in curves left most of the travel to the last two ticks.
+            // Instead use a quadratic arc about the chamber. After the outer
+            // blend by LegLoad, the tip has weight p*(1-lag*(1-p)) and the
+            // chamber has (kneeLead+lag)*p*(1-p). Both end at the exact hit.
+            float speed=Mathf.Clamp(balance.cadence-.98f,-.20f,.20f);
+            float lag=Mathf.Clamp((moveTime<=1?start:end-1)*.80f+.024f*m.step+.23f*speed,.26f,.59f);
+            float remaining=1-LegProgress(moveTime);
+            float open=(1-lag*remaining)/(1+kneeLead*remaining);
             float z=m.side*.001f+sign*turn*(.71f-across);
             float y=contactY+.0038f*m.pitch;
             float x=m.legPath==LegPath.Knee?.26f:Mathf.Sqrt(Mathf.Max(.05f,travel*travel-y*y-z*z));
+            // The heel folds in as the knee returns, without retracing the
+            // leading edge of a round kick. Keep the lateral change out of
+            // the impact position and inside the measured two-link reach.
+            float folding=EasePhase(Mathf.InverseLerp(.83f,1.72f,moveTime));
+            float width=Mathf.Clamp(balance.width-.28f,-.06f,.15f);
             var chamber=new Vector3(.19f,chamberY,sign*.098f);
-            foot=hip+length*Vector3.Lerp(chamber,new Vector3(x,y,z),open);
-            knee=hip+length*new Vector3(.46f,guideY+.46f*Mathf.Max(y,0)*open,z*.68f);
-            toe=new Vector3(1,toeY,-sign*.13f+z).normalized;
+            var fold=new Vector3(.019f*m.step-.062f*folding,
+                (sweep?.032f:-.037f)*folding,
+                sign*(.39f*width+turn*(.09f-.29f*folding))+.0016f*m.side);
+            foot=hip+length*(Vector3.Lerp(chamber,new Vector3(x,y,z),open)+fold*(1-open));
+            knee=hip+length*new Vector3(.46f,guideY+.46f*Mathf.Max(y,0)*open,
+                z*.68f+sign*(1-open)*(.031f+width*.18f));
+            toe=new Vector3(1,toeY-.22f*(1-open)*folding,-sign*.13f+z).normalized;
+        }
+        // Open the supporting hip for a round strike. Turn the shoe on its
+        // existing anchor and guide the loaded knee along the same line. Both
+        // scanned bodies and field meshes use the same pivot in local degrees.
+        float SupportTurn(float sign){
+            float angle;
+            switch(currentMove.legPath){
+                case LegPath.HighRound:angle=29;break;
+                case LegPath.Crescent:angle=23;break;
+                case LegPath.LowRound:angle=15;break;
+                case LegPath.Reap:case LegPath.Hook:angle=10;break;
+                case LegPath.Pivot:case LegPath.Sweep:angle=17;break;
+                case LegPath.HeelPush:angle=8;break;
+                default:return 0;
+            }
+            float turn=moveTime<.82f?EasePhase(moveTime/.82f):EasePhase((1.86f-moveTime)/.69f);
+            return -sign*turn*angle*Mathf.Clamp(.78f+.007f*balance.blade,.8f,1.08f);
         }
         static bool ControlStroke(CombatMove m)=>m.impact==ImpactKind.Lock||m.impact==ImpactKind.Throw||m.impact==ImpactKind.Disarm;
         void PartnerAction(Combatant actor,ref Motion pose){
@@ -106,7 +145,17 @@ namespace Gladiators {
         sealed partial class FieldBody {
             partial void CommandLeg(FighterView owner,int side,Vector3 origin,float sign,ref Vector3 hinge,
                 ref Vector3 target,ref Quaternion facingFoot){
-                if(owner.currentMove.leg!=side+1)return;
+                if(owner.currentMove.leg!=side+1){
+                    if(!owner.currentMove.lower)return;
+                    float angle=owner.SupportTurn(sign);
+                    if(angle!=0){
+                        var swivel=Quaternion.AngleAxis(angle,Vector3.up);
+                        facingFoot=swivel*facingFoot;
+                        var center=(origin+target)*.5f;
+                        hinge=center+swivel*(hinge-center);
+                    }
+                    return;
+                }
                 float w=owner.moveLoad;
                 owner.StrikeLeg(origin,sign,legLength[side]+shinLength[side],out var k,out var a,out var toe);
                 hinge=Vector3.Lerp(hinge,k,w);target=Vector3.Lerp(target,a,w);
@@ -126,7 +175,15 @@ namespace Gladiators {
                 if(drive&&owner.filmOpponent!=null&&owner.insideWeight>0){
                     var contact=owner.insideMark-shoulder;
                     contact.x-=.042f;
-                    if(take){
+                    if(m.impact==ImpactKind.Disarm){
+                        // Hands converge on opposite sides of the handle.
+                        // The checking palm arrives ahead of the pulling hand.
+                        float close=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.37f,side==1?.82f:.98f,t));
+                        float roll=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.01f,1.27f,t));
+                        contact.x-=.028f+.063f*(1-close);
+                        contact.y+=sign*.032f-.082f*roll;
+                        contact.z+=sign*(.121f-.069f*close)+.052f*roll;
+                    }else if(take){
                         contact.z+=sign*.115f;
                         contact.y+=side==1?.062f:-.044f;
                     }

@@ -66,13 +66,16 @@ namespace Gladiators
                         if(Mathf.Abs(p.x-stemX)<.014f&&Mathf.Abs(z-stemZ)<.017f)
                             rest[i]+=.004f*normal[i]*Ramp(1.357f,1.375f,y)*Ramp(1.516f,1.49f,y);
                     }
-                    // Fade the Viking's beard through both the chin and the
-                    // neck. A hard cutoff here used to attach neighbouring
-                    // strands entirely to the head or entirely to the chest.
-                    if(id==3&&y<skull.y+.047f&&y>1.15f&&x<.187f){
-                        float braid=Ramp(1.165f,skull.y-.045f,y)*Ramp(.076f,.143f,z)*Ramp(.157f,.077f,x);
-                        float collar=Ramp(skull.y-.086f,skull.y+.027f,y)*Ramp(.183f,.127f,x);
-                        float w=Mathf.Max(braid,collar);
+                    // Feather the same three anatomical regions as the rigid
+                    // head binding below. The old single chest-to-chin ramp
+                    // left the outer beard roots attached to the turning ribs.
+                    // Keep only a small fraction of that pull at the loose tip.
+                    if(id==3&&y<skull.y+.047f&&y>1.15f&&x<.194f){
+                        float braid=Ramp(skull.y-.215f,skull.y-.145f,y)*Ramp(depth-.058f,depth+.012f,z)*Ramp(.162f,.092f,x);
+                        float chin=Ramp(skull.y-.083f,skull.y-.013f,y)*Ramp(.021f,.091f,z)*Ramp(.143f,.073f,x);
+                        float collar=Ramp(skull.y-.024f,skull.y+.046f,y)*Ramp(.194f,.124f,x);
+                        float tip=.16f*Ramp(1.165f,skull.y-.045f,y)*Ramp(.076f,.143f,z)*Ramp(.157f,.077f,x);
+                        float w=Mathf.Max(Mathf.Max(braid,tip),Mathf.Max(chin,collar));
                         if(w>0)beardBlend.Add((i,w));
                     }
                     else if(shoulder||(y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
@@ -88,7 +91,19 @@ namespace Gladiators
                             *Ramp(.106f,.15f,rimRadius)*Ramp(.231f,.198f,rimRadius);
                         rest[i]-=new Vector3(p.x,0,p.z).normalized*(.017f*tuck);
                     }
-                    if(id==1)rest[i].y+=.02f*Ramp(.105f,.133f,z)*Ramp(1.54f,1.57f,y)*Ramp(1.702f,1.609f,y)*Ramp(.126f,.071f,x);
+                    if(fighter.number==17 && y>eye-.003f && y<eye+.065f){
+                        float height=(y-eye)*1000,reach=(z-depth)*1000;
+                        // Recess the scan under the new cap. Both tessellation
+                        // and the posed control cage must clear the gilded lip.
+                        float tuck=Ramp(23,42,reach)*Ramp(0,12,height)*Ramp(48,35,height)*Ramp(83,72,x*1000);
+                        var visor=new Vector3(0,.001f*KabutoLift(x*1000,height,reach)-.003f*tuck,.0055f*tuck);
+                        rest[i]+=visor;dressed[i]+=visor;
+                    }else if(id==1 && fighter.number!=17)
+                        rest[i].y+=.02f*Ramp(.105f,.133f,z)*Ramp(1.54f,1.57f,y)*Ramp(1.702f,1.609f,y)*Ramp(.126f,.071f,x);
+                    if(fighter.number==17 && y>eye-.125f && y<eye){
+                        var lining=UnderMenpo(p-eyePoint);
+                        rest[i]+=lining;dressed[i]+=lining;
+                    }
                     Vector3Int k=Vector3Int.RoundToInt(p*50000);
                     if(verts.TryGetValue(k,out int copy)){seams.Add(new Vector2Int(i,copy));remap[i]=copy;continue;}
                     remap[i]=verts[k]=i;
@@ -167,9 +182,12 @@ namespace Gladiators
         }
         float Compliance(Vector3 p)=>p.y<.135f||p.y>eyePoint.y+.047f?.015f:.4f+.48f*Ramp(.105f,.365f,Mathf.Abs(p.x))+.11f*Ramp(1.18f,.96f,p.y);
         // Keep a playable low-cost model on screen while reading the original maps.
+        bool showingLarge;
+        int boundMapCount;
         void Stream(){
             if(!high||missing){
-                for(int i=0;i<3;i++)skin.SetTexture(mapsTo[i],maps[i]);
+                if(showingLarge)for(int i=0;i<3;i++)skin.SetTexture(mapsTo[i],maps[i]);
+                showingLarge=false;boundMapCount=0;
                 return;
             }
             if(streamed<3){
@@ -187,7 +205,10 @@ namespace Gladiators
                 pending[streamed++]=null;
                 if(streamed==3)pending=null;
             }
-            for(int i=0;i<streamed;i++)skin.SetTexture(mapsTo[i],large[i]);
+            if(!showingLarge||boundMapCount!=streamed){
+                for(int i=0;i<streamed;i++)skin.SetTexture(mapsTo[i],large[i]);
+                showingLarge=true;boundMapCount=streamed;
+            }
         }
         Shader trimShader;
         bool BeginPose(float phase,float dt,int flash){
@@ -200,6 +221,7 @@ namespace Gladiators
             if(fieldBody!=null)fieldBody.surface.enabled=visual.enabled;
             if(heroHead&&heroHead.gameObject.activeSelf!=HeroOn)heroHead.gameObject.SetActive(HeroOn);
             if(neckGuard)neckGuard.enabled=visual.enabled;
+            if(menpo!=null)menpo.renderer.enabled=visual.enabled;
             if(plates!=null)foreach(var guard in plates)guard.renderer.enabled=visual.enabled;
             if(hair)hair.enabled=visual.enabled&&high&&!HeroOn;
             if(bootRenderer)bootRenderer.enabled=visual.enabled;
@@ -221,7 +243,7 @@ namespace Gladiators
                 old.Pose(frame,classicOffset,blood,effort);return false;
             }
             var selected=ultra&&detailShader?detailShader:basicShader;
-            if(skin.shader!=selected){skin.shader=selected;BindSurface();}
+            if(skin.shader!=selected){skin.shader=selected;BindSurface();boundMapCount=-1;}
             if(trimShader!=selected){
                 CostumeFinish.Bind(skin,fighter.number);
                 if(fieldBody!=null)CostumeFinish.Bind(fieldBody.surface.sharedMaterial,fighter.number);
@@ -437,6 +459,13 @@ namespace Gladiators
                 }
             }
             }
+            // The two contact capsules are invariant for this cloth step.
+            var knee0=engaged?DressedKnee(0):Vector3.zero;
+            var knee1=engaged?DressedKnee(1):Vector3.zero;
+            var ankle0=engaged?DressedAnkle(0):Vector3.zero;
+            var ankle1=engaged?DressedAnkle(1):Vector3.zero;
+            var hip0=engaged?Joint(15)+Pelvis(0):Vector3.zero;
+            var hip1=engaged?Joint(9)+Pelvis(1):Vector3.zero;
             foreach(var m in fabric){
                 int k=m.cell,j=m.vertex;
                 var p00=Vector3.LerpUnclamped(drape[k],drape[k+Sheet],m.back);
@@ -465,8 +494,8 @@ namespace Gladiators
                 // the silhouette of any panel already closer than the radius.
                 if(engaged&&m.weight>.06f&&rest[j].y<.84f){
                     for(int side=0;side<2;side++){
-                        var start=DressedKnee(side);
-                        var end=rest[j].y<.48f?DressedAnkle(side):Joint(side==0?15:9)+Pelvis(side);
+                        var start=side==0?knee0:knee1;
+                        var end=rest[j].y<.48f?(side==0?ankle0:ankle1):(side==0?hip0:hip1);
                         var line=end-start;
                         float u=Mathf.Clamp01(Vector3.Dot(points[j]-start,line)/Mathf.Max(.001f,line.sqrMagnitude));
                         var delta=points[j]-start-line*u;
@@ -500,7 +529,8 @@ namespace Gladiators
                 // Limit the pull during an axe swing so the tip stays on the chest.
                 var delta=PoseAnchor(pose[headIndex].MultiplyPoint3x4(rest[i]),headIndex,rest[i])-points[i];
                 float loose=1-strand.weight;
-                float weight=strand.weight*.094f/Mathf.Sqrt(.094f*.094f+loose*loose*delta.sqrMagnitude);
+                const float length=.16f;
+                float weight=strand.weight*length/Mathf.Sqrt(length*length+loose*loose*delta.sqrMagnitude);
                 points[i]+=delta*weight;
                 normals[i]=Vector3.LerpUnclamped(normals[i],pose[headIndex].MultiplyVector(normal[i]),weight).normalized;
             }
@@ -560,6 +590,7 @@ namespace Gladiators
             }
         }
         void ReleaseViews(){
+            menpo?.Release();
             old?.Dispose();drawn?.Dispose();foreach(var t in large)if(t)Object.Destroy(t);
         }
     }

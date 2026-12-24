@@ -602,10 +602,16 @@ namespace Gladiators
                 }
             }
         }
-        static Matrix4x4 Blend(Matrix4x4 a,Matrix4x4 b,float t){
+        // In the vertex loops keep the working copy on the stack. A full
+        // matrix passed by value twice and returned again is expensive in Mono.
+        static void MixSection(ref Matrix4x4 a,in Matrix4x4 b,float t){
+            if(t==0)return;
             a.m00+=(b.m00-a.m00)*t;a.m01+=(b.m01-a.m01)*t;a.m02+=(b.m02-a.m02)*t;a.m03+=(b.m03-a.m03)*t;
             a.m10+=(b.m10-a.m10)*t;a.m11+=(b.m11-a.m11)*t;a.m12+=(b.m12-a.m12)*t;a.m13+=(b.m13-a.m13)*t;
             a.m20+=(b.m20-a.m20)*t;a.m21+=(b.m21-a.m21)*t;a.m22+=(b.m22-a.m22)*t;a.m23+=(b.m23-a.m23)*t;
+        }
+        static Matrix4x4 Blend(Matrix4x4 a,in Matrix4x4 b,float t){
+            MixSection(ref a,b,t);
             return a;
         }
         // Solve in the same pre-torso coordinates as the authored sleeve.
@@ -875,6 +881,22 @@ namespace Gladiators
             if(v*v0<=0||Mathf.Abs(v)<.15f||candidate.magnitude<.55f*expected||candidate.magnitude>1.01f*expected)return;
             radial=candidate;rotation=restored;
         }
+        // For a shared local radius r, dot(Ar,Br) is nonnegative if the
+        // symmetric part of A^T B is positive definite. A conservative
+        // diagonal-dominance test certifies this once per ring pair.
+        // Then |lerp(Ar,Br,t)| >= lerp(|Ar|,|Br|,t)/sqrt(2) on [0,1],
+        // safely above the .55 threshold even before the bounded gain.
+        // All uncertified pairs still take the original per-vertex test.
+        static bool CanCancel(in Matrix4x4 a,in Matrix4x4 b){
+            var ax=new Vector3(a.m00,a.m10,a.m20);var bx=new Vector3(b.m00,b.m10,b.m20);
+            var ay=new Vector3(a.m01,a.m11,a.m21);var by=new Vector3(b.m01,b.m11,b.m21);
+            var az=new Vector3(a.m02,a.m12,a.m22);var bz=new Vector3(b.m02,b.m12,b.m22);
+            float xy=Mathf.Abs(Vector3.Dot(ax,by)+Vector3.Dot(ay,bx));
+            float xz=Mathf.Abs(Vector3.Dot(ax,bz)+Vector3.Dot(az,bx));
+            float yz=Mathf.Abs(Vector3.Dot(ay,bz)+Vector3.Dot(az,by));
+            return !(2*Vector3.Dot(ax,bx)>xy+xz+.001f && 2*Vector3.Dot(ay,by)>xy+yz+.001f &&
+                2*Vector3.Dot(az,bz)>xz+yz+.001f);
+        }
         void ShapeLimbs(){
             int k=sectionOffset;
             for(int j=0;j<66;j++,k+=12)rows[j]=Matrix(k);
@@ -883,28 +905,39 @@ namespace Gladiators
             float flex=frame[k],rise=frame[k+1];
             Vector3 origin=pose[0].MultiplyPoint3x4(pivot),direction=V(k+2)-origin;
             k+=5;
-            foreach(var l in legs){
+            // Keep the .003f addition next to the division. Storing their sum
+            // separately introduces a small rounding difference on Mono.
+            float span2=direction.sqrMagnitude;
+            float slideLimit=fighter.Rig==19?.33f:.212f;
+            for(int index=0;index<legs.Length;index++){
+                ref readonly var l=ref legs[index];
                 int i=l.i,j=l.row+(l.side>=1?33:0);
-                var m=Blend(rows[j],rows[j+1],l.frac);
-                if(l.side>0&&l.side<1)m=Blend(m,Blend(rows[j+33],rows[j+34],l.frac),l.side);
+                var m=rows[j];
+                MixSection(ref m,rows[j+1],l.frac);
+                if(l.side>0&&l.side<1){
+                    var other=rows[j+33];
+                    MixSection(ref other,rows[j+34],l.frac);
+                    MixSection(ref m,other,l.side);
+                }
                 var p=rest[i];p.y=0;
                 Vector3 goal=m.MultiplyPoint3x4(p);
                 if(!sourcePose){
                     // Restore the fitted contour in the animated ring frame.
                     // Suppress it on fabric that bridges the two thighs.
                     var delta=dressed[i]-rest[i];
-                    goal+=m.MultiplyVector(delta)*(1-Mathf.Max(l.cloth,l.cape));
+                    if(delta.sqrMagnitude>0)goal+=m.MultiplyVector(delta)*(1-Mathf.Max(l.cloth,l.cape));
                 }
                 if(l.fall>0||l.loose>0){
                     var hang=pose[0].MultiplyPoint3x4(rest[i]+Vector3.forward*(.059f*l.cape));
-                    goal=goal*(1-l.loose-l.fall)+points[i]*l.loose+hang*l.fall-(Vector3)m.GetColumn(2)*(l.bias*flex);
+                    var forward=new Vector3(m.m02,m.m12,m.m22);
+                    goal=goal*(1-l.loose-l.fall)+points[i]*l.loose+hang*l.fall-forward*(l.bias*flex);
                 }
                 points[i]=Vector3.LerpUnclamped(points[i],goal,l.weight);
                 normals[i]=Vector3.LerpUnclamped(normals[i],m.MultiplyVector(normal[i]),l.normal);
                 if(l.gather*rise>0){
-                    float travel=Vector3.Dot(points[i]-origin,direction)/(.003f+direction.sqrMagnitude);
+                    float travel=Vector3.Dot(points[i]-origin,direction)/(.003f+span2);
                     float pull=l.gather*rise*Ramp(.023f,.68f,travel);
-                    float slide=pull*Mathf.Min(fighter.Rig==19?.33f:.212f,.53f*(travel-.023f));
+                    float slide=pull*Mathf.Min(slideLimit,.53f*(travel-.023f));
                     points[i]+=Vector3.up*(.036f*pull)-direction*slide;
                 }
             }
@@ -925,21 +958,28 @@ namespace Gladiators
                 upperLine[armIndex]=upper;cuffAxis[armIndex]=lower;cuffStart[armIndex]=elbow;
                 cuffFace[armIndex]=rows[8].MultiplyVector(Vector3.up);
                 armIndex++;
-                foreach(var a in arm){
-                    var rotation=Blend(rows[a.row],rows[a.row+1],a.frac);
+                int twist=0;
+                for(int j=0;j<8;j++)if(CanCancel(rows[j],rows[j+1]))twist|=1<<j;
+                float bend=Ramp(.98f,.12f,Vector3.Dot(u,v));
+                var inward=(v-u).normalized;
+                for(int index=0;index<arm.Length;index++){
+                    ref readonly var a=ref arm[index];
+                    var rotation=rows[a.row];
+                    MixSection(ref rotation,rows[a.row+1],a.frac);
                     Vector3 center=elbow+(a.s<0?upper:lower)*a.s+(v-u)*a.curve;
                     var radial=SleeveRadius(rows[a.row].MultiplyVector(a.radial),rows[a.row+1].MultiplyVector(a.radial),a.frac);
-                    RecoverSleeveTwist(rows[a.row],rows[a.row+1],a.frac,a.radial,ref radial,ref rotation);
+                    if((twist & (1<<a.row))!=0)
+                        RecoverSleeveTwist(rows[a.row],rows[a.row+1],a.frac,a.radial,ref radial,ref rotation);
                     if(!sourcePose&&Mathf.Abs(a.s)<.093f&&radial.sqrMagnitude>.00001f){
                         // Blending two section bases can flatten the outside of a
                         // bent elbow. Restore girth on the extensor side and form
                         // the inner crease toward the elbow's flexion plane.
                         float fold=Ramp(.093f,.018f,Mathf.Abs(a.s));
-                        float bend=Ramp(.98f,.12f,Vector3.Dot(u,v));
-                        float inside=Vector3.Dot(radial.normalized,(v-u).normalized);
+                        var axis=radial.normalized;
+                        float inside=Vector3.Dot(axis,inward);
                         float contour=1+bend*fold*(.052f-.103f*inside);
                         float size=Mathf.Lerp(radial.magnitude,a.radial.magnitude,.82f*fold);
-                        radial=radial.normalized*size*contour;
+                        radial=axis*size*contour;
                     }
                     Vector3 goal=center+radial*(1+a.swell*flex);
                     points[a.i]=Vector3.LerpUnclamped(points[a.i],goal,a.weight);

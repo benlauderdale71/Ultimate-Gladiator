@@ -22,6 +22,7 @@ namespace Gladiators
         Mesh refined;
         MeshFilter bodyFilter;
         Split[] splits;
+        int[] linkedSplits;
         Feature[] features;
         int[] wrists;
         Vector3[] surfacePoints,surfaceNormals;
@@ -293,6 +294,9 @@ namespace Gladiators
             }
             DrawFaces=faces.Count/3;
             splits=extra.ToArray();
+            var links=new List<int>();
+            for(int j=0;j<splits.Length;j++)if(splits[j].source!=n+j)links.Add(j);
+            linkedSplits=links.ToArray();
             int count=n+splits.Length;
             surfacePoints=new Vector3[count];surfaceNormals=new Vector3[count];
             Array.Resize(ref field,count);
@@ -380,14 +384,14 @@ namespace Gladiators
                     surfaceNormals[i]=PoseNormal((l?leftFromNormal:rightFromNormal).MultiplyVector(local),before);
                 }
             }
-            for(int j=0;j<splits.Length;j++){
+            surfaceWorkers=splits.Length>=20000?meshWorkers:1;
+            if(surfaceWorkers==1)ResolveRange(0);
+            else System.Threading.Tasks.Parallel.For(0,surfaceWorkers,surfaceTask??(surfaceTask=ResolveRange));
+            // Each split interpolates two original vertices. The sole cross-range
+            // dependency is the shared position of a duplicated UV edge.
+            foreach(int j in linkedSplits){
                 var e=splits[j];int i=n+j;
-                var axis=(normals[e.a]+normals[e.b]).normalized;
-                // The display endpoints may already have corrected cuff
-                // normals. Interpolate those for shading, while keeping the
-                // original control-cage axis for the authored bulge position.
-                surfaceNormals[i]=PoseNormal(surfaceNormals[e.a]+surfaceNormals[e.b],surfaceNormals[e.a]);
-                surfacePoints[i]=e.source==i?(surfacePoints[e.a]+surfacePoints[e.b])*.5f+axis*e.bulge:surfacePoints[e.source];
+                surfacePoints[i]=surfacePoints[e.source];
             }
             PoseShell();
             var head=pose[headIndex];
@@ -398,13 +402,38 @@ namespace Gladiators
                 surfaceNormals[f.vertex]=PoseNormal(before+head.MultiplyVector(f.normalDelta),before);
             }
             foreach(var pair in seams)surfacePoints[pair.x]=surfacePoints[pair.y];
-            for(int i=0;i<splits.Length;i++){
+            foreach(int i in linkedSplits){
                 var e=splits[i];
-                if(e.source==n+i)continue;
                 surfacePoints[n+i]=surfacePoints[e.source];
                 // Shell and facial feature corrections happen after the split
                 // interpolation. Share the final shading only on smooth seams.
                 if(e.smoothSource)surfaceNormals[n+i]=surfaceNormals[e.source];
+            }
+        }
+        int surfaceWorkers;
+        System.Action<int> surfaceTask;
+        void ResolveRange(int batch){
+            int n=points.Length,stop=(batch+1)*splits.Length/surfaceWorkers;
+            for(int j=batch*splits.Length/surfaceWorkers;j<stop;j++){
+                var e=splits[j];int i=n+j;
+                // The cuff correction can rotate the shading normal. Use the
+                // original axis only where it differs from the shading axis.
+                ref readonly var a=ref normals[e.a];
+                ref readonly var b=ref normals[e.b];
+                float x=a.x+b.x,y=a.y+b.y,z=a.z+b.z;
+                float length=x*x+y*y+z*z;
+                var axis=length>1e-10f?new Vector3(x,y,z)/Mathf.Sqrt(length):Vector3.zero;
+                ref readonly var sa=ref surfaceNormals[e.a];
+                ref readonly var sb=ref surfaceNormals[e.b];
+                bool same=length>1e-10f&&sa.x==a.x&&sa.y==a.y&&sa.z==a.z&&sb.x==b.x&&sb.y==b.y&&sb.z==b.z;
+                surfaceNormals[i]=same?axis:PoseNormal(sa+sb,sa);
+                if(e.source!=i)continue;
+                ref readonly var p=ref surfacePoints[e.a];
+                ref readonly var q=ref surfacePoints[e.b];
+                ref var target=ref surfacePoints[i];
+                target.x=(p.x+q.x)*.5f+axis.x*e.bulge;
+                target.y=(p.y+q.y)*.5f+axis.y*e.bulge;
+                target.z=(p.z+q.z)*.5f+axis.z*e.bulge;
             }
         }
     }

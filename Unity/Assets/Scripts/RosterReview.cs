@@ -66,6 +66,11 @@ namespace Gladiators {
             if(game&&game.enabled&&game.fx!=null)game.StartCoroutine(game.ReviewRoster("all"));
         }
         IEnumerator ReviewRoster(string request){
+            if(request=="disarm"||request.StartsWith("disarm:",StringComparison.Ordinal)){
+                yield return ReviewDisarms(request);yield break;
+            }
+            if(request=="gpu"){yield return RenderStudy();yield break;}
+            if(request=="frames"){reviewing=true;try{yield return FrameTest();}finally{reviewing=false;}yield break;}
             if(request=="commands"){yield return ReviewCommands();yield break;}
             reviewing=true;
             string folder="Logs/Posture-"+DateTime.Now.ToString("yyyyMMdd-HHmmss");
