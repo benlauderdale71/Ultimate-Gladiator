@@ -24,6 +24,7 @@ namespace Gladiators
         Split[] splits;
         int[] linkedSplits;
         Feature[] features;
+        (int vertex,Vector3 offset)[] headAdjustments;
         int[] wrists;
         Vector3[] surfacePoints,surfaceNormals;
         float eyelids;
@@ -70,7 +71,7 @@ namespace Gladiators
         static short[] facialDepth,portraitDepth;
         // Use a common region selector for the surface and its normal atlas.
         static readonly int[] portrait={0,1,0,0,1,0,0,1,1,0,0,1,0,0,1,0,0,1,2,3};
-        float Scan(float x,float y){
+        static void EnsurePortraitDepth(){
             if(facialDepth==null){
                 using(var r=Read("Desktop/FacialDepth")){
                     using(var p=Read("Desktop/PortraitDepth")){
@@ -81,6 +82,9 @@ namespace Gladiators
                     for(int i=0;i<facialDepth.Length;i++)facialDepth[i]=r.ReadInt16();
                 }
             }
+        }
+        float Scan(float x,float y){
+            EnsurePortraitDepth();
             x=Mathf.Clamp(x+80,0,159.99f);y=Mathf.Clamp(y+120,0,191.99f);
             int u=(int)x,v=(int)y,k=v*161+u;
             float Depth(short[] a,int i)=>.01f*Mathf.Lerp(Mathf.Lerp(a[i],a[i+1],x-u),Mathf.Lerp(a[i+161],a[i+162],x-u),y-v);
@@ -312,11 +316,23 @@ namespace Gladiators
                 surfacePoints[i]=(rest[a]+rest[b])*.5f;
                 surfaceNormals[i]=(normal[a]+normal[b]).normalized;
             }
+            var headFit=new List<(int vertex,Vector3 offset)>();
+            float unit=(eyes.y-eyes.x)/64000f;
             for(int i=0;i<count;i++){
                 var p=surfacePoints[i];
                 if(i<n&&Mathf.Abs(p.x)>.48f&&p.y>1.104f&&p.y<1.54f)fit.Add(i);
                 if(p.y>eyePoint.y-.17f)BindFace(contours,i,p);
+                if(fighter.id<20&&p.y>=eyePoint.y-.273f&&Mathf.Abs(p.x)<.381f){
+                    var local=(p-eyePoint)/unit;
+                    local.z=-local.z;
+                    var delta=RegaliaFit.Offset(fighter.Rig,local);
+                    if(delta.sqrMagnitude>.0004f){
+                        delta.z=-delta.z;
+                        headFit.Add((i,delta*unit));
+                    }
+                }
             }
+            headAdjustments=headFit.ToArray();
             RegisterShell();
             features=contours.ToArray();wrists=fit.ToArray();
             GuardProjection(faces,welded);
@@ -396,6 +412,10 @@ namespace Gladiators
             PoseShell();
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
+            // The head pieces move rigidly, with no eyelid correction or
+            // extra normal normalization in the facial expression path.
+            foreach(var item in headAdjustments)
+                surfacePoints[item.vertex]+=head.MultiplyVector(item.offset);
             foreach(var f in features){
                 surfacePoints[f.vertex]+=head.MultiplyVector(f.offset+f.blink*eyelids);
                 var before=surfaceNormals[f.vertex];

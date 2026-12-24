@@ -73,6 +73,15 @@ namespace Gladiators
                 float angle=anchors[i*11+8];
                 strandScatter[i]=new Vector2(Mathf.Sin(angle*15.34f),Mathf.Cos(angle*3.58f));
                 var p=rest[(int)anchors[i*11]/3]-eyePoint;
+                // The Highlander's old beard guides hung well below the
+                // new jawline and hid the plaid even on a clean-shaven mesh.
+                if(fighter.Rig==13){
+                    var root=rest[(int)anchors[i*11]/3];
+                    if(root.y<eyes.z*.001f-.019f && Mathf.Abs(root.x)<.125f){
+                        anchors[11*i+6]=.00083f+.00043f*Mathf.Abs(strandScatter[i].x);
+                        anchors[11*i+9]=.00014f;
+                    }
+                }
                 int col=Mathf.Clamp((int)((p.x+.114f)*52),0,11);
                 int row=Mathf.Clamp((int)((p.y+.25f)*16),0,5);
                 clumpIndex[i]=(byte)(row*12+col);

@@ -168,6 +168,7 @@ namespace Gladiators {
                 material.SetTexture("_Chasing",DetailRoll());
                 material.SetFloat("_Fighter",identity+20);
                 FitPortrait();
+                CostumeFinish.Bind(material,identity);
                 var p=bind[head];
                 float breadth=Mathf.Clamp(Mathf.Abs(bind[arm[0]].x-bind[arm[1]].x)*.26f,.083f,.126f);
                 material.SetVector("_Skull",new Vector4(p.x,p.y,-p.z,breadth));

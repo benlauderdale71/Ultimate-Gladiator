@@ -246,7 +246,6 @@ namespace Gladiators
             if(skin.shader!=selected){skin.shader=selected;BindSurface();boundMapCount=-1;}
             if(trimShader!=selected){
                 CostumeFinish.Bind(skin,fighter.number);
-                if(fieldBody!=null)CostumeFinish.Bind(fieldBody.surface.sharedMaterial,fighter.number);
                 trimShader=selected;
             }
             Stream();

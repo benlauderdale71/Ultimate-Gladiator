@@ -8,6 +8,7 @@ using UnityEditor;
 namespace Gladiators {
     internal sealed partial class FighterView {
         internal Material ReviewSurface=>fieldBody?.surface.sharedMaterial;
+        internal void ReviewEquipment(bool visible)=>gear.SetVisible(visible&&!fighter.unarmed);
     }
 
     public sealed partial class BattleArena {
@@ -244,7 +245,12 @@ namespace Gladiators {
                                     }
                                     if(faces){
                                         aim=joints[5]-Vector3.up*.026f;
-                                        camera.transform.rotation=Quaternion.Euler(1.5f,-62,0);
+                                        // Inspect from the weapon side when the front corner
+                                        // of a tall guard obscures the eyes. The hussar's head
+                                        // pivot is above the visor in the winged crest.
+                                        if(n==41)aim-=Vector3.up*.191f;
+                                        float angle=(n==4||n==3||n==37)?-35f:n==16?-47f:n==106||n==113?-82f:-62f;
+                                        camera.transform.rotation=Quaternion.Euler(1.5f,angle,0);
                                     }
                                     camera.transform.position=aim-camera.transform.forward*4;
                                     var old=RenderTexture.active;
@@ -257,7 +263,12 @@ namespace Gladiators {
                                             photo.Apply();
                                             File.WriteAllBytes(Path.Combine(folder,$"{n:D3}-{suffix}.jpg"),photo.EncodeToJPG(94));
                                         }
-                                        Photograph((i+1).ToString("D2"));
+                                        // A high shield or swinging club can fill the entire
+                                        // close-up. Restore it for the full in-guard capture.
+                                        bool obscured=proof&&(n==4||n==106||n==113);
+                                        if(obscured)v.ReviewEquipment(false);
+                                        try{Photograph((i+1).ToString("D2"));}
+                                        finally{if(obscured)v.ReviewEquipment(true);}
                                         if(proof){
                                             camera.orthographicSize=1.18f;
                                             camera.transform.rotation=Quaternion.Euler(1.5f,-44f,0);

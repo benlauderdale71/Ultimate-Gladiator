@@ -60,12 +60,14 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
       #include "UnityCG.cginc"
       #include "../Shared/Resources/CostumeFinish.cginc"
       #include "../Shared/Resources/StudioGroom.cginc"
+      #include "../Shared/Resources/Regalia.cginc"
+      #include "../Shared/Resources/FieldCostume.cginc"
       sampler2D _MainTex,_MR,_Body,_Tangent,_Relief,_Textile;
       sampler2D _Portrait,_Pores,_Weave,_WeaveNormal,_Leather,_LeatherN;
       sampler2D _Strands,_Gloss;
       UNITY_DECLARE_TEX2DARRAY(_Etching);
       UNITY_DECLARE_TEX2DARRAY(_Loom);
-      float _Mode,_Part,_Rig,_OtherEye,_Honed,_Columns,_Identity;
+      float _Mode,_Part,_Rig,_OtherEye,_Honed,_Columns,_Identity,_WardrobeRig;
       float4 _Eyes,_Kit,_Cut,_EyeFit,_Tile,_Finish;
       float _Field,_Dress;
       float hash(float2 p){
@@ -355,7 +357,11 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
                    float3 bib=pigment;
                    float neckSkin=rikishiBib(sampled.xyz,zone.w,grain,ridge,.001,bib,border);
                    pigment=lerp(pigment,bib,validFit);
-                   tissue=max(tissue,neckSkin*validFit);
+                   float limb=validFit*max(openLimb,neckSkin);
+                   tissue=max(tissue,limb);
+                   scatter=max(scatter,.72*limb);
+                   slope=lerp(slope,.041*micro,limb*.94);
+                   metal*=1-limb;
                    slope.y+=.086*border*validFit;
                    float edge=y-.106*x+.015*cos(10*x);
                    float band=smoothstep(.638,.649,edge)*(1-smoothstep(.783,.793,edge));
@@ -381,7 +387,16 @@ Shader "Hidden/Gladiators/PrincipalAtlas"
             float fiberMask=(1-saturate(protection+hair+metal))*step(.32,sampled.w);
             float garmentRough=1-smoothness;
             tailoredFinish(sampled.xyz,chartPixel,fiberMask,metal,protection,pigment,garmentRough,stitchSlope);
-            portraitSurface(sampled.xyz,p,chartPixel,tissue,aperture,metal,fiberMask,hair,0,pigment,garmentRough,stitchSlope);
+            portraitSurface(sampled.xyz,p,chartPixel,tissue,aperture,metal,fiberMask,hair,0,pigment,garmentRough,stitchSlope,float3(0,0,0));
+            // Use the published actor's kit, independently of the material
+            // family that controls light response for a cinematic close-up.
+            if(_Field>.5){
+                fieldCostume(_Identity,sampled.xyz,p,chartPixel,fiberMask,0,metal,tissue,hair,
+                             aperture,zone,ridge,broad,grain,pigment,garmentRough,stitchSlope);
+            }else{
+                regaliaFinish(_WardrobeRig,sampled.xyz,p,chartPixel,tissue,aperture,fiberMask,
+                               recess,raised,broad,pigment,garmentRough,metal,occlusion,stitchSlope);
+            }
             slope+=stitchSlope;
             smoothness=1-garmentRough;
          }else if(_Part<1.5){

@@ -61,6 +61,7 @@ namespace Gladiators
                 throw new InvalidOperationException("Missing HDRP character shader or atlas passes.");
             bake = Own(new Material(shader));
             bake.SetFloat("_Rig",actor.fighter.number==17?1:actor.fighter.number==13?3:10);
+            bake.SetFloat("_WardrobeRig",actor.fighter.Rig);
             bake.SetFloat("_Identity",actor.fighter.number);
             CostumeFinish.Bind(bake,actor.fighter.number);
             // Transfer the fitted material layout, rather than borrowing the

@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Gladiators {
+    internal sealed partial class FighterView {
+        sealed partial class FieldBody {
+            // The selector and the body scan have different poses and lenses.
+            // These are art-directed changes to the scan at 64 mm eye spacing,
+            // in millimetres. Never stretch the camera image over the mesh.
+            readonly struct HeadCut {
+                internal readonly int brow,cheek,jaw,chin,length,bridge,crease,scan,crown,build;
+                internal HeadCut(int brow,int cheek,int jaw,int chin,int length,int bridge,
+                    int crease,int scan,int crown,int build){
+                    this.brow=brow;this.cheek=cheek;this.jaw=jaw;this.chin=chin;this.length=length;
+                    this.bridge=bridge;this.crease=crease;this.scan=scan;this.crown=crown;this.build=build;
+                }
+            }
+            static HeadCut HeadFor(int n){
+                // Brow shelf, malar prominence, gonial width, chin advance and drop,
+                // nose projection, cheek hollow, relief plate, crown height, shoulders.
+                switch(n){
+                    case 2: return new HeadCut( 4, 1,-2, 1, 3,-2, 4, 0, 1, 5); // ATHENIAN HOPLITE
+                    case 4: return new HeadCut( 0, 0, 0, 0, 0, 0, 0, 0, 0, 3); // ROMAN GLADIATOR
+                    case 6: return new HeadCut( 7, 5, 9, 6, 5, 2, 4, 2,-5, 7); // EGYPTIAN MEDJAY
+                    case 7: return new HeadCut( 4, 4, 6, 5, 4, 3, 4, 1, 1, 5); // MACEDONIAN PHALANGITE
+                    case 8: return new HeadCut( 3, 3,-3, 5, 3, 5, 3, 1, 4, 4); // CARTHAGINIAN WARRIOR
+                    case 9: return new HeadCut( 5, 6, 7, 5, 7, 3, 5, 0, 6, 6); // CELTIC WARRIOR
+                    case 10: return new HeadCut( 4, 4,-5, 0, 3, 1, 4, 0, 0, 4); // ASSYRIAN WARRIOR
+                    case 11: return new HeadCut( 4, 5, 6, 2, 4,-1, 5, 0, 1, 5); // SCYTHIAN WARRIOR
+                    case 12: return new HeadCut( 5, 4, 1, 1, 4, 2, 4, 1, 3, 2); // THRACIAN WARRIOR
+                    case 15: return new HeadCut( 3, 3,-4,-2,-4, 1, 4, 0,-4, 6); // KNIGHTS TEMPLAR
+                    case 16: return new HeadCut( 2, 6, 9, 5, 6, 4, 6, 1, 2, 7); // TEUTONIC KNIGHT
+                    case 18: return new HeadCut( 8, 6, 9, 8, 5, 6, 5, 3,-6, 4); // NINJA
+                    case 22: return new HeadCut( 5, 6,-3, 6, 9, 4, 6, 1,-3, 8); // VARANGIAN GUARD
+                    case 24: return new HeadCut( 5, 4,-9, 6, 3, 4, 6, 1,-7, 6); // ENGLISH BILLMAN
+                    case 28: return new HeadCut( 0, 4, 5, 4, 4, 0, 2, 3, 3, 3); // AZTEC EAGLE
+                    case 29: return new HeadCut( 7, 4, 1, 1, 9, 1, 4, 2, 3, 8); // INCA WARRIOR
+                    case 30: return new HeadCut( 6, 8,12, 6, 7, 3, 6, 3,-4, 7); // MAYA WARRIOR
+                    case 31: return new HeadCut( 7, 5, 8, 6, 7, 3, 4, 3, 2, 4); // APACHE WARRIOR
+                    case 32: return new HeadCut( 8, 7,12, 6, 7, 2, 6, 3, 3, 7); // COMANCHE WARRIOR
+                    case 33: return new HeadCut( 5, 6, 6, 1, 1, 1, 4, 3, 0, 3); // LAKOTA WARRIOR
+                    case 35: return new HeadCut( 6, 7, 9, 7, 4, 4, 3, 2,-3, 9); // HAWAIIAN KOA
+                    case 37: return new HeadCut( 7, 6, 8, 3, 6, 2, 4, 2,-4, 4); // MAASAI WARRIOR
+                    case 39: return new HeadCut( 4, 5, 6, 5, 6, 2, 5, 0, 5, 6); // CONQUISTADOR
+                    case 41: return new HeadCut( 0, 0, 0, 0, 0, 0, 0, 0, 0, 3); // WINGED HUSSAR
+                    case 42: return new HeadCut( 4, 6, 3, 6, 5, 1, 5, 0, 0, 5); // SWISS GUARD
+                    case 43: return new HeadCut( 6, 7, 2, 5, 4, 2, 7, 2,-6, 3); // CARIBBEAN PIRATE
+                    case 44: return new HeadCut( 6, 5, 7, 6, 3, 4, 6, 1, 1, 6); // COSSACK
+                    case 45: return new HeadCut( 5, 6, 4, 5, 5,-4, 5, 0, 1, 4); // GUNSLINGER
+                    case 46: return new HeadCut( 2, 4, 3, 1,-2,-5, 5, 1,-1, 3); // REVOLUTIONARY SOLDIER
+                    case 47: return new HeadCut( 4, 5,10, 7, 4, 3, 5, 0, 1, 7); // BRITISH REDCOAT
+                    case 48: return new HeadCut( 2, 6, 6, 5, 2, 3, 5, 1, 1, 4); // IMPERIAL GUARD
+                    case 49: return new HeadCut( 8, 7, 4, 9, 6, 6, 9, 1,-5,-3); // SHAOLIN MONK
+                    case 50: return new HeadCut( 5, 5,-3, 3, 6, 4, 5, 0,10, 6); // MUAY THAI
+                    case 52: return new HeadCut( 7, 8, 6, 9, 5, 4, 7, 3,-2,11); // JUDO MASTER
+                    case 53: return new HeadCut( 8, 6, 7, 9, 6, 5, 7, 3, 1, 7); // KARATE MASTER
+                    case 54: return new HeadCut( 4, 6, 5, 7, 5, 6, 6, 0,-4, 8); // BRAZILIAN JIU-JITSU
+                    case 55: return new HeadCut( 7, 7, 8, 4, 4,-2, 5, 2,-9, 9); // CAPOEIRA
+                    case 56: return new HeadCut( 8, 5, 6, 6, 6, 2, 5, 3,-8, 7); // TAEKWONDO
+                    case 57: return new HeadCut( 5, 6,10, 9, 8, 5, 5, 0, 5,11); // PANKRATION
+                    case 58: return new HeadCut( 7, 5, 7, 8, 9, 6, 6, 1, 4,12); // BARE-KNUCKLE BOXER
+                    case 59: return new HeadCut( 6, 6, 5, 1, 6, 1, 5, 0, 7, 9); // CATCH WRESTLER
+                    case 60: return new HeadCut( 5, 5, 3, 6, 4, 3, 5, 3,-7, 6); // LETHWEI
+                    case 61: return new HeadCut( 6, 6, 3, 6, 6, 1, 6, 1, 1, 6); // WWI DOUGHBOY
+                    case 62: return new HeadCut( 2, 2, 4, 0, 4,-3, 2, 0, 2, 4); // BRITISH TOMMY
+                    case 63: return new HeadCut( 4, 6, 5, 5, 3,-1, 6, 1, 2, 6); // WWII ARMY RANGER
+                    case 64: return new HeadCut( 3, 7, 8, 5, 5, 0, 8, 0, 4, 8); // WWII MARINE RAIDER
+                    case 65: return new HeadCut( 4, 5, 7, 4, 6, 3, 6, 1, 0, 7); // BRITISH COMMANDO
+                    case 66: return new HeadCut( 4, 4, 2, 1, 3,-3, 6, 1,-2, 5); // RED ARMY SOLDIER
+                    case 67: return new HeadCut( 4, 5,-1, 3, 5,-2, 5, 0,-1, 4); // FALLSCHIRMJaGER
+                    case 68: return new HeadCut( 5, 5, 6, 4, 6, 3, 4, 3, 3, 5); // JAPANESE IMPERIAL SOLDIER
+                    case 69: return new HeadCut( 6, 7,10, 4, 6, 1, 5, 0,-4, 4); // FRENCH RESISTANCE
+                    case 70: return new HeadCut( 5, 6, 8, 5, 4,-1, 4, 3, 1, 7); // GURKHA
+                    case 72: return new HeadCut( 6, 4, 3, 7, 9, 6, 5, 1, 3, 7); // DELTA FORCE
+                    case 73: return new HeadCut( 6, 6, 7, 8,12, 4, 7, 0, 2, 9); // GREEN BERET
+                    case 74: return new HeadCut( 4, 6, 6, 5, 3, 0, 6, 0, 2, 5); // ARMY RANGER
+                    case 75: return new HeadCut( 4, 7, 5, 4, 5, 4, 7, 0, 1, 7); // MARINE RAIDER
+                    case 76: return new HeadCut( 4, 5, 4, 8, 4, 4, 6, 1, 1, 5); // AIR FORCE PARARESCUE
+                    case 77: return new HeadCut( 7, 6,10, 7, 8, 5, 6, 1,-7,10); // SAS
+                    case 78: return new HeadCut( 5, 6, 8, 5, 6, 3, 5, 0,-6, 5); // SBS
+                    case 79: return new HeadCut( 5, 7,10, 6, 8, 2, 7, 1, 1, 7); // SPETSNAZ
+                    case 80: return new HeadCut( 4, 6, 5, 3, 4, 4, 7, 1, 2, 7); // GIGN
+                    case 81: return new HeadCut( 2, 2, 4, 1, 3, 0, 2, 1, 1, 4); // GSG 9
+                    case 82: return new HeadCut( 5, 6, 5, 8,10, 5, 6, 0, 3, 7); // JTF 2
+                    case 83: return new HeadCut( 3, 7, 8, 5, 7, 2, 7, 0, 2, 5); // SASR
+                    case 84: return new HeadCut( 4, 6, 2, 4, 5, 4, 6, 0, 1, 4); // SAYERET MATKAL
+                    case 85: return new HeadCut( 3, 5, 5, 7, 6, 4, 5, 1, 2, 8); // GROM
+                    case 86: return new HeadCut( 3, 5, 4, 3, 4, 1, 7, 1, 3, 6); // KSK
+                    case 87: return new HeadCut( 6, 6, 6, 6, 6, 2, 5, 0, 1, 6); // MARCOS
+                    case 88: return new HeadCut( 4, 5, 8, 4, 4, 1, 4, 1, 2, 5); // PARA SF
+                    case 89: return new HeadCut( 3, 5, 3, 1, 3,-1, 6, 0, 3, 4); // BOPE
+                    case 90: return new HeadCut( 5, 5, 6, 5, 6, 4, 5, 3, 2, 6); // UDT/SEAL
+                    case 91: return new HeadCut( 3, 6, 4, 6, 6, 2, 6, 3, 1, 6); // SPECIAL FORCES GROUP
+                    case 92: return new HeadCut( 5, 6,-2, 7, 6, 5, 6, 1,-2, 7); // NZSAS
+                    case 93: return new HeadCut( 6, 6, 4, 6, 4, 2, 5, 3, 1, 5); // KOPASSUS
+                    case 94: return new HeadCut( 3, 6,10, 6, 7, 2, 5, 1, 1, 6); // COMSUBIN
+                    case 95: return new HeadCut( 6, 6, 5, 4, 5, 2, 5, 0, 2, 7); // JaGERKORPSET
+                    case 96: return new HeadCut( 3, 4, 5, 1, 3,-3, 4, 3, 1, 5); // FSK
+                    case 97: return new HeadCut( 4, 6, 6, 7, 6, 3, 5, 0, 1, 6); // SOG
+                    case 98: return new HeadCut( 2, 5, 9, 6, 4, 5, 5, 1, 3, 6); // SPECIAL FORCES BRIGADE
+                    case 99: return new HeadCut( 8, 7, 6, 6, 5, 6, 7, 3,-4, 6); // SNOW LEOPARD COMMANDO
+                    case 100: return new HeadCut( 5, 5, 7, 6, 5, 2, 6, 0, 2, 7); // SPECIAL SERVICE GROUP
+                    case 103: return new HeadCut( 6, 7, 4, 4, 4, 3, 5, 3, 3, 5); // CHEYENNE WARRIOR
+                    case 104: return new HeadCut( 6, 7, 6, 4, 6, 4, 6, 3, 2, 7); // KIOWA WARRIOR
+                    case 105: return new HeadCut( 9, 7, 9, 7, 8, 6, 8, 3, 1, 9); // SHAWNEE WARRIOR
+                    case 106: return new HeadCut( 7, 7, 8, 5, 4, 2, 5, 3,-3, 6); // MOHAWK WARRIOR
+                    case 107: return new HeadCut( 6, 6, 7, 1, 2,-2, 8, 1, 1, 4); // CHEROKEE WARRIOR
+                    case 108: return new HeadCut( 7, 6,-2, 4, 6, 3, 8, 3,-6, 6); // CHICKASAW WARRIOR
+                    case 109: return new HeadCut( 7, 5, 7, 6, 4, 1, 8, 1, 2, 6); // SEMINOLE WARRIOR
+                    case 110: return new HeadCut( 8, 6, 8, 8, 7, 5, 6, 3,-1, 5); // BLACKFEET WARRIOR
+                    case 111: return new HeadCut( 7, 7, 8, 6, 4, 5, 6, 3,-7, 6); // CROW WARRIOR
+                    case 112: return new HeadCut( 6, 7, 5, 3, 5, 2, 7, 3,-5, 8); // PAWNEE WARRIOR
+                    case 113: return new HeadCut( 8, 6, 7, 5, 5, 6, 7, 3, 5, 8); // OSAGE WARRIOR
+                    case 114: return new HeadCut( 8, 6, 8, 8, 5, 4, 7, 1, 1, 5); // NEZ PERCE WARRIOR
+                    default:return default; // Sumo uses its own topology and cloth surface.
+                }
+            }
+
+            // Sample measured facial depth with the same registration as the
+            // studio scans. Retain the donor's primary silhouette and oral seam.
+            static float SurfaceDepth(short[] chart,int page,float x,float y){
+                x=Mathf.Clamp(x+80,0,159.999f);y=Mathf.Clamp(y+120,0,191.999f);
+                int u=(int)x,v=(int)y,index=(page*193+v)*161+u;
+                float a=x-u,b=y-v;
+                return .01f*((1-b)*((1-a)*chart[index]+a*chart[index+1])
+                    +b*((1-a)*chart[index+161]+a*chart[index+162]));
+            }
+            static float Zone(float a,float b){return Mathf.Exp(-(a*a+b*b));}
+            static Vector3 CranialForm(int id,in HeadCut shape,Vector3 p,short[] scan,short[] charts){
+                float x=Mathf.Abs(p.x),y=p.y,z=-p.z;
+                float side=p.x/Mathf.Sqrt(p.x*p.x+36);
+                if(id==4||id==41){
+                    // Full mask. Model the flared guard, helmet bowl and crest
+                    // instead of changing facial features under the visor.
+                    float bowl=Zone((x-74)/47,(y-34)/68)*Ramp(-182,-75,z);
+                    float cheek=Zone((x-59)/39,(y+49)/38)*Ramp(-55,7,z);
+                    float top=Ramp(48,200,y);
+                    return new Vector3(side*(5*bowl+(id==4?6:3)*cheek)+p.x*top*(id==41?.066f:-.032f),
+                        top*(id==41?-17:-8)-3*cheek,-5*bowl-6*cheek);
+                }
+                float gate=Ramp(-152,-83,y)*Ramp(-157,-72,z)*Ramp(94,54,z);
+                // Hair silhouettes stay clear of hats and helmets. A temple
+                // fade separates the tied hair from the upper ear.
+                float cap=Ramp(30,102,y)*Ramp(-229,-120,z)*Ramp(154,82,x)*Ramp(304,184,y);
+                Vector3 change=new Vector3(0,shape.crown*cap,0);
+                if(id==69){
+                    float hairLock=Ramp(71,115,x)*Ramp(-218,-95,z)*Ramp(35,-18,y)*Ramp(-187,-98,y);
+                    change.x-=.156f*hairLock*p.x;
+                    change.y-=15*hairLock;
+                }
+                if(id==55||id==56||id==57||id==60||id==59||id==77){
+                    // Break the smooth, uniform bowl of the cropped hair.
+                    float wave=Mathf.Sin(.13f*p.x+.053f*z)+.55f*Mathf.Sin(.29f*p.x-.097f*z);
+                    change.y+=cap*(.038f*p.x+1.7f*wave);
+                    change.z-=cap*Ramp(-66,-15,z)*(3+1.1f*wave);
+                }
+                if(gate<=0||y>64||x>112)return change;
+                bool helmet=id<=15&&id!=6&&id!=9||id==28||id==35||id>=46&&id<=48||
+                    id>=61&&id<=67&&id!=65||id==72||id>=74&&id<=76||id>=80&&id<=82||
+                    id==84||id==85||id==86||id==89||id==90||id==91||id==96||id==97;
+                bool whisker=id==2||id==8||id==9||id==10||id==12||id==15||
+                    id==22||id==24||id==29||id==43||id==73||id==92;
+                // Preserve the cornea and lid registration on both sides.
+                float q=x-32;
+                float orbit=Ramp(1,3.14f,Mathf.Sqrt(q*q/196+y*y/29));
+                float face=gate*orbit*Ramp(helmet?67:96,helmet?46:67,x)*Ramp(helmet?24:59,helmet?10:31,y);
+                if(id==28)face*=Ramp(-8,-33,y);
+                if(id==16||id==46||id==62||id==81||id==96)face*=Ramp(-3,-23,y);
+                if(face<=0)return change;
+                float front=Ramp(-52,-12,z);
+                float chin=Zone(x/27,(y+84)/21);
+                float sideJaw=Zone((x-53)/23,(y+65)/30);
+                float cheekbone=Zone((x-40)/20,(y+22)/15);
+                float hollow=Zone((x-44)/17,(y+49)/18);
+                float nasal=Zone(x/13,(y+25)/23);
+                float ridge=Zone((x-23)/22,(y-12-.13f*(x-26))/11);
+                float lip=Zone(x/20,(y+59)/6);
+                float brow=shape.brow*ridge;
+                float jawDrop=Ramp(-36,-96,y)*Ramp(-144,-111,y);
+                float dx=shape.jaw*sideJaw+.76f*shape.cheek*cheekbone-.63f*shape.crease*hollow;
+                float dy=-shape.length*jawDrop+1.19f*cheekbone-.20f*brow*front;
+                float h=shape.chin*chin+shape.cheek*cheekbone+brow-.85f*shape.crease*hollow+shape.bridge*nasal;
+                // Narrow glabella and nasolabial depressions give the orbital rim
+                // and lips moving shadows. Keep the beard volume independent.
+                float furrow=Zone((x-18+.41f*(y+37))/5,(y+51)/16);
+                h-=.47f*shape.crease*furrow+.29f*shape.brow*Zone(x/5,(y-13)/13);
+                if(whisker){
+                    float beard=Ramp(-29,-68,y)*Ramp(99,55,x);
+                    h=Mathf.Lerp(h,.6f*shape.chin-.16f*shape.crease*hollow,beard);
+                    dx+=beard*(shape.jaw>0?2:-2)*Ramp(27,76,x);
+                }else{
+                    dy-=.39f*shape.crease*Zone((x-21)/10,(y+57)/11);
+                    dx+=.26f*shape.cheek*Zone((x-14)/6,(y+34)/8);
+                }
+                float weight=front*Ramp(56,35,x)*Ramp(27,15,y)*Ramp(-94,-73,y)*(1-.88f*lip);
+                if(whisker)weight*=Ramp(-47,-23,y);
+                if(weight>0){
+                    float u=p.x*(1-.014f*shape.cheek*nasal),v=y+.19f*shape.length*chin;
+                    float plate=SurfaceDepth(charts,shape.scan,u,v);
+                    float depth=SurfaceDepth(scan,0,u,v);
+                    float error=Mathf.Lerp(depth,plate,.47f)-z;
+                    // Do not pull a projecting helmet or a recessed mouth wall
+                    // onto the face. Retain the fighter's own major planes.
+                    h+=weight*Ramp(29,13,Mathf.Abs(error))*Mathf.Clamp(.38f*error,-4.5f,4.5f);
+                }
+                return change+face*new Vector3(side*dx,dy,-front*h);
+            }
+            // Work in the eye frame, beyond the face mask. These beards are
+            // part of the scan, so the field must fade back out at the cloak
+            // and gorget, including across texture islands on the same lock.
+            static Vector3 GroomField(int id,Vector3 p){
+                float x=Mathf.Abs(p.x),y=p.y,z=-p.z;
+                if(x>188||y< -263||z< -244)return Vector3.zero;
+                if(y>32){
+                    if(id==9){
+                        // Celtic forelock swept across the brow.
+                        float cap=Ramp(32,99,y)*Ramp(-198,-89,z);
+                        float crest=Zone((p.x-9)/42,(z+36)/47);
+                        float wave=Mathf.Sin(.194f*p.x+.098f*z)+.53f*Mathf.Sin(.34f*p.x-.15f*z);
+                        return cap*new Vector3(12+.026f*p.x,8*crest+2.8f*wave-6,-11*crest-2*wave);
+                    }
+                    if(id==12){
+                        // The tips of the Thracian fur cap flare out from
+                        // the bowl. Broaden the tufts and round both ends.
+                        float tip=Ramp(101,200,y)*Ramp(21,53,x);
+                        float tuft=Ramp(100,151,y)*Ramp(-178,-99,z)*Ramp(-10,-49,z)*Ramp(21,53,x);
+                        float s=Mathf.Sign(p.x);
+                        return new Vector3(tuft*(.22f*(p.x-65*s)+1.3f*Mathf.Sin(.25f*y))-12*s*tip,
+                            -24*tip+1.24f*tuft*Mathf.Sin(.27f*p.x),-.24f*tuft*(z+90));
+                    }
+                    if(id==22){
+                        // Draw the wide crest in toward the tied hair.
+                        float top=Ramp(81,163,y);
+                        return top*new Vector3(-.39f*(p.x-5),-18*Ramp(137,256,y),
+                            .21f*(z+133)+1.6f*Mathf.Cos(.21f*p.x));
+                    }
+                    return Vector3.zero;
+                }
+                if(y> -27)return Vector3.zero;
+                float close=id==24?1:id==22?.75f:id==10?.68f:id==12?.57f:.48f;
+                float outer=Ramp(188,106,x);
+                float neck=Ramp(-93,-18,z)*Ramp(-263,-161,y);
+                float beard=Ramp(-27,-83,y)*neck*outer;
+                float tipWeight=Ramp(-75,-170,y);
+                float side=Ramp(12,74,x);
+                // Keep a fuller centre below the lip and shape the lower
+                // edge in cascades whose ridges converge toward the tip.
+                float lockX=p.x*(1+.0017f*(-y-90))+.064f*y+3*Mathf.Sin(.073f*y);
+                float lockHeight=Mathf.Sin(.257f*lockX)+.58f*Mathf.Cos(.46f*lockX+.056f*y);
+                float pull=id==9?6:id==8?14:id==10?20:id==12?12:id==22?20:22;
+                float taper=id==9?1-.66f*tipWeight:1+.22f*tipWeight;
+                float dx=-Mathf.Sign(p.x)*pull*side*taper+.64f*lockHeight;
+                float dy=(id==24?13:id==12?16:id==9?10:8)*tipWeight+close*side*5
+                       +2.3f*lockHeight*tipWeight;
+                float dz=close*(side*7-3)+tipWeight*(id==24?-4:3)-1.8f*lockHeight;
+                return beard*new Vector3(dx,dy,dz);
+            }
+
+            static Vector3 ShoulderForm(int id,in HeadCut shape,Vector3 p,Vector3 pivot){
+                // Shape deltoid and rib volume. The fingers, elbow, hem and
+                // collar attachments remain at their original locations.
+                float x=Mathf.Abs(p.x),y=p.y-pivot.y,z=p.z-pivot.z;
+                if(x>.437f||Mathf.Abs(z)>.314f||y<-.351f||y>.124f)return Vector3.zero;
+                float mask=Ramp(.437f,.33f,x)*Ramp(.314f,.211f,Mathf.Abs(z))*Ramp(-.351f,-.206f,y)*Ramp(.124f,.026f,y);
+                float shoulder=Zone((x-.224f)/.093f,(y+.011f)/.103f);
+                float ribs=Zone((x-.104f)/.13f,(y+.123f)/.114f);
+                float neck=Zone((x-.095f)/.055f,(y-.046f)/.086f);
+                float gain=.001f*shape.build*mask;
+                return gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
+                    .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));
+            }
+
+            // The boxer scan has two narrow cords but no linen underneath.
+            // Follow the centre of each wrist between the forearm and thumb
+            // root. The wrap ends before the metacarpals and finger joints.
+            static Vector3 BoxerBinding(Vector3 p){
+                float x=Mathf.Abs(p.x);
+                if(x<=.587f||x>=.708f||p.y<1.3f)return Vector3.zero;
+                float thickness=Ramp(.587f,.612f,x)*Ramp(.708f,.694f,x);
+                float centre=.056f-.011f*Ramp(.61f,.696f,x);
+                var radial=new Vector3(0,p.y-1.38f,p.z-centre);
+                return radial.normalized*(.0038f*thickness);
+            }
+
+            // A brow ridge can fold a thin triangle against a protected eyelid.
+            // Project just the affected triangles onto a minimum signed area.
+            // Apply one displacement to all copies of a UV seam. Eyes and
+            // untouched vertices are fixed during projection.
+            static void PreserveLids(int[] triangles,Vector3[] points,Vector3[] temp){
+                Dictionary<Vector3,Vector3> edited=null;
+                for(int pass=0;pass<8;pass++){
+                    edited?.Clear();
+                    for(int t=0;t<triangles.Length;t+=3){
+                        int i=triangles[t],j=triangles[t+1],k=triangles[t+2];
+                        bool u=!temp[i].Equals(points[i]),v=!temp[j].Equals(points[j]),w=!temp[k].Equals(points[k]);
+                        if(!u&&!v&&!w)continue;
+                        var n=Vector3.Cross(points[j]-points[i],points[k]-points[i]);
+                        float area=n.sqrMagnitude;
+                        if(area<1e-18f)continue;
+                        var f=Vector3.Cross(temp[j]-temp[i],temp[k]-temp[i]);
+                        float projected=Vector3.Dot(n,f);
+                        if(projected>=.22f*area)continue;
+                        var a=u?Vector3.Cross(temp[j]-temp[k],n):Vector3.zero;
+                        var b=v?Vector3.Cross(temp[k]-temp[i],n):Vector3.zero;
+                        var c=w?Vector3.Cross(temp[i]-temp[j],n):Vector3.zero;
+                        float grant=(.32f*area-projected)/Mathf.Max(1e-32f,a.sqrMagnitude+b.sqrMagnitude+c.sqrMagnitude);
+                        if(edited==null)edited=new Dictionary<Vector3,Vector3>();
+                        if(u)edited[points[i]]=temp[i]+grant*a;
+                        if(v)edited[points[j]]=temp[j]+grant*b;
+                        if(w)edited[points[k]]=temp[k]+grant*c;
+                    }
+                    if(edited==null||edited.Count==0)return;
+                    for(int i=0;i<points.Length;i++)
+                        if(edited.TryGetValue(points[i],out var point))temp[i]=point;
+                }
+            }
+
+            static void FitFieldSurface(int id,int[] triangles,Vector3[] points,Vector3[] normals,Vector3[] temp,
+                Vector3 eyes,float unit,Vector3 shoulders,short[] scan,short[] charts){
+                var cut=HeadFor(id);if(cut.build==0)return;
+                float scale=unit*.001f;
+                for(int i=0;i<points.Length;i++){
+                    var p=points[i];
+                    var mm=(p-eyes)/scale;
+                    var delta=ShoulderForm(id,cut,p,shoulders);
+                    if(id==58)delta+=BoxerBinding(p);
+                    if(mm.y> -153&&mm.y<400&&Mathf.Abs(mm.x)<230&&Mathf.Abs(mm.z)<290)
+                        delta+=scale*CranialForm(id,cut,mm,scan,charts);
+                    if(id==8||id==9||id==10||id==12||id==22||id==24){
+                        delta+=scale*GroomField(id,mm);
+                        delta=Vector3.ClampMagnitude(delta,.0308f);
+                    }
+                    temp[i]=p+delta;
+                }
+                PreserveLids(triangles,points,temp);
+                var a0=new Vector3[points.Length];
+                var a1=new Vector3[points.Length];
+                for(int t=0;t<triangles.Length;t+=3){
+                    int i=triangles[t],j=triangles[t+1],k=triangles[t+2];
+                    var a=Vector3.Cross(points[j]-points[i],points[k]-points[i]);
+                    var b=Vector3.Cross(temp[j]-temp[i],temp[k]-temp[i]);
+                    a0[i]+=a;a0[j]+=a;a0[k]+=a;
+                    a1[i]+=b;a1[j]+=b;a1[k]+=b;
+                }
+                // Parallel transport the original normal by the geometric
+                // change. Retain the hard edges of armour and UV islands.
+                for(int i=0;i<points.Length;i++){
+                    points[i]=temp[i];
+                    Vector3 a=a0[i],b=a1[i];
+                    float len=Mathf.Sqrt(a.sqrMagnitude*b.sqrMagnitude);
+                    if(len<1e-17f)continue;
+                    float dot=Vector3.Dot(a,b)/len;
+                    if(dot<.43f||dot>.9999999f)continue;
+                    Vector3 axis=Vector3.Cross(a,b)/len;
+                    Vector3 shift=Vector3.Cross(axis,normals[i]);
+                    normals[i]=(normals[i]+shift+Vector3.Cross(axis,shift)/(1+dot)).normalized;
+                }
+            }
+        }
+    }
+}

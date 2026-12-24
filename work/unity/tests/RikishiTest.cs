@@ -11,7 +11,7 @@ namespace Gladiators {
             Vector3[] source,normal,world,portrait,shading,bind;
             Vector3[] trailing=new Vector3[3];
             Matrix4x4[] transform;
-            int hips,chest,spine,spine1;
+            int hips,chest,spine,spine1,head;
             int[] leg,arm;
             byte[] weights,joints;
             bool falling;
@@ -32,7 +32,7 @@ namespace Gladiators {
                         transform[i]=Matrix4x4.identity;
                     }
                     foreach(string arm in new[]{"RightArm","LeftArm","RightForeArm","LeftForeArm"})armIds.Add(ids[arm]);
-                    hips=ids["Hips"];chest=ids["Spine2"];spine=ids["Spine"];spine1=ids["Spine1"];
+                    head=ids["Head"];hips=ids["Hips"];chest=ids["Spine2"];spine=ids["Spine"];spine1=ids["Spine1"];
                     leg=new[]{ids["RightUpLeg"],ids["LeftUpLeg"]};
                     arm=new[]{ids["RightArm"],ids["LeftArm"]};
                     source=new Vector3[count];normal=new Vector3[count];world=new Vector3[count];uv=new Vector2[count];
@@ -47,6 +47,44 @@ namespace Gladiators {
                 var originalUV=(Vector2[])uv.Clone();
                 triangles=CleanShells(triangles);
                 FitRikishi(triangles);
+                // Check specific anatomical changes separately from aggregate
+                // counts so a moved tunic cannot stand in for a changed face.
+                int eyeSamples=0,lipSamples=0,earSamples=0,cheekSamples=0;
+                float socket=0,seamMotion=0,earRetraction=0,cheekRetraction=0;
+                float tieMin=1,tieMax=-1,bunMin=1,bunMax=-1;
+                var weld=new Dictionary<Vector3,int>();
+                int welded=0;
+                for(int i=0;i<count;i++){
+                    Vector3 p=before[i],q=source[i],d=q-p;
+                    if(p.y<1.35f||Mathf.Abs(p.x)>.20f)continue;
+                    if(weld.TryGetValue(p,out int twin)){
+                        Check((source[twin]-q).sqrMagnitude<1e-12f,"Face seam separated");
+                        welded++;
+                    }else weld.Add(p,i);
+                    float x=Mathf.Abs(p.x),z=-p.z;
+                    float drift=Mathf.Sqrt(d.x*d.x+d.y*d.y);
+                    if(Mathf.Abs(x-.049f)<.012f&&Mathf.Abs(p.y-1.539f)<.005f&&z>.182f){
+                        socket=Mathf.Max(socket,drift);eyeSamples++;
+                    }
+                    if(x<.017f&&Mathf.Abs(p.y-1.452f)<.004f&&z>.196f){
+                        seamMotion=Mathf.Max(seamMotion,drift);lipSamples++;
+                    }
+                    if(x>.115f&&p.y>1.49f&&p.y<1.585f&&z>.032f&&z<.077f){
+                        earRetraction+=x-Mathf.Abs(q.x);earSamples++;
+                    }
+                    if(x>.08f&&z>.07f&&p.y>1.46f&&p.y<1.48f){
+                        cheekRetraction+=x-Mathf.Abs(q.x);cheekSamples++;
+                    }
+                    if(p.y>1.702f&&p.y<=1.708f){tieMin=Mathf.Min(tieMin,q.x);tieMax=Mathf.Max(tieMax,q.x);}
+                    if(p.y>1.734f&&p.y<=1.750f){bunMin=Mathf.Min(bunMin,q.x);bunMax=Mathf.Max(bunMax,q.x);}
+                }
+                Check(eyeSamples>=16&&socket<.002f&&lipSamples>=10&&seamMotion<.004f,"Eye or lip registration drift");
+                Check(earSamples>300&&earRetraction/earSamples>.004f,"Pinna lost its contour");
+                Check(cheekSamples>=15&&cheekRetraction/cheekSamples>.011f,"Lost jowl taper");
+                Check(tieMax-tieMin>.05f && bunMax-bunMin>(tieMax-tieMin)*1.5f,"Unformed knot");
+                Check(welded>50,"No split vertices tested");
+                Console.WriteLine($"Eye/lip peak planar drift {1000*socket:F2}/{1000*seamMotion:F2} mm. Mean ear/jowl inset {1000*earRetraction/earSamples:F2}/{1000*cheekRetraction/cheekSamples:F2} mm. Welds {welded}.");
+                Console.WriteLine($"Root width {(tieMax-tieMin)*1000:F1} mm, fan width {(bunMax-bunMin)*1000:F1} mm.");
                 int facePoints=0,changed=0;
                 float sculpt=0;
                 for(int i=0;i<count;i++){
@@ -79,6 +117,23 @@ namespace Gladiators {
                 portrait=(Vector3[])source.Clone();shading=(Vector3[])normal.Clone();
                 CutSinglet(faces,ref uv,ref shade,regions);
                 int size=portrait.Length;
+                int locks=0,cloth=0,digits=0;
+                foreach(var cut in knitPoints){
+                    if(cut.chest>2.5f)digits++;
+                    else if(cut.chest>1.5f)locks++;
+                    else cloth++;
+                }
+                Console.WriteLine($"Vertices {size}. Combed locks {locks}. Finger points {digits}.");
+                var beds=new int[10];
+                foreach(var cut in knitPoints){
+                    if(cut.chest<2.5f || shade[cut.index].b<20)continue;
+                    int side=portrait[cut.index].x<0?0:1;
+                    int distal=cut.frame-arm[side]-5;
+                    if(distal>=0&&distal<15&&distal%3==0)beds[5*side+distal/3]++;
+                }
+                Console.WriteLine($"Integrated nail samples by digit {string.Join(",",beds)}.");
+                foreach(int samples in beds)Check(samples>=3,"Missing nail plate");
+                Check(locks>1600&&cloth>8000,"Missing combed knot or jersey folds");
                 Check(uv.Length==size&&shade.Length==size&&regions.Count==size&&shading.Length==size,"Misaligned vertex streams");
                 for(int i=0;i<count;i++)Check(uv[i].Equals(originalUV[i]),"UV moved");
                 Check(size>count+100 && size<40000 && faces.Count%3==0,"Unexpected density");
@@ -122,10 +177,65 @@ namespace Gladiators {
                     }
                 }
                 Console.WriteLine($"{count} scan vertices, {changed} sculpted over 0.5 mm incl. {facePoints} head/neck. Peak {sculpt*1000:F2} mm.");
-                Console.WriteLine($"Additional {knitEdges.Length} vertices and {(faces.Count-triangles.Length)/3} triangles, {knitPoints.Length} cloth samples.");
+                Console.WriteLine($"Additional {knitEdges.Length} vertices and {(faces.Count-triangles.Length)/3} triangles, {cloth} cloth and {locks} combed-knot samples.");
                 Console.WriteLine($"16 breathing/lag samples. Peak offset {peak*1000:F2} mm, peak change {motion*1000:F2} mm, {pairs.Count} seam pairs, gap {seam*1000:F4} mm, projected area {minArea:F3} to {maxArea:F3}, inversions {inversions}.");
                 Check(motion>.001f && motion<.010f && seam<.00001f && inversions==0 &&
                       minArea>.24f && maxArea<2f,"Motion, orientation or seam regression");
+
+                // Pose both hands with their actual skinning weights. Compare
+                // each displaced triangle to the same flexion before detail.
+                int reversed=0,checkedFaces=0;
+                float relief=0,gap=0;
+                for(int sample=0;sample<=4;sample++){
+                    for(int side=0;side<2;side++){
+                        int palm=arm[side]+2;
+                        for(int j=0;j<5;j++)for(int k=0;k<3;k++){
+                            int bone=palm+1+j*3+k;
+                            // Sweep the unarmed press through a 79% hold.
+                            // Use a single bend plane as a repeatable stress pose.
+                            float open=j==4?7:k==0?-13+j*2:k==1?3+j:6;
+                            float curl=j==4?(k==0?36:k==1?25:22):(k==0?76:k==1?88:56)+1.3f*j;
+                            float bend=sample==0?open:Mathf.Lerp(j==4?5:9+4*k+j,curl,(sample-1)*.79f/3);
+                            float angle=(side==0?1:-1)*bend*Mathf.Deg2Rad;
+                            var r=Matrix4x4.identity;
+                            r.m00=r.m11=Mathf.Cos(angle);r.m10=Mathf.Sin(angle);r.m01=-r.m10;
+                            var t=bind[bone]-r.MultiplyVector(bind[bone]);
+                            r.m03=t.x;r.m13=t.y;r.m23=t.z;
+                            transform[bone]=transform[k==0?palm:bone-1]*r;
+                        }
+                    }
+                    Array.Copy(flat,portrait,size);Array.Copy(normals,shading,size);
+                    for(int i=0;i<count;i++){
+                        if(Mathf.Abs(flat[i].x)<.60f)continue;
+                        var q=Vector3.zero;
+                        for(int k=4*i;k<4*i+4;k++)
+                            q+=transform[joints[k]].MultiplyPoint3x4(flat[i])*(weights[k]/255f);
+                        portrait[i]=q;
+                    }
+                    for(int k=0;k<knitEdges.Length;k++){
+                        var e=knitEdges[k];
+                        portrait[count+k]=(portrait[e.a]+portrait[e.b])*.5f;
+                    }
+                    var bare=(Vector3[])portrait.Clone();
+                    DrapeRikishi(v);
+                    foreach(var pair in pairs){
+                        int i=pair.Item1,j=pair.Item2;
+                        if(Mathf.Abs(flat[i].x)>.68f)
+                            gap=Mathf.Max(gap,((portrait[i]-bare[i])-(portrait[j]-bare[j])).magnitude);
+                    }
+                    for(int i=0;i<faces.Count;i+=3){
+                        int a=faces[i],b=faces[i+1],c=faces[i+2];
+                        if(Mathf.Abs(flat[a].x)<.68f)continue;
+                        relief=Mathf.Max(relief,(portrait[a]-bare[a]).magnitude);
+                        var prev=Vector3.Cross(bare[b]-bare[a],bare[c]-bare[a]);
+                        if(prev.sqrMagnitude<1e-11f)continue;
+                        checkedFaces++;
+                        var now=Vector3.Cross(portrait[b]-portrait[a],portrait[c]-portrait[a]);
+                        if(Vector3.Dot(prev,now)<0)reversed++;
+                    }
+                }
+                Console.WriteLine($"Five test grips, {checkedFaces} hand triangles. Peak relief {relief*1000:F2} mm, added seam gap {gap*1000:F4} mm, inversions {reversed}.");
+                Check(checkedFaces>20000 && relief>.001f && relief<.0021f && gap<.00001f && reversed==0,"Hand grip regression");
             }
         }
     }

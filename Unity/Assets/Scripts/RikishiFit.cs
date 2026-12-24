@@ -12,6 +12,85 @@ namespace Gladiators {
                 x/=rx;y/=ry;
                 return Mathf.Exp(-x*x-y*y);
             }
+            // Pupil-registered sculpt. Measured in bind millimetres, Z forward.
+            // The open lids, nostril rims and central lip seam stay on the scan.
+            // A single continuous map keeps both sides of each UV cut together.
+            static Vector3 PortraitHead(Vector3 p){
+                float h=1000*p.y-1538.51f, z=-1000*p.z-198.95f;
+                float lateral=1000*p.x-2f, x=Mathf.Abs(lateral), sign=Mathf.Sign(lateral);
+                if(h< -231 || h>137 || x>202)return p;
+                float gate=Ramp(-231,-148,h)*Ramp(137,92,h)*Ramp(201,137,x);
+                float face=Ramp(-112,-17,z)*gate;
+                float side=Ramp(-225,-82,z)*gate;
+                float bridge=Lobe(x,h+6,16,34);
+                float ridge=Lobe(x-42,h-24-.20f*(x-42),36,12);
+                float socket=Lobe(x-48,h,24,10);
+                float browPress=Lobe(x-25,h-27,22,17);
+                float browTip=Lobe(x-56,h-32,28,16);
+                float frown=Lobe(x-10-.19f*(h-26),h-30,4.7f,21);
+                float bag=Lobe(x-54,h+16-.015f*(x-48)*(x-48),27,6.2f);
+                float rim=Lobe(x-50,h+8,23,6);
+                float cheekbone=Lobe(x-78,h+34,34,22);
+                float temple=Lobe(x-98,h-8,19,39);
+                float cheek=Lobe(x-97,h+69,31,31);
+                float snarl=Lobe(x-32+.408f*(h+64),h+70,5.1f,24);
+                float fold=Lobe(x-42+.374f*(h+66),h+76,14,25);
+                float jowl=Lobe(x-89,h+99,31,34);
+                float jowlEdge=Lobe(x-59+.34f*(h+98),h+106,7,20);
+                float corner=Lobe(x-35,h+89,16,9);
+                float lowerLip=Lobe(x,h+96,26,6);
+                float crease=Lobe(x,h+105+.052f*x,26,5);
+                float tip=Lobe(x,h+48,22,13),alar=Lobe(x-23,h+49,11,9);
+                float noseCut=Lobe(x-30+.16f*(h+47),h+45,4.3f,12);
+                float jaw=Lobe(x-111,h+117,66,52);
+                float chin=Lobe(x,h+134,48,23);
+                float neck=Lobe(x,h+164,79,17);
+                float roll=Lobe(x-40,h+174-.19f*x,73,8);
+                float bulk=Ramp(0,32,x)*Ramp(-210,-108,z)*Ramp(-30,-126,h);
+                float dx=face*(2.8f*alar-4.5f*browPress+2.1f*cheekbone-2.6f*corner+1.3f*snarl)
+                    +side*(-12.9f*jaw-5.6f*cheek-4.3f*temple+1.5f*jowl-2.5f*bulk);
+                float dy=face*(-6.4f*browPress-2.4f*browTip+1.6f*rim+1.3f*alar-
+                    2.9f*corner-1.8f*jowl+1.3f*lowerLip-1.5f*tip-1.25f*sign*ridge)
+                    +side*(5.9f*jaw-4.6f*chin-3.8f*neck);
+                float dz=face*(3.6f*bridge+3.2f*ridge-1.85f*socket+2.45f*browPress-1.82f*frown+
+                    2.25f*rim-1.73f*bag+4.2f*cheekbone-4.8f*temple-4.6f*cheek-
+                    2.6f*snarl+4.9f*fold-2.1f*jowlEdge+3.1f*jowl-1.3f*corner+
+                    1.6f*lowerLip-1.2f*crease+3.1f*tip+2.5f*alar-1.7f*noseCut)
+                    +side*(-8.4f*jaw+4.3f*chin-7.2f*neck+4.2f*roll);
+                // Helix, antihelix, lobule and antitragus. Pull in the high
+                // ear tips, settle the lobes and recess the exposed concha.
+                float ear=Ramp(93,121,x)*Ramp(-91,-117,z)*Ramp(-208,-166,z)*gate;
+                float yEar=h-1,earZ=z+137+.24f*yEar;
+                float cup=Lobe(earZ,yEar-5,12,18);
+                float inner=Lobe(earZ+10,yEar-11,7,18);
+                float edge=Lobe(earZ+1,yEar-23,19,6);
+                float tragus=Lobe(earZ-12,yEar+4,6,10);
+                float lobe=Lobe(earZ,yEar+32,15,12);
+                float compress=Lobe(earZ,yEar,47,53);
+                dx+=ear*(2.8f*inner+2.8f*tragus+1.6f*edge-4.3f*cup-3.5f*lobe-2.6f*compress);
+                dy-=ear*compress*(.265f*yEar+3.8f);
+                dz+=ear*(.044f*yEar+2.1f*cup-1.6f*inner-2.5f*lobe-2.3f)*compress;
+                // Slightly uneven cheek pads, pulled by the same resting scowl.
+                dy+=face*sign*(1.45f*fold+.76f*corner);
+                return p+new Vector3(sign*dx,dy,-dz)*.001f;
+            }
+
+            static Vector3 Chonmage(Vector3 p){
+                // Bound root and a flattened, side-swept knot with a turned
+                // end. Shape the locks around that axis in actual geometry.
+                float y=p.y*1000,x=p.x*1000-13,z=-p.z*1000-80;
+                float neck=Ramp(1683,1705,y);
+                float tie=RoundPatch((y-1706)*.071f);
+                float fold=RoundPatch((y-1742)*.035f);
+                float t=Ramp(1685,1750,y);
+                float a=Mathf.Atan2(x,z);
+                float swept=Ramp(19,46,Mathf.Sqrt(x*x+z*z));
+                float ripple=swept*(1.5f*Mathf.Sin(9*a+(y-1700)*.025f)+.67f*Mathf.Cos(15*a-.044f*y));
+                float u=x*(-.212f*tie+.061f*fold)+ripple*Mathf.Sin(a)-7f-9f*t;
+                float v=z*(-.224f*tie-.13f*fold)+ripple*Mathf.Cos(a)-11f-2.4f*t;
+                float w=fold*(3.1f-.102f*x)-.14f*Mathf.Max(0,y-1739)+.55f*ripple;
+                return p+new Vector3(u,w,-v)*(.001f*neck);
+            }
             static Vector3 RikishiShape(Vector3 p){
                 float x=Mathf.Abs(p.x), y=p.y, front=-p.z;
                 float side=Mathf.Sign(p.x);
@@ -19,15 +98,7 @@ namespace Gladiators {
                 if(y>1.318f && x<.208f){
                     // A broad, tied fan over a narrow, bound root. Preserve
                     // the original UV seam and the scalp beneath the tie.
-                    if(y>1.672f){
-                        float top=Ramp(1.676f,1.714f,y);
-                        float fan=RoundPatch((y-1.742f)/.028f);
-                        float tie=RoundPatch((y-1.704f)/.010f);
-                        d.x=top*((p.x-.014f)*(.001f*fan-.16f*tie)-.009f);
-                        d.z=top*(.015f+(p.z+.081f)*(-.08f*fan-.11f*tie));
-                        d.y=top*(.103f*(p.x-.014f)+.086f*(y-1.723f));
-                        return p+d;
-                    }
+                    if(y>1.672f)return Chonmage(p);
                     float frontFace=Ramp(.096f,.185f,front);
                     float headMask=Ramp(1.323f,1.389f,y)*Ramp(1.66f,1.587f,y)*Ramp(.186f,.132f,x);
                     // The scan has inflated lower cheeks and a recessed chin.
@@ -68,7 +139,7 @@ namespace Gladiators {
                     d.y+=.048f*(y-1.38f)*armMass*Ramp(1.20f,1.30f,y);
                     d.z+=.047f*(p.z-.059f)*armMass;
                 }
-                return p+d;
+                return PortraitHead(p+d);
             }
 
             void FitRikishi(int[] triangles){
@@ -85,9 +156,19 @@ namespace Gladiators {
                     pre[a]+=old;pre[b]+=old;pre[c]+=old;
                     post[a]+=next;post[b]+=next;post[c]+=next;
                 }
+                // One transport per welded vertex. Splitting the normal
+                // field along a UV border leaves a stripe on the jaw and ear.
+                var first=new Dictionary<Vector3,int>(4096);
                 for(int i=0;i<source.Length;i++){
+                    var p=source[i];
+                    if(p.y<=1.315f||Mathf.Abs(p.x)>.202f)continue;
+                    if(!first.TryGetValue(p,out int id)){first.Add(p,i);continue;}
+                    pre[id]+=pre[i];post[id]+=post[i];
+                }
+                for(int i=0;i<source.Length;i++){
+                    int id=first.TryGetValue(source[i],out int primary)?primary:i;
                     source[i]=world[i];
-                    var a=pre[i].normalized;var b=post[i].normalized;
+                    var a=pre[id].normalized;var b=post[id].normalized;
                     var axis=Vector3.Cross(a,b);float cosine=Vector3.Dot(a,b);
                     if(cosine<.6f || axis.sqrMagnitude<1e-10f)continue;
                     var turn=Vector3.Cross(axis,normal[i]);
@@ -99,12 +180,100 @@ namespace Gladiators {
             // the original topology for IK, contacts, the hem solver and UVs.
             struct KnitEdge { internal int a,b; }
             struct KnitPoint {
-                internal int index;
+                internal int index,frame;
                 internal Vector3 upright, slope;
                 internal float rest, breathing, chest, belly, tension, crease, underarm;
             }
             KnitEdge[] knitEdges;
             KnitPoint[] knitPoints;
+
+            // Measured on the dorsal surface in bind millimetres. The
+            // terminal joint of a little finger already lies at the tip,
+            // so a shared normalised nail length would overrun that digit.
+            readonly struct FingerBed {
+                internal readonly float x,z,u,w,reach,middle,end,length,radius;
+                internal FingerBed(float x,float z,float rootX,float rootZ,
+                    float middle,float end,float length,float radius){
+                    this.x=x;this.z=z;this.middle=middle;this.end=end;
+                    this.length=length;this.radius=radius;
+                    reach=Mathf.Sqrt((x-rootX)*(x-rootX)+(z-rootZ)*(z-rootZ));
+                    u=(x-rootX)/reach;w=(z-rootZ)/reach;
+                }
+                internal float Across(float px,float pz)=>(pz-z)*u-(px-x)*w;
+                internal float Along(float px,float pz)=>(px-x)*u+(pz-z)*w;
+            }
+            // Follow the scan's bone chains after Hand, three joints each.
+            static readonly FingerBed[] fingers={
+                new FingerBed(930,199,832,147,53,21,9.4f,8.3f),
+                new FingerBed(889,228,810,177,43,18,9.1f,8.2f),
+                new FingerBed(927,158,847,118,44,17,8.6f,7.6f),
+                new FingerBed(906,106,854,88,29,15,6.9f,6.2f),
+                new FingerBed(805,242,758,155,50,22,10,9.3f)
+            };
+
+            static float FingerSpacing(Vector3 p){
+                float x=Mathf.Abs(p.x)*1000,z=-p.z*1000+(p.x>0?7.25f:0);
+                if(x<766)return .014f;
+                foreach(var f in fingers){
+                    float along=f.Along(x,z);
+                    if(along> -17&&along<19&&Mathf.Abs(f.Across(x,z))<f.radius+7)return .0039f;
+                }
+                return x<815?.0115f:.0083f;
+            }
+
+            // Sculpt directly into the continuous moving skin. A narrow
+            // depression around the convex nail leaves a cuticle rim and
+            // the tip pad stays round below it. Bake the slope, curvature
+            // and local occlusion once; only the pose changes during play.
+            KnitPoint FingerSurface(Vector3 p,Vector3 n,ref Color32 color){
+                int side=p.x<0?0:1;
+                int palm=arm[side]+2,frame=palm;
+                float x=Mathf.Abs(p.x)*1000,z=-p.z*1000+(side==1?7.25f:0);
+                float down=Ramp(-.08f,-.76f,n.y),up=Ramp(.05f,.77f,n.y);
+                float a=x-738+.52f*(z-74);
+                float wrist=RoundPatch((a+1.8f*Mathf.Cos(z*.063f))/5.8f);
+                float second=RoundPatch((a+10+.027f*z)/3.9f);
+                float dip=(.51f*wrist+.24f*second)*(.23f+.77f*down);
+                float rise=.35f*RoundPatch((a-9)/9)*down;
+                float nail=0,polish=0;
+                if(x>733)for(int j=0;j<fingers.Length;j++){
+                    var f=fingers[j];
+                    float u=f.Along(x,z),w=f.Across(x,z);
+                    if(u< -f.reach-87||u>24||Mathf.Abs(w)>27)continue;
+                    float root=u+f.reach;
+                    float across=RoundPatch(w/(f.radius*1.24f));
+                    float joint=RoundPatch((u+f.middle)/7.1f)+.8f*RoundPatch((u+f.end)/5.3f);
+                    float knuckle=RoundPatch((root-1)/10)*across;
+                    float web=RoundPatch((w-1)/12.8f)*Ramp(-38,-12,root);
+                    if(web>.19f)frame=palm+1+3*j+(u< -f.middle?0:u< -f.end?1:2);
+                    // The flattened pad and lateral creases flank each hinge.
+                    float crease=RoundPatch((u+f.middle+3+.027f*w*w)/2.5f)
+                        +.78f*RoundPatch((u+f.end+2+.034f*w*w)/2.25f);
+                    float pad=RoundPatch((u+f.middle*.65f)/11)+.86f*RoundPatch((u+3)/9);
+                    float tendon=RoundPatch((w-.056f*root)/5.4f)*RoundPatch((root+31)/33);
+                    rise+=up*(1.62f*knuckle+.88f*joint*across+.85f*tendon)+.77f*pad*web*down;
+                    dip+=web*(.53f*crease*(down+.56f*up)+.41f*joint*(1-down)*(1-up));
+                    dip+=up*.45f*across*RoundPatch((root-11)/5.2f);
+                    if(u< -16||u>17||Mathf.Abs(w)>15)continue;
+                    float plate=Ramp(.34f,.80f,n.y);
+                    float du=(u+.018f*w*w)/f.length,dv=w/f.radius;
+                    float contour=Mathf.Sqrt(du*du+dv*dv*(.65f+.35f*dv*dv));
+                    float lip=RoundPatch((contour-1.04f)/.195f)*plate;
+                    float bed=Ramp(1.07f,.77f,contour)*plate;
+                    nail=Mathf.Max(nail,bed);
+                    rise+=bed*(1.05f-.38f*dv*dv)+.24f*lip;
+                    dip+=.85f*lip;
+                    polish+=bed*Ramp(.40f,.88f,du);
+                }
+                float border=Ramp(682,717,x);
+                dip*=border;
+                float height=Mathf.Clamp(rise*border-dip,-1.1f,2.04f)*.001f;
+                if(Mathf.Abs(height)<.000014f&&nail<.01f)return default;
+                color.r=(byte)Mathf.Clamp(color.r+27*nail-76*dip,0,255);
+                color.g=(byte)Mathf.Clamp(color.g+32*nail-111*dip,0,255);
+                color.b=(byte)Mathf.Clamp(color.b+43*nail+38*polish-80*dip,0,255);
+                return new KnitPoint {upright=n,rest=height,chest=3,frame=frame};
+            }
 
             // The shirt has long, nearly flat triangles across the ribs.
             // Split only the long edges, sharing every midpoint, including
@@ -119,8 +288,10 @@ namespace Gladiators {
                     Vector3 begin=rest[a],end=rest[b];
                     Vector3 p=(begin+end)*.5f;
                     float x=Mathf.Abs(p.x);
-                    if(p.y<.595f || p.y>1.51f || x>.405f || (p.y>1.35f && x<.11f))return -1;
-                    float spacing=p.z>.035f?.044f:p.y>1.16f||p.y<.83f?.021f:.027f;
+                    bool hand=x>.680f&&p.y>1.255f;
+                    bool bun=p.y>1.684f&&x<.093f;
+                    if(!bun&&!hand&&(p.y<.595f || p.y>1.51f || x>.405f || (p.y>1.35f && x<.11f)))return -1;
+                    float spacing=hand?FingerSpacing(p):bun?.0076f:p.z>.035f?.044f:p.y>1.16f||p.y<.83f?.021f:.027f;
                     if((end-begin).sqrMagnitude<spacing*spacing)return -1;
                     if(a>b)(a,b)=(b,a);
                     ulong key=((ulong)(uint)a<<32)|(uint)b;
@@ -176,7 +347,10 @@ namespace Gladiators {
                         weld.Add(p,id=i);
                         if(p.y>=.585f && p.y<=1.521f && Mathf.Abs(p.x)<=.435f)
                             samples[i]=RikishiFold(p,region[i].w);
+                        else if(p.y>1.684f&&Mathf.Abs(p.x)<.093f)samples[i]=KnotFold(p);
+                        else if(Mathf.Abs(p.x)>.68f&&p.y>1.255f)samples[i]=FingerSurface(p,shading[i],ref shade[i]);
                     }
+                    if(id!=i&&samples[id].chest>2.5f)shade[i]=shade[id];
                     ids[i]=id;
                 }
                 var areas=new float[size];
@@ -200,6 +374,22 @@ namespace Gladiators {
                     cut.index=i;cuts.Add(cut);
                 }
                 knitPoints=cuts.ToArray();
+            }
+
+            // Comb the swept locks into the tied knot. Grooves follow
+            // its local ellipsoid and converge at the wrapped root.
+            static KnitPoint KnotFold(Vector3 p){
+                float y=p.y-1.738f;
+                var radial=new Vector3(p.x+.003f,1.39f*y,p.z+.067f);
+                float radius=Mathf.Sqrt(radial.x*radial.x+radial.z*radial.z);
+                float a=Mathf.Atan2(radial.x,radial.z)+y*2.5f;
+                float neck=RoundPatch((y+.034f)/.0044f);
+                float t=Ramp(-.054f,-.031f,y)*Ramp(.013f,.048f,radius);
+                float sweep=15*a+y*29+Mathf.Sin(4*a+y*23)*.48f;
+                float curl=.74f*Mathf.Cos(sweep)+.36f*Mathf.Cos(1.94f*sweep);
+                float line=RoundPatch((y+.031f)/.0033f)+.73f*RoundPatch((y+.038f)/.0036f);
+                return new KnitPoint{upright=radial.normalized,chest=2,
+                    rest=.00127f*t*(.81f*curl-.84f*neck+1.19f*line)};
             }
 
             static KnitPoint RikishiFold(Vector3 p,float armWeight){
@@ -282,6 +472,19 @@ namespace Gladiators {
                     int i=cut.index;
                     // Only the middle panel bridges the two moving frames.
                     Vector3 axis,slope;
+                    if(cut.chest>2.5f){
+                        ref readonly var digit=ref transform[cut.frame];
+                        portrait[i]+=digit.MultiplyVector(cut.upright*cut.rest);
+                        shading[i]=(shading[i]-digit.MultiplyVector(cut.slope)).normalized;
+                        continue;
+                    }
+                    if(cut.chest>1.5f){
+                        // Rigid in skull space. Body motion cannot pump
+                        // or loosen the knot when the chest inhales.
+                        portrait[i]+=transform[head].MultiplyVector(cut.upright*cut.rest);
+                        shading[i]=(shading[i]-transform[head].MultiplyVector(cut.slope)).normalized;
+                        continue;
+                    }
                     if(cut.chest<=0){
                         axis=belt.MultiplyVector(cut.upright);slope=belt.MultiplyVector(cut.slope);
                     }else if(cut.chest>=1){

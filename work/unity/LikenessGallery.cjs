@@ -17,7 +17,7 @@ async function fighter(f,i){
     const capture=(folder,suffix)=>sharp(path.join(folder,stem+"-"+suffix+".jpg"));
     f.photos=await Promise.all([
         encode(sharp(court).extract({left:i%19*352,top:Math.floor(i/19)*352,width:352,height:352}),352,91),
-        encode(capture(baseline,"00"),510),encode(capture(review,"00"),610,90),encode(capture(review,"Full"),525,87)]);
+        encode(capture(baseline,"00"),760,88),encode(capture(review,"00"),760,91),encode(capture(review,"Full"),630,88)]);
 }
 async function build(){
     for(let n=0;n<data.length;n+=4)
@@ -57,11 +57,18 @@ tbody tr:nth-child(even){background:#191b1d}tr:hover{background:#2b302f}
 dialog{width:min(900px,96vw);max-height:96dvh;padding:15px;background:#171a1d;color:#edd3a8;border:1px solid #8d6d42}dialog::backdrop{background:#050608de}dialog img{width:100%;height:75dvh;margin:9px auto;object-fit:contain}
 footer{margin-top:28px;padding-top:16px;border-top:1px solid #504339;font-size:13px}
 @media(max-width:850px){#cards{grid-template-columns:repeat(2,1fr)}#routes{grid-template-columns:1fr}nav{gap:6px}#pick{max-width:63vw;flex:1}#query{width:100%}.brand{font-size:19px}#info{margin:10px 0}#cards{gap:5px 10px}}
+#compare{color:#ffdfa4;border-color:#997049}
+#study{width:min(690px,96vw)}
+#split{position:relative;width:min(100%,54vh);margin:14px auto 0;aspect-ratio:760/980;--at:48%;overflow:hidden}
+#split img{position:absolute;inset:0;height:100%;width:100%;margin:0;object-fit:cover}
+#split #old{clip-path:inset(0 calc(100% - var(--at)) 0 0)}
+#split i{position:absolute;top:0;bottom:0;left:var(--at);background:#ffd49e;width:2px}
+#slide{display:block;width:min(100%,54vh);margin:9px auto;height:28px;accent-color:#db9d54;cursor:ew-resize}
 </style></head>
 <body><main><header><div><div class="brand">GLADIATORS</div><small>Bloodlines of War &nbsp; / &nbsp; Fighter study</small></div>
 <nav aria-label="Fighter"><button id="back" aria-label="Previous fighter">&#8592;</button><select id="pick" aria-label="Choose fighter"></select><button id="next" aria-label="Next fighter">&#8594;</button><button id="sumo">Sumo</button></nav></header>
 <div class="line" id="info"><div aria-live="polite"><small id="where"></small><h1 id="who"></h1><p id="style"></p></div>
-<p>Choose any image to enlarge it.</p></div>
+<button id="compare">Compare faces &nbsp; &#8596;</button></div>
 <section id="cards" aria-label="Model comparison"></section>
 <h2>Three-hit combinations</h2><p>Tap the three keys in sequence. Both opening attacks must connect. A block or dodge breaks the chain.</p>
 <section id="routes"></section>
@@ -72,9 +79,13 @@ footer{margin-top:28px;padding-top:16px;border-top:1px solid #504339;font-size:1
 <select id="group" aria-label="Type"><option>All moves</option><option>Basic attacks</option><option>Upper body</option><option>Lower body</option><option>Defensive options</option><option>Ranged</option><option>Finishers</option></select>
 <button id="flip" aria-pressed="false"></button><span class="muted" id="count" aria-live="polite"></span></div>
 <div class="scroll"><table><thead><tr><th>Input</th><th>Technique</th><th>Target</th><th>Impact</th><th>Defense</th><th>Base damage</th><th>Contact</th><th>Recovery</th></tr></thead><tbody id="moves"></tbody></table></div>
-<footer><p>The first image comes from the selector. The next two show Unity close-ups from before and after the changes in the same pose. The final view shows the updated fighter in guard. Lighting in a match varies with the arena.</p>
+<footer><p>The first image comes from the selector. The next two show Unity close-ups of the previous and updated models. For a few fighters the close-up uses another angle or hides a raised shield or club to reveal the face. The final view shows the updated fighter in guard. Lighting in a match varies with the arena.</p>
 <p>All 114 fighters &middot; 6,384 move entries &middot; 342 combinations built from those moves. Damage in combat depends on contact, defense and equipment.</p></footer>
 </main><dialog id="zoom"><div class="line"><b id="caption"></b><button id="close">Close</button></div><img id="large" alt=""><div class="line"><button id="prevPhoto">&#8592; Previous view</button><button id="nextPhoto">Next view &#8594;</button></div></dialog>
+<dialog id="study"><div class="line"><b id="studyTitle"></b><button id="done">Close</button></div>
+<div id="split"><img id="updated" alt="Updated model"><img id="old" alt="Previous model"><i></i></div>
+<input id="slide" aria-label="Move the dividing line between the previous and updated faces" type="range" min="0" max="100" value="48">
+<div class="line"><small>Before</small><span>Drag to compare</span><small>Updated</small></div></dialog>
 <script>
 const data=/*FIGHTERS*/;
 const $=id=>document.getElementById(id), names=["Selector","Before","Updated","Full body"];
@@ -97,6 +108,13 @@ function enlarge(n){
  $("large").src=f.photos[photo];$("large").alt=$("caption").textContent;
  if(!zoom.open)zoom.showModal();
 }
+$("slide").oninput=()=>$("split").setAttribute("style","--at:"+$("slide").value+"%");
+$("compare").onclick=()=>{
+ const f=data[index];$("studyTitle").textContent=f.title;
+ $("old").src=f.photos[1];$("updated").src=f.photos[2];$("slide").value=48;
+ $("slide").oninput();$("study").showModal();
+};
+$("done").onclick=()=>$("study").close();
 function render(){
  const f=data[index];pick.value=index;
  $("where").textContent=f.origin+"   /   "+(index+1)+" of "+data.length;

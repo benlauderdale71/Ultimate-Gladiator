@@ -67,6 +67,23 @@ namespace Gladiators
             if(warm==0 && File.Exists("Logs/Cast.once")){
                 ReadCasting();Recast();return true;
             }
+            if(warm==0 && File.Exists("Logs/Portrait.once")){
+                int.TryParse(File.ReadAllText("Logs/Portrait.once").Trim(),out int angle);
+                File.Delete("Logs/Portrait.once");
+                // Inspect the animated actor through the real UHD lens without
+                // changing the match lighting, pose or recorded camera cuts.
+                var target=actors.Face(0)-Vector3.up*.087f;
+                var axis=Quaternion.Euler(0,actors.RingAngle-Mathf.Clamp(angle,0,86),0);
+                var pos=target+axis*Vector3.back*1.56f+Vector3.up*.18f;
+                lens.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(target-pos,Vector3.up));
+                lens.fieldOfView=26;
+                focus.nearFocusEnd.Override(.84f);
+                focus.farFocusStart.Override(2.02f);
+                focus.farFocusEnd.Override(8.8f);
+                UnityEngine.Rendering.HighDefinition.HDCamera.GetOrCreate(lens).Reset();
+                Still();
+                return true;
+            }
             if(warm==0 && File.Exists("Logs/Still.once")){
                 File.Delete("Logs/Still.once");Still();return true;
             }

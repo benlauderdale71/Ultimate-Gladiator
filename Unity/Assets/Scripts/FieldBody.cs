@@ -453,6 +453,14 @@ namespace Gladiators {
                     if(underRobe!=null)for(int i=0;i<count;i++)if(underRobe[i])localShade[i].a=0;
                     mesh.colors32=localShade;
                     FitMaterials();
+                    if(identity!=51){
+                        EnsurePortraitDepth();
+                        Vector3 l=material.GetVector("_FieldL"),right=material.GetVector("_FieldR");
+                        var eyes=bind[head]+Vector3.Scale(l+right,new Vector3(.0005f,.0005f,-.0005f));
+                        FitFieldSurface(identity,triangles,source,normal,world,eyes,
+                            Mathf.Clamp((right.x-l.x)/64f,.81f,1.48f),(bind[arm[0]]+bind[arm[1]])*.5f,
+                            facialDepth,portraitDepth);
+                    }
                     RefineHead(triangles,uv,localShade);
                     mesh.bounds=new Bounds(Vector3.up,new Vector3(5,5,5));
                     for(int i=0;i<3;i++){
@@ -472,6 +480,7 @@ namespace Gladiators {
                 model.AddComponent<MeshFilter>().sharedMesh=mesh;
                 surface=model.AddComponent<MeshRenderer>();
                 surface.sharedMaterial=material;
+                if(identity==4)AttachVisor(view);
             }
             // Called only by the roster verifier. Validate current joint
             // frames and deformed vertices independently of camera exposure.
@@ -1411,6 +1420,7 @@ namespace Gladiators {
                 DressMesh(v,body);
             }
             void DressMesh(FighterView v,Matrix4x4 body){
+                if(identity==4)SeatVisor();
                 for(int i=0;i<source.Length;i++){
                     Vector3 p=Vector3.zero,n=Vector3.zero;
                     for(int j=i*4;j<i*4+4;j++){

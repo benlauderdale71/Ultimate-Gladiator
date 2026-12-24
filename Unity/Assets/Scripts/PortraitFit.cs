@@ -141,6 +141,7 @@ namespace Gladiators {
             detail=Shader.PropertyToID("_CourtImage");
         internal static void Apply(Material m,int number){
             if(number<1||number>fits.Length)return;
+            CastStudy.Apply(m,number);
             var f=fits[number-1];
             var tex=ArenaHud.LikenessSource;
             m.SetTexture(detail,tex);

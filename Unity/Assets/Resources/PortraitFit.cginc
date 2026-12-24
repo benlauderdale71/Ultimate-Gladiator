@@ -1,7 +1,7 @@
 #ifndef GLADIATORS_PORTRAIT_FIT
 #define GLADIATORS_PORTRAIT_FIT
 float4 _CourtMarks, _CourtJaw, _CourtSkin, _CourtCloth;
-#if SHADER_TARGET >= 40
+#if SHADER_TARGET >= 40 || defined(SHADER_API_D3D11)
 // Use Load to stay inside the sixteen-sampler limit with all of the
 // surface maps active. The court photo is shared by all of the actors.
 Texture2D<float4> _CourtImage;
@@ -17,10 +17,11 @@ float3 courtLayer(float2 texel,int level){
 #endif
 float courtBell(float2 p){return exp2(-dot(p,p));}
 float courtLuma(float3 c){return dot(c,float3(.237,.683,.080));}
+#include "CastStudy.cginc"
 // Bring the registered complexion, brow and beard break-up into each
 // rest-space head. Eyes, teeth and mouth articulation stay on the rig.
 void portraitSurface(float3 bind,float3 p,float footprint,float skin,float eye,
-    float metal,float cloth,float hair,float exert,inout float3 dye,inout float rough,inout float2 slopes){
+    float metal,float cloth,float hair,float exert,inout float3 dye,inout float rough,inout float2 slopes,float3 lids){
     float id=_CourtCloth.w;
     if(id<.5)return;
     float lum=courtLuma(dye);
@@ -51,6 +52,16 @@ void portraitSurface(float3 bind,float3 p,float footprint,float skin,float eye,
     // Rim polish and fibre roughness remain separate, even on mixed maps.
     rough=lerp(rough,clamp(.375+.154*(1-lum),.31,.56),metal*.15);
     if(id==77&&y>8&&y<142&&p.z<38&&p.z> -171&&x<85)dye*=1-.71*smoothstep(9,37,y)*(1-metal);
+    if(id==51){
+        // The head and hands use one complexion even in different lighting.
+        float3 hue=float3(.272,.132,.082);
+        float painted=saturate(.75*bare*smoothstep(.018,.084,lum));
+        dye=lerp(dye,hue*clamp(.6+1.92*lum,.62,1.21),painted);
+        rough=lerp(rough,.526-.084*exert,painted);
+#if SHADER_TARGET >= 40 || defined(SHADER_API_D3D11)
+        if(_CastTile.w>.5)rikishiFinish(bind,p,footprint,dye,rough,slopes);
+#endif
+    }
     if(look==8||x>116||y>166||y< -204||p.z< -219||p.z>98)return;
     // The fitted singlet is wider than the face. Shade the neck under
     // the chin even outside the face patch.
@@ -59,6 +70,12 @@ void portraitSurface(float3 bind,float3 p,float footprint,float skin,float eye,
         float roll=courtBell(float2((abs(bind.x)-.098)/.075,(bind.y-1.367+abs(bind.x)*.14)/.006));
         dye*=1-bare*(.38*neck+.24*roll+.105);
     }
+#if SHADER_TARGET >= 40 || defined(SHADER_API_D3D11)
+    [branch] if(_CastTile.z>0){
+        castFace(p,footprint,skin,metal,hair,exert,lids,dye,rough,slopes);
+        return;
+    }
+#endif
     float opening=courtBell(float2((x-32)/17,y/6.5));
     float brow=courtBell(float2((x-31)/19,(y-13-.059*(x-32))/4.5));
     float beard=0;
@@ -84,7 +101,7 @@ void portraitSurface(float3 bind,float3 p,float footprint,float skin,float eye,
     float blade=1-smoothstep(.0018,.006,footprint);
     float energy=1+.35*exert;
     float high=0;
-#if SHADER_TARGET >= 40
+#if SHADER_TARGET >= 40 || defined(SHADER_API_D3D11)
     [branch] if(lit>.01 && footprint<.006 && _CourtSkin.w>.015){
         // Match the two eyes and lip seam independently. Restrict the
         // filter to high frequencies to keep the original studio shadows
@@ -176,7 +193,13 @@ float rikishiBib(float3 b,float armWeight,float grain,float ridge,float px,inout
     float rib=sin(1550*cut)*saturate(1-420*px);
     float tension=sin(y*37-9*x+1.25*sin(x*19)+6*b.z);
     float nap=.922+.064*tension+.25*grain+.086*ridge;
-    float3 navy=float3(.015,.019,.036)*nap;
+    float drape=y-1.085+.23*x+.039*sin(10*x-4*b.z)+.012*sin(29*b.x);
+    float tuck=exp2(-pow(abs(drape)*64,2))+.65*exp2(-pow(abs(drape+.056)*81,2));
+    float crest=exp2(-pow(abs(drape-.019)*48,2));
+    float pull=smoothstep(.07,.27,x)*smoothstep(.94,1.064,y);
+    float needle=sin(900*x+222*y)*saturate(1-360*px);
+    nap*=1+pull*(.26*crest-.48*tuck)+.11*needle-.11*tailorStroke(arm+.032,.004,px);
+    float3 navy=float3(.012,.015,.029)*nap;
     navy*=1+edge*(.21+.19*rib)+.29*seam-.36*tailorStroke(cut+.021,.0025,px);
     float pit=courtBell(float2((x-.32)/.048,(y-1.22)/.105));
     float collar=courtBell(float2(x/.085,(y-1.30)/.032));

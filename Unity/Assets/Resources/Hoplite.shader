@@ -208,13 +208,28 @@ Shader "Gladiators/Spartan portrait" {
         float punchKeep=faceplate*area*(1-smoothstep(.18,.55,punchPx));
         float dome=punchKeep*(1-smoothstep(.045,.135,radius));
         float lipCut=punchKeep*bell((radius-.176)/.038);
-        pat*=1+.147*dome-.38*lipCut;
-        rgb=pat*.385;
-        spec=.48*pat+.018;
+        // Hammer blows interrupt the broad reflections across the bowl.
+        // Run paired cuts and stamped lozenges along the brow rail.
+        float2 hammer=float2(st.x+.21*st.y,st.y-.14*st.x)*.107;
+        float2 cell=frac(hammer)-.5;
+        float strike=bell(length(cell)*3.1)*(.28+.72*fleck(floor(hammer)));
+        float rail=(1-smoothstep(.12,.48,region))*area;
+        float2 lozenge=float2(frac(uv.x*32)-.5,(uv.y-.155)*12);
+        float cutline=abs(abs(lozenge.x)+abs(lozenge.y)-.405);
+        float stamp=rail*(1-smoothstep(.016,.067+.14*fwidth(s),cutline));
+        float trim=rail*bell((abs(uv.y-.155)-.038)/.0028);
+        float fluting=faceplate*area*bell((uv.x-.5)/.32)*sin(uv.x*70+.82*sin(11*uv.y));
+        float aged=saturate(.64+.71*b.b+.41*a.b-.47*patina+.23*strike);
+        pat*=lerp(float3(.329,.295,.279),float3(.827,.862,.9),aged);
+        pat*=1+.23*dome-.49*lipCut-.46*stamp+.36*trim+.087*fluting;
+        pat=lerp(pat,float3(.48,.289,.114)*(.75+1.6*b.b),.6*burnish);
+        rgb=pat*.29;
+        spec=.52*pat+.011;
         slope=.83*a.rg+.35*b.rg+float2(.15*chase+.32*sign(scar1)*gash,.26*rim+.19*leaf);
-        slope+=punch*1.86*dome;
+        slope+=punch*1.86*dome+.235*strike*cell+float2(.105*fluting,.115*trim-.17*stamp);
         rough=clamp(.425+.26*a.a+.19*patina-.124*burnish-.066*dome+.052*lipCut,.23,.79);
-        light=pat*.057;
+        rough=clamp(rough+.055*strike+.122*stamp-.057*trim,.24,.79);
+        light=pat*.021;
         occ=.86+.14*shade;
     } else if(_Layer>4.5){
         float wool=smoothstep(6.5,7,region);
@@ -265,7 +280,10 @@ Shader "Gladiators/Spartan portrait" {
         float ends=saturate(uv.y);
         float3 hair=_Layer>3.5?float3(.185,.008,.005):float3(.029,.013,.006);
         if(region<1.5)hair=lerp(hair,float3(.112,.071,.042),smoothstep(1.31,1.72,tint));
-        rgb=hair*tint*lerp(.42,1.29,ends);
+        float clump=sin(p.x*.46+.18*p.z+2.3*sin(.04*p.y));
+        float strandTone=1+area*(.24*clump+.13*fleck(floor(p.xy)));
+        if(_Layer>3.5)hair*=float3(.68,.47,.45);
+        rgb=hair*tint*strandTone*lerp(.32,1.19,ends);
         spec=lerp(.006,.015,ends);
         rough=.64-.13*ends;
         occ=.57+.43*ends;

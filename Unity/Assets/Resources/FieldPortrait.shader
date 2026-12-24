@@ -6,6 +6,8 @@ Shader "Gladiators/FieldPortrait" {
     _Detail ("Normal", 2D) = "gray" {}
     _Metal ("Material response", 2D) = "white" {}
     _Impact ("Impact",Range(0,1)) = 0
+    [HideInInspector] _StudioPhoto ("Registered complexion",2D)="white"{}
+    [HideInInspector] _CastTile ("Face page",Vector)=(0,0,0,0)
     _Uniform ("Tailoring",Float)=0
     _Dress ("Clothing cut",Float)=0
     [HideInInspector] _ReviewLayer ("Material inspection",Float)=0
@@ -19,12 +21,13 @@ Shader "Gladiators/FieldPortrait" {
       #pragma editor_sync_compilation
       #pragma vertex vertex10
       #pragma fragment portrait
-      #pragma target 4.0
+      #pragma target 4.5
       #pragma shader_feature_local_fragment _ GLADIATORS_REVIEW
       #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
       #include "WarriorPass.cginc"
       #include "Artisan.cginc"
       #include "StudioGroom.cginc"
+      #include "FieldCostume.cginc"
       float4 _Skull,_Cut;
       float _Dress,_Uniform; sampler2D _StudioLinenN;
       UNITY_DECLARE_TEX2DARRAY(_Chasing);
@@ -540,7 +543,9 @@ Shader "Gladiators/FieldPortrait" {
           float2 stitchSlope;
           tailoredFinish(bind,headFrame.pixel,max(fabric,hide),metal,
                          max(max(exposed,palm),max(hair,face)),dye,rough,stitchSlope);
-          portraitSurface(bind,faceMM,headFrame.pixel,exposed,eye,metal,fabric,hair,_Effort,dye,rough,stitchSlope);
+          portraitSurface(bind,faceMM,headFrame.pixel,exposed,eye,metal,fabric,hair,_Effort,dye,rough,stitchSlope,float3(_Blink,_FocusOffset));
+          fieldCostume(_Uniform,bind,faceMM,headFrame.pixel,textile,hide,metal,exposed,hair,eye,
+                       v.visibility,ridge,wear,threadNoise,dye,rough,stitchSlope);
           normal=normalize(normal+rotate10(headFrame,float3(stitchSlope,0)));
           rough=lerp(rough,.54+.10*threadNoise,hair);
           rough=lerp(rough,.235,eye);
@@ -551,6 +556,8 @@ Shader "Gladiators/FieldPortrait" {
           float curl=step(.5,1-abs(_Uniform-55))*crest;
           float ribbon=bind.x*(1-.31*knot)+.016*sin(19*bind.y+_Uniform)+.24*bind.z;
           ribbon+=whiskers*.165*bind.x*sin(16*bind.y);
+          float gather=atan2(bind.x+.0001,.123-bind.z);
+          ribbon=lerp(ribbon,.075*gather+.002*sin(13*gather+16*bind.y)+.023*bind.y,knot);
           float tuft=fibreField(float2(89*ribbon,17*bind.y+23*bind.z));
           float lockPhase=1120*ribbon+5*tuft;
           float locks=sin(lockPhase)*(1-smoothstep(1.1,3.12,fwidth(lockPhase)));
@@ -560,6 +567,7 @@ Shader "Gladiators/FieldPortrait" {
           bundles+=whiskers*(.63*locks+.28*threadNoise-.21);
           dye*=1+(.63*bundles-.06)*wisp;
           normal=normalize(normal+rotate10(headFrame,float3(.22,.057,-.064))*bundles*wisp);
+          dye*=1-.32*knot*wisp;
           float3 comb=rotate10(headFrame,float3(.16+.19*tuft,1,-.43*crest));
           float shear=dot(comb,key10()+view10)*rsqrt(.013+dot(comb,comb));
           float luster=exp2(-9*(shear-.17)*(shear-.17))+.34*exp2(-17*(shear+.37)*(shear+.37));
