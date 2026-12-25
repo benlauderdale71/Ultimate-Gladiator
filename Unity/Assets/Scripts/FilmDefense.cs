@@ -7,6 +7,7 @@ namespace Gladiators {
         FilmSurface opponent;
         Vector3 opponentStep;
         internal void SetMeasure(Combatant actor,float age,FighterView other,Vector3 position){
+            surface.BeginSweep();
             opponent=other.surface;
             opponentStep=position-opponent.origin;
             var a=actor.attack;
@@ -269,57 +270,93 @@ namespace Gladiators {
 
     public sealed partial class Duel {
         internal bool PendingFilmHit=>deferContact&&contacts.Count!=0;
+        // Freeze the line once, on release. A moving target can intercept the
+        // path or clear it. Neither camera motion nor later shoulder movement
+        // may steer an in-flight projectile. Resolve every segment, even when
+        // both endpoints lie outside the original target-width test.
+        static FilmSurface.Touch Flight(Projectile shot,FighterView source,FighterView target){
+            var angle=source.filmAxis;
+            var rotation=Quaternion.Euler(0,angle,0);
+            float span=Mathf.Max(1,shot.aimDistance-72);
+            if(shot.filmTravel==0){
+                var launch=source.Gear.ReleasePoint(shot.kind=="bullet");
+                var b=target.surface;
+                var aim=shot.attack.line==1?b.joint[5]:shot.attack.line==3?
+                    Vector3.Lerp(b.joint[10],b.joint[16],.5f):Vector3.Lerp(b.joint[0],b.joint[4],.64f);
+                var velocity=rotation*(aim-launch)/span;
+                var p=rotation*launch;
+                shot.launchX=p.x;shot.launchY=p.y;shot.launchZ=p.z;
+                shot.filmX=p.x;shot.filmY=p.y;shot.filmZ=p.z;
+                shot.filmDX=velocity.x;shot.filmDY=velocity.y;shot.filmDZ=velocity.z;
+                shot.filmTravel=72;shot.filmAxis=angle;
+            }
+            var start=new Vector3(shot.filmX,shot.filmY,shot.filmZ);
+            var end=start+new Vector3(shot.filmDX,shot.filmDY,shot.filmDZ)*(shot.distance-shot.filmTravel);
+            float Arc(float distance){
+                float t=(distance-72)/span;
+                return shot.arc*t*(1-t)/197f;
+            }
+            end.y+=Arc(shot.distance)-Arc(shot.filmTravel);
+            var from=Quaternion.Euler(0,-shot.filmAxis,0)*start;
+            var to=Quaternion.Inverse(rotation)*end;
+            shot.filmX=end.x;shot.filmY=end.y;shot.filmZ=end.z;
+            shot.filmTravel=shot.distance;shot.filmAxis=angle;
+            var touch=FilmSurface.Miss;
+            float radius=shot.kind=="bullet"?.007f:shot.kind=="axe"?.056f:shot.kind=="stone"?.033f:.018f;
+            target.surface.Sweep(ref touch,from,from,to,to,radius,false);
+            return touch;
+        }
+        static int ContactZone(int part)=>part==0?1:part>=8&&part<=11?3:part>=4&&part<=7?4:2;
         // In the live film a range check only opens the hit window. Give
         // both blows a chance to land before either reaction cancels a move.
         internal void SettleFilmHits(FighterView l,FighterView r){
             foreach(var hit in contacts){
                 var source=hit.attacker==left?l:r;
                 var target=source==l?r:l;
-                if(hit.attack.technique?.impact==ImpactKind.Disarm){
-                    var touch=target.surface.GripContact(source,hit.attack.technique.weapon);
-                    // One game tick of tolerance at a closing speed of 1.5 m/s.
-                    // Retain the remaining authored contact frames on a miss.
-                    if(touch.gap>.025f){
+                var m=hit.attack.technique;
+                FilmSurface.Touch touch;
+                if(hit.shot!=null){
+                    touch=Flight(hit.shot,source,target);
+                    if(touch.gap>0||hit.target.Down)continue;
+                    hit.attacker.shots.Remove(hit.shot);
+                }else{
+                    bool blade=source.BladeAttack(hit.attack);
+                    bool disarm=m?.impact==ImpactKind.Disarm;
+#if JADE_HDRP
+                    if(source.jadeVerified&&!disarm)touch=source.surface.weapon?source.jadeTouch:FilmSurface.Miss;
+                    else
+#endif
+                    if(m!=null)touch=source.MeleeTouch(m,target,hit.target.blocking);
+                    else if(blade)touch=target.surface.BladeContact(source.surface,hit.target.blocking);
+                    else {
+                        // Legacy scripted rehearsal has no technique metadata.
+                        ResolveExchange(hit);continue;
+                    }
+                    float limit=disarm?.025f:blade?.048f:.032f;
+                    if(!(touch.gap<=limit)){
                         hit.attack.struck=hit.beat-1;
+                        // An exhausted window is an honest miss. Adjust the
+                        // next approach rather than scoring at extended range.
+                        if(!rehearsal&&hit.attack.age-hit.attack.Beat(hit.beat)>=(hit.attack.key=='a'?1:2)){
+                            var side=Side(hit.attacker);
+                            side.closeNext=true;
+                            if(!disarm)side.measure=System.Math.Max(108,side.measure-4);
+                        }
                         continue;
                     }
-                    source.strikePoint=touch.point;source.hasStrikePoint=true;
-                    var contact=hit;contact.contactZone=2;
-                    ResolveExchange(contact);
-                    continue;
                 }
-                bool delivery=source.BladeAttack(hit.attack);
-#if JADE_HDRP
-                delivery|=source.jadeVerified;
-#endif
-                if(hit.shot==null&&delivery){
-                    var a=source.surface;
-                    var b=target.surface;
-                    var touch=b.Trace(a.hilt,a.mid,a.tip,a.axe,hit.target.blocking);
-#if JADE_HDRP
-                    if(source.jadeVerified)touch=source.jadeTouch;
-#endif
-                    if(!a.weapon||touch.gap>.048f){
-                        // A short miss gets the rest of its authored window.
-                        hit.attack.struck=hit.beat-1;
-                        continue;
-                    }
-                    source.strikePoint=touch.point;
-                    source.hasStrikePoint=true;
-                    bool held=hit.target.blocking;
-                    int guardAge=hit.target.guardAge;
-                    bool caught=touch.kind!=FilmSurface.Kind.Body;
-                    if(caught&&!held&&hit.target.guard>8){
-                        hit.target.blocking=true;
-                        hit.target.guardAge=7; // incidental catch, no perfect parry
-                    }
-                    var actual=hit;
-                    actual.caught=caught;
-                    if(touch.kind==FilmSurface.Kind.Body)
-                        actual.contactZone=touch.part==0?1:touch.part>=8&&touch.part<=11?3:2;
-                    ResolveExchange(actual);
-                    if(!held){hit.target.blocking=false;hit.target.guardAge=guardAge;}
-                }else ResolveExchange(hit);
+                source.strikePoint=touch.point;source.hasStrikePoint=true;source.contactGap=touch.gap;
+                bool held=hit.target.blocking;
+                int guardAge=hit.target.guardAge;
+                var actual=hit;
+                actual.caught=touch.kind!=FilmSurface.Kind.Body;
+                if(actual.caught&&!held&&hit.target.guard>8){
+                    hit.target.blocking=true;
+                    hit.target.guardAge=7; // incidental catch, no perfect parry
+                }
+                if(!actual.caught)actual.contactZone=ContactZone(touch.part);
+                ResolveExchange(actual);
+                if(!held){hit.target.blocking=false;hit.target.guardAge=guardAge;}
             }
             contacts.Clear();
             if(left.hp>0&&right.hp>0)return;
@@ -330,6 +367,7 @@ namespace Gladiators {
     }
     internal sealed partial class FighterView {
         internal Vector3 strikePoint;
+        internal float contactGap;
         internal bool hasStrikePoint;
     }
 }

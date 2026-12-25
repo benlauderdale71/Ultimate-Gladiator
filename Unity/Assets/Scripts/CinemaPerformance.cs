@@ -153,7 +153,118 @@ namespace Gladiators {
             internal Vector3 rear,lead,shield;
             internal float weight,beat,redirect,jam,tuck;
         }
-        PartnerMotion partner;
+        // CMU 22/23. Each row holds simultaneous local-space deltas for
+        // both bodies. Do not substitute a mirrored copy for the partner.
+        static readonly short[,] ResponseKeys={
+            // Paired response keys
+            {7,4,-12,562,-600,-526,-6,-8,-3,16,800,514,-864,0},
+            {25,18,-51,800,-600,-900,-23,-32,-11,63,800,600,-900,-1},
+            {47,41,-105,800,-600,-635,-47,-63,-23,129,800,600,-900,1},
+            {69,70,-157,800,-600,900,-78,-92,-34,197,800,600,-389,4},
+            {91,103,-203,800,-600,900,-115,-121,-39,267,800,600,900,9},
+            {112,137,-245,800,-600,900,-157,-150,-39,310,800,600,619,13},
+            {131,170,-287,800,-600,900,-196,-173,-40,310,800,600,-900,16},
+            {150,199,-310,800,-600,900,-224,-190,-46,310,800,600,-900,18},
+            {166,228,-310,800,-600,900,-240,-206,-52,310,800,600,-900,17},
+            {181,258,-310,800,-600,-900,-248,-229,-53,310,800,600,-900,14},
+            {196,290,-310,800,-600,-900,-257,-255,-49,310,800,600,-900,9},
+            {212,320,-310,800,-600,-900,-270,-285,-37,310,-800,600,-900,4},
+            {229,345,-310,800,-600,-900,-283,-319,-19,310,-800,600,-900,1},
+            {246,361,-310,800,-600,-900,-292,-359,-2,310,-800,600,-900,0},
+            {262,373,-310,368,-600,-900,-298,-403,12,310,-800,600,-900,0},
+            {277,380,-310,-800,-600,-900,-302,-440,20,310,-800,600,-900,2},
+            {289,380,-310,-800,-600,-900,-305,-440,22,310,-800,600,-900,3},
+            {8,-2,13,376,-600,-900,1,-2,-5,8,-553,-600,-671,1},
+            {30,-8,51,800,-600,-900,6,-8,-20,30,-800,-600,-900,5},
+            {59,-13,100,800,-600,-900,10,-13,-38,55,-800,-600,-900,9},
+            {85,-17,142,800,-600,-900,13,-14,-56,73,-800,-600,-900,11},
+            {106,-18,174,800,-600,-900,14,-13,-74,83,-800,-600,-900,13},
+            {121,-18,192,800,-600,-900,15,-11,-89,85,-800,-600,-900,14},
+            {130,-19,194,800,-600,-900,18,-9,-100,80,-800,-600,-900,15},
+            {132,-21,182,800,-600,-900,23,-3,-107,70,-800,-600,-900,13},
+            {130,-24,161,800,-600,-900,28,6,-110,57,-800,-600,319,11},
+            {125,-32,134,800,600,-900,32,18,-108,41,-800,-600,900,9},
+            {119,-44,106,800,600,-900,33,31,-98,21,-800,-600,900,4},
+            {112,-59,83,800,600,-900,34,45,-86,1,-800,-600,900,-4},
+            {103,-75,66,800,600,-900,39,60,-69,-19,-800,-600,900,-12},
+            {97,-89,57,800,600,-900,43,75,-50,-37,-800,-600,900,-18},
+            {91,-103,54,800,-600,-900,43,90,-34,-50,-800,-600,900,-24},
+            {86,-115,59,800,-600,-900,42,103,-22,-53,-800,-600,900,-30},
+            {83,-122,65,800,-600,-900,43,113,-16,-50,-800,-600,900,-36},
+            {-3,-1,2,-212,-600,-270,2,1,-2,-4,-371,600,137,4},
+            {-11,-5,8,-800,-600,-900,6,6,-5,-15,-800,600,626,14},
+            {-22,-12,14,-800,-600,-900,11,14,-5,-27,-800,600,900,27},
+            {-29,-18,21,-800,-600,-900,15,24,-2,-32,-800,600,900,36},
+            {-33,-26,31,-800,-600,-900,18,34,2,-30,-800,600,900,41},
+            {-35,-35,42,-800,-600,-900,18,42,5,-25,-800,600,-900,45},
+            {-36,-41,55,-800,-600,-900,19,49,10,-17,-800,600,-900,47},
+            {-36,-45,69,-800,-600,-900,19,56,15,-10,-800,600,-900,45},
+            {-33,-48,86,-800,-600,-900,21,62,21,-2,-800,600,-900,38},
+            {-26,-48,105,-800,-600,-900,22,70,26,8,-800,600,-900,29},
+            {-20,-48,123,-800,-600,-900,25,77,32,17,-800,600,-900,18},
+            {-12,-47,139,-800,-600,-900,29,84,38,21,-800,600,-900,4},
+            {-3,-46,155,-800,-600,-900,37,91,43,21,-800,600,-900,-9},
+            {5,-45,169,-800,-600,-900,50,100,49,16,-800,600,-900,-18},
+            {13,-46,181,-800,-600,-900,64,109,56,9,-800,600,-900,-24},
+            {21,-47,189,-800,-600,-900,80,118,65,0,-800,600,-900,-28},
+            {27,-49,194,-800,-600,-900,94,123,71,-7,-800,600,-900,-29},
+            {1,-1,-3,360,212,-536,1,1,4,6,793,-600,900,-1},
+            {3,-2,-10,800,600,-900,5,5,18,24,800,-600,900,-4},
+            {8,-3,-21,800,568,-900,9,13,36,50,800,-600,900,-6},
+            {13,-1,-31,800,44,-900,9,25,54,85,800,-600,900,-7},
+            {17,2,-44,800,-600,900,7,44,70,131,800,-600,-900,-8},
+            {20,5,-57,800,-600,900,6,68,81,187,800,600,-900,-7},
+            {24,8,-71,800,-600,900,4,97,88,258,800,600,-900,-5},
+            {26,10,-85,800,-600,900,2,129,92,310,-800,600,-900,-3},
+            {26,12,-101,800,-600,900,1,161,96,310,-800,-177,-900,-1},
+            {21,11,-116,800,-600,900,1,192,102,310,-800,-600,-900,0},
+            {13,8,-131,800,-504,900,2,222,109,310,-800,-600,-900,1},
+            {3,5,-144,800,-600,900,2,246,117,310,-800,-600,-900,2},
+            {-9,0,-157,800,-600,900,3,261,124,310,-800,-600,-900,6},
+            {-23,-7,-167,800,-600,900,6,270,132,310,-800,-600,-900,10},
+            {-34,-12,-172,800,-600,900,12,277,140,310,-800,-600,-900,16},
+            {-44,-17,-173,800,-600,900,20,280,147,310,-800,-600,-900,21},
+            {-52,-21,-173,800,-600,900,27,279,151,310,-800,-600,-900,24},
+            // End paired response
+        };
+        float resistanceTime,resistanceGain;
+        int resistanceTake;
+        bool resistanceReceiver;
+        internal static int ResistanceTake(Duel.ContactReport h){
+            if(h.ranged||h.source==null||h.target==null||h.finisher)return -1;
+            float distance=Mathf.Abs(h.source.x-h.target.x);
+            if(distance>1.64f)return -1;
+            var impact=h.technique?.impact;
+            if(h.parried||h.disarmed||impact==ImpactKind.Disarm)return 3;
+            if(impact==ImpactKind.Throw||impact==ImpactKind.Sweep)return -1;
+            if(impact==ImpactKind.Lock||h.technique?.defense==GuardKind.Clinch)return 2;
+            if(h.blocked||h.armored)return 1;
+            return distance<1.24f&&h.damage>0?0:-1;
+        }
+        void BeginResistance(Duel.ContactReport h,bool defending,float force){
+            resistanceTake=ResistanceTake(h);
+            resistanceTime=0;
+            resistanceGain=resistanceTake<0?0:Mathf.Min(1,force)*(resistanceTake==2?.46f:.83f);
+            resistanceReceiver=defending;
+        }
+        internal static Vector3 ResponseSample(int take,bool receiver,float u,out Vector3 turn,out float elbow){
+            float cursor=Mathf.Clamp01(u)*16;
+            int key=Mathf.Min(15,(int)cursor),i=take*17+key,j=receiver?7:0;
+            float t=cursor-key;
+            float weight=.01f*Ramp(0,.14f,u)*Ramp(1,.64f,u);
+            float Read(int c)=>Mathf.Lerp(ResponseKeys[i,j+c],ResponseKeys[i+1,j+c],t)*weight;
+            turn=new Vector3(Read(3),Read(4),Read(5));
+            elbow=Read(6);
+            return new Vector3(Read(0),Read(1),Read(2));
+        }
+        void PlayResistance(Combatant actor,float dt,ref Motion body){
+            if(resistanceGain<=0)return;
+            resistanceTime+=dt*(120f/64f);
+            if(resistanceTime>=1||actor.Down||actor.hp<=0||actor.y>0){resistanceGain=0;return;}
+            Vector3 shift=ResponseSample(resistanceTake,resistanceReceiver,resistanceTime,out var turn,out float elbow);
+            body.Add(resistanceGain,shift.x,shift.y,shift.z,turn.x,turn.z,elbow,0,0,turn.y);
+        }
+        PartnerMotion partner,partnerRate;
         void PlayPartner(Combatant actor,float age,float dt){
             if(dt<=0)return;
             PartnerMotion next=default;
@@ -245,6 +356,25 @@ namespace Gladiators {
                         break;
                 }
             }
+            // Rebalance both actors against the same threat clock. A shift
+            // starts at the planted hip and reaches the shoulder on contact.
+            // Leave authored throws, broken guards and actual hits to their rigs.
+            if(incoming!=null&&!incoming.ranged&&w>0&&!actor.Down&&actor.stun==0&&actor.hp>0){
+                float gap=Mathf.Abs(actor.x-filmOpponent.x)*110f;
+                float pressure=Ramp(incoming.range+32,incoming.range-6,gap);
+                float u=incoming.age-incoming.hit;
+                float load=Ramp(-9,-2,u)*Ramp(7,0,u)*pressure*w;
+                float meet=Ramp(-3,1,u)*Ramp(8,2,u)*pressure*w;
+                float angle=actor.responseSide;
+                float mass=Mathf.Clamp((filmOpponent.fighter.stats.strength+32f)/
+                    (fighter.stats.strength+32f),.73f,1.29f);
+                float lean=actor.response==Response.Pull||actor.response==Response.Slip?-1:.56f;
+                next.body.Add(load,1.85f*lean,-1.32f,1.64f*angle,-2.25f*lean,
+                    3.4f*angle,2.7f,2.6f);
+                next.body.Add(meet*mass,-2.4f,-1.45f,-.83f*angle,2.65f,-4.1f*angle,-1.2f,2.4f);
+                next.rear+=new Vector3(-.038f,0,-.019f*angle)*(load*mass);
+            }
+            PlayResistance(actor,dt,ref next.body);
             // The body is filtered in Choreograph. The independent hand
             // targets must also ease when a follow-up interrupts a block.
 #if JADE_HDRP
@@ -255,6 +385,10 @@ namespace Gladiators {
             next.beat=Mathf.Lerp(partner.beat,next.beat,k);
             next.redirect=Mathf.Lerp(partner.redirect,next.redirect,k);
             next.jam=Mathf.Lerp(partner.jam,next.jam,k);
+            FollowPoint(ref partner.lead,ref partnerRate.lead,next.lead,49,dt);
+            FollowPoint(ref partner.rear,ref partnerRate.rear,next.rear,45,dt);
+            Settle(ref partner.tuck,ref partnerRate.tuck,next.tuck,38,dt);
+            next.lead=partner.lead;next.rear=partner.rear;next.tuck=partner.tuck;
             partner=next;
         }
 
@@ -445,7 +579,7 @@ namespace Gladiators {
             float caution=ReadPressure()*(1-probe);
             float retreat=filmSlip;
             float cover=gear.HasShield?1.18f:fighter.unarmed?1:.72f;
-            float breath=Mathf.Sin(stanceTime*(1.95f+filmWear*1.69f)+d.guard*.31f);
+            float breath=inhale;
             float drift=filmPivot*(1-.46f*filmGuard);
             float pad=filmWear*(1-caution);
             // During a change of measure, the hips draw back first. The
@@ -494,6 +628,10 @@ namespace Gladiators {
                 if(a.withdrawing||a.step<0)m.Add(carry,-3.3f,-.3f,-.9f*side,2,0,0,7);
                 if(a.Chain>1)m.Add(load,1.2f,-.6f,1.3f*side,0,-5*side,4*side,4);
                 bool secondary=a.key=='s'&&a.finisher==null;
+                // The command layer already handles weight transfer by
+                // leg path and support side in both cameras. Do not mix in
+                // the donor's secondary action or repeat that transfer here.
+                if(a.technique?.lower==true)continue;
                 bool leg=secondary&&(fighter.moves[1]=="Kick"||fighter.moves[1]=="Knee"||fighter.moves[1]=="Boot");
                 if(leg){
                     bool knee=fighter.moves[1]=="Knee";

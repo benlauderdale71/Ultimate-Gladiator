@@ -30,6 +30,8 @@ namespace Gladiators {
             const int N=11;
             readonly FighterView view;
             readonly int[] indices=new int[N*3];
+            // Constructed on the main thread. Reuse the candidate list between hits.
+            static readonly List<int> neighbourhood=new List<int>(2048);
             readonly Vector3[] offsets=new Vector3[N*3],restNormal=new Vector3[N*3],vertices=new Vector3[N*4];
             readonly Vector3[] centres=new Vector3[N],normals=new Vector3[N];
             readonly float width;
@@ -45,7 +47,7 @@ namespace Gladiators {
                 // Choose the receiving side of the garment, not its lining.
                 var towardsCamera=t.InverseTransformDirection(Vector3.back);
                 var toward=(Vector3.right+towardsCamera*.63f).normalized;
-                if(hit.ranged){
+                if(hit.ranged&&!hit.measured){
                     var joints=new Vector3[18];view.FilmJoints(joints,false);
                     var center=hit.zone=="HEAD"?joints[5]:hit.zone=="LEGS"?
                         (Vector3.Distance(point,joints[10])<Vector3.Distance(point,joints[16])?joints[10]:joints[16]):
@@ -69,17 +71,35 @@ namespace Gladiators {
                 width=(slash?.018f:m.impact==ImpactKind.Shot?.029f:.022f)*strength;
                 var tangent=Quaternion.AngleAxis((m.yaw<0?-32:32)+m.pitch,normal)*across.normalized;
                 var edge=new List<int>();var centre=new List<int>();
+                // Every sample lies within span of the anchor. If the third
+                // closest vertex is nearer than radius - span, vertices outside
+                // the sphere cannot improve it. Fall back on sparse meshes.
+                float radius=2*span+.045f;
+                neighbourhood.Clear();
+                for(int i=0;i<p.Length;i++){
+                    if((p[i]-p[anchor]).sqrMagnitude<=radius*radius&&Vector3.Dot(n[i],normal)>=.37f)
+                        neighbourhood.Add(i);
+                }
                 for(int j=0;j<N;j++){
                     float x=j*2f/(N-1)-1;
                     var aim=p[anchor]+x*span*tangent;
                     int k=j*3;float a=100,b=100,c=100;
                     indices[k]=indices[k+1]=indices[k+2]=anchor;
-                    for(int i=0;i<p.Length;i++){
+                    for(int pass=0;pass<2;pass++){
+                        if(pass==1){
+                            if(c<(radius-span)*(radius-span))break;
+                            a=b=c=100;
+                            indices[k]=indices[k+1]=indices[k+2]=anchor;
+                        }
+                        int count=pass==0?neighbourhood.Count:p.Length;
+                        for(int u=0;u<count;u++){
+                        int i=pass==0?neighbourhood[u]:u;
                         float d=(p[i]-aim).sqrMagnitude;
-                        if(d>=c||Vector3.Dot(n[i],normal)<.37f)continue;
+                        if(d>=c||pass==1&&Vector3.Dot(n[i],normal)<.37f)continue;
                         if(d<a){c=b;b=a;a=d;indices[k+2]=indices[k+1];indices[k+1]=indices[k];indices[k]=i;}
                         else if(d<b){c=b;b=d;indices[k+2]=indices[k+1];indices[k+1]=i;}
                         else{c=d;indices[k+2]=i;}
+                        }
                     }
                     for(int i=k;i<k+3;i++){
                         int v=indices[i];

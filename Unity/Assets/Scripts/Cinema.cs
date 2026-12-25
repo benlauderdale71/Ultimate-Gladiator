@@ -16,7 +16,9 @@ namespace Gladiators {
             location=Make("Location");
             ground=new Material(shader);ground.SetFloat("_Kind",1);
             stone=new Material(shader);stone.SetFloat("_Kind",2);
-            panorama=new Material(shader);
+            // The opaque floor and gallery occlude most of the sphere. Submit it last
+            // within the opaque range so those pixels fail the depth test before shading.
+            panorama=new Material(shader){renderQueue=(int)UnityEngine.Rendering.RenderQueue.Geometry+100};
             var floor=Primitive(PrimitiveType.Plane,location,ground,"Fighting surface");
             floor.localScale=new Vector3(2.6f,1,2.6f);
             floor.localPosition=Vector3.down*.012f;
@@ -67,7 +69,7 @@ namespace Gladiators {
             cutSeed=player*13+cpu*31+arena*7;subjectSide=0;actionTime=-10;parry=legStrike=false;
             plate.gameObject.SetActive(false);
             eye.orthographic=false;eye.nearClipPlane=.055f;eye.farClipPlane=36;
-            elapsed=cutTime=axisAngle=0;impactTime=-10;take=0;cutAt=2.65f;sequence=0;
+            elapsed=cutTime=axisAngle=0;impactTime=-10;take=0;cutAt=2.27f;sequence=0;
             aim=Vector3.up*1.1f;
             intro=83;laneL=laneR=0;clearanceOffset=Vector3.zero;
             left.surface.valid=right.surface.valid=false;
@@ -97,6 +99,21 @@ namespace Gladiators {
         // spot. Reorient the hips toward the opponent after a sidestep.
         void PlanPair(float dt){
             elapsed+=dt;
+            if(duel.FreeFloor){
+                // Render the same two floor points used by the combat clock.
+                // Solve weapons in the pair's frame, then StagePair restores world space.
+                float u=duel.finished?1:Alpha;
+                axisAngle=Mathf.Lerp(duel.wasAxis,duel.Axis,u);
+                var inverse=Quaternion.AngleAxis(-axisAngle,Vector3.up);
+                Vector3 Local(Duel.GroundPoint before,Duel.GroundPoint now){
+                    return inverse*new Vector3(Mathf.Lerp(before.x,now.x,u),0,Mathf.Lerp(before.z,now.z,u));
+                }
+                pairFacing=0;
+                if(!duel.finished)clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
+                markL=Local(duel.wasL,duel.footL)+clearanceOffset;
+                markR=Local(duel.wasR,duel.footR)-clearanceOffset;
+                return;
+            }
             axisAngle=Mathf.LerpAngle(axisAngle,duel.Axis,1-Mathf.Exp(-6*dt));
             float Lane(Combatant p,float lane){
                 if(duel.finished)return lane;
@@ -276,8 +293,7 @@ namespace Gladiators {
             if(!duel.PendingFilmHit)return;
             duel.SettleFilmHits(left,right);
             if(!duel.finished)return;
-            if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
-            result=105;
+            FinishRound();
         }
         readonly Vector4[] castVolumes=new Vector4[14];
         static readonly int CastID=Shader.PropertyToID("_CastVolumes");

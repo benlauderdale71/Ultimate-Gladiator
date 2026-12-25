@@ -488,6 +488,31 @@ namespace Gladiators {
                 return radial.normalized*(.0038f*thickness);
             }
 
+            // The monk presents the whole palm. In this scan the knuckle row
+            // runs diagonally across the back of each hand. Follow its four
+            // metacarpals, leaving the sleeve and fingertip contacts fixed.
+            static Vector3 MonkHand(Vector3 p){
+                float x=1000*Mathf.Abs(p.x),z=-1000*p.z,h=1000*p.y-1411;
+                if(x<=690||x>=829||Mathf.Abs(h)>=56||Mathf.Abs(z)>106)return Vector3.zero;
+                float dorsal=Ramp(0,13,h);
+                float palm=Ramp(-2,-16,h);
+                float extent=Ramp(690,714,x)*Ramp(811,792,x)*Ramp(56,40,Mathf.Abs(h))
+                            *Ramp(41,19,z)*Ramp(-98,-81,z);
+                float Finger(float root,float width,float spread){
+                    float u=x-root,v=z-width-spread*u;
+                    return 2.35f*Zone(u/13,v/9)+1.07f*Zone((u+31)/32,v/4.7f)
+                           -.58f*Zone((u-13)/5,v/10);
+                }
+                float knuckles=Finger(772,7,.16f)+Finger(779,-21,.06f)
+                             +Finger(779,-42,-.095f)+Finger(765,-70,-.19f);
+                float thenar=Zone((x-732-.41f*z)/23,(z-5)/19);
+                float pad=Zone((x-752)/29,(z+60)/18);
+                float arch=Zone((x-753-.16f*z)/18,(z+24)/24);
+                float crease=Zone((x-767-.13f*z+.0021f*z*z)/4.2f,(z+26)/48);
+                float height=dorsal*knuckles+palm*(1.2f*arch+.73f*crease-2.48f*thenar-1.36f*pad);
+                return Vector3.up*(height*extent*.001f);
+            }
+
             // A brow ridge can fold a thin triangle against a protected eyelid.
             // Project just the affected triangles onto a minimum signed area.
             // Apply one displacement to all copies of a UV seam. Eyes and
@@ -529,6 +554,7 @@ namespace Gladiators {
                     var p=points[i];
                     var mm=(p-eyes)/scale;
                     var delta=ShoulderForm(id,cut,p,shoulders);
+                    if(id==49)delta+=MonkHand(p);
                     if(id==58)delta+=BoxerBinding(p);
                     if(mm.y> -153&&mm.y<400&&Mathf.Abs(mm.x)<230&&Mathf.Abs(mm.z)<306)
                         delta+=scale*(CranialForm(id,cut,mm,scan,charts)+HatAndHair(id,mm));

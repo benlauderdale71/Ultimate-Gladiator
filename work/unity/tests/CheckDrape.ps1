@@ -171,3 +171,126 @@ foreach($fps in 24,30,60,120){
     }
 }
 "Passed $total loaded patches and $frames garment frames at 24, 30, 60 and 120 fps, with light and heavy armor."
+
+# A supported apron must follow a rising knee immediately. On withdrawal
+# its free end falls back independently of render cadence and never reverses.
+$ventType=$field.GetNestedType('ApronRelease','NonPublic')
+$follow=$ventType.GetMethod('Follow',$flags)
+foreach($fps in 24,30,60,120){
+    $vent=[Activator]::CreateInstance($ventType)
+    $dt=[single](1/$fps)
+    $rise=$follow.Invoke($vent,@([single]45,$dt,$false))
+    Assert-Garment ($rise -eq 0) 'Apron lagged behind the advancing knee.'
+    $corrected=$follow.Invoke($vent,@([single]0,[single]0,$false))
+    Assert-Garment ($corrected -le 9) 'Zero-time pose correction exceeded the arc limit.'
+    $null=$follow.Invoke($vent,@([single]75,[single]0,$false))
+    Assert-Garment ($follow.Invoke($vent,@([single]45,[single]0,$false)) -eq 0) 'Pose correction changed stored support.'
+    $last=9.0
+    for($i=1;$i -le $fps;$i++){
+        $gap=$follow.Invoke($vent,@([single]0,$dt,$false))
+        Assert-Garment ($gap -ge 0 -and $gap -le $last) "Unstable apron at $fps fps."
+        if($i -eq $fps/6){
+            Assert-Garment ($gap -gt .6 -and $gap -lt 1.1) 'Abrupt release or lingering float.'
+            $paused=$follow.Invoke($vent,@([single]0,[single]0,$false))
+            Assert-Garment ($paused -eq $gap) 'Apron advanced on a repeated sample.'
+        }
+        $last=$gap
+    }
+    Assert-Garment ($last -lt .001) 'The apron did not settle.'
+    $null=$follow.Invoke($vent,@([single]50,$dt,$false))
+    Assert-Garment ($follow.Invoke($vent,@([single]0,$dt,$true)) -eq 0) 'Stale release after a reset.'
+}
+
+"Passed four apron release cadences including repeated pose samples."
+
+# Fit and weld the actual Sumo garment before testing it. Only the arena
+# root moves. Measure only vertices in the cleaned draw list, after seam
+# projection, before portrait subdivision and shading.
+$roster=Get-Content "$PSScriptRoot/../../../Unity/Assets/Resources/Bloodlines.json" -Raw | ConvertFrom-Json
+$sumo=$roster.entries | Where-Object { $_.number -eq 51 }
+Assert-Garment ($null -ne $sumo.armor) 'Missing Sumo armor rating.'
+$fighter.stats.armor=$sumo.armor
+Set-RigValue $cloth identity 51
+Set-RigValue $cloth tunic $false
+$r=[IO.BinaryReader]::new([IO.File]::OpenRead((Resolve-Path "$PSScriptRoot/../../../Unity/Assets/StreamingAssets/Expansion/51.bytes")))
+try{
+    if($r.ReadUInt32() -ne 0x31505247 -or $r.ReadInt32() -ne 51){throw "Wrong scan format or roster number"}
+    $count=$r.ReadInt32();$size=$r.ReadInt32();$bones=$r.ReadInt32()
+    $names=[string[]]::new($bones);$bind=[UnityEngine.Vector3[]]::new($bones)
+    for($i=0;$i -lt $bones;$i++){
+        $names[$i]=$r.ReadString()
+        $bind[$i]=[UnityEngine.Vector3]::new($r.ReadSingle(),$r.ReadSingle(),-$r.ReadSingle())
+    }
+    $hips=$names.IndexOf('Hips');$leg=[int[]]@($names.IndexOf('RightUpLeg'),$names.IndexOf('LeftUpLeg'))
+    $arm=[int[]]@($names.IndexOf('RightArm'),$names.IndexOf('LeftArm'))
+    Set-RigValue $cloth hips $hips;Set-RigValue $cloth leg $leg;Set-RigValue $cloth arm $arm;Set-RigValue $cloth chest ($names.IndexOf('Spine2'));Set-RigValue $cloth bind $bind
+    $source=[UnityEngine.Vector3[]]::new($count);$normals=[UnityEngine.Vector3[]]::new($count)
+    $hems=[single[]]::new($count)
+    for($i=0;$i -lt $count;$i++){$source[$i]=[UnityEngine.Vector3]::new($r.ReadSingle(),$r.ReadSingle(),-$r.ReadSingle())}
+    for($i=0;$i -lt $count;$i++){$normals[$i]=[UnityEngine.Vector3]::new($r.ReadSingle(),$r.ReadSingle(),-$r.ReadSingle())}
+    $r.BaseStream.Position+=$count*8
+    Set-RigValue $cloth joints ($r.ReadBytes(4*$count));Set-RigValue $cloth weights ($r.ReadBytes(4*$count))
+    $world=$source.Clone()
+    Set-RigValue $cloth normal $normals; Set-RigValue $cloth source $source; Set-RigValue $cloth world $world;Set-RigValue $cloth hems $hems
+    $triangles=[int[]]::new($size)
+    for($i=0;$i -lt $size;$i+=3){
+        $triangles[$i]=$r.ReadUInt16();$triangles[$i+2]=$r.ReadUInt16();$triangles[$i+1]=$r.ReadUInt16()
+    }
+}finally{$r.Dispose()}
+Set-RigValue $cloth spine ($names.IndexOf('Spine'))
+Set-RigValue $cloth spine1 ($names.IndexOf('Spine1'))
+Set-RigValue $cloth head ($names.IndexOf('Head'))
+Set-RigValue $cloth direction $normals.Clone()
+$triangles=$field.GetMethod('CleanShells',$flags).Invoke($cloth,@(,$triangles))
+$field.GetMethod('FitRikishi',$flags).Invoke($cloth,@(,$triangles))
+$field.GetMethod('FitWrap',$flags).Invoke($cloth,$null)
+$field.GetMethod('Tailor',$flags).Invoke($cloth,@(,$triangles))
+$matrix=New-RigArray $cloth transform $bones
+foreach($i in 0..($bones-1)){$matrix[$i]=[UnityEngine.Matrix4x4]::identity}
+foreach($name in 'trailing','previous','filtered','speed'){$null=New-RigArray $cloth $name 3}
+$reset=$field.GetMethod('ResetDrape',$flags)
+$settle=$field.GetMethod('SettleFolds',$flags)
+$dt=[single](1/60)
+$drawn=[Collections.Generic.HashSet[int]]::new([int[]]$triangles)
+Set-RigValue $cloth warm $true
+$reset.Invoke($cloth,$null)
+$step.Invoke($cloth,@($view,$dt))
+[array]::Copy($source,$world,$count)
+$settle.Invoke($cloth,@([UnityEngine.Matrix4x4]::identity))
+$still=$world.Clone()
+foreach($sign in -1,1){
+    $reset.Invoke($cloth,$null)
+    Set-RigValue $view floorX ([single]0)
+    Set-RigValue $view floorY ([single]0)
+    $step.Invoke($cloth,@($view,$dt))
+    $peak=0.0;$countActive=0
+    for($frame=1;$frame -le 60;$frame++){
+        $d=[Math]::Min(6,$frame)
+        Set-RigValue $view floorX ([single]($sign*.042*$d))
+        Set-RigValue $view floorY ([single](.023*$d))
+        $step.Invoke($cloth,@($view,$dt))
+        [array]::Copy($source,$world,$count)
+        $settle.Invoke($cloth,@([UnityEngine.Matrix4x4]::identity))
+        # Compare the solved surface against the same motionless local rig.
+        $ms=0.0;$active=0
+        foreach($i in $drawn){
+            $n=($world[$i]-$still[$i]).sqrMagnitude
+            if($n -gt $ms){$ms=$n}
+            if($n -gt .00000001){
+                $active++
+                Assert-Garment ($source[$i].y -gt .53 -and $source[$i].y -lt .84) 'Wrap displaced the upper binding or skin.'
+                if($frame -eq 1){
+                    Assert-Garment (($world[$i].x-$still[$i].x)*$sign -le .000001 -and $world[$i].y -le $still[$i].y+.000001) 'Inverted root inertia.'
+                }
+            }
+        }
+        $countActive=[Math]::Max($countActive,$active)
+        $peak=[Math]::Max($peak,$ms)
+    }
+    Assert-Garment ($countActive -gt 300 -and $peak -gt .001*.001 -and $peak -lt .009*.009) 'Wrap failed to move or came loose.'
+    Assert-Garment ($ms -lt .0001*.0001) 'Persistent oscillation at rest.'
+    Set-RigValue $view floorX ([single]2)
+    $step.Invoke($cloth,@($view,$dt))
+    Assert-Garment ($offset.GetValue($lower[0]).sqrMagnitude -eq 0) 'Teleport retained wrap momentum.'
+    "Sumo impulse {0}, {1} rendered vertices moved over 0.1 mm. Peak {2:F3} mm, remaining offset at one second {3:F3} mm." -f $sign,$countActive,(1000*[Math]::Sqrt($peak)),(1000*[Math]::Sqrt($ms))
+}

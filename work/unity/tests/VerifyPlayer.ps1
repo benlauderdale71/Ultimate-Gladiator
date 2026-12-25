@@ -1,4 +1,4 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview')][string]$Variant='Windows')
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview')][string]$Variant='Windows')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $build = Join-Path $root "Unity/Builds/$Variant"

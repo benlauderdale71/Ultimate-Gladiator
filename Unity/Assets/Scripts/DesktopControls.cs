@@ -6,7 +6,7 @@ namespace Gladiators
         internal int grade,gore=2,round=1,wins,losses,intro,result,zoom,pose,studio,demoClip=6;
         internal bool armory,compare,illustrated,slow,capture=true,repeat,stats,high;
         internal string Readout="";
-        internal bool Ended=>duel!=null&&duel.simulation?duel.finished:wins==2||losses==2;
+        internal bool Ended=>duel!=null&&duel.simulation&&!cinematicSeries?duel.finished:wins>=2||losses>=2;
         internal bool Muted=>fx.muted;
         internal int Venue=>arena;
         internal bool Original=>classic[player];
@@ -340,6 +340,7 @@ namespace Gladiators
                 }
                 for(int i=0;i<Mathf.Min(10,PageSize);i++)
                     if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(At(i),false);
+                if(!armory&&Press(KeyCode.B))filmDistance=(filmDistance+1)%3;
                 if(!armory&&Press(KeyCode.Q)){
                     int other=Relative(cpu,1);
                     if(other==player)other=Relative(other,1);
@@ -350,11 +351,12 @@ namespace Gladiators
                 else if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))StartMatch(false);
                 else if(Press(KeyCode.T))StartMatch(true);
                 else if(!armory&&Press(KeyCode.W))WatchMatch();
+                else if(!armory&&Press(KeyCode.K))StartMatch(false,true,false,true,null,true);
                 return;
             }
             if(Press(KeyCode.R)||Ended&&result==0&&(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))){
                 string last=Readout;bool block=dummyGuard,half=slow;
-                StartMatch(practice,true,watched!=null,duel.simulation);
+                StartMatch(practice,true,watched!=null,duel.simulation,null,cinematicSeries);
                 if(practice){intro=0;Readout=last;dummyGuard=block;slow=half;}
                 return;
             }
@@ -369,15 +371,16 @@ namespace Gladiators
             input.leftPress|=Press(KeyCode.LeftArrow);
             input.rightPress|=Press(KeyCode.RightArrow);
             input.downPress|=Press(KeyCode.DownArrow);
-            input.q|=Press(KeyCode.Q);
             bool check=Press(KeyCode.A),counter=Press(KeyCode.S);
+            int mask=(check?1:0)|(counter?2:0)|(Press(KeyCode.D)?4:0)|(Press(KeyCode.F)?8:0)|
+                (Press(KeyCode.E)?16:0)|(Press(KeyCode.Q)?32:0);
+            if(mask!=0)input.Capture(Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
+                Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift));
             if(check||counter){
                 bool forward=input.right||Input.GetKey(KeyCode.RightArrow);
                 bool back=input.left||Input.GetKey(KeyCode.LeftArrow);
                 input.attackAxis=(forward?1:0)-(back?1:0);
             }
-            input.a|=check;input.s|=counter;
-            input.d|=Press(KeyCode.D);input.e|=Press(KeyCode.E);input.f|=Press(KeyCode.F);
             input.dash|=Press(KeyCode.UpArrow);input.jump|=Press(KeyCode.Space);
         }
         void Update(){
@@ -392,6 +395,7 @@ namespace Gladiators
                 // long frames. Averaging reciprocal delta times overstates FPS.
                 fps=rateSamples/rateWindow;rateWindow=0;rateSamples=0;
             }
+            if(input.pressCount>0&&Time.realtimeSinceStartupAsDouble-input.firstPressTime>.22)input=default;
             Controls(dt);click=KeyCode.None;
             if(history>=0||guideOpen)return;
             if(intro>0) {
@@ -404,8 +408,9 @@ namespace Gladiators
                 // Ease into the final blow, then let the body settle in real time.
                 float tempo=duel.finished?Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,(105-result)/40f)):
                     1f;
-                if(!duel.finished&&inFilm)tempo*=BeatTempo();
-                if(!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){
+                if(inFilm&&duel.FreeFloor)tempo=1f;
+                else if(!duel.finished&&inFilm)tempo*=BeatTempo();
+                if(!duel.FreeFloor&&!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){
                     var strike=duel.left.attack??duel.right.attack;
                     if(strike!=null)tempo-=.23f*Mathf.Clamp01(1-Mathf.Abs(strike.hit-strike.age)/8f);
                 }

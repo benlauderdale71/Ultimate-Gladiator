@@ -5,6 +5,33 @@ namespace Gladiators {
         internal bool lostWeapon;
         float palmDistance;
         int palmPartner;
+        int moveContactTick;
+        // One supporting ankle per lower move. Both mesh paths arrive here
+        // after setting the stance width for this body. Store the active
+        // anchor in the arena lane, not relative to the shifting pelvis.
+        bool braceSet;
+        Vector2 braceMark;
+        void BraceFoot(ref Vector3 ankle,ref Vector3 hinge){
+            // In cinema the independent step planner already binds the foot
+            // to the moving arena frame. Never pin a jump to a stale anchor.
+            if(filmOpponent!=null||steps.weight>0||Mathf.Abs(floorY)>.025f||moveLoad<.34f){
+                braceSet=false;
+                return;
+            }
+            Vector2 site=new Vector2(ankle.x+floorX,ankle.z);
+            if(!braceSet){
+                braceSet=true;
+                braceMark=site;
+            }
+            var error=braceMark-site;
+            // Release during re-chamber and ease off the anchor on a long
+            // forced slide. Never make the supporting leg stretch to follow.
+            float authority=Bell(moveTime,.18f,.5f,1.31f,1.75f)*
+                Ramp(.155f,.091f,error.magnitude);
+            var delta=new Vector3(error.x,0,error.y)*authority;
+            ankle+=delta;
+            hinge+=delta*.5f;
+        }
         internal void SetPalmDistance(float distance,int rival){
             palmDistance=distance;
             palmPartner=rival;
@@ -18,12 +45,16 @@ namespace Gladiators {
             }
             lostWeapon=actor!=null&&actor.disarmed;
             var a=actor!=null&&actor.hp>0?actor.attack:null;
+            float priorTime=moveTime;
+            var priorMove=currentMove;
             currentMove=a?.technique;
+            moveContactTick=currentMove==null?0:a.hit;
             linkBeat=a?.linkBeat??0;
             enteredHold=a?.connected==true;
             moveTime=currentMove==null?0:Mathf.Clamp(age<=a.hit?age/Mathf.Max(1,a.hit):
                 1+(age-a.hit)/Mathf.Max(1,a.total-a.hit),0,2);
             moveLoad=currentMove?.lower==true?LegLoad(LegProgress(moveTime)):Bell(moveTime,.035f,.76f,1.14f,1.94f);
+            if(currentMove!=priorMove||currentMove==null||moveTime+.001f<priorTime)braceSet=false;
         }
         // Partition one stroke between the planted foot, the bent chamber
         // and the extended ankle. The same weights drive both rig families.
@@ -164,6 +195,7 @@ namespace Gladiators {
                     if(identity==51&&!owner.currentMove.lower)
                         owner.SumoPushOff(side,origin,toeLine[side],bind[leg[side]+2].y,ref target,ref facingFoot);
                     if(!owner.currentMove.lower)return;
+                    owner.BraceFoot(ref target,ref hinge);
                     float angle=owner.SupportTurn(sign);
                     if(angle!=0){
                         var swivel=Quaternion.AngleAxis(angle,Vector3.up);

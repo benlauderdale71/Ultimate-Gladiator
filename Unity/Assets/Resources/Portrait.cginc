@@ -1,6 +1,7 @@
 // Millimetre masks in each model's measured eye frame. Keep pigmentation,
 // scars and irises in the source maps. Fade subpixel detail before it shimmers.
 float2 _FocusOffset;
+float4 _ExpressionPulse; // breath, exhalation, attention, impact
 float3 _WearZones;
 
 float falloff2(float2 p){return exp2(-dot(p,p));}
@@ -47,7 +48,7 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     [branch] if(w<.006)return;
     float side=mm.x<0?-1:1;
     float x=abs(mm.x),y=mm.y;
-    float tighten=saturate(.82*effort+.18*blink);
+    float tighten=saturate(.54*effort+.16*blink+.26*_ExpressionPulse.z+.19*_ExpressionPulse.y+.29*_ExpressionPulse.w);
     float asymmetry=.74*sin(7*seed+side*1.9);
     float malarY=y+24.5-2.3*tighten+asymmetry;
     float malarX=x-39.5-1.6*sin(13*seed);
@@ -123,6 +124,23 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     float2 mouthLoad=float2(-.064*side*(x-6.7-.076*y)*furrow*bite,-.118*seamY*lipJoin);
     float2 lipBase=float2(-.08*side*nasalWing*noseFold,-.026*(y+70)*chinDimple);
     n=normalize(n+rotate10(f,float3(faceLOD*cheekLoad+tissueFine*mouthLoad+exertion*lipBase,0)));
+    // Local movement in the registered eye frame. The far lid catches
+    // the key while the near eyelid folds, before the cheeks release.
+    float breath=_ExpressionPulse.x;
+    float purse=_ExpressionPulse.y;
+    float sidePull=side*sin(seed*6.283185+1.73);
+    float lidY=y-5.1+.019*(x-32)*(x-32)+2.2*tighten+3.8*blink;
+    float hood=falloff2(float2((x-32)/13.5,lidY/2.3));
+    float nostrilY=y+34+.18*(x-10)+.51*breath;
+    float cavity=falloff2(float2((x-9.3-.48*breath)/4.6,nostrilY/1.95));
+    float sealY=seamY+.71*purse+.58*sidePull*tighten;
+    float aperture=exp2(-sealY*sealY/(.89+1.42*purse))*(1-smoothstep(7,19,x));
+    float lower=falloff2(float2(x/14,(sealY+3.7)/2.6));
+    float2 planeShift=float2(side*.061*(x-9)*cavity,-.058*lidY*hood+.103*nostrilY*cavity-.056*sealY*aperture);
+    n=normalize(n+rotate10(f,float3(planeShift,0))*tissueFine);
+    albedo*=1-tissueFine*(.115*hood+.21*cavity+.24*purse*aperture);
+    albedo*=1+faceLOD*lower*float3(.036,-.010,-.017);
+    rough-=tissueFine*(lower*.049+hood*.022);
     float film=faceLOD*(.36*bridge+.29*ala+.24*chin+.28*malarX*malarX*.002*cheek);
     rough=clamp(rough-.13*film*(.3+tighten)+.042*detail*(lines+fine),.24,.92);
 }
@@ -154,7 +172,13 @@ float3 skinReturn(float3 c,float3 baseN,float3 fineN,float3 lamp,float rough,
     float upward=saturate(.5+.5*dot(baseN,worldAxis(float3(0,1,0))));
     float3 diffuseSky=lerp(float3(.038,.027,.024),float3(.096,.107,.146),upward);
     float3 fill=root*diffuseSky*darkness*(.43+.57*saturate(.51-diffuse));
-    float3 bleeding=scatter*(.39+.61*shade)+fill;
+    // Keep a cool diffuse sky return and a narrower warm terminator.
+    // Thin tissue transmits more at grazing incidence. Reduce the white
+    // second highlight on broader cheeks and forearms.
+    float horizon=saturate(1-abs(diffuse)*1.56);
+    float3 transmitted=root*float3(.061,.014,.008)*thin*horizon*edge;
+    float3 bleeding=scatter*(.34+.58*shade)+fill+transmitted;
+    film*=.68+.22*oily;
     return weight*(ao*film*shade+sqrt(saturate(ao))*bleeding);
 }
 
@@ -236,7 +260,13 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     [branch] if(blotchKeep>0)blotch=(grain3(local*143+seed*39)-.5)*blotchKeep;
     [branch] if(stippleKeep>0)stipple=(grain3(local*351+seed*61)-.5)*stippleKeep;
     float strength=nearDetail*skin;
-    color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083);
+    // Larger pigment variation stays anchored in bind space below
+    // the pore band. Low frequency differences survive a medium shot.
+    float mottling=grain3(local*38.7+seed*17.2)-.5;
+    float capillary=saturate(.35+cheek*.39+bridge*.24+forehead*.12);
+    color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083+
+        mottling*float3(.131,.195,.219)*capillary);
+    roughness+=strength*.076*mottling;
     roughness+=strength*(.092*stipple+.065*blotch);
     // Moisture gathers in discrete patches above the cheeks and along
     // the nose before moving into the forehead under exertion.

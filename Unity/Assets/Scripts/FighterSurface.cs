@@ -218,7 +218,7 @@ namespace Gladiators
             gear.Stain(weaponBlood);
             effort=Mathf.MoveTowards(effort,clip>=4&&clip!=14?1:clip==2?.36f:clip==1?.19f:0,dt*8);
             visual.enabled=!classic&&!illustrated;
-            if(fieldBody!=null)fieldBody.surface.enabled=visual.enabled;
+            if(fieldBody!=null)fieldBody.SetBodyVisible(visual.enabled);
             if(heroHead&&heroHead.gameObject.activeSelf!=HeroOn)heroHead.gameObject.SetActive(HeroOn);
             if(neckGuard)neckGuard.enabled=visual.enabled;
             if(menpo!=null)menpo.renderer.enabled=visual.enabled;
@@ -257,7 +257,8 @@ namespace Gladiators
             float blink=Mathf.Repeat(time*60+73*identity+53,gap+second);
             if(blink>=gap)blink-=gap;
             float close=3.15f+.14f*(identity%8);
-            eyelids=Mathf.Max(Mathf.Clamp01(flash*.2f),Ramp(0,close,blink)*(1-Ramp(close+.65f,close+6.8f,blink)));
+            float spontaneous=Ramp(0,close,blink)*(1-Ramp(close+.65f,close+6.8f,blink));
+            eyelids=Mathf.Max(lidResponse,Mathf.Max(Mathf.Clamp01(flash*.12f),spontaneous*(1-.84f*focusLoad)));
             skin.SetFloat("_Blink",eyelids);
             skin.SetFloat("_Blood",blood);skin.SetFloat("_Integrity",integrity);
             skin.SetFloat("_Effort",effort);
@@ -397,6 +398,7 @@ namespace Gladiators
             if(dynamicPose)pinNow=upper.MultiplyPoint3x4(pinNow);
             float mass=weightByKit[fighter.Rig];
             pinNow.y+=floorY;
+            if(filmOpponent!=null)pinNow+=clothPath;
             Vector3 impulse=Vector3.zero;
             if(dt>0){
                 var rate=clothPrimed?Vector3.ClampMagnitude((pinNow-oldPin)/dt,3.8f):Vector3.zero;
@@ -413,7 +415,7 @@ namespace Gladiators
                 priorTurn=turn;priorFloor=floorY;
             }
             float spin=turnLag;
-            impulse=dampedImpulse;
+            impulse=dampedImpulse-Vector3.ClampMagnitude(clothRate*.013f,.031f);
             for(int layer=0;layer<2;layer++){
             int startCell=layer*Sheet;
             float face=layer==1?1:-1;
@@ -563,10 +565,10 @@ namespace Gladiators
                 clothSway.Step(engaged?.011f*turn-.09f*driveState:0,19,11,dt);
                 flow=Mathf.Clamp(clothSway.value,-1.35f,1.35f);
             }
-            float breath=(.0035f+.001f*effort)*Mathf.Sin(time*(3.72f+fighter.Rig*.018f)+fighter.Rig*.87f);
+            float breath=(.0035f+.001f*effort)*inhale;
             float throb=.15f+.85f*effort;
-            var jaw=pose[headIndex].MultiplyVector(new Vector3(0,-.0041f,-.001f))*Mathf.Clamp01(flash*.14f+throb*.51f+.08f*Mathf.Sin(time*6.36f+fighter.Rig));
-            var brow=pose[headIndex].MultiplyVector(new Vector3(0,-.0025f*throb+.0016f*Mathf.Clamp01(flash*.2f),-.001f));
+            var jaw=pose[headIndex].MultiplyVector(new Vector3(0,-.0041f,-.001f))*Mathf.Clamp01(flash*.14f+throb*.39f+.13f*inhale+.30f*exhale);
+            var brow=pose[headIndex].MultiplyVector(new Vector3(0,-.0025f*throb-.0014f*focusLoad+.0016f*Mathf.Clamp01(flash*.2f),-.001f));
             foreach(var m in motion){
                 float pull=flow*(.015f*m.hem+.009f*m.beard);
                 points[m.i]+=jaw*m.jaw+brow*m.brow+new Vector3(-pull,Mathf.Abs(pull)*.32f+breath*m.breath*.54f,-breath*m.breath-pull*m.side*.32f);

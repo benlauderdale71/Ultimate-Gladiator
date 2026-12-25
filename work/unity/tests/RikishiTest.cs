@@ -4,11 +4,14 @@ using System.Collections.Generic;
 using UnityEngine;
 namespace Gladiators {
     internal sealed partial class FighterView {
-        float time,effort,floorY;
+        float time,effort,floorY,inhale;
         static float Ramp(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
         sealed partial class FieldBody {
             readonly int identity=51;
             Vector3[] source,normal,world,portrait,shading,bind;
+            Mesh mesh=null;
+            MeshRenderer surface=null;
+            Material material=null;
             Vector3[] trailing=new Vector3[3];
             Matrix4x4[] transform;
             int hips,chest,spine,spine1,head;
@@ -116,6 +119,44 @@ namespace Gladiators {
                 }
                 portrait=(Vector3[])source.Clone();shading=(Vector3[])normal.Clone();
                 CutSinglet(faces,ref uv,ref shade,regions);
+                var guides=CombCrown(portrait,shading);
+                foreach(int hz in new[]{24,30,60,120}){
+                    var knot=new KnotMotion();float dt=1f/hz;
+                    var pivot=Vector3.up*1.71f;
+                    knot.Step(pivot,dt);
+                    for(int i=0;i<hz/2;i++){
+                        pivot+=Vector3.right*(1.25f*dt);
+                        knot.Step(pivot,dt);
+                    }
+                    var hold=knot.lag;
+                    Check(hold.x<-.0018f&&hold.magnitude<.001851f,"Knot acceleration");
+                    knot.Step(pivot,0);
+                    Check(knot.lag.Equals(hold),"Repeated pose moved hair");
+                    float guideMotion=0;
+                    foreach(var g in guides){
+                        var bent=knot.Bend(g.across,g.along);
+                        Check(Mathf.Abs(bent.magnitude-g.along.magnitude)<.000001f,"Guide stretched");
+                        guideMotion=Mathf.Max(guideMotion,(bent-g.along).magnitude);
+                    }
+                    Check(guideMotion>.0008f&&guideMotion<=.001851f,"Guide bend outside flyaway range");
+                    for(int i=0;i<hz/2;i++)knot.Step(pivot,dt);
+                    Check(knot.lag.sqrMagnitude<1e-12f,"Knot did not settle");
+                    knot.Step(pivot+Vector3.right,dt);
+                    Check(knot.lag.Equals(Vector3.zero),"Camera reset left hair offset");
+                    Console.WriteLine($"Knot at {hz} Hz, {guideMotion*1000:F3} mm peak lateral movement");
+                }
+                var seen=new HashSet<Vector3>();
+                float tallest=0;
+                foreach(var g in guides){
+                    Check(seen.Add(portrait[g.vertex]),"Hair roots duplicated at UV seam");
+                    Check(g.along.magnitude>=.0039f&&g.along.magnitude<=.0121f&&
+                        Mathf.Abs(Vector3.Dot(g.along.normalized,shading[g.vertex]))<.001f,
+                        "Guide length or tangent outside bounds");
+                    Check(g.lift>0&&g.lift<.0035f,"Floating hair");
+                    tallest=Mathf.Max(tallest,g.lift);
+                }
+                Check(guides.Length>=200&&guides.Length<=512,"Knot silhouette density");
+                Console.WriteLine($"{guides.Length} distinct strand roots, {guides.Length*3} ribbon triangles, max guide lift {1000*tallest:F2} mm.");
                 var studio=(Vector3[])source.Clone();
                 FitProportions(triangles);
                 float span=(Proportions(new Vector3(.051f,1.538f,-.199f))-
@@ -209,6 +250,66 @@ namespace Gladiators {
                 Check(motion>.001f && motion<.010f && seam<.00001f && inversions==0 &&
                       minArea>.24f && maxArea<2f,"Motion, orientation or seam regression");
 
+                // Isolate the corrective deformation at identical breath and
+                // lag. Keep the input mesh fixed and bend one side's joints.
+                for(int side=0;side<2;side++){
+                    int elbow=arm[side]+1,hip=leg[side];
+                    float angle=(side==0?-85:85)*Mathf.Deg2Rad;
+                    var r=Matrix4x4.identity;
+                    r.m00=r.m22=Mathf.Cos(angle);r.m02=Mathf.Sin(angle);r.m20=-r.m02;
+                    var offset=bind[elbow]-r.MultiplyVector(bind[elbow]);
+                    r.m03=offset.x;r.m13=offset.y;r.m23=offset.z;
+                    transform[elbow]=r;
+                    angle=64*Mathf.Deg2Rad;
+                    r=Matrix4x4.identity;
+                    r.m11=r.m22=Mathf.Cos(angle);r.m21=Mathf.Sin(angle);r.m12=-r.m21;
+                    transform[hip]=r;
+                    Array.Copy(flat,portrait,size);Array.Copy(normals,shading,size);
+                    DrapeRikishi(v);
+                    float bulge=0,hem=0,leak=0;
+                    foreach(var f in armFlexions){
+                        int i=f.vertex;
+                        float d=(portrait[i]-previous[i]).magnitude;
+                        if(f.side==side)bulge=Mathf.Max(bulge,d);
+                        else leak=Mathf.Max(leak,d);
+                        Check(shading[i].sqrMagnitude>.99f&&shading[i].sqrMagnitude<1.01f,"Bent elbow normal invalid");
+                    }
+                    foreach(var cut in knitPoints){
+                        if(cut.gather<=.01f)continue;
+                        int i=cut.index;
+                        float lift=portrait[i].y-previous[i].y;
+                        if(Mathf.Abs(cut.seat-side)<.01f)hem=Mathf.Max(hem,lift);
+                        if(Mathf.Abs(cut.seat-side)>.99f)leak=Mathf.Max(leak,Mathf.Abs(lift));
+                    }
+                    foreach(var pair in pairs)seam=Mathf.Max(seam,(portrait[pair.Item1]-portrait[pair.Item2]).magnitude);
+                    Console.WriteLine($"Side {side} elbow correction {1000*bulge:F2} mm, raised hem {1000*hem:F2} mm, opposite side {1000*leak:F3} mm, seam gap {1000*seam:F4} mm.");
+                    Check(bulge>.003f&&bulge<.014f&&hem>.008f&&hem<.020f&&seam<.00001f&&leak<.00025f,"One-sided flexion regression");
+                    // Skin the bent arm using its actual scan weights. Compare
+                    // the same pose before and after the muscle correction.
+                    Array.Copy(flat,portrait,size);Array.Copy(normals,shading,size);
+                    for(int i=0;i<count;i++){
+                        var q=Vector3.zero;
+                        for(int k=i*4;k<i*4+4;k++)
+                            q+=transform[joints[k]].MultiplyPoint3x4(flat[i])*(weights[k]/255f);
+                        portrait[i]=q;
+                    }
+                    var skinned=(Vector3[])portrait.Clone();
+                    FlexArms();
+                    int flexFaces=0,flexFlips=0;
+                    for(int i=0;i<triangles.Length;i+=3){
+                        int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                        float x=flat[a].x*(side==0?-1:1);
+                        if(x<.34f||x>.665f||flat[a].y<1.22f)continue;
+                        var prior=Vector3.Cross(skinned[b]-skinned[a],skinned[c]-skinned[a]);
+                        if(prior.sqrMagnitude<1e-11f)continue;
+                        var after=Vector3.Cross(portrait[b]-portrait[a],portrait[c]-portrait[a]);
+                        flexFaces++;
+                        if(Vector3.Dot(prior,after)<=0)flexFlips++;
+                    }
+                    Console.WriteLine($"Side {side} bent arm with {flexFaces} weighted triangles, {flexFlips} inverted by flexion.");
+                    Check(flexFaces>100&&flexFlips==0,"Bent arm surface regression");
+                    transform[elbow]=transform[hip]=Matrix4x4.identity;
+                }
                 // Pose both hands with their actual skinning weights. Compare
                 // each displaced triangle to the same flexion before detail.
                 int reversed=0,checkedFaces=0;

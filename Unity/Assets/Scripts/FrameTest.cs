@@ -54,11 +54,13 @@ namespace Gladiators {
             }
             int flag=Array.IndexOf(args,"-frameCountTest");
             if(flag>=0&&flag+1<args.Length&&int.TryParse(args[flag+1],out int frames))samples=Mathf.Clamp(frames,90,1800);
-            int first=Array.IndexOf(args,"-testMonk")>=0?49:13;
+            int first=Array.IndexOf(args,"-testMonk")>=0?49:13,second=17;
+            if(Array.IndexOf(args,"-testSumo")>=0){first=51;second=49;}
+            if(Array.IndexOf(args,"-testSeal")>=0){first=71;second=74;}
             var values=new double[samples];
             try{
                 verifying=true;fx.muted=true;Application.runInBackground=true;
-                player=book.slots[first-1];cpu=book.slots[16];
+                player=book.slots[first-1];cpu=book.slots[second-1];
                 grade=0;Choose();ApplyQuality();
                 Debug.Log($"FRAME_BEGIN {SystemInfo.graphicsDeviceName} {SystemInfo.processorType} {left.fighter.title}/{right.fighter.title} screen={Screen.width}x{Screen.height}");
                 int tests=offscreen&&Screen.width<3840?3:2;
@@ -119,11 +121,12 @@ namespace Gladiators {
                         var end=Now();values[frame]=Ms(end-last);last=end;
                     }
                     timing=false;
-                    if(offscreen&&!ReadProof(i))passed=false;
+                    int renderSamples=eye.targetTexture?eye.targetTexture.antiAliasing:Mathf.Max(1,QualitySettings.antiAliasing);
+                    if(offscreen&&(renderSamples!=4||!ReadProof(i)))passed=false;
                     Array.Sort(values);double total=0;int late=0;
                     foreach(double t in values){total+=t;if(t>1000d/60)late++;}
                     double average=samples*1000d/total;
-                    Debug.Log(FormattableString.Invariant($"FRAME_RESULT forced_draw={offscreen} mode={(native?"SimDisplay":film?"Simulation":"Arcade")} size={Resolution} samples={samples} fps={average:F2} median_ms={values[samples/2]:F2} p95_ms={values[(samples-1)*95/100]:F2} p99_ms={values[(samples-1)*99/100]:F2} worst_ms={values[samples-1]:F2} over_16ms={late} update_ms={Ms(totalCPU)/samples:F2} model_ms={Ms(modelTime)/samples:F2} contact_ms={Ms(contactTime)/samples:F2} draw_submit_ms={Ms(draw)/samples:F2} hits={contacts} full_maps={left.FullMaps&&right.FullMaps} reduced={reduced} msaa={QualitySettings.antiAliasing}"));
+                    Debug.Log(FormattableString.Invariant($"FRAME_RESULT forced_draw={offscreen} mode={(native?"SimDisplay":film?"Simulation":"Arcade")} size={Resolution} samples={samples} fps={average:F2} median_ms={values[samples/2]:F2} p95_ms={values[(samples-1)*95/100]:F2} p99_ms={values[(samples-1)*99/100]:F2} worst_ms={values[samples-1]:F2} over_16ms={late} update_ms={Ms(totalCPU)/samples:F2} model_ms={Ms(modelTime)/samples:F2} contact_ms={Ms(contactTime)/samples:F2} draw_submit_ms={Ms(draw)/samples:F2} hits={contacts} full_maps={left.FullMaps&&right.FullMaps} reduced={reduced} msaa={renderSamples} requested_msaa={QualitySettings.antiAliasing}"));
                 }
             }finally{
                 timing=false;

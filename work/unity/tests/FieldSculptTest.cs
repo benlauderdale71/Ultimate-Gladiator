@@ -92,6 +92,7 @@ namespace Gladiators {
                     var weld=new Dictionary<Vector3,Vector3>();
                     FitFieldSurface(id,ids,points,normal,new Vector3[points.Length],eyes,unit,shoulders,depth,pages);
                     int moved=0,head=0,flips=0;
+                    var palms=new int[2];var knuckles=new int[2];
                     float largest=0,smallest=1;
                     for(int i=0;i<points.Length;i++){
                         var p=(old[i]-eyes)*1000/unit;
@@ -104,9 +105,22 @@ namespace Gladiators {
                         if(id!=4&&id!=41&&Mathf.Abs(Mathf.Abs(p.x)-32)<10&&Mathf.Abs(p.y)<3&&Mathf.Abs(p.z)<8&&d>.01f)eyesMoved++;
                         float x=Mathf.Abs(old[i].x);
                         bool wrist=id==58&&old[i].y>=1.30f&&x>.587f&&x<.708f;
-                        if((old[i].y<.84f||x>.53f)&&d>(wrist?3.81f:.05f))throw new InvalidDataException("Changed a protected vertex "+id);
-                        if(d>.5f){moved++;if(p.y> -125)head++;}
+                        bool hand=id==49&&x>.690f&&x<.811f&&old[i].y>1.355f&&old[i].y<1.467f&&
+                                  old[i].z>-.041f&&old[i].z<.098f;
+                        if(hand){
+                            if(old[i].x!=points[i].x||old[i].z!=points[i].z||d>2.75f)
+                                throw new InvalidDataException("Monk hand contact or thickness shifted");
+                            int side=old[i].x<0?0:1;
+                            if(old[i].y<1.411f&&d>.45f)palms[side]++;
+                            if(old[i].y>1.411f&&d>.45f)knuckles[side]++;
+                        }else if((old[i].y<.84f||x>.53f)&&d>(wrist?3.81f:.05f))throw new InvalidDataException("Changed a protected vertex "+id);
+                        if(d>.5f){moved++;if(!hand&&p.y> -125)head++;}
                         if(d>largest)largest=d;
+                    }
+                    if(id==49){
+                        Console.WriteLine($"Monk palms {palms[0]}/{palms[1]}, knuckles {knuckles[0]}/{knuckles[1]} over 0.45 mm.");
+                        for(int side=0;side<2;side++)if(palms[side]<20||knuckles[side]<20)
+                            throw new InvalidDataException("No relief on the open hand");
                     }
                     for(int k=0;k<ids.Length;k+=3){
                         int a=ids[k],b=ids[k+1],c=ids[k+2];

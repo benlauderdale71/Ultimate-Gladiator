@@ -100,6 +100,91 @@ namespace Gladiators {
             if(gear.RifleActive)weight*=.24f;
             goal+=new Vector3(x,0,z)*weight;arc+=lift*weight;guard+=cover*weight;yaw+=turning*weight;
         }
+        // Style-specific transfer through contact, then branch according to
+        // what the simulation actually resolved. No forecast of a parry or
+        // impact is used during preparation. The rear hand and hips carry a
+        // missed swing, while a checked weapon recoils before it can travel
+        // through the guard. Resolution, timing and sockets stay authoritative.
+        void FinishExchange(ref BodyTake b,Attack a,float t,float gain){
+            var m=a.technique;
+            if(m==null||gain<=0||sourcePose||classic)return;
+            float side=m.lower?(m.leg==1?1:-1):(m.yaw<0?-1:1);
+            float set=Bell(t,.03f,.39f,.46f,.88f)*gain;
+            float drive=Bell(t,.45f,.91f,1.04f,1.34f)*gain;
+            float gather=Bell(t,1.27f,1.65f,1.7f,2)*gain;
+            float settle=Bell(t,1.02f,1.27f,1.33f,1.83f)*gain;
+            // Keep upper-body braces distinct, including under a firearm
+            // transition. The rifle attachment and aim are resolved later.
+            if(!m.lower)switch(fighter.number){
+                case 13: // plant behind the rim, drop through the return
+                    b.root+=new Vector3(-.016f*set+.017f*drive,-.017f*set-.012f*settle,0);
+                    b.guard+=new Vector3(.023f*set,.031f*set+.018f*gather,0);
+                    b.hip+=side*(3.6f*set-3*drive);
+                    b.shoulder+=side*(3*set-3.2f*settle);
+                    break;
+                case 17: // shorter, centered preparation and earlier brake
+                    b.root+=new Vector3(-.009f*set+.012f*drive-.014f*settle,-.007f*drive,0);
+                    b.chest.z-=.012f*side*set;
+                    b.hip+=side*(2*drive-2.3f*settle);
+                    b.shoulder-=side*3.1f*gather;
+                    break;
+                case 49: // shifting guard and alternating redirection
+                    b.root+=new Vector3(-.009f*set,.007f*drive-.009f*settle,.023f*side*(set-settle));
+                    b.chest.z+=.015f*side*(settle-set);
+                    b.guard+=new Vector3(.026f*set,.017f*gather,.019f*side*set);
+                    b.shoulder+=side*(3*drive-4*settle);
+                    break;
+                case 51: // the drive stays low until the partner yields
+                    b.root+=new Vector3(.018f*drive-.009f*set,-.027f*set-.012f*drive,0);
+                    b.chest.x+=.009f*drive;
+                    b.knee.x+=.013f*drive;
+                    b.backKnee.x+=.011f*set;
+                    if(m.impact==ImpactKind.Throw)b.hip+=side*(4*drive-5*settle);
+                    break;
+                case 71: // compact, early collection with tucked elbows
+                    b.root+=new Vector3(-.013f*settle,-.013f*set-.008f*drive,-.009f*side*set);
+                    b.chest.x+=.011f*set;
+                    b.elbow.z-=.018f*(set+settle);
+                    b.offElbow.z+=.016f*drive;
+                    break;
+                case 74: // longer stride, later rear-leg catch
+                    b.root+=new Vector3(.008f*set+.02f*drive+.012f*settle-.014f*gather,-.006f*set-.012f*settle,0);
+                    b.knee.x+=.024f*drive;
+                    b.backKnee.x+=.021f*settle;
+                    b.shoulder+=side*(2.5f*set-2.9f*settle);
+                    break;
+            }
+            if(t<=1||m.ranged)return;
+            // In the unresolved contact window, follow the original line.
+            // Delay a whiff until all three possible hit ticks have passed.
+            float missStart=1+3f/Mathf.Max(1,a.total-a.hit);
+            float missed=a.struck<0&&!a.connected?
+                Bell(t,missStart,missStart+.17f,1.49f,1.95f)*gain:0;
+            float checkedHit=a.struck>=0&&!a.connected?settle:0;
+            float held=a.connected?settle:0;
+            float inertia=Mathf.Clamp01(.031f*m.push+.017f*m.damage);
+            float travel=(.67f+.42f*inertia)*Mathf.Clamp(balance.step*2.45f,.75f,1.21f);
+            float carry=travel*(missed-.93f*checkedHit+.19f*held);
+            if(m.lower){
+                b.hip+=side*2.9f*carry;
+                b.chest.x-=.013f*carry;
+                b.guard.y+=.018f*checkedHit;
+                return;
+            }
+            bool control=ControlStroke(m)||m.defense==GuardKind.Clinch;
+            float rotation=m.impact==ImpactKind.Cut?5.3f:m.impact==ImpactKind.Thrust?1.6f:3.4f;
+            b.root.x+=.022f*carry;
+            b.root.y-=.011f*missed+.006f*checkedHit;
+            b.chest.z-=side*.012f*carry;
+            b.hip+=side*1.5f*carry;
+            b.shoulder+=side*rotation*carry;
+            b.gaze.x-=.006f*checkedHit;
+            if(!control){
+                b.weapon.x-=.033f*checkedHit;
+                b.guard.y+=.019f*checkedHit+.009f*missed;
+                b.elbow.y+=.018f*(checkedHit-missed);
+            }
+        }
         // Shape the movement before and after each contact separately. The
         // combat clock, hit events, grips and reach stay with the original rig.
         void Phrase(ref BodyTake b,Attack a,int slot,int beat,float t,float gain){

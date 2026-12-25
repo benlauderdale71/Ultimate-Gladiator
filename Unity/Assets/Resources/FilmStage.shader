@@ -14,7 +14,8 @@ Shader "Gladiators/FilmStage" {
  #include "UnityCG.cginc"
  #include "AutoLight.cginc"
  #include "Lighting.cginc"
- sampler2D _Soil,_SoilNR;
+ sampler2D _Soil,_SoilNR,_SetFloor;
+ float _ArenaTime;
  float4 _GroundProps; // metres per repeat, wetness, luminance compensation, natural scatter
  sampler2D _MainTex,_StudioNoon,_StudioHideGrain;
  float _Kind,_Venue;
@@ -31,15 +32,17 @@ Shader "Gladiators/FilmStage" {
  float hash(float2 p){float3 x=frac(p.xyx*.1031);x+=dot(x,x.yzx+33.33);return frac((x.x+x.y)*x.z);}
  half4 frag(Pixel p):SV_Target{
    float3 dir=normalize(p.world-_WorldSpaceCameraPos);
-   float2 skyUV=float2(atan2(dir.x,dir.z)*.159155+.5,acos(clamp(dir.y,-1,1))*.31831);
    float roman=step(2.5,_Venue)*(1-step(4.5,_Venue));
-   if(_Kind<.5){
+   [branch] if(_Kind<.5){
       // Distant cylindrical panorama anchored to the ring, independent of the dolly.
       float yaw=atan2(p.world.x,p.world.z);
       float2 loc=float2(1-abs(frac(.25+yaw*.31830989)*2-1),saturate(.255+p.world.y*.088));
       float3 color=tex2Dbias(_MainTex,float4(loc,0,.76)).rgb;
-      float3 sky=tex2D(_StudioNoon,skyUV).rgb;
-      color=lerp(color,sky*sky,roman*smoothstep(2.4,6.3,p.world.y)*.84);
+      [branch] if(roman>.5){
+         float2 skyUV=float2(atan2(dir.x,dir.z)*.159155+.5,acos(clamp(dir.y,-1,1))*.31831);
+         float3 sky=tex2D(_StudioNoon,skyUV).rgb;
+         color=lerp(color,sky*sky,smoothstep(2.4,6.3,p.world.y)*.84);
+      }
       return half4(color*.55+.006,1);
    }
    if(_Kind>1.5){
@@ -103,6 +106,13 @@ Shader "Gladiators/FilmStage" {
    color*=lerp(float3(1,1,1),float3(.27,.52,1.05),rain);
    color+=rain*wet*float3(.004,.009,.021);
    color+=(_LightColor0.rgb*spec*(.034+.23*wet)*shadeSun+env*(.07+.69*facing+.23*rain)*wet);
+   // The physical set is static. Keep its occlusion and the warm pools
+   // under each flame aligned to the floor when the camera orbits.
+   float4 setLight=tex2D(_SetFloor,x*(1.0/26.0)+.5);
+   float2 phase=2*setLight.ba-setLight.g;
+   float lamp=.951*setLight.g+.067*dot(phase,float2(sin(11*_ArenaTime),cos(11*_ArenaTime)));
+   color+=float3(1,.316,.064)*lamp*(.081+.19*color+.037*wet);
+   color*=1-.51*setLight.r;
    float shadow=shade(x,_Step0)+shade(x,_Step1)+shade(x,_Step2)+shade(x,_Step3);
    float2 a=x-(_Step0.xy+_Step1.xy)*.5+float2(.33,-.21);
    float2 b=x-(_Step2.xy+_Step3.xy)*.5+float2(.33,-.21);

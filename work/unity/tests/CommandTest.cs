@@ -199,6 +199,125 @@ namespace Gladiators
             Frame(duel,leftSide,Input('e',leftSide));
             Require(actor.attack?.move==f.distance&&actor.attack.ranged==!f.unarmed,"E fallback");
         }
+        static void InputAndWear(Fighter f,Fighter other){
+            foreach(string route in new[]{"sas","aas","daf"}){
+                int mask=0;
+                foreach(char c in route)mask|=1<<Buttons.IndexOf(c);
+                foreach(bool singleFrame in new[]{true,false}){
+                    var d=Pair(f,other,true,true);
+                    var frame=new InputFrame();
+                    if(singleFrame)frame.Capture(route.ToUpperInvariant(),mask,1);
+                    else foreach(char c in route)frame.Capture(c.ToString(),1<<Buttons.IndexOf(c),1+.001*frame.pressCount);
+                    frame.Capture("f",0,1.01);
+                    Require(frame.pressCount==3&&frame.firstPressTime==1,"Missing ordered edges "+route);
+                    Duel.Buffer(d.left,frame);
+                    Require(d.left.buttons.Count==3&&d.left.buttons[2].closing!=null&&
+                        d.left.buttons[2].closing.input.Replace(" ","").Replace(">","").ToLowerInvariant()==route,
+                        "Incorrect sequence "+route);
+                }
+            }
+            var keys=new InputFrame();
+            keys.Capture("aebd",1|4|16,1);
+            var game=Pair(f,other,true,true);
+            var p=game.left;
+            Duel.Buffer(p,keys);
+            Require(p.buttons.Count==3&&p.buttons[1].key=='e'&&p.buttons[2].command.slot==2,"Range interrupts prefix");
+            keys.Capture("as",3,2);
+            Require(keys.pressCount==4,"Command buffer overflow");
+            p.Wear("HEAD",85,true);p.Wear("ARMS",8,true);
+            Require(p.Condition("HEAD")==15&&p.Condition("ARMS")==92&&p.Condition("LEGS")==100&&p.Condition("TORSO")==100,"Armor integrity leaked across panels");
+            p.Mend();Require(p.Condition("HEAD")==100&&p.armor==100,"Armor did not reset");
+            game=Pair(f,other,true,true);
+            game.OnContact+=h=>Require(!h.wound&&h.target.bloodMark==0,"Shove created an open wound");
+            for(int i=0;i<36;i++)Frame(game,true,new InputFrame{a=i==0});
+            Require(game.right.hp<100,"Palm strike missed");
+            game=Pair(f,other,true,true);
+            game.finished=true;game.simulation=true;game.winner=1;game.right.hp=0;game.right.bloodLoss=1;
+            game.Stoppage();
+            for(int i=0;i<40;i++)game.RecoverAfterDuel();
+            Require(game.right.Down&&game.right.hp==1&&game.right.bloodLoss==0&&game.right.FallPhase>.8f,"Stoppage failed");
+        }
+        static int direct,minPaths=CombatBook.Count,complete,broad,samples,ticks,chains;
+        static float maxTurn,maxAngle,maxDepth;
+        static void FreeFight(Fighter f,Fighter other,int seed){
+            var d=new Duel(f,other,seed){simulation=true};
+            d.SetFilmDistance(0);
+            float lo=0,hi=0,depth=0;
+            int n=0;
+            for(;n<10800&&!d.finished;n++){
+                d.Watch();
+                float gap=(d.footR-d.footL).Length;
+                float reach=(.925f*110*(d.right.x-d.left.x)+84)/197;
+                float turn=Math.Abs(d.Axis-d.wasAxis);
+                if(!(d.footR.Length<=3.521f&&d.footL.Length<=3.521f&&turn<6&&
+                    Math.Abs(gap-reach)<.001f&&d.freeze==0)){
+                    Require(false,$"Floor error {f.title} {other.title} tick {n}: {gap} vs {reach}, turn {turn}, freeze {d.freeze}");return;
+                }
+                maxTurn=Math.Max(maxTurn,turn);
+                lo=Math.Min(lo,d.Axis);hi=Math.Max(hi,d.Axis);
+                depth=Math.Max(depth,Math.Max(Math.Abs(d.footR.z),Math.Abs(d.footL.z)));
+                if(d.left.attack?.age==1&&d.left.attack.Chain>=2)chains++;
+                if(d.right.attack?.age==1&&d.right.attack.Chain>=2)chains++;
+            }
+            ticks+=n;samples++;
+            maxAngle=Math.Max(maxAngle,hi-lo);maxDepth=Math.Max(maxDepth,depth);
+            if(hi-lo>=45)broad++;
+            if(d.finished)complete++;
+            Require(depth>.01f&&d.finished,$"Incomplete film {seed} {f.title}/{other.title} depth {depth} HP {d.left.hp}/{d.right.hp}");
+        }
+        static readonly System.Collections.Generic.HashSet<string> schools=new System.Collections.Generic.HashSet<string>();
+        static void TrainingTest(Fighter f){
+            // Does the profile change relative choices, not just scale every move?
+            var signature=new System.Text.StringBuilder();
+            bool adapted=false;
+            float first=0;
+            for(int slot=0;slot<CombatBook.Count;slot++){
+                var m=CombatBook.Get(f,slot);
+                float far=CombatBook.Training(f,m,214,false,false,false,false);
+                float close=CombatBook.Training(f,m,115,true,true,true,true);
+                Require(far>0&&close>0&&float.IsFinite(far+close),"Invalid choice weight "+f.number);
+                if(slot==0)first=close/far;
+                else adapted|=Math.Abs(close/far-first)>.01;
+                signature.Append(far.ToString("R")).Append('/').Append(close.ToString("R")).Append('|');
+            }
+            schools.Add(signature.ToString());
+            Require(adapted,"No response to changing conditions "+f.number);
+        }
+        static void DirectCodes(Fighter f,Fighter other){
+            var shapes=new System.Collections.Generic.HashSet<string>();
+            var codes=new System.Collections.Generic.HashSet<string>();
+            for(int slot=0;slot<CombatBook.Count;slot++){
+                string code=StrokeBuffer.Code(slot);
+                var m=CombatBook.Get(f,slot);
+                // Compare motion and delivery only, without names, damage or times.
+                shapes.Add(string.Join("/",m.pose,m.line,m.step,m.legPath,m.leg,m.yaw,m.pitch,m.lean,m.side,m.weapon,m.ranged));
+                Require(code.Length==3&&codes.Add(code),"Conflict "+f.number+" "+code);
+                foreach(bool left in new[]{false,true}){
+                    var d=Pair(f,other,left,false);
+                    var p=left?d.left:d.right;
+                    var frame=new InputFrame();
+                    for(int i=0;i<3;i++){
+                        int key="ASDF".IndexOf(code[i]);
+                        frame.Capture(code[i].ToString(),1<<key,1+i*.08,true);
+                        if(!left||i==2){
+                            Frame(d,left,frame);frame=default;
+                            if(i<2)Require(p.attack==null&&p.buttons.Count==0,"Premature action");
+                        }
+                    }
+                    Require(p.attack?.technique==m,"Wrong direct command "+f.number+" "+code);
+                    direct++;
+                }
+            }
+            minPaths=Math.Min(minPaths,shapes.Count);
+            Require(shapes.Count>=50,"Only "+shapes.Count+" distinct motion paths on "+f.number);
+            var test=Pair(f,other,true,true);
+            var held=new InputFrame();held.Capture("SA",3,1,true);Frame(test,true,held);
+            for(int i=0;i<29;i++)Frame(test,true,default);
+            held=default;held.Capture("F",8,2,true);Frame(test,true,held);
+            Require(test.left.attack==null,"Expired command executed");
+            Frame(test,true,new InputFrame{a=true});
+            Require(test.left.attack?.technique==CombatBook.Get(f,0),"Normal input after partial code");
+        }
         public static int Main()
         {
             BattleArena.CheckGuides();
@@ -206,10 +325,15 @@ namespace Gladiators
             Require(legacy.BlendStartup==9&&legacy.PreviousClip=='d'&&legacy.Chain==3,"Legacy blend changed");
             var roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             var slots=Bloodlines.Load(roster).slots;
+            InputAndWear(roster.fighters[slots[50]],roster.fighters[slots[48]]);
             Require(slots.Length==114&&Prefix.Length*4==CombatBook.Count,"Roster or controls changed");
             for(int i=0;i<slots.Length;i++){
                 var actor=roster.fighters[slots[i]];
                 var other=roster.fighters[slots[(i+1)%slots.Length]];
+                TrainingTest(actor);
+                DirectCodes(actor,other);
+                FreeFight(actor,other,4021+i);
+                FreeFight(roster.fighters[slots[(i+37)%slots.Length]],actor,7824+i);
                 ArcadePair(actor,other);
                 Fallbacks(actor,other);
                 for(int side=0;side<2;side++){
@@ -222,6 +346,11 @@ namespace Gladiators
                         RunSeries(actor,other,chain,side==0,state);
                 }
             }
+            Console.WriteLine($"{schools.Count} distinct training weight patterns across two situations.");
+            Console.WriteLine($"Free floor {complete}/{samples} in {ticks} ticks. {broad} turned 45+ degrees. Maximum {maxAngle:F1} degrees, {maxTurn:F2} degrees/tick, depth {maxDepth:F2}m, {chains} follow-ups.");
+            Require(complete==228&&broad>0&&chains>0,"Free movement and continuation coverage");
+            Console.WriteLine($"Minimum distinct motion parameter sets {minPaths}");
+            Console.WriteLine($"{direct} modifier combinations checked on both sides.");
             Console.WriteLine($"114 arcade pairings, {cpuFollow} second contacts, {cpuFinish} closing contacts, {cpuCloseHit} landed.");
             Require(cpuFollow>=cpuFinish&&cpuCloseHit>0,"Arcade AI failed to complete combinations");
             Console.WriteLine($"{linkedSeries} three-button routes executed, {landedSeries} complete contacts and {brokenSeries} whiffs or blocked chains.");

@@ -10,7 +10,9 @@ namespace Gladiators {
         }
         struct FencingSteps {
             FootPlan rear,lead;
-            Vector3 previous,travel,departure,arrival;
+            Vector3 previous,travel,departure,arrival,headingAxis;
+            float turnRate;
+            static float PivotLead(float rate)=>rate*Ramp(17,47,Mathf.Abs(rate));
             bool ready;
             int moving;
             float phase,seconds,clearance;
@@ -18,20 +20,29 @@ namespace Gladiators {
             public FootPlan Foot(int side)=>side==0?rear:lead;
             static Vector3 Floor(Vector3 v){v.y=0;return v;}
 
+            static Vector3 Turn(Vector3 v,float degrees){
+                float a=degrees*Mathf.Deg2Rad,c=Mathf.Cos(a),s=Mathf.Sin(a);
+                return new Vector3(c*v.x+s*v.z,0,c*v.z-s*v.x);
+            }
+
             public void Advance(Matrix4x4 stage,Vector3 back,Vector3 front,float tempo,float lift,float dt){
                 var frame=stage.inverse;
                 var origin=Floor(stage.MultiplyPoint3x4(Vector3.zero));
                 var displacement=origin-previous;
+                var facing=Floor(stage.MultiplyVector(Vector3.right)).normalized;
                 bool reset=!ready||dt>.22f||displacement.sqrMagnitude>.49f;
                 if(reset){
-                    ready=true;moving=-1;travel=Vector3.zero;
+                    ready=true;moving=-1;travel=Vector3.zero;turnRate=0;phase=0;
                     rear.anchor=Floor(stage.MultiplyPoint3x4(back));
                     lead.anchor=Floor(stage.MultiplyPoint3x4(front));
                 }else if(dt>0){
                     // Filter velocity in the arena frame to keep prediction
                     // continuous through a change of facing or a stopped hit.
                     travel=Vector3.Lerp(travel,Vector3.ClampMagnitude(displacement/dt,3.7f),1-Mathf.Exp(-dt*21));
+                    float spin=Vector3.SignedAngle(headingAxis,facing,Vector3.up)/dt;
+                    turnRate=Mathf.Lerp(turnRate,Mathf.Clamp(spin,-95,95),1-Mathf.Exp(-dt*15));
                 }
+                headingAxis=facing;
                 previous=origin;
                 var speed=frame.MultiplyVector(travel);
                 var pace=speed.magnitude;
@@ -44,12 +55,17 @@ namespace Gladiators {
                     float threshold=Mathf.Lerp(.091f,.052f,Ramp(.15f,1.22f,pace));
                     if(Mathf.Max(backGap,frontGap)>threshold){
                         var offset=rearError+leadError;
+                        // During a pivot, lead with the foot on the opening side.
                         float heading=Mathf.Abs(offset.x)>Mathf.Abs(offset.z)?offset.x:offset.z;
+                        if(offset.sqrMagnitude<.005f&&Mathf.Abs(turnRate)>14)
+                            heading=Vector3.Dot(leadError,front)-Vector3.Dot(rearError,back);
                         moving=frontGap>backGap+.041f?1:backGap>frontGap+.041f?0:heading>=0?1:0;
                         departure=Foot(moving).anchor;
                         seconds=Mathf.Clamp((.206f-.064f*pace)*tempo,.096f,.226f);
-                        var stride=Vector3.ClampMagnitude(travel*seconds*1.44f,.363f);
-                        arrival=Floor(stage.MultiplyPoint3x4(moving==0?back:front))+stride;
+                        float loadTime=Mathf.Min(seconds,.53f*Mathf.Abs(heading>=0?back.x:front.x)/Mathf.Max(.1f,pace));
+                        var stride=Vector3.ClampMagnitude(travel*(seconds+.70f*loadTime),.363f);
+                        var reach=Floor(stage.MultiplyVector(moving==0?back:front));
+                        arrival=origin+Turn(reach,PivotLead(turnRate)*seconds)+stride;
                         float distance=(arrival-departure).magnitude;
                         clearance=Mathf.Clamp(.018f+.092f*distance+.00045f*lift,.036f,.095f);
                         phase=0;
@@ -65,15 +81,28 @@ namespace Gladiators {
                     float span=sign*planted.x,track=sign*planted.z;
                     float urgency=Mathf.Max(Mathf.Max(Ramp(.38f,.509f,span),Ramp(.149f,.06f,span)),
                         Mathf.Max(Ramp(.217f,.259f,track),Ramp(.072f,.02f,track)));
-                    phase=Mathf.Min(1,phase+(1+1.50f*urgency)*dt/seconds);
+                    // Estimate the remaining load time from the actual root
+                    // velocity. A long frame still needs an airborne sample.
+                    var velocity=dt>0?frame.MultiplyVector(displacement/dt):speed;
+                    float vx=sign*velocity.x;
+                    float safe=vx>.02f?(span-.067f)/vx:vx<-.02f?(.507f-span)/-vx:1;
+                    float timeLeft=(1-phase)*seconds/(1+1.5f*urgency);
+                    float remaining=Mathf.Min(timeLeft,Mathf.Max(0,safe));
+                    if(phase>0&&safe<dt*1.10f)remaining=0;
+                    float advance=dt<=0?0:remaining<=dt?1-phase:(1-phase)*dt/remaining;
+                    phase=Mathf.Min(1,phase+Mathf.Min(phase==0?.55f:1,advance));
                     ref var foot=ref (moving==0?ref rear:ref lead);
                     var home=moving==0?back:front;
                     // Revise only during early swing. The boot settles onto
                     // a fixed point through the last third of its flight.
-                    var predict=Vector3.ClampMagnitude(travel*seconds*(1.44f-phase),.363f);
-                    var goal=Floor(stage.MultiplyPoint3x4(home))+predict;
+                    var predict=Vector3.ClampMagnitude(travel*(seconds*(1-phase)+Mathf.Min(.43f*seconds,.093f/Mathf.Max(.1f,pace))),.363f);
+                    float turn=PivotLead(turnRate)*seconds*(1-phase);
+                    var goal=origin+Turn(stage.MultiplyVector(home),turn)+predict;
                     arrival=Vector3.Lerp(arrival,goal,(1-Mathf.Exp(-dt*19))*Ramp(.71f,.27f,phase));
-                    foot.anchor=Vector3.Lerp(departure,arrival,Ramp(.025f,.957f,phase));
+                    // Minimum-jerk swing. Zero velocity and acceleration at both plants.
+                    float swing=Mathf.Clamp01((phase-.015f)/.965f);
+                    swing=swing*swing*swing*(10+swing*(6*swing-15));
+                    foot.anchor=Vector3.Lerp(departure,arrival,swing);
                     float arch=Ramp(0,.43f,phase)*Ramp(1,.43f,phase);
                     height=clearance*arch;
                     supportSide=(moving==0?1:-1)*arch;

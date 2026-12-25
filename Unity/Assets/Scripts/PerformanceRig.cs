@@ -403,6 +403,22 @@ namespace Gladiators
             float weight=Mathf.Clamp((g[0]-4)*.018f-.031f*pace+.0014f*g[action==5?4:5],-.064f,.064f);
             return cursor+length*curve*(load?-weight:weight*.77f);
         }
+        // Resolve the incoming kinetic state while the old track is still
+        // present. Longer/heavier swings carry into guard. A contact cancel
+        // must reach the incoming line before its scheduled contact tick.
+        float TransitionTime(int next,float duration){
+            if(!engaged||sourcePose||classic||!hasRotationHistory)return duration;
+            float speed=Mathf.Max(spin[3].magnitude,Mathf.Max(spin[6].magnitude,spin[12].magnitude));
+            float momentum=Mathf.Clamp01(.087f*speed+.41f*pelvisVelocity.magnitude);
+            bool striking=next>=4&&next<=7;
+            if((next==0||next==1||next==14)&&clip>=4&&clip<=8)
+                return Mathf.Clamp(duration*(.88f+.30f*momentum),.08f,.194f);
+            if(!striking||currentMove==null)return duration;
+            float load=Mathf.Clamp01(.018f*currentMove.push+.019f*currentMove.damage);
+            float pickup=currentMove.lower?.012f:currentMove.weapon?.007f:0;
+            float blend=duration*(.83f+.14f*load+.25f*momentum)+pickup;
+            return Mathf.Min(Mathf.Max(.016f,(moveContactTick-.5f)/60),Mathf.Clamp(blend,.051f,.124f));
+        }
         void Sample(int next,float phase,float dt){
             if(steps.weight>0&&(next==0||next==1)){
                 // A walking capture crosses one foot past the other. Keep
@@ -432,6 +448,7 @@ namespace Gladiators
                     next==0||next==14?.151f+.0009f*style.land:next==1?.092f+.00115f*style.lift:
                     next==3?.072f+.00054f*style.knee:next==11?.102f:
                     next==4?.070f:next==5?.087f:next==6||next==8?.094f:.082f;
+                blendDuration=TransitionTime(next,blendDuration);
                 if(linkStartup>0)blendDuration=Mathf.Min(linkStartup*.91f/60,blendDuration*1.23f);
                 lastTrack=k;
             }
@@ -443,12 +460,20 @@ namespace Gladiators
             float carry=blendDuration*progress*(1-progress)*(1-progress);
             float invDt=1/Mathf.Max(.001f,dt);
             float mix=progress*progress*(3-2*progress);
-            int span=spans[k],width=frame.Length;
-            float cursor=Cadence(next,Mathf.Clamp01(phase)*span,span);
-            if(engaged&&!sourcePose)cursor=HandTime(next,cursor);
+            // A low trip and high kick cannot inherit the secondary clip's
+            // arbitrary arm extension or second airborne ankle. Keep the
+            // actual gear and neutral guard skeleton, then apply measured
+            // LegTransfer and StrikeLeg. Keep the command clip for gameplay,
+            // equipment and transition bookkeeping.
+            bool legCommand=next==5&&currentMove?.lower==true&&engaged&&!sourcePose&&!classic;
+            int sampleTrack=legCommand?(capture?0:Tracks):k;
+            int span=spans[sampleTrack],width=frame.Length;
+            float cursor=legCommand?Mathf.Repeat(stanceTime*60,span):
+                Cadence(next,Mathf.Clamp01(phase)*span,span);
+            if(engaged&&!sourcePose&&!legCommand)cursor=HandTime(next,cursor);
             // A follow-up inherits the preceding extension. Skip the return
             // to guard and rejoin the strike with unit speed at contact.
-            if(linked){
+            if(linked&&!legCommand){
                 float contact=next>=12?linkStartup:fighter.normals.Get("asd"[next-4]).hit;
                 if(cursor<contact){
                     float f=1-cursor/contact;
@@ -460,11 +485,12 @@ namespace Gladiators
             }
             int tick=Mathf.Min((int)cursor,span-1);
             float t=cursor-tick;
-            bool loop=next<3||next==14;
+            bool loop=legCommand||next<3||next==14;
             int b=tick*width,c=b+width;
             int a=tick==0?(loop?(span-1)*width:0):b-width;
             int d=tick==span-1?(loop?width:c):c+width;
-            var data=attack&&!sourcePose?StrikeTrack(k):!sourcePose&&(next==0||next==14||next==2)?RestingTrack(k):tracks[k];
+            var data=legCommand?RestingTrack(sampleTrack):attack&&!sourcePose?StrikeTrack(k):
+                !sourcePose&&(next==0||next==14||next==2)?RestingTrack(k):tracks[k];
             for(int i=0;i<width;i++){
                 // Monotone Hermite tangents meet at the sample. Clamping a
                 // Catmull-Rom overshoot after evaluation introduced flat spots.
@@ -493,7 +519,7 @@ namespace Gladiators
             }
             sweepMix=0;
             capturedOffset=wristCurve[0]=wristCurve[1]=Vector3.zero;
-            if(engaged&&!sourcePose&&attack){
+            if(engaged&&!sourcePose&&attack&&!legCommand){
                 // Evaluate the low-pass curve at the fractional cursor. A
                 // ten-sample span catches the single-tick reversals found in
                 // multi-hit specials without looking beyond the current clip.

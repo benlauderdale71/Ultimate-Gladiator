@@ -15,6 +15,9 @@ public sealed class WindowsContent : BuildPlayerProcessor
     [MenuItem("Gladiators/Build combat preview")]
     public static void CombatPlayer()=>Build("CombatPreview");
 
+    [MenuItem("Gladiators/Build quality preview")]
+    public static void QualityPlayer()=>Build("QualityPreview");
+
     // Local editor job for a fresh build beside the last released preview.
     // Keep the normal play session available after the build finishes.
     [InitializeOnLoadMethod]
@@ -40,6 +43,18 @@ public sealed class WindowsContent : BuildPlayerProcessor
             File.Delete("Logs/Preview.once");
             if(!EditorApplication.isPlayingOrWillChangePlaymode)EditorApplication.EnterPlaymode();
             return;
+        }
+        // Keep the last playable build intact during a visual pass. An
+        // explicit local request runs once in an idle, saved game scene.
+        const string qualityRequest="Logs/QualityBuild.once";
+        if(File.Exists(qualityRequest)&&!Application.isBatchMode&&!EditorApplication.isPlayingOrWillChangePlaymode){
+            var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            if(scene.isLoaded&&scene.path=="Assets/Scenes/Gladiators.unity"&&!scene.isDirty&&
+               UnityEngine.SceneManagement.SceneManager.sceneCount==1){
+                File.Delete(qualityRequest);
+                QualityPlayer();
+                return;
+            }
         }
         if(File.Exists(request)){
             File.Delete(request);

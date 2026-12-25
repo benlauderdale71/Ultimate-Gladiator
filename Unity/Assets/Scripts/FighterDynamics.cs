@@ -24,6 +24,10 @@ namespace Gladiators
         internal Vector3 Wear=>wear;
         internal float lookHeight;
         internal void BeginRound(){
+            resistanceTime=resistanceGain=0;
+            airPhase=fighter.number*.874f;
+            inhale=focusLoad=exhale=flinch=lidResponse=0;
+            drapeReadyPose=false;clothPath=clothRate=Vector3.zero;
             walkFit=0;
             support[0].fit=support[1].fit=0;
             if(plates!=null)foreach(var plate in plates)plate.Reset();
@@ -36,15 +40,64 @@ namespace Gladiators
             }
             stripsLive=tabReady=false;priorAnchor=Vector3.zero;ResetDynamics();wear=Vector3.zero;gaze=Vector2.zero;
         }
+        // A phase integral keeps the ribs, nostrils and jaw in sync even
+        // when fatigue and attack intensity change late in a long fight.
+        float airPhase,inhale,exhale,focusLoad,flinch,lidResponse;
+        Vector3 clothPath,clothRate,oldFloorPoint;
+        bool drapeReadyPose;
+        Vector3 ClothRoot=>filmOpponent!=null&&drapeReadyPose?
+            new Vector3(clothPath.x,floorY,clothPath.z):new Vector3(floorX,floorY,0);
+
+        void PerformanceClock(Combatant actor,float age,float dt){
+            if(dt<=0)return;
+            float step=Mathf.Min(dt,.10f);
+            bool conscious=actor==null||actor.hp>0;
+            var move=actor?.attack;
+            var incoming=filmOpponent?.attack;
+            float stress=conscious?Mathf.Clamp01(.65f*filmWear+.42f*effort+
+                (actor!=null?.31f*(1-actor.hp*.01f):0)):0;
+            float rate=2.12f+Mathf.Clamp((fighter.stats.agility-65)*.008f,-.23f,.22f);
+            if(conscious)airPhase=Mathf.Repeat(airPhase+step*(rate+1.87f*stress),Mathf.PI*2);
+            float drive=move==null?0:Ramp(move.hit-5,move.hit,age)*Ramp(move.hit+10,move.hit,age);
+            exhale=Mathf.Lerp(exhale,drive,1-Mathf.Exp(-step*(drive>exhale?38:13)));
+            float breath=conscious?Mathf.Sin(airPhase)*(.72f+.28f*stress)-.55f*exhale:0;
+            inhale=Mathf.Lerp(inhale,breath,1-Mathf.Exp(-step*26));
+            float attention=incoming==null||!conscious?0:Ramp(0,Mathf.Max(1,incoming.hit*.61f),incoming.age)*
+                Ramp(incoming.hit+6,incoming.hit,incoming.age);
+            focusLoad=Mathf.Lerp(focusLoad,attention,1-Mathf.Exp(-step*23));
+            flinch*=Mathf.Exp(-step*12);
+            lidResponse=Mathf.Lerp(lidResponse,conscious?Mathf.Clamp01(flinch+.12f*attention+.08f*exhale):1,
+                1-Mathf.Exp(-step*(conscious?40:6)));
+
+            // Integrate true ground displacement in the wearer's frame. Turning
+            // about a fixed point cannot impart a fictitious fabric impulse.
+            if(filmOpponent==null){drapeReadyPose=false;clothRate=Vector3.zero;return;}
+            var axis=Quaternion.AngleAxis(filmAxis,Vector3.up);
+            var point=axis*root.localPosition;
+            var delta=point-oldFloorPoint;oldFloorPoint=point;
+            if(!drapeReadyPose||delta.sqrMagnitude>.36f||dt>.15f){
+                clothPath=clothRate=Vector3.zero;drapeReadyPose=true;
+            }else{
+                var local=root.InverseTransformVector(Quaternion.Inverse(axis)*delta);
+                local.y=0;
+                clothPath+=local;
+                clothRate=Vector3.Lerp(clothRate,Vector3.ClampMagnitude(local/dt,4),1-Mathf.Exp(-step*26));
+            }
+        }
+        Vector4 ExpressionPulse=>new Vector4(inhale,exhale,focusLoad,Mathf.Clamp01(flinch));
         void UpdateExpression(float dt){
             // Short eye movements with a dwell between targets. Keep the
             // displacement in millimetres so different eye spacing is safe.
-            float cycle=(time+.171f*fighter.Rig)*.88f;
+            float cycle=(time+.171f*fighter.number)*.88f;
             float beat=Mathf.Floor(cycle);
             float dx=.91f*Mathf.Sin(beat*5.91f+fighter.Rig*1.14f);
             float dy=.41f*Mathf.Sin(beat*2.91f+fighter.Rig*1.72f);
-            var aim=new Vector2(dx,Mathf.Clamp(dy+lookHeight,-1.55f,1.55f));
+            var threat=filmOpponent?.attack;
+            float level=threat==null?0:threat.line==3?-.86f:threat.line==1?.16f:-.29f;
+            var aim=new Vector2(dx*(1-.83f*focusLoad)+.25f*focusLoad*filmPivot,
+                Mathf.Clamp(dy*(1-.74f*focusLoad)+lookHeight+level*focusLoad,-1.55f,1.55f));
             gaze=Vector2.LerpUnclamped(gaze,aim,1-Mathf.Exp(-39*dt));
+            skin.SetVector("_ExpressionPulse",ExpressionPulse);
             skin.SetVector("_FocusOffset",new Vector4(gaze.x,gaze.y,0,0));
             skin.SetVector("_WearZones",wear*(blood>0?Mathf.Min(1,blood*4):0));
         }
@@ -128,6 +181,7 @@ namespace Gladiators
         internal void Respond(Duel.ContactReport hit,bool defending){
             float force=Mathf.Clamp(.48f+.024f*hit.damage+.011f*hit.absorbed+
                 (hit.finisher?.25f:0),.42f,1.35f);
+            BeginResistance(hit,defending,force);
             if(!defending){
                 // A parried swing recoils harder than an unopposed cut.
                 if(!hit.ranged&&(hit.parried||hit.blocked)){
@@ -140,6 +194,7 @@ namespace Gladiators
                 int zone=hit.zone=="HEAD"?0:hit.zone=="LEGS"?2:1;
                 wear[zone]=Mathf.Clamp01(wear[zone]+hit.damage*.028f);
             }
+            flinch=Mathf.Max(flinch,(hit.blocked?.24f:hit.zone=="HEAD"?1.62f:.68f)*force);
             Vector2 line=ContactLine(hit);
             float across=line.x,down=-line.y;
             if(hit.armored)force*=.32f;
@@ -164,6 +219,7 @@ namespace Gladiators
             }
         }
         internal void Drive(Combatant actor,float age,float dt){
+            PerformanceClock(actor,age,dt);
             if(actor==null||classic||illustrated||actor.hp<=0){
                 if(engaged||dynamicPose)ResetDynamics();
                 return;

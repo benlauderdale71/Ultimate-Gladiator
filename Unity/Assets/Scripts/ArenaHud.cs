@@ -189,8 +189,12 @@ namespace Gladiators
                     }else if(game.intro>0){
                         float fade=Mathf.Clamp01(Mathf.Min((178-game.intro)/22f,game.intro/26f));
                         Color ink=new Color(1,.89f,.68f,fade);
-                        Type(Stages[arena],width*.5f-410,height*.72f,820,42,23,ink,serif,TextAnchor.MiddleCenter,true);
+                        Type(game.cinematicSeries?"FIRST TO TWO     /     ROUND "+game.round+"     /     "+game.wins+"  -  "+game.losses:Stages[arena],width*.5f-410,height*.72f,820,42,23,ink,serif,TextAnchor.MiddleCenter,true);
                         Type(roster.fighters[player].title+"    /    "+roster.fighters[cpu].title,width*.5f-745,height*.72f+38,1490,64,39,ink,serif,TextAnchor.MiddleCenter,true);
+                    }
+                    if(match.simulation&&game.cinematicSeries&&game.result>0&&!game.Ended){
+                        string review=match.winner==0?"DRAW":"ROUND "+game.round+"    /    "+roster.fighters[match.winner>0?player:cpu].title;
+                        Type(review+"      "+game.wins+"  -  "+game.losses,width*.5f-580,height*.76f,1160,52,30,Gold,serif,TextAnchor.MiddleCenter,true);
                     }
                     if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
                 }
@@ -285,14 +289,14 @@ namespace Gladiators
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
-                if(duel.simulation)Type("END OF DUEL",cx-320,y+138,640,30,15,Sand);
+                if(duel.simulation)Type(ctx.cinematicSeries?"END OF SERIES     /     "+ctx.wins+"  -  "+ctx.losses:"END OF DUEL",cx-320,y+138,640,30,15,Sand);
                 Type(duel.simulation?(duel.winner==0?"Mutual defeat":result):result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
             {
                 if(duel.simulation){
-                    Type("SIMULATION    /    One life each",cx-300,y+120,600,46,25,Gold);
-                    Type("F10   Request 4K on desktop",cx-300,y+180,600,42,19,Sand);
+                    Type(ctx.cinematicSeries?"SIMULATION    /    First to two":"SIMULATION    /    One life each",cx-300,y+120,600,46,25,Gold);
+                    Type("Start   "+ctx.FilmRange+"      /      F10   Request 4K on desktop",cx-300,y+180,600,42,19,Sand);
                 }else{
                 var f = roster.fighters[player];
                 Type("LEFT / RIGHT   Move      UP   Dash      DOWN   Guard      SPACE   Jump",

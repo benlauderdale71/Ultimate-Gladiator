@@ -53,7 +53,8 @@ void rikishiFinish(float3 b,float3 p,float px,inout float3 dye,inout float rough
         float palm=smoothstep(694,811,ax)*(1-smoothstep(845,929,ax));
         float flex=smoothstep(26,91,q.z+61)*(1-smoothstep(129,160,q.z));
         float creaseLine=ax-528-9*sin(.019*q.y)-.24*(q.y-1370);
-        float compression=flex*(courtBell(float2(creaseLine/3.8,0))+.53*courtBell(float2((creaseLine-8)/3,0)));
+        float resolve=1-smoothstep(.003,.011,px);
+        float compression=resolve*flex*(courtBell(float2(creaseLine/3.8,0))+.53*courtBell(float2((creaseLine-8)/3,0)));
         float elbow=courtBell(float2((ax-533)/44,(q.y-1375)/74));
         float ulnar=courtBell(float2((ax-604)/126,(q.y-1393+6*sin(.04*ax))/27));
         float fold=courtBell(float2((q.y-1338+.71*ax)/5.4,ax/105));
@@ -67,13 +68,21 @@ void rikishiFinish(float3 b,float3 p,float px,inout float3 dye,inout float rough
         float ridgeLine=ax-420+.27*(q.y-1367)+.092*q.z;
         float transition=courtBell(float2(ridgeLine/25,(q.y-1391)/81));
         color*=1+float3(.044,-.032,-.053)*deltoid-.19*pit-.117*transition;
+        // Follow the fitted arm. The elbow bends on the forward side
+        // of the scan while the rear triceps and forearm form one arc.
+        float flexor=courtBell(float2((ax-454)/70,(q.y-1384)/80))*smoothstep(-86,14,q.z);
+        float triceps=courtBell(float2((ax-446)/75,(q.y-1329)/62))*(1-smoothstep(-116,-43,q.z));
+        float tendon=courtBell(float2((ax-493)/42,(q.y-1429+.10*(ax-498))/17));
+        color*=1+.084*flexor-.105*triceps-.064*tendon;
+        float palmPad=courtBell(float2((ax-793)/41,(q.z-137)/31))*palm;
+        color*=1+palmPad*float3(.108,.014,-.035);
         color*=1+breast*(.18-.28*fold-.29*chin);
         color*=1+float3(.041,-.038,-.062)*palm;
         // Reintroduce skin folds and nail pigment only beyond the seam.
         float detail=smoothstep(.784,.87,x)+leg*(1-smoothstep(.082,.159,b.y));
         float blend=limb*(.976-.34*detail);
         dye=lerp(dye,color,blend);
-        rough=lerp(rough,.497+.066*sun-.15*variation+.047*elbow-.032*deltoid,limb);
+        rough=lerp(rough,.497+.066*sun-.15*variation+.047*elbow-.032*deltoid-.029*flexor+.031*palmPad,limb);
         slopes+=limb*clamp(.61*slope,-.093,.093);
     }
     float2 earP=float2((p.z+92)+.23*p.y,p.y);

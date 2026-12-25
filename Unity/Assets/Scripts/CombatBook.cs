@@ -352,6 +352,50 @@ namespace Gladiators
         };
         static int Limit(int n,int lo,int hi)=>Math.Max(lo,Math.Min(n,hi));
 
+        // Evaluate a technique against the fighter's own school and the
+        // present opening. Publication ID matters even when two rigs match.
+        internal static float Training(Fighter f,CombatMove m,float gap,bool reply,bool pressed,bool grip,bool hurt){
+            var n=Number(f);var s=styles[n-1];
+            bool close=gap<137;
+            bool tie=m.impact==ImpactKind.Lock||m.impact==ImpactKind.Throw;
+            bool quick=m.hit<=12;
+            bool off=m.defense==GuardKind.Slip||m.step<0;
+            bool check=m.defense==GuardKind.Parry||m.defense==GuardKind.Check;
+            bool low=m.line==3;
+            float rank=1;
+            switch(s.habit){
+                case Habit.Hold:rank=m.defense==GuardKind.Shield||quick&&pressed?2.15f:m.step>0?.72f:1;break;
+                case Habit.Point:rank=m.impact==ImpactKind.Thrust&&!close?2.3f:close&&quick?1.58f:1;break;
+                case Habit.Brace:rank=pressed&&m.push>26?2:!quick&&!pressed?1.38f:1;break;
+                case Habit.Counter:rank=reply&&check?2.37f:off||check?1.48f:1;break;
+                case Habit.Flow:rank=quick||m.side*s.shift>0?1.48f:1;break;
+                case Habit.Exit:rank=off||!close&&m.ranged?2.04f:1;break;
+                case Habit.Spring:rank=m.step>0&&!close||m.lower?1.73f:1;break;
+                case Habit.Press:rank=m.step>0||m.push>28?1.67f:off?.74f:1;break;
+            }
+            bool strength=s.strength>s.agility+6;
+            if(strength&&m.push>26||!strength&&quick)rank*=1.19f;
+            // The four signature actions in Equipped have tactical uses.
+            if(m.slot==5&&pressed||m.slot==21&&reply||m.slot==29&&!close&&!pressed||
+               m.slot==44&&close)rank*=1.65f+s.skill*.01f;
+            if(m.weapon&&s.length>=190&&close)rank*=m.range>167?.35f:1.55f;
+            if(hurt&&!quick&&!off)rank*=.65f;
+            switch(n){
+                case 49: return rank*(m.stroke=="palm"||check||m.legPath==LegPath.Crescent?2.3f:1);
+                case 50: return rank*(close&&m.legPath==LegPath.Knee||!close&&low?3.6f:1);
+                case 51: return rank*(tie&&grip?5:m.stroke=="palm"||m.stroke=="ram"||m.stroke=="grip"?3.4f:off?.28f:1);
+                case 52: return rank*(grip&&tie?6:!grip&&m.stroke=="grip"?5:reply&&m.impact==ImpactKind.Sweep?3:1);
+                case 53: return rank*(reply&&quick||!close&&m.legPath==LegPath.FrontKick?2.75f:1);
+                case 54: return rank*(grip&&m.impact==ImpactKind.Lock?6:m.stroke=="drag"||m.stroke=="grip"?3.9f:1);
+                case 55: return rank*(m.legPath==LegPath.Crescent||m.impact==ImpactKind.Sweep||off?2.85f:1);
+                case 56: return rank*(m.lower&&!close?3.9f:close&&off?2.5f:1);
+                case 57: return rank*(close&&tie||!close&&low?2.45f:1);
+                case 58: return rank*(m.stroke=="jab"||m.stroke=="cross"||m.stroke=="hook"||off?3:1);
+                case 59: return rank*(tie||m.stroke=="grip"||m.legPath==LegPath.Reap?3.25f:1);
+                case 60: return rank*(close&&!m.lower&&m.impact==ImpactKind.Blunt||low?2.15f:1);
+                default: return rank;
+            }
+        }
         static CombatMove[] Build(int number)
         {
             var style=styles[number-1];

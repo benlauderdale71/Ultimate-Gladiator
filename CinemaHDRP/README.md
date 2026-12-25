@@ -10,6 +10,20 @@ Choose any two of 114 fighters for the Jade Gate courtyard. Viking on the left a
 4. **F5** repeats the seed. **R** starts another fight. **Space** holds the action. **F8** takes a 3840 × 2160 still. Use **Gladiators > Record Jade Gate in UHD** from Edit mode or **F9** in Play to start a 60 fps H.264 MP4 with 48 kHz stereo in Recordings/. Keep the Game view visible. F9 cancels an active take. The live preview uses the viewport resolution. The encoder uses its own native UHD target with dynamic resolution disabled.
 5. For a standalone build use **Gladiators > Build Jade Gate Windows x64**. Install matching Windows Build Support, the compiler and SDK for the selected backend if needed. Escape exits the player when the selector is closed. The recorder uses the Editor media API.
 
+## Check the shared files
+
+Run `pwsh -File .\CinemaHDRP\Prepare.ps1 -Check` to compare staged content with its sources without writing files. This works while the editor is open. It checks SHA-256 hashes of the shared scripts, resources, scene and 114 models. A nonzero result lists missing or outdated files, unexpected extras or local edits. Older identical optional venue copies are retained.
+
+Close the CinemaHDRP editor before running `pwsh -File .\CinemaHDRP\Prepare.ps1` to stage changes. An existing Unity lock blocks staging. The first sync accepts older copies only when Git recognizes their content at the same source path. Later syncs compare the previous staged hashes in `CinemaHDRP/Logs/JadeStage.sha256.json`. If a local edit is reported, preserve it and reconcile it with the source before restaging. No unmatched files are deleted. HDRP-specific Lit variants remain under the control of the editor's material preparation command.
+
+With Jade Gate already open, `pwsh -File .\CinemaHDRP\Prepare.ps1 -EditorSync` requests updates to existing top-level shared scripts, shaders and shader includes only. The editor skips the request during play, a build, prefab editing, an unsaved scene or a dirty target asset. It verifies the sources and old copies before replacing anything and keeps per-request backups and a result under `CinemaHDRP/Logs/JadeStage-*`. The request expires after 45 seconds. An applied result confirms the file hashes. Wait for Unity to finish importing before reviewing the result. New files, models, scenes and metadata require the closed-project command.
+
+For a code-only update add `-ScriptsOnly`. To leave a specific shader alone add `-KeepShader Hoplite.shader`. If that shader uses an include that is changing, use the code-only option until all pending edits are resolved. The full `-Check` still reports every difference.
+
+Run `pwsh -File .\CinemaHDRP\Tests\CheckPrepare.ps1` for an isolated staging test with small temporary files.
+
+After the first HDRP import on Windows, run `pwsh -File .\CinemaHDRP\Tests\CheckJadeShared.ps1` to compile the current game and Jade runtime sources together with the imported editor's references. This writes a test assembly to Logs without replacing files in Assets. Shader compilation and rendered playback still require Unity.
+
 ## Roster verification
 
 Run the commands below from the repository root. Generated footage, diagnostics and CSVs stay in the local projects' ignored Logs and Recordings folders. Run one review at a time in each editor.

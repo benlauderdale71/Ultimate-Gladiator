@@ -16,6 +16,7 @@ namespace Gladiators {
         internal Vector3 FilmGrip,mid,Tip,ShieldCenter,h,v,position;
         internal Vector3 FilmPoint(float fraction)=>mid;
         internal Vector3 ControlPalm(int side)=>joints[8+6*side];
+        internal Vector3 StrikeToe(int side)=>joints[11+6*side];
         internal void ShieldAxes(out Vector3 across,out Vector3 vertical){across=h;vertical=v;}
         internal void FilmJoints(Vector3[] dst,bool pre){joints.CopyTo(dst,0);}
         internal void Read(){baseline.Read(this);surface.Read(this);}
@@ -60,8 +61,65 @@ namespace Gladiators {
             src.FilmGrip=Vector3.left*.7f;src.mid=Vector3.left*.32f;src.Tip=Vector3.right*.018f;src.Read();
             Require(dst.surface.GripContact(src,true).gap<.025f,"Missed lever");
         }
+        static void SweepCases(){
+            var defender=new FighterView{unarmed=true};
+            var s=defender.surface;
+            var a=Vector3.left;var b=Vector3.right;
+            FilmSurface.Touch Path(Vector3 from,Vector3 to,float width=.007f,bool steel=false){
+                var hit=FilmSurface.Miss;
+                s.Sweep(ref hit,from,from,to,to,width,steel);
+                return hit;
+            }
+            defender.Read();
+            var hit=Path(a,b);
+            Require(hit.kind==FilmSurface.Kind.Body&&hit.gap<=0,"Fast shot passed through body");
+            Require(Math.Abs(hit.time-.4115f)<.0005f,"First contact time");
+            Require((hit.point-Vector3.left*.17f).magnitude<.0001f,"First point drifted into torso");
+            Require(Path(a+Vector3.up*.18f,b+Vector3.up*.18f).gap>0,"Near miss was scored");
+            Require(Path(a,a).gap>.8f,"Stationary miss");
+            defender.LiveShield=true;
+            defender.ShieldCenter=a*.41f;defender.h=Vector3.forward*.32f;defender.v=Vector3.up*.43f;
+            defender.Read();
+            hit=Path(a,b);
+            Require(hit.kind==FilmSurface.Kind.Shield&&Math.Abs(hit.time-.2685f)<.0005f,"Shield skipped before torso");
+            Require(Path(b,a).kind==FilmSurface.Kind.Body,"Shield behind victim stole first touch");
+            var blade=new FighterView{FilmGrip=a,mid=a*.86f,Tip=a*.72f};
+            blade.Read();blade.surface.BeginSweep();
+            blade.FilmGrip=b;blade.mid=b*1.14f;blade.Tip=b*1.28f;blade.Read();
+            hit=s.BladeContact(blade.surface,true);
+            Require(hit.kind==FilmSurface.Kind.Shield&&hit.time<.17f,"Weapon tunneled through board");
+            blade.dropped=true;blade.Read();
+            Require(s.BladeContact(blade.surface,true).gap>1,"Dropped blade still inflicted damage");
+            s.BeginSweep();
+            defender.ShieldCenter=a*.85f;defender.Read();
+            hit=Path(a*.62f,a*.62f);
+            Require(hit.kind==FilmSurface.Kind.Shield&&hit.time>0&&hit.time<1,"Moving shield ignored");
+            s.valid=false;s.BeginSweep();defender.Read();
+            Require(Path(a*.62f,a*.62f).gap>0,"Last fight's shield was still active");
+            defender.LiveShield=false;defender.unarmed=false;
+            defender.FilmGrip=a*.61f;defender.mid=a*.51f;defender.Tip=a*.36f;defender.Read();
+            Require(Path(a,b,.02f,true).kind==FilmSurface.Kind.Steel,"Held parry passed through steel");
+            Require(Path(a,b,.02f,false).kind==FilmSurface.Kind.Body,"Idle blade auto-parried");
+            defender.unarmed=true;
+            for(int i=0;i<18;i++)defender.joints[i]=a*.45f;
+            defender.Read();s.BeginSweep();
+            for(int i=0;i<18;i++)defender.joints[i]=b*.45f;
+            defender.Read();
+            hit=Path(Vector3.zero,Vector3.zero,.05f);
+            Require(hit.gap<=0&&Math.Abs(hit.time-.25556f)<.001f,"Moving body missed a stationary fist");
+            s.ResetSweep();
+            Require(Path(Vector3.zero,Vector3.zero,.05f).gap>0,"Arcade retained a film history");
+            var board=new FighterView{LiveShield=true,h=Vector3.forward*.31f,v=Vector3.up*.47f};
+            board.ShieldCenter=a;board.Read();board.surface.BeginSweep();
+            board.ShieldCenter=b;board.Read();
+            Require(s.BoardContact(board.surface,false,false).gap<=0,"Passing board did not strike");
+            Require(s.BoardContact(board.surface,true,false).gap>0,"Empty shield centre counted on a rim strike");
+            board.LiveShield=false;board.Read();
+            Require(s.BoardContact(board.surface,false,false).gap>1,"Stowed shield still struck");
+            Console.WriteLine("17 directed sweep tests passed.");
+        }
         public static void Main(){
-            GripCases();
+            GripCases();SweepCases();
             var l=new FighterView();var r=new FighterView();
             int tests=0;
             for(int i=0;i<160;i++){

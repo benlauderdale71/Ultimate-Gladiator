@@ -4,6 +4,12 @@ namespace Gladiators {
     public sealed partial class Equipment {
         internal Vector3 FilmEdge(float fraction)=>PrimaryEdge(fraction);
         internal Vector3 FilmGrip=>grip.position;
+        internal Vector3 ReleasePoint(bool bullet){
+            if(!bullet)return grip.position;
+            bool shortGun=number==45||number==69||number==112;
+            float length=!Pistol?.603f:shortGun?(number==69?.141f:.244f):id==15?.318f:.363f;
+            return grip.TransformPoint(V(0,shortGun?.088f:Pistol?.078f:.084f,length));
+        }
         internal Vector3 FilmPoint(float fraction)=>grip.TransformPoint(EdgeAt(fraction));
         internal bool LiveShield=>HasShield&&shield.gameObject.activeInHierarchy;
         internal void ShieldAxes(out Vector3 across,out Vector3 up){
@@ -20,6 +26,14 @@ namespace Gladiators {
                 int wrist=arm[side]+2;
                 return transform[wrist].MultiplyPoint3x4(bind[wrist]+holdPoint[side]);
             }
+            internal Vector3 ToeCenter(int side){
+                int foot=leg[side]+2;
+                // Use the final boot rotation, including the kick and the fitted
+                // stance. The donor's grounded sole can still be on the floor.
+                float length=Mathf.Clamp(Vector3.Dot(bind[foot+1]-bind[foot],toeLine[side]),.108f,.19f);
+                var p=bind[foot]+toeLine[side]*length-Vector3.up*(.47f*bind[foot].y);
+                return transform[foot].MultiplyPoint3x4(p);
+            }
             internal void Landmarks(Vector3[] b,Transform root){
                 Vector3 Point(int joint)=>root.TransformPoint(transform[joint].MultiplyPoint3x4(bind[joint]));
                 b[0]=Point(hips);b[1]=Point(spine);b[2]=Point(spine1);
@@ -34,6 +48,65 @@ namespace Gladiators {
         // skeleton is indexed right to left, unlike the two original sockets.
         internal Vector3 ControlPalm(int side)=>fieldBody!=null
             ?root.TransformPoint(fieldBody.Palm(side)):sockets[1-side].position;
+        // The field skeleton stores the rear chain first. The legacy rigs put
+        // the lead chain first. Resolve semantic sides once, for hands and feet.
+        int ContactChain(int side)=>FieldModel==(side==0)?6:12;
+        internal Vector3 StrikeToe(int side){
+            if(fieldBody!=null)return root.TransformPoint(fieldBody.ToeCenter(side));
+            var ankle=surface.joint[ContactChain(side)+5];
+            return ankle+Vector3.ClampMagnitude((Sole(side)-ankle)*1.53f,.183f*fighter.stature);
+        }
+        internal FilmSurface.Touch MeleeTouch(CombatMove m,FighterView target,bool guarding){
+            if(filmOpponent==null){surface.ResetSweep();target.surface.ResetSweep();}
+            var other=target.surface;var a=surface;var old=a.Previous;
+            if(m==null||!other.valid||!a.valid)return FilmSurface.Miss;
+            if(m.impact==ImpactKind.Disarm)return other.GripContact(this,m.weapon);
+            if(m.weapon){
+                if(m.stroke=="rim"||m.stroke=="board")return other.BoardContact(a,m.stroke=="rim",guarding);
+                return other.BladeContact(a,guarding);
+            }
+            var first=FilmSurface.Miss;
+            float scale=fighter.stature;
+            if(m.lower){
+                int side=m.leg-1,knee=ContactChain(side)+4,ankle=knee+1;
+                if(m.legPath==LegPath.Knee){
+                    other.Sweep(ref first,old.joint[knee],old.joint[knee],a.joint[knee],a.joint[knee],.103f*scale,guarding);
+                    return first;
+                }
+                // Include the distal shin for low checks, sweeps and round kicks.
+                // A retracted supporting leg must never score the other foot's hit.
+                bool shin=m.legPath==LegPath.LowRound||m.legPath==LegPath.HighRound||
+                    m.legPath==LegPath.ShinBlock||m.impact==ImpactKind.Sweep;
+                if(shin)other.Sweep(ref first,Vector3.Lerp(old.joint[knee],old.joint[ankle],.23f),old.joint[ankle],
+                    Vector3.Lerp(a.joint[knee],a.joint[ankle],.23f),a.joint[ankle],.080f*scale,guarding);
+                other.Sweep(ref first,old.joint[ankle],old.toes[side],
+                    a.joint[ankle],a.toes[side],.074f*scale,guarding);
+                return first;
+            }
+            bool both=HandTie(m)||BeltFight&&(ShoulderPost(m)||m.slot==29||m.slot==52)
+                ||fighter.number==49&&m.slot==40;
+            for(int side=0;side<2;side++){
+                if(!both&&LeadingHand(m)!=(side==1))continue;
+                int shoulder=ContactChain(side),elbow=shoulder+1,wrist=elbow+1;
+                if(m.stroke=="ram"){
+                    other.Sweep(ref first,old.joint[shoulder],old.joint[elbow],
+                        a.joint[shoulder],a.joint[elbow],.11f*scale,guarding);
+                }
+                if(m.stroke=="elbow"||ShoulderPost(m)||m.stroke=="check"||HandTie(m)){
+                    float end=m.stroke=="elbow"?.27f:1;
+                    other.Sweep(ref first,old.joint[elbow],Vector3.Lerp(old.joint[elbow],old.joint[wrist],end),
+                        a.joint[elbow],Vector3.Lerp(a.joint[elbow],a.joint[wrist],end),.080f*scale,guarding);
+                    if(m.stroke=="elbow")continue;
+                }
+                // The tool grip can be outside the hand on an imported rig.
+                // Limit the fist capsule to measured hand length from the wrist.
+                Vector3 Knuckle(FilmSurface s)=>s.joint[wrist]+Vector3.ClampMagnitude(
+                    (s.palms[side]-s.joint[wrist])*(PalmDrive(m)?1.38f:1.16f),.135f*scale);
+                other.Sweep(ref first,old.joint[wrist],Knuckle(old),a.joint[wrist],Knuckle(a),
+                    (BeltFight?.080f:.063f)*scale,guarding);
+            }
+            return first;
+        }
         internal void FilmJoints(Vector3[] b,bool beforeSkin){
             if(fieldBody!=null&&!beforeSkin)fieldBody.Landmarks(b,root);
             else{
@@ -49,12 +122,18 @@ namespace Gladiators {
     internal sealed class FilmSurface {
         internal enum Kind { Body, Shield, Steel }
         internal struct Touch {
-            internal float gap;
+            internal float gap,time;
             internal Vector3 point,normal,edge;
             internal Kind kind;
             internal int part;
         }
         internal readonly Vector3[] joint=new Vector3[18];
+        internal readonly Vector3[] palms=new Vector3[2],toes=new Vector3[2];
+        // Persist only completed poses. RelieveOverlap and ClearDressedGuard can
+        // read back several provisional versions of a pose in the same frame.
+        FilmSurface previous,sample;
+        internal FilmSurface Previous=>previous!=null&&previous.valid?previous:this;
+        internal static Touch Miss=>new Touch{gap=100,time=1};
         internal Vector3 origin,hilt,mid,tip,boss;
         Vector3 horizontal,vertical,normal;
         internal bool valid,weapon,shield,axe,held;
@@ -85,9 +164,24 @@ namespace Gladiators {
                 SetLink(ref edge,mid,tip,(axe?.072f:.028f)*size);
             }
         }
+        internal void BeginSweep(){
+            if(!valid){if(previous!=null)previous.valid=false;return;}
+            if(previous==null)previous=new FilmSurface();
+            previous.valid=true;previous.size=size;previous.origin=origin;
+            previous.weapon=weapon;previous.shield=shield;previous.axe=axe;
+            previous.hilt=hilt;previous.mid=mid;previous.tip=tip;
+            previous.boss=boss;previous.horizontal=horizontal;previous.vertical=vertical;
+            joint.CopyTo(previous.joint,0);palms.CopyTo(previous.palms,0);
+            toes.CopyTo(previous.toes,0);rims.CopyTo(previous.rims,0);
+        }
+        internal void ResetSweep(){if(previous!=null)previous.valid=false;}
         internal void Read(FighterView view,bool beforeSkin=false){
             origin=view.root.position;size=view.fighter.stature;
             view.FilmJoints(joint,beforeSkin);
+            if(!beforeSkin)for(int side=0;side<2;side++){
+                palms[side]=view.ControlPalm(side);
+                toes[side]=view.StrikeToe(side);
+            }
             var gear=view.Gear;
             held=!view.fighter.unarmed&&!gear.dropped&&gear.InHand;
             weapon=held&&!gear.SecondaryActive;
@@ -99,20 +193,22 @@ namespace Gladiators {
             if(shield){
                 boss=gear.ShieldCenter;
                 gear.ShieldAxes(out horizontal,out vertical);
-                normal=Vector3.Cross(horizontal,vertical).normalized;
-                horizontalSq=Mathf.Max(.001f,horizontal.sqrMagnitude);
-                verticalSq=Mathf.Max(.001f,vertical.sqrMagnitude);
-                // Support of a unit circle mapped onto the rotated ellipse.
-                var half=new Vector3(Mathf.Sqrt(horizontal.x*horizontal.x+vertical.x*vertical.x),
-                    Mathf.Sqrt(horizontal.y*horizontal.y+vertical.y*vertical.y),
-                    Mathf.Sqrt(horizontal.z*horizontal.z+vertical.z*vertical.z));
-                board.lo=boss-half;board.hi=boss+half;board.r=.046f*size;
+                BoundDisc();
                 for(int i=0;i<rims.Length;i++){
                     float angle=i*(Mathf.PI/4);
                     rims[i]=horizontal*Mathf.Cos(angle)+vertical*Mathf.Sin(angle);
                 }
             }
             valid=true;
+        }
+        void BoundDisc(){
+            normal=Vector3.Cross(horizontal,vertical).normalized;
+            horizontalSq=Mathf.Max(.001f,horizontal.sqrMagnitude);
+            verticalSq=Mathf.Max(.001f,vertical.sqrMagnitude);
+            var half=new Vector3(Mathf.Sqrt(horizontal.x*horizontal.x+vertical.x*vertical.x),
+                Mathf.Sqrt(horizontal.y*horizontal.y+vertical.y*vertical.y),
+                Mathf.Sqrt(horizontal.z*horizontal.z+vertical.z*vertical.z));
+            board.lo=boss-half;board.hi=boss+half;board.r=.046f*size;
         }
         // Closest points on finite line segments, including two points,
         // parallel axes and either end clamping against the other segment.
@@ -218,6 +314,110 @@ namespace Gladiators {
             var best=new Closest{gap=100};
             Search(ref best,a,b,thickness,steel,bodyOnly,coreOnly,float.NegativeInfinity);
             return best.Finish();
+        }
+        // A settling query runs only inside an active hit window. Interpolate
+        // both actors in the same pre-camera coordinate frame. The end of a
+        // moving limb or a rim can cross a stationary weapon between samples.
+        FilmSurface At(float t){
+            var old=Previous;
+            if(old==this||t>=1)return this;
+            if(sample==null)sample=new FilmSurface();
+            var s=sample;s.size=size;
+            for(int i=0;i<joint.Length;i++)s.joint[i]=Vector3.Lerp(old.joint[i],joint[i],t);
+            s.shield=old.shield&&shield;
+            if(s.shield){
+                s.boss=Vector3.Lerp(old.boss,boss,t);
+                s.horizontal=Vector3.Lerp(old.horizontal,horizontal,t);
+                s.vertical=Vector3.Lerp(old.vertical,vertical,t);
+                s.BoundDisc();
+            }
+            s.weapon=old.weapon&&weapon;s.axe=axe;
+            if(s.weapon){
+                s.hilt=Vector3.Lerp(old.hilt,hilt,t);s.mid=Vector3.Lerp(old.mid,mid,t);
+                s.tip=Vector3.Lerp(old.tip,tip,t);
+            }
+            s.PrepareLinks();
+            return s;
+        }
+        float Travel(bool steel){
+            var old=Previous;
+            if(old==this)return 0;
+            float d2=0;
+            for(int i=0;i<joint.Length;i++)d2=Mathf.Max(d2,(old.joint[i]-joint[i]).sqrMagnitude);
+            if(steel&&weapon&&old.weapon){
+                d2=Mathf.Max(d2,(hilt-old.hilt).sqrMagnitude);
+                d2=Mathf.Max(d2,(mid-old.mid).sqrMagnitude);
+                d2=Mathf.Max(d2,(tip-old.tip).sqrMagnitude);
+            }
+            float d=Mathf.Sqrt(d2);
+            if(shield&&old.shield)d=Mathf.Max(d,(boss-old.boss).magnitude+
+                (horizontal-old.horizontal).magnitude+(vertical-old.vertical).magnitude);
+            return d;
+        }
+        Touch Sample(float t,Vector3 startA,Vector3 startB,Vector3 endA,Vector3 endB,float width,bool steel){
+            var other=At(t);
+            var a=Vector3.Lerp(startA,endA,t);var b=Vector3.Lerp(startB,endB,t);
+            if(other.Crosses(a,b,out var crossing)){
+                var n=Vector3.Dot(a-other.boss,other.normal)>=0?other.normal:-other.normal;
+                return new Touch{time=t,kind=Kind.Shield,part=20,edge=crossing,normal=n,
+                    point=crossing+n*other.board.r,gap=-other.board.r-width};
+            }
+            var hit=other.Nearest(a,b,width,steel);
+            hit.time=t;
+            return hit;
+        }
+        // First actual touch wins, never the deepest endpoint overlap. If
+        // nothing crosses, return the final clearance for the contact tolerance.
+        internal void Sweep(ref Touch first,Vector3 startA,Vector3 startB,
+            Vector3 endA,Vector3 endB,float width,bool steel){
+            float span=Mathf.Max((startA-endA).magnitude,(startB-endB).magnitude)+Travel(steel);
+            int steps=Mathf.Clamp(Mathf.CeilToInt(span/.025f),1,96);
+            Touch hit=Miss;
+            for(int i=0;i<=steps;i++){
+                float t=(float)i/steps;
+                if(i>0&&(i-1f)/steps>first.time)return;
+                hit=Sample(t,startA,startB,endA,endB,width,steel);
+                if(hit.gap>0)continue;
+                if(i>0){
+                    float low=(i-1f)/steps;
+                    for(int n=0;n<5;n++){
+                        float u=(low+hit.time)*.5f;
+                        var h=Sample(u,startA,startB,endA,endB,width,steel);
+                        if(h.gap<=0)hit=h;else low=u;
+                    }
+                }
+                break;
+            }
+            bool simultaneous=hit.gap<=0&&first.gap<=0&&hit.time==first.time;
+            bool priority=simultaneous&&(hit.kind==Kind.Shield)!=(first.kind==Kind.Shield);
+            if(hit.time<first.time||hit.time==first.time&&
+                (priority?hit.kind==Kind.Shield:hit.gap<first.gap))first=hit;
+        }
+        internal Touch BladeContact(FilmSurface attacker,bool steel){
+            if(!attacker.weapon)return Miss;
+            var start=attacker.Previous;
+            if(!start.weapon)start=attacker;
+            var first=Miss;
+            Sweep(ref first,start.mid,start.tip,attacker.mid,attacker.tip,attacker.axe?.065f:.026f,steel);
+            Sweep(ref first,start.hilt,start.mid,attacker.hilt,attacker.mid,.023f,steel);
+            return first;
+        }
+        internal Touch BoardContact(FilmSurface attacker,bool rim,bool steel){
+            if(!attacker.shield)return Miss;
+            var start=attacker.Previous;
+            if(!start.shield)start=attacker;
+            var first=Miss;
+            for(int i=0;i<8;i++){
+                int k=(i+1)%8;
+                Sweep(ref first,start.boss+start.rims[i],start.boss+start.rims[k],
+                    attacker.boss+attacker.rims[i],attacker.boss+attacker.rims[k],
+                    .034f*attacker.size,steel);
+                if(!rim&&i<4)
+                    Sweep(ref first,start.boss-start.rims[i],start.boss+start.rims[i],
+                        attacker.boss-attacker.rims[i],attacker.boss+attacker.rims[i],
+                        .046f*attacker.size,steel);
+            }
+            return first;
         }
         // An edge that already spans the board has *zero* nearest-point
         // separation. Its normal is undefined. Use the nearer escape route

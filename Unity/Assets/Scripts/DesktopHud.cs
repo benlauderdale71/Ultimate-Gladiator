@@ -160,7 +160,8 @@ namespace Gladiators
                 }
                 if(ctx.watched!=null){
                     var sim=ctx.watched;
-                    Type("64 MATCHES     "+sim.wins+"  /  "+sim.losses+(sim.draws>0?"     "+sim.draws+" TIED":""),cx-204,168,408,27,17,Gold,bold,TextAnchor.MiddleCenter,true);
+                    Type("64 ARCADE MATCHES     "+sim.wins+"  /  "+sim.losses+(sim.draws>0?"     "+sim.draws+" TIED":""),cx-228,168,456,27,17,Gold,bold,TextAnchor.MiddleCenter,true);
+                    Type("MEDIAN REPLAY     /     SEED "+sim.replaySeed,cx-205,195,410,24,15,Sand,bold,TextAnchor.MiddleCenter,true);
                 }
                 Type("ROUND "+ctx.round,cx-85,138,170,27,17,Sand,bold,TextAnchor.MiddleCenter,true);
             }

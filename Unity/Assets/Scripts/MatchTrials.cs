@@ -32,27 +32,25 @@ namespace Gladiators {
         public MatchTrials(Fighter first,Fighter second){
             const int half=Samples/2;
             var sequence=new char[Samples];
-            var duration=new int[half];var outcome=new int[half];
+            var duration=new int[half];
             for(int i=0;i<half;i++){
                 int seed=Seed(first.number,second.number,i);
                 for(int side=0;side<2;side++){
                     int elapsed,count;
                     int win=side==0?Play(first,second,seed,out elapsed,out count):-Play(second,first,seed,out elapsed,out count);
                     rounds+=count;
-                    if(side==0){duration[i]=elapsed;outcome[i]=win;}
+                    if(side==0)duration[i]=elapsed;
                     sequence[i*2+side]=win==1?'a':win==-1?'b':'d';
                     if(win==1)wins++;else if(win==-1)losses++;else draws++;
                 }
             }
             results=new string(sequence);
-            // Choose a full match near the median duration for the leading side.
-            // Tied trials retain the median across both winners.
-            int leader=Math.Sign(wins-losses);
+            // Show one median-duration match in the selected orientation.
+            // Replay selection must never depend on who won.
             var sorted=(int[])duration.Clone();Array.Sort(sorted);
             int delta=int.MaxValue,choice=0;
             for(int i=0;i<half;i++){
                 int distance=Math.Abs(duration[i]-sorted[half/2]);
-                if(leader!=0&&outcome[i]!=leader)distance+=1000000;
                 if(distance<delta){delta=distance;choice=i;}
             }
             replaySeed=Seed(first.number,second.number,choice);

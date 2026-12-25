@@ -9,11 +9,15 @@ namespace Gladiators {
         Mesh scenery;
         Transform sceneryRoot;
         Material scenerySurface;
+        Texture2D setFloor;
 
         void DressCinemaSet() {
             if (sceneryRoot && dressedVenue == arena) return;
             DisposeCinemaSet();
-            scenery = new CinemaSetBuilder(arena).Build();
+            var builder=new CinemaSetBuilder(arena);
+            scenery=builder.Build();
+            setFloor=builder.FloorMap();
+            ground.SetTexture("_SetFloor",setFloor);
             scenerySurface = new Material(Resources.Load<Shader>("CinemaScenery"));
             scenerySurface.SetVector("_Inlay", CinemaSetBuilder.InlayFor(arena));
             sceneryRoot = DesktopAssets.Part(location, scenery.name, scenery, scenerySurface);
@@ -29,6 +33,11 @@ namespace Gladiators {
             }
             if (scenery) Destroy(scenery);
             if (scenerySurface) Destroy(scenerySurface);
+            if (setFloor) {
+                if(ground)ground.SetTexture("_SetFloor",null);
+                Destroy(setFloor);
+                setFloor=null;
+            }
             dressedVenue = -1;
         }
     }
@@ -745,6 +754,93 @@ namespace Gladiators {
             }
             Turn(centre-Y*.488f,.488f,.003f,.192f,0x4499a3,Glass,6);
             Turn(centre,.488f,.192f,.003f,0x78dbc9,Glass,6);
+        }
+
+        // Match the 26 m plane. Rasterize low structural edges once after
+        // placement, including vertical posts crossing the floor. Skip
+        // flags, foliage and flames so their motion cannot leave a stain.
+        const int floorSize=384;
+        const float floorScale=floorSize/26f;
+        internal Color32[] FloorSamples(){
+            const int n=floorSize;
+            var distance=new float[n*n];
+            Array.Fill(distance,100f);
+            void Trace(Vector3 a,Vector3 b){
+                if(a.y>b.y)(a,b)=(b,a);
+                if(a.y>.105f||b.y<-.13f)return;
+                float dy=b.y-a.y;
+                if(dy>.00001f){
+                    var ray=(b-a)/dy;
+                    if(b.y>.105f)b-=ray*(b.y-.105f);
+                    if(a.y<-.13f)a+=ray*(-.13f-a.y);
+                }
+                float x=(a.x+13)*floorScale,z=(a.z+13)*floorScale;
+                float dx=(b.x-a.x)*floorScale,dz=(b.z-a.z)*floorScale;
+                int steps=Mathf.Max(1,Mathf.CeilToInt(Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dz))));
+                float gap=Mathf.Max(0,a.y+.012f)*floorScale*1.48f;
+                for(int i=0;i<=steps;i++){
+                    int u=Mathf.FloorToInt(x+dx*i/steps),v=Mathf.FloorToInt(z+dz*i/steps);
+                    if((uint)u>=n||(uint)v>=n)continue;
+                    int slot=u+n*v;
+                    distance[slot]=Mathf.Min(distance[slot],gap);
+                }
+            }
+            for(int k=0;k<indices.Count;k+=3){
+                int a=indices[k],b=indices[k+1],c=indices[k+2];
+                if(data[a].x>Metal)continue;
+                Trace(points[a],points[b]);Trace(points[b],points[c]);Trace(points[c],points[a]);
+            }
+            // Two sweeps of a chamfer distance transform give a tight
+            // contact shadow and a wider penumbra at a fixed cost.
+            for(int pass=0;pass<2;pass++){
+                int step=pass==0?1:-1;
+                for(int y=1;y<n-1;y++)for(int x=1;x<n-1;x++){
+                    int slot=pass==0?y*n+x:n*n-1-y*n-x;
+                    int previous=slot-step*n;
+                    float axis=1+Mathf.Min(distance[slot-step],distance[previous]);
+                    float diag=1.414214f+Mathf.Min(distance[previous-1],distance[previous+1]);
+                    distance[slot]=Mathf.Min(distance[slot],Mathf.Min(axis,diag));
+                }
+            }
+            var pixels=new Color32[n*n];
+            for(int i=0;i<pixels.Length;i++){
+                float d=distance[i]/floorScale;
+                if(d>.83f)continue;
+                float tight=Mathf.Max(0,1-d/.215f),wide=Mathf.Max(0,1-d/.83f);
+                pixels[i].r=(byte)(255*(.60f*tight*tight+.40f*wide*wide));
+            }
+            // Bake irradiance and the nearest lamp's phase into G, B, A.
+            // Store phase multiplied by intensity for stable mip filtering.
+            foreach(var lamp in practicals){
+                float h=lamp.y+.012f;
+                if(h<=0)continue;
+                float phase=21*lamp.x;
+                float a=.5f+.5f*Mathf.Cos(phase),b=.5f+.5f*Mathf.Sin(phase);
+                float sx=(lamp.x+13)*floorScale-.5f,sz=(lamp.z+13)*floorScale-.5f;
+                int minX=Mathf.Max(0,Mathf.FloorToInt(sx-3*floorScale));
+                int maxX=Mathf.Min(n-1,Mathf.CeilToInt(sx+3*floorScale));
+                int minZ=Mathf.Max(0,Mathf.FloorToInt(sz-3*floorScale));
+                int maxZ=Mathf.Min(n-1,Mathf.CeilToInt(sz+3*floorScale));
+                for(int z=minZ;z<=maxZ;z++)for(int x=minX;x<=maxX;x++){
+                    float u=(x-sx)/floorScale,v=(z-sz)/floorScale,r2=u*u+v*v;
+                    if(r2>=9)continue;
+                    float d2=h*h+r2,fade=1-r2/9;
+                    float light=1.75f*h*fade*fade/((.15f+d2)*Mathf.Sqrt(d2));
+                    byte value=(byte)(255*Mathf.Clamp01(light));
+                    ref var sample=ref pixels[x+z*n];
+                    if(value<=sample.g)continue;
+                    sample.g=value;sample.b=(byte)(value*a);sample.a=(byte)(value*b);
+                }
+            }
+            return pixels;
+        }
+        internal Texture2D FloorMap(){
+            var map=new Texture2D(floorSize,floorSize,TextureFormat.RGBA32,true,true){
+                name="Set contacts and lanterns",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear
+            };
+            map.SetPixels32(FloorSamples());
+            map.Apply(true,true);
+            return map;
         }
 
         public Mesh Build() {

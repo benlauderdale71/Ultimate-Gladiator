@@ -198,6 +198,19 @@
      return pow(x*(1.8*x+.46)/(x*(1.83*x+1.09)+.321),((float3)(.465)));
    }
 
+#if defined(GLADIATORS_FIELD_GRAIN)
+   // Shared linear R8 lattice. Sample the eight corners with a
+   // single hardware trilinear lookup in bind space. Hermite weights
+   // and the half-texel centre keep the first derivative continuous.
+   sampler3D _GladiatorsGrain;
+   float grain3(float3 p){
+     float3 f=frac(p);
+     float3 uv=(floor(p)+f*f*(3-2*f)+64.5)*(1.0/128.0);
+     return tex3Dlod(_GladiatorsGrain,float4(uv,0)).r;
+   }
+#else
+   // The tessellated and standard rigs must keep their procedural
+   // lattice. Adding the volume to those passes gave black bodies on D3D12.
    float grainHash(float3 p){
      p+=dot(p,p.zyx+31.32);
      return frac((p.x+p.y)*p.z);
@@ -209,6 +222,7 @@
      return lerp(lerp(lerp(grainHash(a),grainHash(float3(b.x,a.yz)),f.x),lerp(grainHash(float3(a.x,b.y,a.z)),grainHash(float3(b.xy,a.z)),f.x),f.y),
                 lerp(lerp(grainHash(float3(a.xy,b.z)),grainHash(float3(b.x,a.y,b.z)),f.x),lerp(grainHash(float3(a.x,b.yz)),grainHash(b),f.x),f.y),f.z);
    }
+#endif
    #include "UhdFinish.cginc"
    float3 wounds10(float3 vLocal,float4 stains,float3 color,float3 light,float3 n,Frame10 f,float amount,float face,float shade){
      if(amount<.001)return color;
@@ -220,13 +234,13 @@
      float fleck=.5;
      [branch] if(f.pixel<.0068)fleck=lerp(.5,grain3(uvw*157.0),1.0-smoothstep(.0022,.0068,f.pixel));
      float val=.45*scatter+.41*smear+.14*fleck;
-     float threshold=.796-.216*amount;
+     float threshold=.811-.187*amount;
      float aa=.018+min(.067,12.0*f.pixel);
      float mask=smoothstep(threshold-aa,threshold+aa,val);
      mask=max(mask,smoothstep(.91-.13*amount,.98-.13*amount,fleck)*.84);
-     float3 glaze=lerp(float3(.063,.0015,.003),float3(.37,.008,.012),fleck)*(.36+.68*light);
+     float3 glaze=lerp(float3(.042,.002,.003),float3(.232,.008,.009),fleck)*(.36+.68*light);
      float3 h=normalize(key10()+view10);
-     glaze+=float3(.26,.217,.182)*pow(max(0.0,dot(n,h)),51.0)*shade;
+     glaze+=float3(.165,.133,.112)*pow(max(0.0,dot(n,h)),63.0)*shade;
      return lerp(color,glaze,mask*min(1.0,amount*4.8));
    }
 

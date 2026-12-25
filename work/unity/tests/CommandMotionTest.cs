@@ -16,12 +16,115 @@ namespace Gladiators {
         static void Run(string output,bool baseline){
             FighterView.CheckCommandMotion(output,baseline);
             FighterView.CheckGestures(baseline);
+#if DELIVERY
+            FighterView.CheckTransferSources();
+#endif
         }
     }
     // Isolate the command-driven control points before live IK and cloth.
     // Same fighter, same donor clip, same repetition index. Time-normalising
     // both halves stops duration alone from counting as a new trajectory.
     internal sealed partial class FighterView {
+#if DELIVERY
+        // Exercise the production weight curves and both equipped and lost
+        // weapon variants. The files are the shipped motion samples, not a
+        // substitute implementation of their interpolation.
+        internal static void CheckTransferSources(){
+            var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+            var f=new Fighter();
+            typeof(FighterView).GetField("fighter").SetValue(view,f);
+            var actor=new Combatant(f,1);
+            byte[] src=File.ReadAllBytes("Unity/Assets/Resources/Desktop/CinemaTakes.bytes");
+            cinemaSamples=new short[114*4*33*BodyChannels];
+            if(src.Length!=cinemaSamples.Length*2)throw new Exception("Incomplete cast take bank");
+            Buffer.BlockCopy(src,0,cinemaSamples,0,src.Length);
+            var manifest=File.ReadAllLines("work/unity/CinemaTakes.csv");
+            var slots=new string[114][];
+            for(int i=0;i<114;i++)slots[i]=manifest[i*4+2].Split(',');
+            bool Foot(int i)=>slots[i][5]=="leg"&&(slots[i][8]=="F"||slots[i][8]=="G");
+            int lower=0,repaired=0,foot=0,authored=0,disarmed=0,branches=0;
+            var paths=new System.Collections.Generic.HashSet<LegPath>();
+            var pilots=new System.Collections.Generic.List<Vector3>();
+            view.spin=new Vector3[13];
+            view.engaged=view.hasRotationHistory=true;
+            float peak=0,peakDrift=0;
+            for(int i=0;i<114;i++){
+                f.id=i; f.number=int.Parse(slots[i][1]);f.moves=new[]{"",slots[i][4],""};
+                view.balance=WarriorPosture.For(f.number);
+                if(HasLegTake(f)!=Foot(i))throw new Exception($"Capture manifest mismatch {f.number}");
+                bool pilot=Array.IndexOf(new[]{13,17,49,51,71,74},f.number)>=0;
+                for(int pass=0;pass<=1;pass++)for(int k=0;k<CombatBook.Count;k++){
+                    var m=pass==0?CombatBook.Get(f,k):CombatBook.Disarmed(f,k);
+                    var a=actor.attack=new Attack{technique=m,hit=m.hit,total=m.hit+m.recovery,path=""};
+                    view.SetCommand(actor,0);
+                    view.spin[6]=Vector3.zero;
+                    float rest=view.TransitionTime(m.pose,.084f);
+                    view.spin[6]=Vector3.right*12;
+                    float moving=view.TransitionTime(m.pose,.084f);
+                    if(!(0<rest&&rest<=moving&&moving<(float)m.hit/60))
+                        throw new Exception($"Transition overshoot {f.number}/{k}");
+                    if(pilot&&!m.lower&&!m.ranged){
+                        BodyTake entry=default;
+                        view.FinishExchange(ref entry,a,.39f,1);
+                        if(entry.root.magnitude<.005f||pilots.Exists(x=>(x-entry.root).magnitude<.005f))
+                            throw new Exception($"Indistinct entry weight for pilot {f.number}");
+                        pilot=false;
+                        pilots.Add(entry.root);
+                    }
+                    if(!m.ranged){
+                        BodyTake clean=default,check=default,miss=default;
+                        view.FinishExchange(ref miss,a,1.47f,1);
+                        a.struck=0;view.FinishExchange(ref check,a,1.47f,1);
+                        a.connected=true;view.FinishExchange(ref clean,a,1.47f,1);
+                        if((miss.chest-check.chest).sqrMagnitude<1e-6f||
+                           (clean.chest-check.chest).sqrMagnitude<1e-6f||
+                           (clean.chest-miss.chest).sqrMagnitude<1e-6f)
+                            throw new Exception($"Missing recovery variant {f.number}/{k}");
+                        branches++;
+                    }
+                    if(!m.lower)continue;
+                    paths.Add(m.legPath);
+                    int row=LegSource(m);
+                    if(row>=0&&!Foot(row))throw new Exception($"Hand sample on {f.number}/{k}");
+                    if(pass==0){
+                        lower++;if(!Foot(i))repaired++;
+                        if(row>=0)foot++;else authored++;
+                    }else disarmed++;
+                    for(int j=0;j<=40;j++){
+                        float t=j*.05f;
+                        var pose=view.LegTransfer(m,t,Ramp(0,.4f,t)*Ramp(2,1.6f,t));
+                        if(!(pose.root.magnitude<.081f&&pose.chest.magnitude<.045f&&
+                             Math.Abs(pose.hip)<21&&Math.Abs(pose.shoulder)<20))
+                            throw new Exception($"Leg transfer limit {f.number}/{k}/{j}");
+                        if((j==0||j==40)&&pose.root.sqrMagnitude>0)
+                            throw new Exception("Transfer does not settle");
+                        if(j==20&&pose.root.z*(m.leg==1?1:-1)<=.010f)
+                            throw new Exception("Support leg loaded on wrong side");
+                        peak=Math.Max(peak,pose.root.magnitude);
+                    }
+                    // Controlled planted interval, 50 mm total motion across
+                    // the arena lane, plus lateral excursion from the hips.
+                    view.SetCommand(actor,0);
+                    Vector3 start=default;
+                    for(int j=0;j<=20;j++){
+                        view.SetCommand(actor,m.hit*.5f+j*(m.hit*.5f+m.recovery*.25f)/20);
+                        view.floorX=.0025f*j;
+                        var ankle=new Vector3(-.08f,.09f,.11f+j*.00093f);
+                        Vector3 hinge=default;
+                        view.BraceFoot(ref ankle,ref hinge);
+                        ankle.x+=view.floorX;
+                        if(j==0)start=ankle;
+                        peakDrift=Math.Max(peakDrift,(ankle-start).magnitude);
+                    }
+                    view.SetCommand(null,0);
+                    if(view.braceSet)throw new Exception("Lingering support after cancel");
+                }
+            }
+            if(pilots.Count!=6||paths.Count!=13||lower!=2688||repaired!=553||peakDrift>.00001f)
+                throw new Exception($"Leg motion coverage {paths.Count} / {lower} / {repaired} / {peakDrift}");
+            Console.WriteLine($"{paths.Count} leg paths, {lower} equipped ({foot} foot windows, {authored} authored ground actions), {disarmed} disarmed. {repaired} formerly hand-based. Peak commanded transfer {peak*1000:F1} mm. Synthetic support drift {peakDrift*1000:F4} mm. {branches} hit/check/miss triples.");
+        }
+#endif
         internal static void CheckCommandMotion(string output,bool baseline){
             const int N=40;
             var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));

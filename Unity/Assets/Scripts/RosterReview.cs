@@ -76,7 +76,9 @@ namespace Gladiators {
             }
             if(request=="gpu"){yield return RenderStudy();yield break;}
             if(request=="frames"){reviewing=true;try{yield return FrameTest();}finally{reviewing=false;}yield break;}
+            if(request=="castall"){yield return CheckAllPortraits();yield break;}
             if(request=="commands"){yield return ReviewCommands();yield break;}
+            if(request=="seriescheck"){yield return ReviewFilmSeries();yield break;}
             if(request=="sumocombos"){yield return ReviewSumoCombos();yield break;}
             if(request=="sumostudy"){yield return ReviewSumoCombos(true);yield break;}
             reviewing=true;

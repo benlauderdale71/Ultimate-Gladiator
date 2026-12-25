@@ -12,7 +12,30 @@ namespace Gladiators {
         int middleTick;
         int firstTick,lastTick,priorTick,time,held;
         internal static string Label(int slot)=> (slot<4?"":Labels[slot/4]+"  +  ")+char.ToUpperInvariant(Buttons[slot%4]);
-        internal void Clear(){first=last=prior='\0';continuation=null;}
+        const string Upper="ASDF";
+        int digits,code,until;
+        static readonly string[] codes=MakeCodes();
+        static string[] MakeCodes(){
+            var result=new string[CombatBook.Count];
+            for(int i=0;i<result.Length;i++)
+                result[i]=new string(new[]{Upper[i/16],Upper[(i/4)%4],Upper[i%4]});
+            return result;
+        }
+        internal static string Code(int slot)=>codes[slot];
+        internal void Clear(){first=last=prior='\0';continuation=null;digits=code=0;}
+        // Modifier contacts are read as one technique. Do not commit the
+        // first two hits, charge stamina or consume an attack window.
+        void Direct(Combatant p,int key){
+            if(digits==0)Clear();
+            code=code*4+key;digits++;until=time+27;
+            if(digits<3){
+                p.Show("SHIFT   "+(digits==1?Upper[key]+" _ _":Upper[code/4]+" "+Upper[key]+" _"),27);
+                return;
+            }
+            if(code<CombatBook.Count)Duel.QueueCommand(p,CombatBook.Get(p.fighter,code));
+            else p.Show("NO TECHNIQUE",18);
+            Clear();
+        }
         void Tap(char key){
             continuation=null;
             first=last;firstTick=lastTick;last=key;lastTick=time;
@@ -37,17 +60,68 @@ namespace Gladiators {
         }
         internal void Read(Combatant p,InputFrame input){
             time++;
+            if(digits!=0&&time>until)Clear();
             int now=(input.left?1:0)|(input.right?2:0)|(input.guard?4:0);
             int edges=(now&~held)|(input.leftPress?1:0)|(input.rightPress?2:0)|(input.downPress?4:0);
             held=now;
-            if(input.jump||input.dash||input.e||input.q)Clear();
+            if(input.jump||input.dash||input.pressCount==0&&(input.e||input.q))Clear();
             if((edges&4)!=0)Tap('D');
             if((edges&3)==1)Tap(p.direction==1?'L':'R');
             if((edges&3)==2)Tap(p.direction==1?'R':'L');
+            if(input.pressCount>0){
+                for(int i=0;i<input.pressCount;i++){
+                    int button=(input.ordered>>(3*i))&7;
+                    if(button<4&&(input.modified&(1<<i))!=0){Direct(p,button);continue;}
+                    if(digits!=0)Clear();
+                    if(button<4)Press(p,button);
+                    else{
+                        Clear();
+                        if(!p.disarmed)Duel.Queue(p,button==4?'e':'f');
+                    }
+                }
+                return;
+            }
             if(input.a)Press(p,0);
             if(input.s)Press(p,1);
             if(input.d)Press(p,2);
             if(input.f)Press(p,3);
+        }
+    }
+
+    // An established grip belongs to the pair. Solve a reach during entry,
+    // transfer weight only after confirmed contact, then release on the fall.
+    internal struct PairWork {
+        internal float reach,load,turn,release;
+        internal bool trip,hold;
+        internal float pullTime,pullDuration;
+        internal bool pullReverse;
+        internal int pullTake;
+        internal bool Active=>reach>.001f||load>.001f;
+        static float Ease(float v){
+            v=Math.Max(0,Math.Min(1,v));return v*v*(3-2*v);
+        }
+        internal static PairWork At(Combatant source,Combatant other,float age){
+            var a=source.attack;var m=a?.technique;
+            if(m==null||a.ranged||source.stun>0||source.hp<=0||source.Down||source.y>.05f||
+               other.y>.05f||Math.Abs(source.x-other.x)*110>m.range+22)return default;
+            bool projection=m.impact==ImpactKind.Throw;
+            bool tie=m.impact==ImpactKind.Lock||m.stroke=="grip";
+            bool trip=m.impact==ImpactKind.Sweep&&(m.defense==GuardKind.Clinch||a.linkBeat==2);
+            if(!(tie||projection||trip))return default;
+            bool chained=a.linkBeat==2&&source.purchase>0;
+            float left=age-a.hit;
+            float touch=chained?1:Ease((age/a.hit-.17f)/.77f);
+            float release=Ease((left-(a.connected?(projection?5:trip?2:7):0))/(a.connected?(tie?9f:projection?10f:7f):4f));
+            // On a block, interrupted approach or miss there is no force on the partner.
+            float load=(chained?Ease(age/a.hit):a.connected?Ease((left+1)/5f):0)*(1-release);
+            float facing=m.yaw<0?-1:1;
+            // Sample both partners from the same tick, including any fractional display tick.
+            float duration=chained?a.hit+12:projection?15f:trip?9f:16f;
+            return new PairWork{pullTime=Math.Max(0,Math.Min(1,(chained?age:left)/duration)),
+                pullDuration=duration,pullReverse=facing<0,
+                pullTake=(projection||m.stroke=="grip"?2:0)+((source.fighter.number+other.fighter.number)&1),
+                reach=touch*(1-release),load=load,turn=facing*load*(trip?.46f:projection?1:.36f),
+                trip=trip,hold=tie,release=release};
         }
     }
 
@@ -101,9 +175,8 @@ namespace Gladiators {
             p.blocking=p.armored=false;p.vx=0;ResetRoute(p);
             p.Show(beat==2?closing.input+"   "+m.name:m.name,Math.Max(32,a.total));
         }
-        // Match decisions follow the same three live commands as a player.
-        // Only a confirmed blow preserves a route. A new threat, dropped
-        // weapon or lost measure returns the fighter to the ordinary book.
+        // A prescribed arcade route can continue only while the move remains legal.
+        // On the open floor the next action is selected again from the full book.
         static bool LegalLink(Combatant p,Combatant o,CombatMove m){
             if(p.disarmed||m.ranged)return false;
             if(m.impact==ImpactKind.Disarm&&(o.fighter.unarmed||o.disarmed))return false;
@@ -121,7 +194,21 @@ namespace Gladiators {
                 if(m.finish&&p.clinch<=0&&o.stun<=0&&o.hp>28)continue;
                 if(!c.Available(ClipKey(m)) || !distance && m.line==c.lastLine && !m.finish)continue;
                 float value=m.weight+2;
-                if(i<3&&c.exchanges>0&&!follow&&!distance&&!p.disarmed){
+                if(FreeFloor){
+                    var opponent=Side(o);
+                    value*=CombatBook.Training(p.fighter,m,gap,counter,o.attack!=null,
+                        p.purchase>0||p.clinch>0,c.fatigue>.65f||p.hp<26);
+                    if(opponent.seenLine==m.line&&opponent.readCount>=2)value*=.54f;
+                    // Catch a fighter mid-turn or cut off the side exit.
+                    if(Math.Abs(opponent.turnLag)>5)value*=m.hit<=12?1.66f:.88f;
+                    if(Math.Abs(opponent.crossSpeed)>.48f){
+                        bool intercept=m.side*opponent.crossSpeed*p.direction>0;
+                        if(m.impact==ImpactKind.Cut||m.impact==ImpactKind.Sweep)value*=intercept?1.68f:.93f;
+                        if(m.impact==ImpactKind.Thrust&&!counter)value*=.76f;
+                    }
+                    if(o.attack!=null&&o.attack.age>o.attack.hit&&m.hit<o.attack.total-o.attack.age+5)value*=1.48f;
+                }
+                if(!FreeFloor&&i<3&&c.exchanges>0&&!follow&&!distance&&!p.disarmed){
                     var line=CombatBook.Combination(p.fighter,i);
                     if(LegalLink(p,o,line.second)){
                         bool answer=counter&&(m.defense==GuardKind.Shield||m.defense==GuardKind.Parry||m.defense==GuardKind.Check);
@@ -130,7 +217,14 @@ namespace Gladiators {
                     }
                 }
                 float cover=m.line==1?o.fighter.stats.head:m.line==3?o.fighter.stats.legs:o.fighter.stats.torso;
-                value*=1.16f-.003f*cover;
+                // Weigh exposed areas after a panel gives way. The fighter
+                // can see damage to equipment but cannot know its exact HP.
+                float integrity=o.Condition(m.line==1?"HEAD":m.line==3?"LEGS":"TORSO");
+                if(FreeFloor&&o.fighter.stats.armor>68&&m.impact==ImpactKind.Cut&&cover>67&&integrity>=50&&!counter)value*=.67f;
+                float exposed=integrity<=0?1:integrity<50?.5f:0;
+                value*=(1.16f-.003f*cover*(1-exposed))*(1+.38f*exposed);
+                if(c.grappler&&p.purchase>0&&gap<=m.range&&
+                    (m.impact==ImpactKind.Throw||m.impact==ImpactKind.Lock))value*=1.55f;
                 if(p.LastMove==i)value*=.075f;
                 if(p.recent[i]>0)value*=.32f;
                 if(counter&&m.defense!=GuardKind.None)value*=1.85f;
@@ -175,6 +269,8 @@ namespace Gladiators {
                 if(gap<=119){c.lastLine=-1;c.repeats=0;}
                 return;
             }
+            // The first contact buys initiative, never a fixed arcade string.
+            // Re-select the next technique from the opponent's actual reaction.
             var key=ClipKey(m);
             bool grab=m.impact==ImpactKind.Lock||m.impact==ImpactKind.Throw||m.impact==ImpactKind.Disarm;
             bool drive=m.step>0||entry||c.speed>gait*.64f;
@@ -184,16 +280,26 @@ namespace Gladiators {
                 m.impact==ImpactKind.Cut?Passage.DrawCut:drive?Passage.Rush:Passage.Combination;
             if(!follow){
                 c.ResetRoute();
-                if(m.slot<3&&!shoot&&!p.disarmed&&c.fatigue<.68f&&gap<m.range+10&&
+                if(FreeFloor){
+                    // The count is an upper bound. Losing the opening cancels it.
+                    float capacity=(1-c.fatigue)*p.fighter.endurance;
+                    if(!shoot&&capacity>.32f&&(counter||open||grab||c.push||c.quick))
+                        c.initiative=capacity>.8f&&(c.quick||c.push)&&open?3:capacity>.58f?2:1;
+                }
+                else if(m.slot<3&&!shoot&&!p.disarmed&&c.fatigue<.68f&&gap<m.range+10&&
                     LegalLink(p,o,CombatBook.Combination(p.fighter,m.slot).second)){
                     c.series=CombatBook.Combination(p.fighter,m.slot);
                     c.route=c.series.clips;c.sequence=intent;
                 }
-                else if(!shoot&&c.fatigue<.73f&&(open||random.NextDouble()<(c.quick?.61:.42))){
+                else if(!shoot&&c.fatigue<.73f&&(open||grab||random.NextDouble()<(c.quick?.61:.42))){
                     c.route=counter?c.reply:c.preferred;c.sequence=intent;
                 }
             }
             int beat=c.series==null?0:c.comboIndex;
+            if(FreeFloor){
+                if(follow)c.initiative=Math.Max(0,c.initiative-1);
+                c.route+=key; // record what happened for pose blending only
+            }
             if(c.comboIndex<c.route.Length)c.comboIndex++;
             int hit=Math.Max(5,m.hit+Round(4*c.fatigue+3*(m.lower?p.mobilityLoss:p.armLoss))-(counter||follow?1:0));
             p.attack=new Attack{move=Parameters(m),technique=m,key=key,passage=intent,line=m.line,linkBeat=beat,
@@ -259,7 +365,7 @@ namespace Gladiators {
             var o=hit.target;var a=hit.attack;
             if(o.escape<=0||o.stun!=0||o.responseWeight<.55f||hit.caught||o.attack!=null)return false;
             if(o.LastDefense!=GuardKind.Slip)return false; // retreats must clear actual range
-            if(deferContact&&a.technique.weapon&&!a.ranged&&a.technique.pose==6)return false;
+            if(deferContact&&hit.contactZone!=0)return false;
             // Only narrow lines can pass beside a completed sidestep.
             if(!a.ranged&&a.line!=2&&a.technique.impact!=ImpactKind.Lock&&a.technique.impact!=ImpactKind.Disarm)return false;
             float offset=o.responseWeight*(1-.42f*o.mobilityLoss-.28f*defender.fatigue);
@@ -269,6 +375,7 @@ namespace Gladiators {
         }
         void ProgressInjuries(Combatant p){
             if(p.clinch>0)p.clinch--;
+            if(p.purchase>0)p.purchase--;
             if(p.escape>0)p.escape--;
             if(p.bloodLoss<=0||p.hp<=0)return;
             var c=Side(p);
@@ -285,31 +392,44 @@ namespace Gladiators {
         int Injury(Contact hit,Strike impact,int normal,out bool wound,out bool disarm){
             var p=hit.attacker;var o=hit.target;var m=hit.attack.technique;
             var def=Side(o);var src=Side(p);var s=o.fighter.stats;
-            bool head=impact.zone=="HEAD",low=impact.zone=="LEGS";
+            bool head=impact.zone=="HEAD",low=impact.zone=="LEGS",arm=impact.zone=="ARMS";
             bool sharp=m.impact==ImpactKind.Cut||m.impact==ImpactKind.Thrust||m.impact==ImpactKind.Shot;
-            float cover=(head?s.head:low?s.legs:s.torso)*.01f;
-            float barrier=cover*s.armor*.01f*o.armor*.01f;
+            float cover=(head?s.head:low?s.legs:arm?Math.Min(s.torso,s.legs):s.torso)*.01f;
+            float condition=o.Condition(impact.zone);
+            float barrier=cover*s.armor*.01f*condition*.01f;
             float gap=Math.Abs(p.x-o.x)*Units;
             bool clinched=p.clinch>0;
             wound=disarm=false;
             int damage=normal;
             if(sharp){
                 bool bullet=m.impact==ImpactKind.Shot;
-                float resistance=barrier*(bullet?(o.fighter.number>=71&&o.fighter.number<=100?.88f:.32f):
+                bool protectedPanel=!head&&!low&&!arm&&string.Equals(s.material,"Plate carrier",StringComparison.OrdinalIgnoreCase);
+                float resistance=barrier*(bullet?(protectedPanel?.88f:.32f):
                     m.impact==ImpactKind.Thrust?.89f:1.16f);
                 float quality=Clamp((float)random.NextDouble()*.43f+.61f-.24f*src.fatigue
                     +.003f*(p.fighter.stats.skill-75)+(hit.attack.riposte?.09f:0),.25f,1.19f);
-                bool stopped=random.NextDouble()<resistance&&o.armor>8;
+                bool stopped=random.NextDouble()<resistance&&condition>8;
                 wound=!stopped;
                 if(stopped)damage=Math.Max(1,Round(normal*.31f));
                 else{
                     float load=quality*(1-.63f*resistance);
-                    float severity=(bullet?77:35)+impact.raw*(bullet?1.85f:2.56f);
-                    damage=Math.Max(normal,Round(severity*load*(head?1.38f:low?.59f:1f)));
-                    // Gameplay lethality is probabilistic. Exposure is determined
-                    // by the struck region and armor, never class labels alone.
-                    float decisive=(bullet?.81f:m.impact==ImpactKind.Thrust?.70f:.55f);
-                    if(!low&&random.NextDouble()<(decisive+(head?.17f:0))*load*Clamp(impact.raw/13f,.35f,1.2f))damage=100;
+                    // Score one wound once. A glancing hit on a moving target
+                    // used to get both full penetration and a second lethal roll.
+                    float alignment=Clamp(1-Math.Abs(src.turnLag)*.021f-
+                        Math.Abs(def.crossSpeed)*.18f-(o.response==Response.Slip?.18f:0),.52f,1);
+                    float extension=hit.attack.ranged?1:Clamp(1-.44f*Clamp(
+                        (gap-m.range+19)/24,0,1),.62f,1);
+                    float commitment=hit.attack.riposte||clinched||o.stun>0?1.13f:1;
+                    float force=load*alignment*extension*commitment;
+                    float severity=(bullet?35:11)+impact.raw*(bullet?1.18f:1.48f);
+                    float region=head?1.46f:low?.54f:arm?.58f:1;
+                    damage=Math.Max(normal,Round(severity*force*region));
+                    if(!low&&!arm){
+                        float vital=bullet?.18f:m.impact==ImpactKind.Thrust?.118f:.075f;
+                        float opening=Clamp((force-.48f)*1.7f,0,1);
+                        if(random.NextDouble()<vital*(head?1.95f:1)*opening*opening*
+                            Clamp(impact.raw/22f,.32f,1.07f))damage=100;
+                    }
                     o.bloodLoss=Math.Min(7,o.bloodLoss+Math.Max(.55f,damage*.041f));
                     o.lastInjury=filmTick;
                 }
@@ -335,7 +455,7 @@ namespace Gladiators {
             if(wound||damage>=16||m.impact==ImpactKind.Sweep){
                 o.injuries++;
                 if(low)o.mobilityLoss=Math.Min(1,o.mobilityLoss+.015f*damage);
-                else o.armLoss=Math.Min(1,o.armLoss+.0042f*damage);
+                else if(arm)o.armLoss=Math.Min(1,o.armLoss+.0042f*damage);
             }
             return Math.Min(100,damage);
         }

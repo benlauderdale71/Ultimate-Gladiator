@@ -260,6 +260,21 @@ namespace Gladiators {
             Require(weapon>kicks,"Generic kicks displace primary weapons");
             File.WriteAllText("Unity/Logs/RosterGuide.json",JsonUtility.ToJson(profiles));
             Console.WriteLine("Roster {0}, chapters {1}, attack contacts {2}, rounds completed {3}",names.Count,pages,inputs,pairs);
+            // Check replay selection independently of the majority winner.
+            foreach(int[] pair in new[]{new[]{51,49},new[]{13,17},new[]{71,74}}){
+                var a=all[book.slots[pair[0]-1]];var b=all[book.slots[pair[1]-1]];
+                var study=new MatchTrials(a,b);
+                var trialTime=new int[MatchTrials.Samples/2];
+                Require(study.wins+study.losses+study.draws==MatchTrials.Samples,"Trial total");
+                for(int t=0;t<trialTime.Length;t++){
+                    int outcome=MatchTrials.Play(a,b,MatchTrials.Seed(a.number,b.number,t),out trialTime[t],out _);
+                    Require(study.results[2*t]==(outcome>0?'a':outcome<0?'b':'d'),"Trial replay");
+                }
+                Array.Sort(trialTime);
+                MatchTrials.Play(a,b,study.replaySeed,out int length,out _);
+                Require(length==trialTime[trialTime.Length/2],"Replay duration is not the median");
+            }
+            Console.WriteLine("Three paired Arcade samples and 96 oriented replay outcomes verified.");
             if(Environment.GetEnvironmentVariable("FIELD_TRIALS")!="1")return;
             const int repeats=MatchTrials.Samples; int rounds=0;
             var trials=new string[pairs];

@@ -135,6 +135,7 @@ namespace Gladiators {
 
             void FitExpression(FighterView v){
                 material.SetFloat("_Blink",v.eyelids);
+                material.SetVector("_ExpressionPulse",v.ExpressionPulse);
                 material.SetVector("_FocusOffset",new Vector4(v.gaze.x,v.gaze.y,0,0));
                 material.SetFloat("_Effort",v.effort);
             }

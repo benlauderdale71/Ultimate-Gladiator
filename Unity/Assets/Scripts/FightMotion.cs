@@ -146,7 +146,8 @@ namespace Gladiators
         void ResetAction(){
             standing=travelling=heightFit=lastHeightFit=strideAngle=0;
             gaitStarted=false;travelPhase=float.NaN;
-            measured=default;take=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=0;
+            measured=default;take=carryRate=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=0;
+            braceSet=false;
             engaged=false;
             hasRotationHistory=false;
             pelvisVelocity=Vector3.zero;
@@ -157,7 +158,7 @@ namespace Gladiators
             waist=turn=look=armArc=offArc=aim=carve=shoulderRoll=0;
             support[0]=support[1]=default;
             steps=default;pressureSide=pressureRate=0;
-            partner=default;
+            partner=default;partnerRate=default;
             ClearFootwork();ClearGuard();
         }
         void HitAction(Duel.ContactReport hit,float scale){
@@ -754,7 +755,13 @@ namespace Gladiators
                     target=Vector3.Lerp(plant,foot,moveLoad);
                     toe=Vector3.Slerp(toe,toes,moveLoad);
                     guide=Vector3.Lerp(guide,(k-hip).normalized,moveLoad);
-                }else guide=toe=Quaternion.AngleAxis(SupportTurn(sign),Vector3.up)*toe;
+                }else{
+                    // The scanned knee is reconstructed from the final ankle
+                    // and pivot direction below. Only lock the anchor here.
+                    Vector3 hinge=default;
+                    BraceFoot(ref target,ref hinge);
+                    guide=toe=Quaternion.AngleAxis(SupportTurn(sign),Vector3.up)*toe;
+                }
                 leg.fit=Ramp(0,.37f,moveLoad);
             }else{
                 // Sole vertices sampled from the raw walk still carry the

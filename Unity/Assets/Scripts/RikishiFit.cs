@@ -8,6 +8,139 @@ namespace Gladiators {
             // Publication 51. Measurements in metres, -Z toward the spectator
             // in the original scan. Keep the hand, joint and eye anchors.
             static float RoundPatch(float distance) => Mathf.Exp(-distance*distance);
+            // A sparse second layer breaks the edge of the bound knot. Use
+            // actual post-drape roots, including fine splits at the rolled end.
+            struct CrownGuide {
+                internal int vertex;
+                internal Vector3 along,across;
+                internal float lift,bend;
+            }
+            // Only flyaways move. Sample a point above the neck so turns
+            // and nods have leverage. Use exponential decay at the pose rate.
+            struct KnotMotion {
+                bool ready;
+                Vector3 previous;
+                internal Vector3 lag;
+                internal void Step(Vector3 at,float dt){
+                    var shift=at-previous;
+                    previous=at;
+                    if(!ready||dt>.15f||shift.sqrMagnitude>.0324f){
+                        lag=Vector3.zero;ready=true;return;
+                    }
+                    if(dt<=0)return;
+                    float blend=1-Mathf.Exp(-31f*dt);
+                    var goal=Vector3.ClampMagnitude(shift*(-.0017f/dt),.00185f);
+                    lag+=(goal-lag)*blend;
+                }
+                internal Vector3 Bend(Vector3 across,Vector3 along){
+                    // Bend along the ribbon width only. Conserve centreline
+                    // length and retain the surface-normal lift at every tip.
+                    float len2=along.sqrMagnitude;
+                    var axis=across.normalized;
+                    float d=Vector3.Dot(axis,lag)*Mathf.Clamp01(len2/.000128f);
+                    var moved=along+axis*d;
+                    return moved*Mathf.Sqrt(len2/Mathf.Max(1e-10f,moved.sqrMagnitude));
+                }
+            }
+            KnotMotion knotMotion;
+            CrownGuide[] crownGuides;
+            Vector3[] crownPoints,crownAxes;
+            Mesh crownMesh;
+            Material crownDye;
+            MeshRenderer crownRenderer;
+            internal void SetBodyVisible(bool visible){
+                surface.enabled=visible;
+                if(crownRenderer)crownRenderer.enabled=visible;
+            }
+            static CrownGuide[] CombCrown(Vector3[] points,Vector3[] normals){
+                var roots=new HashSet<Vector3>();
+                var guides=new List<CrownGuide>();
+                var seed=new System.Random(51073);
+                float Noise() => (float)seed.NextDouble();
+                for(int i=0;i<points.Length;i++){
+                    var p=points[i];
+                    if(p.y<1.689f||Mathf.Abs(p.x)>.091f||Mathf.Abs(p.z+.067f)>.102f||!roots.Add(p))continue;
+                    float turn=Ramp(1.706f,1.766f,p.y);
+                    var comb=new Vector3(.16f-.81f*turn+.32f*(Noise()-.5f),1-.76f*turn,.43f-.77f*turn);
+                    var n=normals[i].normalized;
+                    var width=Vector3.Cross(n,comb);
+                    if(width.sqrMagnitude<.024f)continue;
+                    width.Normalize();
+                    var tangent=Vector3.Cross(width,n);
+                    float r=Noise();
+                    guides.Add(new CrownGuide{vertex=i,along=tangent*(.004f+.008f*r),
+                        across=width*(.00018f+.00027f*Noise()),lift=.00075f+.0027f*r*r,
+                        bend=3.6f*(Noise()-.5f)});
+                }
+                int count=Math.Min(guides.Count,512);
+                var result=new CrownGuide[count];
+                for(int i=0;i<count;i++)result[i]=guides[i*guides.Count/count];
+                return result;
+            }
+            void BindCrown(){
+#if !JADE_HDRP
+                var shader=Resources.Load<Shader>("Fibres");
+                if(!shader||!shader.isSupported)return;
+                crownGuides=CombCrown(portrait,shading);
+                int count=crownGuides.Length;
+                if(count==0)return;
+                var dye=mesh.uv;
+                var uv=new Vector2[count*5];
+                var arc=new Vector3[uv.Length];
+                crownPoints=new Vector3[uv.Length];
+                crownAxes=new Vector3[uv.Length];
+                int[] indices=new int[count*9];
+                for(int j=0;j<count;j++){
+                    int k=j*5,t=j*9;
+                    var g=crownGuides[j];
+                    for(int s=0;s<5;s++){
+                        uv[k+s]=dye[g.vertex];
+                        arc[k+s]=new Vector3(s<2?0:s<4?.52f:1,.89f+.078f*g.bend,2);
+                    }
+                    indices[t]=k;indices[t+1]=k+1;indices[t+2]=k+2;
+                    indices[t+3]=k+1;indices[t+4]=k+3;indices[t+5]=k+2;
+                    indices[t+6]=k+2;indices[t+7]=k+3;indices[t+8]=k+4;
+                }
+                crownMesh=new Mesh{name="Swept knot fibres"};
+                crownMesh.MarkDynamic();
+                PoseCrown(Matrix4x4.identity);
+                crownMesh.uv=uv;crownMesh.SetUVs(1,arc);
+                crownMesh.SetTriangles(indices,0,false);crownMesh.bounds=mesh.bounds;
+                crownDye=new Material(shader){mainTexture=material.mainTexture};
+                var knot=new GameObject("Chonmage");
+                knot.transform.SetParent(surface.transform,false);
+                knot.AddComponent<MeshFilter>().sharedMesh=crownMesh;
+                crownRenderer=knot.AddComponent<MeshRenderer>();
+                crownRenderer.sharedMaterial=crownDye;
+                crownRenderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+#endif
+            }
+            void PoseCrown(Matrix4x4 face){
+                if(!crownMesh)return;
+                for(int j=0;j<crownGuides.Length;j++){
+                    int k=j*5;
+                    ref readonly var g=ref crownGuides[j];
+                    var along=face.MultiplyVector(g.along);
+                    var across=face.MultiplyVector(g.across);
+                    along=knotMotion.Bend(across,along);
+                    var root=portrait[g.vertex];
+                    var rise=shading[g.vertex]*g.lift;
+                    var mid=root+along*.52f+rise*.78f;
+                    var tip=root+along+rise*.55f+across*g.bend;
+                    crownPoints[k]=root-across;crownPoints[k+1]=root+across;
+                    crownPoints[k+2]=mid-.66f*across;crownPoints[k+3]=mid+.66f*across;
+                    crownPoints[k+4]=tip;
+                    crownAxes[k]=crownAxes[k+1]=(mid-root).normalized;
+                    crownAxes[k+2]=crownAxes[k+3]=(tip-root).normalized;
+                    crownAxes[k+4]=(tip-mid).normalized;
+                }
+                crownMesh.SetVertices(crownPoints,0,crownPoints.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+                crownMesh.SetUVs(2,crownAxes);
+            }
+            void ReleaseCrown(){
+                if(crownMesh)UnityEngine.Object.Destroy(crownMesh);
+                if(crownDye)UnityEngine.Object.Destroy(crownDye);
+            }
             static float Lobe(float x,float y,float rx,float ry){
                 x/=rx;y/=ry;
                 return Mathf.Exp(-x*x-y*y);
@@ -183,13 +316,26 @@ namespace Gladiators {
                     float bend=Ramp(.536f,.743f,x);
                     float axis=.064f-.139f*bend;
                     float depth=p.z-axis;
-                    q.z+=arm*depth*(-.09f+.087f*cap-.066f*elbow+.084f*flexor-.08f*wrist);
-                    q.y+=arm*((y-1.376f)*(.135f*cap+.125f*tricep-.084f*elbow+.07f*flexor)
-                            -.008f*tricep+.005f*cap);
+                    // The outer shoulder in the source is a nearly perfect
+                    // round cap. Drop its lateral edge into the insertion.
+                    // Keep the rear of the triceps fuller than the front,
+                    // then taper from the forearm belly to the wrist.
+                    float height=y-1.376f;
+                    float outer=Ramp(.011f,.104f,depth);
+                    float insertion=RoundPatch((x-.413f+.28f*height+.09f*depth)/.041f);
+                    float elbowLine=RoundPatch((x-.532f-.18f*height)/.026f);
+                    float wristBone=RoundPatch((x-.696f-.09f*height)/.019f);
+                    float fore=Ramp(.52f,.603f,x)*Ramp(.725f,.683f,x);
+                    float shelf=RoundPatch((x-.295f)/.064f)*Ramp(.027f,.111f,height);
+                    q.z+=arm*depth*(-.149f+.060f*cap-.081f*elbow+.058f*flexor-.115f*wrist
+                        +.098f*outer*tricep-.044f*insertion+.071f*outer*wristBone);
+                    q.y+=arm*(height*(.05f*cap+.069f*tricep-.093f*elbow+.066f*flexor
+                            -.054f*insertion-.082f*fore)+.005f*shelf-.009f*tricep-.005f*cap);
                     // Fossa on the inside of the elbow and the olecranon on
                     // the opposite side. Stay clear of the finger chains.
-                    q.z+=arm*(.007f*Lobe(x-.531f,y-1.367f,.017f,.062f)*Ramp(-.005f,-.065f,depth)
-                         +.008f*elbow*Ramp(.047f,.115f,depth));
+                    q.z+=arm*(.009f*elbowLine*RoundPatch((height+.009f)/.066f)*Ramp(-.005f,-.065f,depth)
+                         +.009f*elbow*Ramp(.047f,.115f,depth)
+                         +.003f*insertion*Ramp(-.018f,-.081f,depth));
                 }
                 if(y>.077f && y<.57f && x>.056f){
                     float side=Ramp(.056f,.15f,x);
@@ -209,6 +355,7 @@ namespace Gladiators {
             void FitProportions(int[] triangles){
                 for(int i=0;i<source.Length;i++)world[i]=Proportions(source[i]);
                 CommitSculpt(triangles,true);
+                BindFlexions();
             }
             void CommitSculpt(int[] triangles,bool wholeBody){
                 // Transport the original artist's normals by the difference
@@ -243,6 +390,74 @@ namespace Gladiators {
                 }
             }
 
+            // Correctives are fitted once to the final anatomy, not to the
+            // unscaled scan used for the pigment coordinates. Position keys
+            // rather than UVs or source normals keep opposing seams together.
+            struct Flexion {
+                internal int vertex,side;
+                internal float lower;
+                internal Vector3 delta,slope;
+            }
+            Flexion[] armFlexions;
+            static Vector3 ArmCompression(Vector3 p){
+                float x=Mathf.Abs(p.x), h=p.y-1.376f;
+                if(x<.314f||x>.695f||h<-.153f||h>.163f)return Vector3.zero;
+                float depth=p.z-.064f+.139f*Ramp(.536f,.743f,x);
+                float front=Ramp(.034f,-.063f,depth);
+                float rear=Ramp(.004f,.073f,depth);
+                float line=x-.531f-.18f*h;
+                float fossa=RoundPatch(line/.026f)*RoundPatch(h/.074f);
+                float tendon=RoundPatch((line+.030f)/.024f)*RoundPatch((h-.054f)/.040f);
+                float biceps=Lobe(x-.457f,h-.008f,.065f,.092f);
+                float extensor=Lobe(x-.587f,h-.017f,.047f,.079f);
+                float end=Ramp(.314f,.391f,x)*Ramp(.695f,.635f,x)
+                           *Ramp(-.153f,-.093f,h)*Ramp(.163f,.104f,h);
+                // In a deep bend the inside of the elbow closes, while the
+                // outside retains volume. The soft bulge on the upper arm
+                // ends short of the hinge rather than swelling the whole arm.
+                return new Vector3(0,h*(.08f*biceps+.079f*extensor+.103f*fossa),
+                    front*(.010f*fossa-.008f*biceps-.003f*tendon-.004f*extensor)
+                    +rear*(.0045f*fossa+.003f*extensor))*end;
+            }
+            void BindFlexions(){
+                var cuts=new List<Flexion>(1024);
+                const float span=.001f;
+                for(int i=0;i<source.Length;i++){
+                    var p=source[i];
+                    var delta=ArmCompression(p);
+                    if(delta.sqrMagnitude<1e-11f)continue;
+                    // Transport normals with the first-order inverse
+                    // transpose of the deformation gradient. The three
+                    // differences are evaluated only when fitting the mesh.
+                    Vector3 n=normal[i];
+                    float Slope(Vector3 axis)=>Vector3.Dot(n,ArmCompression(p+axis*span)
+                                                -ArmCompression(p-axis*span))/(2*span);
+                    cuts.Add(new Flexion{vertex=i,side=p.x<0?0:1,
+                        lower=Ramp(.489f,.591f,Mathf.Abs(p.x)),delta=delta,
+                        slope=new Vector3(Slope(Vector3.right),Slope(Vector3.up),Slope(Vector3.forward))});
+                }
+                armFlexions=cuts.ToArray();
+            }
+            float ElbowLoad(int joint){
+                Vector3 upper=transform[joint].MultiplyVector(bind[joint+1]-bind[joint]).normalized;
+                Vector3 lower=transform[joint+1].MultiplyVector(bind[joint+2]-bind[joint+1]).normalized;
+                return Ramp(.79f,-.38f,Vector3.Dot(upper,lower));
+            }
+            void FlexArms(){
+                float a=ElbowLoad(arm[0]), b=ElbowLoad(arm[1]);
+                for(int k=0;k<armFlexions.Length;k++){
+                    ref readonly var f=ref armFlexions[k];
+                    float load=f.side==0?a:b;
+                    if(load<=0)continue;
+                    ref readonly var upper=ref transform[arm[f.side]];
+                    ref readonly var lower=ref transform[arm[f.side]+1];
+                    portrait[f.vertex]+=load*Vector3.LerpUnclamped(upper.MultiplyVector(f.delta),
+                                                                  lower.MultiplyVector(f.delta),f.lower);
+                    shading[f.vertex]=(shading[f.vertex]-load*Vector3.LerpUnclamped(
+                        upper.MultiplyVector(f.slope),lower.MultiplyVector(f.slope),f.lower)).normalized;
+                }
+            }
+
             // Additional render edges sit on the skinned surface. Preserve
             // the original topology for IK, contacts, the hem solver and UVs.
             struct KnitEdge { internal int a,b,twin; internal float crown; }
@@ -250,6 +465,7 @@ namespace Gladiators {
                 internal int index,frame;
                 internal Vector3 upright, slope;
                 internal float rest, breathing, chest, belly, tension, crease, underarm;
+                internal float seat,pleat,gather;
             }
             KnitEdge[] knitEdges;
             KnitPoint[] knitPoints;
@@ -491,11 +707,11 @@ namespace Gladiators {
                 float body=Ramp(.76f,.865f,band)*Ramp(1.517f,1.467f,y);
                 float width=Ramp(.434f,.372f,x);
                 float rim=.264f+.074f*Ramp(1.41f,1.15f,y)+.105f*Ramp(1.33f,1.16f,y)-x;
-                rim=Mathf.Min(rim,.099f*(.58f-armWeight));
-                float u=x/.145f;
+                rim=Mathf.Min(rim,.099f*(.58f-armWeight)+.145f*Ramp(1.238f,1.319f,y));
+                float u=x/.15f;
                 // Match the bind-space cut in PortraitFit.rikishiBib.
-                float neckHeight=Mathf.Lerp(1.356f,1.219f,Ramp(.028f,-.128f,p.z))+.170f*u*u;
-                float neckDistance=(neckHeight-y)/(1+12*x);
+                float neckHeight=Mathf.Lerp(1.477f,1.268f,Ramp(.028f,-.128f,p.z))+.140f*u*u;
+                float neckDistance=(neckHeight-y)/(1+10*x);
                 // Ease over the two sides of the binding. A sharper step
                 // reverses the thin diagonal triangles at the neck opening.
                 float fabric=Ramp(-.011f,.019f,rim)*Ramp(-.014f,.020f,neckDistance)*body;
@@ -528,8 +744,13 @@ namespace Gladiators {
                 float belly=Ramp(.77f,.934f,band)*Ramp(1.225f,1.016f,y)*(.22f+.78f*front)*width;
                 float collar=Ramp(1.306f,1.478f,y)*Ramp(.121f,.192f,x)*Ramp(.32f,.263f,x);
                 radial.y=.68f*collar;
+                float foldY=band-.839f-.022f*Mathf.Sin(10*p.x);
+                float press=front*width*Ramp(.59f,.64f,band)*Ramp(1.03f,.93f,band);
                 return new KnitPoint{
                     upright=radial.normalized, chest=chest,
+                    seat=Ramp(-.19f,.19f,p.x),
+                    gather=press*RoundPatch((band-.695f)/.123f),
+                    pleat=press*(.0056f*RoundPatch((foldY-.021f)/.035f)-.003f*RoundPatch((foldY+.022f)/.024f)),
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
                     rest=trim+fabric*(.004f+.0043f*tape+ripple),
                     belly=belly,
@@ -539,7 +760,13 @@ namespace Gladiators {
                 };
             }
 
+            float HipLoad(int joint){
+                var thigh=transform[joint].MultiplyVector(bind[joint+1]-bind[joint]).normalized;
+                var ahead=transform[hips].MultiplyVector(Vector3.back).normalized;
+                return Ramp(.22f,.94f,Vector3.Dot(thigh,ahead));
+            }
             void DrapeRikishi(FighterView v){
+                FlexArms();
                 int start=portrait.Length-knitEdges.Length;
                 for(int k=0;k<knitEdges.Length;k++){
                     int i=start+k;
@@ -553,7 +780,7 @@ namespace Gladiators {
                 // responses in Drape. Reuse them so hold, pause, snap to a new
                 // pose and wall-clock variation cannot advance a second clock.
                 float effort=Mathf.Clamp01(v.effort);
-                float breath=falling?0:Mathf.Sin(v.time*(3.14f+effort*.94f)+identity*.874f);
+                float breath=falling?0:v.inhale;
                 var lag=Vector3.ClampMagnitude(trailing[0]*.29f,.012f);
                 float leftPull=Mathf.Clamp((trailing[1].y-trailing[0].y)*19,-.72f,.72f);
                 float rightPull=Mathf.Clamp((trailing[2].y-trailing[0].y)*19,-.72f,.72f);
@@ -561,6 +788,8 @@ namespace Gladiators {
                 var b=transform[arm[1]+1].MultiplyPoint3x4(bind[arm[1]+1]);
                 ref readonly var belt=ref transform[hips];
                 ref readonly var torso=ref transform[chest];
+                float leftLift=falling?0:HipLoad(leg[0]), rightLift=falling?0:HipLoad(leg[1]);
+                var beltLift=belt.MultiplyVector(Vector3.up)*.014f;
                 for(int k=0;k<knitPoints.Length;k++){
                     ref readonly var cut=ref knitPoints[k];
                     int i=cut.index;
@@ -589,13 +818,17 @@ namespace Gladiators {
                     }
                     float pull=cut.upright.x<0?leftPull:rightPull;
                     float relief=cut.rest+breath*cut.breathing+(effort+pull)*cut.tension+.20f*cut.crease*breath;
+                    // The raised thigh gathers the band locally, opening a
+                    // crease above the hem. The other side stays supported.
+                    float compression=Mathf.LerpUnclamped(leftLift,rightLift,cut.seat);
+                    relief+=compression*cut.pleat;
                     // Compress the shirt underneath a tucked elbow instead
                     // of letting the torso bulge through the upper arm.
                     if(cut.underarm>0&&!falling){
                         float d2=Mathf.Min((portrait[i]-a).sqrMagnitude,(portrait[i]-b).sqrMagnitude);
                         if(d2<.041f)relief-=.048f*cut.underarm*Ramp(.201f,.086f,Mathf.Sqrt(d2));
                     }
-                    portrait[i]+=axis*relief+lag*cut.belly;
+                    portrait[i]+=axis*relief+lag*cut.belly+beltLift*(compression*cut.gather);
                     shading[i]=(shading[i]-slope*(1+.12f*breath+.11f*pull)).normalized;
                     if(falling)portrait[i].y=Mathf.Max(.004f-v.floorY,portrait[i].y);
                 }

@@ -559,7 +559,10 @@ namespace Gladiators {
             int id=fighter.number;
             if(id<1||id>Repertoire.cast.Length||gain<=0||sourcePose||classic)return;
             ref readonly var score=ref Repertoire.cast[id-1];
-            var arc=slot==0?score.opener:slot==1?score.secondary:score.finish;
+            // A numbered lower command uses the leg's actual preparation
+            // rather than a donor's secondary pull, shove or hook.
+            var arc=action.technique?.lower==true?Repertoire.Action(action.technique,balance.form):
+                slot==0?score.opener:slot==1?score.secondary:score.finish;
             bool preparing=t<1;
             // On a chain the collecting hand travels toward the next preparation.
             // Reflect the lateral pathway only. Keep grip ownership unchanged.

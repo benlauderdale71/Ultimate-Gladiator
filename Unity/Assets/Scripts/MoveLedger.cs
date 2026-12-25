@@ -159,7 +159,8 @@ namespace Gladiators
                     Type(label,l+dx,y+top,w,37,size,tint,bold,left?TextAnchor.MiddleLeft:TextAnchor.MiddleCenter);
                 }
                 Cell("INPUT",10,152,120,Sand,true,15);
-                Cell("TECHNIQUE",174,290,120,Sand,true,15);
+                Cell("SHIFT",166,65,120,Gold,true,15);
+                Cell("TECHNIQUE",230,233,120,Sand,true,15);
                 Cell("INTENT",467,90,120,Sand,false,15);
                 Cell("DMG",562,53,120,Sand,false,15);
                 Cell("DEFENSE",623,102,120,Sand,false,15);
@@ -173,7 +174,8 @@ namespace Gladiators
                     if(active)Paint(l,y+top,3,37,Gold);
                     Zone(l,y+top,738,37,KeyCode.None,-100-slot);
                     Cell(StrokeBuffer.Label(slot),10,152,top,Gold,true,17);
-                    Cell(m.name,174,290,top,Parchment,true);
+                    Cell(StrokeBuffer.Code(slot),166,65,top,Gold,true,16);
+                    Cell(m.name,230,233,top,Parchment,true,m.name.Length>26?14:16);
                     Cell(m.impact.ToString(),467,90,top,Sand,false,17);
                     Cell(m.damage.ToString(),562,53,top,Parchment);
                     Cell(m.defense==GuardKind.None?"-":m.defense.ToString(),623,102,top,Steel,false,17);
@@ -182,10 +184,10 @@ namespace Gladiators
             Paint(x+23,y+701,1494,1,Bronze);
             var selected=ctx.GuideDisarmed?CombatBook.Disarmed(fighter,current):CombatBook.Get(fighter,current);
             string target=selected.line==1?"Head":selected.line==3?"Legs":"Body";
-            Type(StrokeBuffer.Label(current)+"     "+selected.name,x+32,y+709,625,45,23,Gold,serif,TextAnchor.MiddleLeft);
+            Type("SHIFT + "+StrokeBuffer.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
             Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
-            Type("Tap the arrows in order, then attack. In moves toward the opponent. Out moves away. For two buttons, tap in quick succession.",
+            Type("Hold SHIFT and tap the three letters in order for one technique. Or use INPUT. In moves toward the opponent. Out moves away.",
                 x+32,y+755,1476,36,18,Sand,body,TextAnchor.MiddleLeft);
             Type("Arrow keys select     /     60 frames per second     /     Damage before armor and modifiers",
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);

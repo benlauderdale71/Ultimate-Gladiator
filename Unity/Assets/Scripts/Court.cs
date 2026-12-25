@@ -116,6 +116,7 @@ namespace Gladiators
             Command(width-438,9,113,"G",ctx.illustrated?"ARTWORK":"3D",KeyCode.G);
             Command(width-322,9,182,"C",ctx.capture?"MOCAP":"AUTHORED",KeyCode.C);
             Command(width-136,9,120,"I","INFO",KeyCode.I,ctx.stats);
+            Command(width-272,51,248,"B","FILM RANGE    "+ctx.FilmRange,KeyCode.B,ctx.filmDistance!=0);
             if(ctx.stats){
                 Paint(24,55,346,31,Black);
                 Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     F12   4K",26,55,342,31,16,Gold);
@@ -170,9 +171,10 @@ namespace Gladiators
             Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
             float bar=baseY+25;
             Hairline(cx,baseY+8,width-48,Bronze);
-            Command(cx-752,bar,172,"P","PROFILE",KeyCode.P);
-            Command(cx-564,bar,172,"V","ARMORY",KeyCode.V);
-            Command(cx-382,bar,166,"X","COMPARE",KeyCode.X,ctx.compare);
+            Command(cx-778,bar,138,"P","PROFILE",KeyCode.P);
+            Command(cx-634,bar,136,"V","ARMORY",KeyCode.V);
+            Command(cx-492,bar,143,"X","COMPARE",KeyCode.X,ctx.compare);
+            Command(cx-344,bar,137,"K","SERIES",KeyCode.K);
             Command(cx+207,bar,136,"T","PRACTICE",KeyCode.T);
             Command(cx+350,bar,138,"W","TRIAL",KeyCode.W);
             Command(cx+493,bar,156,"F5","SIMULATE",KeyCode.F5);
