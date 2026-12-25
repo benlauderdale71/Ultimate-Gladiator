@@ -60,7 +60,10 @@ namespace Gladiators
             var file=System.IO.Path.Combine(Application.dataPath,"../build.txt");
             try{
                 buildStamp=System.IO.File.Exists(file)?System.IO.File.ReadAllText(file).Trim():
-                    "Quality preview   /   "+Application.version+"   /   "+Application.buildGUID.Substring(0,8);
+                    "Preview / "+Application.version+" / "+Application.buildGUID.Substring(0,8);
+                // WindowsContent separates the UTC timestamp from the build ID with two spaces.
+                int stampEnd=buildStamp.IndexOf("  ",System.StringComparison.Ordinal);
+                if(stampEnd>0)buildStamp=buildStamp.Substring(0,stampEnd);
             }catch(System.Exception){buildStamp=Application.version;}
             compact=PlayerPrefs.GetInt("compactGuide",0)!=0;
             largeType=PlayerPrefs.GetInt("largeType",0)!=0;

@@ -103,6 +103,8 @@ namespace Gladiators
             float cx=width*.5f,t=Time.unscaledTime;
             int count=roster.fighters.Length,rows=(count+CourtColumns-1)/CourtColumns;
             float step=Mathf.Min((width-52)/CourtColumns,(height*.407f)/rows),row=step;
+            // Reserve two header rows even above the taller comparison panels.
+            if(ctx.compare)row=step=Mathf.Min(step,(height-580f)/rows);
             float start=cx-step*CourtColumns*.5f,baseY=height-91,top=baseY-rows*row,seam=top-53;
             Paint(0,0,width,166,RGB(3,5,9,235),shade);
             Paint(0,0,width,2,Bronze,metal);
@@ -117,8 +119,10 @@ namespace Gladiators
             Command(width-322,9,182,"C",ctx.capture?"MOCAP":"AUTHORED",KeyCode.C);
             Command(width-136,9,120,"I","INFO",KeyCode.I,ctx.stats);
             Command(width-272,51,248,"B","FILM RANGE    "+ctx.FilmRange,KeyCode.B,ctx.filmDistance!=0);
-            Type("=   TEXT     /     `   HUD     /     \\   KEYS   "+ctx.Layout,20,89,475,28,15,Parchment);
-            Type(ctx.buildStamp+"    /    "+levels[ctx.grade],width-488,90,465,25,14,Sand);
+            // Portrait frames start at y=86. Keep all text inside the header.
+            if(!ctx.stats)
+                Type("=  TEXT    /    `  HUD    /    \\  KEYS   "+ctx.Layout,24,51,465,31,16,Parchment,bold,TextAnchor.MiddleLeft,true);
+            Type(ctx.buildStamp,width-553,51,270,31,16,Sand,bold,TextAnchor.MiddleCenter,true);
             if(ctx.stats){
                 Paint(24,55,346,31,Black);
                 Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     F12   4K",26,55,342,31,16,Gold);
