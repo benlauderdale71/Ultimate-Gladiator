@@ -34,22 +34,53 @@ namespace Gladiators
         bool rotating;
         KeyCode click;
         internal void Action(KeyCode key)=>click=key;
+        static void AssignSide(ref int first,ref int second,int id,bool opponent){
+            if(opponent){
+                if(first==id)first=second;
+                second=id;
+            }else{
+                if(second==id)second=first;
+                first=id;
+            }
+        }
         internal void Select(int id,bool opponent){
             query=null;
             if(duel!=null)return;
             if((uint)id>=(uint)roster.fighters.Length)return;
-            if(opponent){
-                if(player==id)player=cpu;
-                cpu=id;
-            }else{
-                if(cpu==id)cpu=player;
-                player=id;
-                sheet=Bloodlines.Page(roster.fighters[id].number);
-            }
+            AssignSide(ref player,ref cpu,id,opponent);
+            sheet=Bloodlines.Page(roster.fighters[armory||!opponentCursor?player:cpu].number);
             Choose();demoStep=0;angle=ReviewAngle;still=1.6f;
             fx.Tone(318+roster.fighters[player].Rig*11);
         }
-        bool Press(KeyCode k)=>Input.GetKeyDown(k)||click==k;
+        internal string buildStamp="Unity editor";
+        internal bool compact;
+        bool loadedPrefs;
+        void ReadLayout(){
+            if(loadedPrefs)return;
+            var file=System.IO.Path.Combine(Application.dataPath,"../build.txt");
+            try{
+                buildStamp=System.IO.File.Exists(file)?System.IO.File.ReadAllText(file).Trim():
+                    "Quality preview   /   "+Application.version+"   /   "+Application.buildGUID.Substring(0,8);
+            }catch(System.Exception){buildStamp=Application.version;}
+            compact=PlayerPrefs.GetInt("compactGuide",0)!=0;
+            largeType=PlayerPrefs.GetInt("largeType",0)!=0;
+            altKeys=PlayerPrefs.GetInt("altKeys",0)!=0;
+            loadedPrefs=true;
+        }
+        internal bool largeType;
+        // Alternate layout is shared with MoveLedger.
+        internal string Layout=>altKeys?"J K L ;   U I":"A S D F   E Q";
+        static readonly KeyCode[] alternates={KeyCode.J,KeyCode.K,KeyCode.L,KeyCode.Semicolon,KeyCode.U,KeyCode.I};
+        static readonly KeyCode[] standard={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.F,KeyCode.E,KeyCode.Q};
+        bool Press(KeyCode k){
+            if(click==k)return true;
+            if(altKeys&&duel!=null&&!paused&&!guideOpen&&!duel.simulation&&watched==null){
+                int n=System.Array.IndexOf(standard,k);
+                if(n>=0)return Input.GetKeyDown(alternates[n]);
+                if(k==KeyCode.J||k==KeyCode.I||k==KeyCode.L)return false;
+            }
+            return Input.GetKeyDown(k);
+        }
         float sampleTime,rateWindow;
         int rateSamples;
         int samples,lowSamples,fastSamples;
@@ -86,7 +117,7 @@ namespace Gladiators
             // map over the camera's entire visible set gives the lane more
             // texels than a four-way atlas spanning the default 150 metres.
             QualitySettings.shadowCascades=0;
-            QualitySettings.shadowDistance=grade==3?36:24;
+            QualitySettings.shadowDistance=grade==3?24:20;
             eye.allowMSAA=grade!=2;
             QualitySettings.antiAliasing=grade==1?8:grade==2?0:4;
             // Use the display cadence on normal and high-refresh panels.
@@ -257,36 +288,65 @@ namespace Gladiators
         }
         internal string query;
         internal bool opponentCursor;
-        internal bool Matches(Fighter f){
-            if(string.IsNullOrEmpty(query))return true;
-            var flags=System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace;
-            var search=System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
-            return search.IndexOf(f.title,query,flags)>=0||search.IndexOf(Homeland(f)??"",query,flags)>=0;
+        readonly System.Collections.Generic.List<int> results=new System.Collections.Generic.List<int>();
+        int matchCursor;
+        internal int MatchId=>query==null||results.Count==0?-1:results[matchCursor];
+        internal int MatchNumber=>matchCursor+1;
+        internal bool Matches(Fighter f)=>results.Contains(f.id);
+        static string SearchKey(string value){
+            var b=new System.Text.StringBuilder();
+            foreach(char ch in (value??"").Normalize(System.Text.NormalizationForm.FormD))
+                if(char.IsLetterOrDigit(ch))b.Append(char.ToUpperInvariant(ch));
+            return b.ToString();
+        }
+        void RefreshFind(){
+            results.Clear();matchCursor=0;
+            string key=SearchKey(query);
+            var buckets=new System.Collections.Generic.List<int>[4];
+            for(int k=0;k<4;k++)buckets[k]=new System.Collections.Generic.List<int>();
+            for(int i=0;i<roster.fighters.Length;i++){
+                int id=GridSlot(i);var f=roster.fighters[id];string name=SearchKey(f.title);
+                int rank=name==key?0:name.StartsWith(key,System.StringComparison.Ordinal)?1:
+                    name.Contains(key)?2:SearchKey(Homeland(f)).Contains(key)?3:-1;
+                if(rank>=0)buckets[rank].Add(id);
+            }
+            foreach(var row in buckets)results.AddRange(row);
         }
         bool FindFighter(){
             if(duel!=null||history>=0||armory){query=null;return false;}
-            if(Press(KeyCode.Tab)){opponentCursor=!opponentCursor;return true;}
-            if(Press(KeyCode.Slash)){query=query==null?"":null;return true;}
-            if(query==null)return false;
-            if(click!=KeyCode.None){query=null;return false;}
-            if(Press(KeyCode.Escape)){query=null;return true;}
-            if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter)){
-                for(int i=0;i<roster.fighters.Length;i++){
-                    var index=GridSlot(i);
-                    if(query.Length>0&&Matches(roster.fighters[index])){
-                        Select(index,opponentCursor);break;
-                    }
-                }
-                return true;
-            }
+            if(Press(KeyCode.Tab)){opponentCursor=!opponentCursor;sheet=Bloodlines.Page(roster.fighters[opponentCursor?cpu:player].number);return true;}
+            if(query==null){if(!Press(KeyCode.Slash))return false;query="";RefreshFind();return true;}
+            if(click==KeyCode.Slash||Press(KeyCode.Escape)){query=null;return true;}
+            if(click!=KeyCode.None&&click!=KeyCode.Return){query=null;return false;}
+            string before=query;
             foreach(char ch in Input.inputString){
                 if(ch=='\b'){if(query.Length>0)query=query.Substring(0,query.Length-1);}
-                else if(query.Length<32&&(char.IsLetterOrDigit(ch)||ch==' '||ch=='-'||ch=='\''))query+=ch;
+                else if(query.Length<48&&!char.IsControl(ch))query+=ch;
+            }
+            if(query!=before)RefreshFind();
+            if(results.Count>0){
+                int step=Press(KeyCode.UpArrow)||Press(KeyCode.LeftArrow)?-1:Press(KeyCode.DownArrow)||Press(KeyCode.RightArrow)?1:0;
+                matchCursor=(matchCursor+step+results.Count)%results.Count;
+                if((Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))&&SearchKey(query).Length>0)Select(MatchId,opponentCursor);
             }
             return true;
         }
+        internal string peerMessage;
+        internal float peerUntil;
+        int Peer(int from){
+            var a=roster.fighters[player];
+            for(int step=1;step<roster.fighters.Length;step++){
+                int i=Relative(from,step);var b=roster.fighters[i];
+                if(i!=player&&CombatBook.Comparable(a,b))return i;
+            }
+            return from;
+        }
         void Controls(float dt){
+            ReadLayout();
             if(GuideControls()||FindFighter()||Browse())return;
+            if(Press(KeyCode.BackQuote)){compact=!compact;PlayerPrefs.SetInt("compactGuide",compact?1:0);}
+            if(Press(KeyCode.Equals)){largeType=!largeType;PlayerPrefs.SetInt("largeType",largeType?1:0);}
+            if(Press(KeyCode.Backslash)){altKeys=!altKeys;PlayerPrefs.SetInt("altKeys",altKeys?1:0);input=default;return;}
             if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
             #if UNITY_STANDALONE && !UNITY_EDITOR
             if(duel!=null&&Press(KeyCode.F10)){
@@ -333,13 +393,20 @@ namespace Gladiators
                 if(Press(KeyCode.PageDown)){Turn(1);choosePage=true;}
                 if(!armory)for(int i=0;i<Bloodlines.Pages.Length;i++)
                     if((i!=4||groupShortcut)&&Press((KeyCode)((int)KeyCode.F1+i))){sheet=i;choosePage=true;}
-                if(choosePage)Select(At(0),false);
+                if(choosePage)Select(At(0),!armory&&opponentCursor);
                 if(change!=0){
                     bool opponent=!armory&&opponentCursor;
                     Select(Relative(opponent?cpu:player,change),opponent);
                 }
                 for(int i=0;i<Mathf.Min(10,PageSize);i++)
-                    if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(At(i),false);
+                    if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(At(i),!armory&&opponentCursor);
+                if(!armory&&Press(KeyCode.N)){
+                    int peer=Peer(cpu);
+                    if(peer!=cpu)Select(peer,true);
+                    peerMessage=CombatBook.Comparable(roster.fighters[player],roster.fighters[cpu])?
+                        "MATCHED EQUIPMENT    /    Q   ANY OPPONENT":"NO MATCHING KIT    /    Q   ANY OPPONENT";
+                    peerUntil=Time.unscaledTime+2.6f;
+                }
                 if(!armory&&Press(KeyCode.B))filmDistance=(filmDistance+1)%3;
                 if(!armory&&Press(KeyCode.Q)){
                     int other=Relative(cpu,1);
@@ -363,7 +430,7 @@ namespace Gladiators
             if(Press(KeyCode.P)&&!duel.finished){paused=!paused;input=default;}
             if(paused||duel.finished||watched!=null||duel.simulation)return;
             if(practice&&Press(KeyCode.B))dummyGuard=!dummyGuard;
-            if(practice&&Press(KeyCode.L))slow=!slow;
+            if(practice&&(Press(KeyCode.L)||Press(KeyCode.Minus)))slow=!slow;
             // Preserve quick presses that begin and end between simulation ticks.
             input.left|=Press(KeyCode.LeftArrow);
             input.right|=Press(KeyCode.RightArrow);
@@ -374,7 +441,7 @@ namespace Gladiators
             bool check=Press(KeyCode.A),counter=Press(KeyCode.S);
             int mask=(check?1:0)|(counter?2:0)|(Press(KeyCode.D)?4:0)|(Press(KeyCode.F)?8:0)|
                 (Press(KeyCode.E)?16:0)|(Press(KeyCode.Q)?32:0);
-            if(mask!=0)input.Capture(Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
+            if(mask!=0)input.Capture(altKeys?null:Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
                 Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift));
             if(check||counter){
                 bool forward=input.right||Input.GetKey(KeyCode.RightArrow);
@@ -408,8 +475,14 @@ namespace Gladiators
                 // Ease into the final blow, then let the body settle in real time.
                 float tempo=duel.finished?Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,(105-result)/40f)):
                     1f;
-                if(inFilm&&duel.FreeFloor)tempo=1f;
-                else if(!duel.finished&&inFilm)tempo*=BeatTempo();
+                if(inFilm&&duel.FreeFloor&&!duel.finished&&intro==0){
+                    // Stretch only presentation time. Keep deterministic combat ticks.
+                    var opening=duel.left.attack??duel.right.attack;
+                    if(elapsed<3.1f&&opening!=null)
+                        tempo=Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,Mathf.Abs(opening.hit-opening.age)/15f));
+                    if(elapsed-impactTime<.16f)tempo=Mathf.Min(tempo,.72f);
+                }
+                else if(!duel.FreeFloor&&!duel.finished&&inFilm)tempo*=BeatTempo();
                 if(!duel.FreeFloor&&!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){
                     var strike=duel.left.attack??duel.right.attack;
                     if(strike!=null)tempo-=.23f*Mathf.Clamp01(1-Mathf.Abs(strike.hit-strike.age)/8f);

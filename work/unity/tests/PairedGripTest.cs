@@ -169,7 +169,7 @@ namespace Gladiators {
             int tested=0,beforeHits=0,afterHits=0,detached=0;
             double before=0,after=0,cappedBefore=0,cappedAfter=0,lowerBefore=0,lowerAfter=0;
             int tight=0,limited=0,excessBefore=0,excessAfter=0;
-            double lowerOriginal=0; int missed=0;
+            double lowerOriginal=0; int missed=0,liveOverlap=0,liveGap=0,released=0,heldGap=0;
             foreach(bool massive in new[]{false,true})
             foreach(float scale in new[]{.83f,1f,1.16f})
             foreach(int mirror in new[]{-1,1})
@@ -218,12 +218,12 @@ namespace Gladiators {
                 var shoulder=new Vector3(.045f*(flex-2),1.43f,lateral*.19f);
                 float upper=.304f,lower=.265f,reach=upper+lower-.005f;
                 var free=shoulder+new Vector3(.34f,.086f,.015f*lateral);
-                float Solve(bool prior){
+                float Solve(bool prior,int passes=4){
                     Vector3 wrist=free,offset=Vector3.right*.082f,toElbow=Vector3.zero;
                     var at=prior?old:fitted;
                     float beyond=(at-shoulder).magnitude-(upper+lower+.082f);
                     float weight=1-Mathf.SmoothStep(0,1,(beyond-.035f)/.145f);
-                    for(int pass=0;pass<4;pass++){
+                    for(int pass=0;pass<passes;pass++){
                         if(pass>0)wrist=prior?shoulder+Vector3.ClampMagnitude(Vector3.Lerp(free,old-offset,weight)-shoulder,reach):
                             fit.Reach(shoulder,free,offset,reach,weight,toElbow);
                         var delta=wrist-shoulder;
@@ -240,7 +240,7 @@ namespace Gladiators {
                         toElbow=elbow-wrist;
                         offset=(wrist-elbow).normalized*.082f;
                         if(pass==3&&prior)lowerOriginal+=Inside(Vector3.Lerp(elbow,wrist,.57f),.064f);
-                        if(pass==3&&!prior){
+                        if(pass==3&&!prior&&passes==4){
                             if(weight>.99f&&Sleeve(wrist+offset)>.025f)missed++;
                             if(d>reach-.0001f)limited++;
                             if(weight>.99f)tight++;
@@ -248,9 +248,15 @@ namespace Gladiators {
                             lowerBefore+=Lower(unsteered);lowerAfter+=Lower(elbow);
                         }
                     }
+                    if(passes==6){
+                        bool escaped=fit.Purchase(wrist+offset)<.5f;
+                        if(Inside(wrist+offset)>.002f)liveOverlap++;
+                        if(weight>.99f&&escaped)released++;
+                        if(weight>.99f&&Sleeve(wrist+offset)>.025f){liveGap++;if(!escaped)heldGap++;}
+                    }
                     return Inside(wrist+offset);
                 }
-                float b0=Solve(true),b1=Solve(false);
+                float b0=Solve(true),b1=Solve(false);Solve(false,6);
                 cappedBefore+=b0;cappedAfter+=b1;
                 if(b0>.002f)excessBefore++;
                 if(b1>.002f)excessAfter++;
@@ -260,6 +266,8 @@ namespace Gladiators {
             Console.WriteLine($"{tight} full purchases, {limited} capped wrists, post-cap overlaps >2mm {excessBefore} -> {excessAfter}.");
             Console.WriteLine($"Mean post-cap depth {1000*cappedBefore/tested:F3} -> {1000*cappedAfter/tested:F3} mm. Lower arm {1000*lowerBefore/tested:F3} -> {1000*lowerAfter/tested:F3} mm.");
             Console.WriteLine($"Original forearm {1000*lowerOriginal/tested:F3} mm. Full purchase targets >25mm away after solve {missed}.");
+            Console.WriteLine($"Six iterations: {liveOverlap} overlaps >2mm, {liveGap} targets >25mm away, {released} released, {heldGap} distant holds.");
+            Check(heldGap==0&&liveOverlap<314,"Grip release or capped penetration regression");
             Check(cappedAfter<.2*cappedBefore&&excessAfter<.2*excessBefore,"Insufficient post-cap reduction");
             Check(lowerAfter<lowerBefore&&lowerAfter<lowerOriginal,"Swivel increased forearm intersections");
             Check(after<.2*before&&afterHits<.2*beforeHits,"Insufficient overlap reduction");

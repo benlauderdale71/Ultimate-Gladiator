@@ -497,7 +497,8 @@ namespace Gladiators
             Shader.SetGlobalVector("_FieldKey",new Vector4(key.x,key.y,-key.z,0));
             lamps[0].transform.rotation=Quaternion.LookRotation(-key);
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
-            lamps[0].shadowCustomResolution=grade==3?4096:grade==1?3072:-1;
+            int mapSize=grade==3?4096:grade==1?3072:-1;
+            if(lamps[0].shadowCustomResolution!=mapSize)lamps[0].shadowCustomResolution=mapSize;
             // Bias the sample along the normal on grazing surfaces. A near-zero
             // separation let the brow and cheek shadow their own texels in
             // close-ups. Keep the contact pass independent for hands and feet.

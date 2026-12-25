@@ -1022,7 +1022,7 @@ namespace Gladiators {
                 Vector3 freeTarget=target;
                 // Solve wrist and elbow together. Rolling the palm around a shaft
                 // also translates the wrist. Iterate that offset in the current pose.
-                for(int iteration=0;iteration<(armed?10:purchase>0?4:1);iteration++){
+                for(int iteration=0;iteration<(armed?10:purchase>0?6:1);iteration++){
                     if(iteration>0&&armed)target=Vector3.Lerp(target,center-palm*pivotOffset,.78f);
                     if(iteration>0&&purchase>0){
                         target=fit.Reach(shoulder,freeTarget,palm*pivotOffset,upper+lower-.005f,purchase,elbow-target);
@@ -1100,6 +1100,8 @@ namespace Gladiators {
                         palm=trim*palm;
                     }
                 }
+                // Release the fingers instead of closing on empty air when the partner escapes.
+                if(purchase>0)grip*=fit.Purchase(target+palm*pivotOffset);
                 // Keep the gripping hand and the rigid prop coincident, even
                 // through the short interval when the shaft aligns with the arm.
                 if(shaft){

@@ -109,7 +109,7 @@ namespace Gladiators
             Content.text = text;
             style.alignment = anchor;
             var bounds = Box(x, y, w, h);
-            int px = Mathf.Max(8, Mathf.RoundToInt(size * scale));
+            int px = Mathf.Max(8, Mathf.RoundToInt(size * scale * (ctx!=null&&ctx.largeType&&size<=23?1.24f:1f)));
             style.fontSize = px;
             var measured = style.wordWrap ? new Vector2(bounds.width,style.CalcHeight(Content,bounds.width)) : style.CalcSize(Content);
             float fit = Mathf.Min(bounds.width / Mathf.Max(1, measured.x), bounds.height / Mathf.Max(1, measured.y));

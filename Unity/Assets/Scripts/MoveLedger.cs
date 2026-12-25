@@ -4,7 +4,18 @@ namespace Gladiators
 {
     public sealed partial class BattleArena
     {
-        internal bool guideOpen;
+        internal bool guideOpen,altKeys;
+        internal string Button(int slot)=>altKeys?"jkl;ui"[slot].ToString().ToUpperInvariant():"asdfeq"[slot].ToString().ToUpperInvariant();
+        internal string Code(int slot)=>TranslateKeys(StrokeBuffer.Code(slot));
+        internal string TranslateKeys(string value){
+            if(!altKeys)return value;
+            var text=value.ToCharArray();
+            for(int i=0;i<text.Length;i++){
+                int index="ASDF".IndexOf(text[i]);
+                if(index>=0&&(i+1==text.Length||!char.IsLower(text[i+1])))text[i]="JKL;"[index];
+            }
+            return new string(text);
+        }
         internal int guideSlot, demoSlot=-1;
         bool pausedBeforeGuide;
         internal bool showCombinations;
@@ -98,8 +109,8 @@ namespace Gladiators
     public static partial class ArenaHud
     {
         static void SeriesGuide(Fighter f,float x,float y,bool roster,bool practice){
-            Type("COMBINATIONS",x+522,y+7,308,64,27,Gold,serif);
-            Chip(x+901,y+23,323,"TAB    ALL TECHNIQUES",KeyCode.Tab);
+            Type("LINKED ATTACKS",x+522,y+7,308,64,27,Gold,serif);
+            Chip(x+901,y+23,323,"TAB    SINGLE TECHNIQUES",KeyCode.Tab);
             Chip(x+1250,y+23,258,"ESC    RETURN",KeyCode.Escape);
             Type("Tap the buttons in order. Land both opening strikes to earn the third. Blocking or evading can break the combination.",
                 x+33,y+88,1475,43,20,Parchment,body,TextAnchor.MiddleLeft);
@@ -114,7 +125,7 @@ namespace Gladiators
                 Paint(x+21,top,1498,152,active?RGB(95,50,25):hover?RGB(63,49,36):RGB(38,34,30));
                 if(active)Paint(x+21,top,4,152,Gold);
                 Zone(x+21,top,1498,152,KeyCode.None,-100-CombatBook.Count-i);
-                Type(row.input,x+46,top+19,251,60,31,Gold,serif,TextAnchor.MiddleLeft);
+                Type(ctx.TranslateKeys(row.input),x+46,top+19,251,60,31,Gold,serif,TextAnchor.MiddleLeft);
                 Type(row.Intent.ToUpperInvariant(),x+46,top+81,250,44,17,Sand,bold,TextAnchor.MiddleLeft);
                 for(int beat=0;beat<3;beat++){
                     var m=row.At(beat);
@@ -127,7 +138,7 @@ namespace Gladiators
                 }
             }
             Paint(x+23,y+701,1494,1,Bronze);
-            Type("Three quick taps     /     Up and down select a combination     /     TAB returns to individual moves",
+            Type("No Shift. Tap three keys in sequence. A block or miss breaks the link. Practice close in with guard off.",
                 x+33,y+720,1482,46,20,Gold,serif,TextAnchor.MiddleLeft);
             Type(roster?"The armory shows the complete motion. In a fight, each strike must reach its target.":
                 practice?"Start within striking distance of your practice opponent.":"Reactions, spacing and fatigue affect the outcome.",
@@ -144,13 +155,13 @@ namespace Gladiators
             Type(fighter.title,x+25,y+5,490,68,36,Parchment,serif,TextAnchor.MiddleLeft);
             if(ctx.showCombinations){SeriesGuide(fighter,x,y,roster,practice);return;}
             Type("MOVES   "+(page+1)+" / 2",x+506,y+8,188,62,22,Gold,serif);
-            if(!ctx.GuideDisarmed)Chip(x+698,y+23,217,"TAB    COMBOS",KeyCode.Tab);
+            if(!ctx.GuideDisarmed)Chip(x+698,y+23,217,"TAB    LINKED ATTACKS",KeyCode.Tab);
             else Type("DISARMED",x+698,y+8,217,62,20,Gold);
             Chip(x+928,y+23,182,"PGUP    PREVIOUS",KeyCode.PageUp);
             Chip(x+1120,y+23,182,"PGDN    NEXT",KeyCode.PageDown);
             Chip(x+1312,y+23,202,"ESC    RETURN",KeyCode.Escape);
             Type(ctx.GuideDisarmed?"Empty-hand alternatives     /     Weapon unavailable":
-                "A  S    Upper body        D  F    Lower body        E    "+fighter.distance.name+"        Q    "+fighter.specialName+"   (full meter)",
+                ctx.Button(0)+"  "+ctx.Button(1)+"    Upper body        "+ctx.Button(2)+"  "+ctx.Button(3)+"    Lower body        "+ctx.Button(4)+"    "+fighter.distance.name+"        "+ctx.Button(5)+"    "+fighter.specialName+"   (full meter)",
                 x+32,y+83,1476,36,19,Parchment);
             Paint(x+770,y+133,1,558,Bronze);
             for(int side=0;side<2;side++){
@@ -173,8 +184,8 @@ namespace Gladiators
                     if(active||hover||row%2==0)Paint(l,y+top,738,37,active?RGB(103,53,26):hover?RGB(64,50,37):RGB(36,33,31));
                     if(active)Paint(l,y+top,3,37,Gold);
                     Zone(l,y+top,738,37,KeyCode.None,-100-slot);
-                    Cell(StrokeBuffer.Label(slot),10,152,top,Gold,true,17);
-                    Cell(StrokeBuffer.Code(slot),166,65,top,Gold,true,16);
+                    Cell(ctx.TranslateKeys(StrokeBuffer.Label(slot)),10,152,top,Gold,true,17);
+                    Cell(ctx.Code(slot),166,65,top,Gold,true,16);
                     Cell(m.name,230,233,top,Parchment,true,m.name.Length>26?14:16);
                     Cell(m.impact.ToString(),467,90,top,Sand,false,17);
                     Cell(m.damage.ToString(),562,53,top,Parchment);
@@ -184,12 +195,12 @@ namespace Gladiators
             Paint(x+23,y+701,1494,1,Bronze);
             var selected=ctx.GuideDisarmed?CombatBook.Disarmed(fighter,current):CombatBook.Get(fighter,current);
             string target=selected.line==1?"Head":selected.line==3?"Legs":"Body";
-            Type("SHIFT + "+StrokeBuffer.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
+            Type("SHIFT + "+ctx.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
             Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
-            Type("Hold SHIFT and tap the three letters in order for one technique. Or use INPUT. In moves toward the opponent. Out moves away.",
+            Type("Hold SHIFT and tap three keys within 0.45 s of each other. In moves toward the opponent. Out moves away.",
                 x+32,y+755,1476,36,18,Sand,body,TextAnchor.MiddleLeft);
-            Type("Arrow keys select     /     60 frames per second     /     Damage before armor and modifiers",
+            Type("Signature   "+fighter.specialName+"     /     "+fighter.styleTip,
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
             if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);
             else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);

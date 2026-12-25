@@ -117,6 +117,8 @@ namespace Gladiators
             Command(width-322,9,182,"C",ctx.capture?"MOCAP":"AUTHORED",KeyCode.C);
             Command(width-136,9,120,"I","INFO",KeyCode.I,ctx.stats);
             Command(width-272,51,248,"B","FILM RANGE    "+ctx.FilmRange,KeyCode.B,ctx.filmDistance!=0);
+            Type("=   TEXT     /     `   HUD     /     \\   KEYS   "+ctx.Layout,20,89,475,28,15,Parchment);
+            Type(ctx.buildStamp+"    /    "+levels[ctx.grade],width-488,90,465,25,14,Sand);
             if(ctx.stats){
                 Paint(24,55,346,31,Black);
                 Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     F12   4K",26,55,342,31,16,Gold);
@@ -158,7 +160,7 @@ namespace Gladiators
                 float x=start+slot%CourtColumns*step,y=top+slot/CourtColumns*row;
                 bool hot=Hot(x,y,step,row);
                 if(hot)hover=index;
-                Medal(roster.fighters[index],x+2,y+2,step-4,row-4,index==player,index==cpu,hot);
+                Medal(roster.fighters[index],x+2,y+2,step-4,row-4,index==player,index==cpu,hot||index==ctx.MatchId);
                 if(ctx.query!=null){
                     if(ctx.Matches(roster.fighters[index]))found++;
                     else if(!hot)Paint(x+2,y+2,step-4,row-4,RGB(6,8,14,182));
@@ -166,10 +168,21 @@ namespace Gladiators
                 Zone(x,y,step,row,KeyCode.None,index);
             }
             string label=hover<0?(ctx.opponentCursor?"CHOOSE OPPONENT     /     ":"CHOOSE YOUR FIGHTER     /     ")+count+" WARRIORS":roster.fighters[hover].title+"     /     "+ctx.Homeland(roster.fighters[hover]);
-            if(ctx.query!=null&&hover<0)label=ctx.query.Length==0?"TYPE A NAME OR REGION     /     ESC TO CLOSE":ctx.query.ToUpperInvariant()+"     /     "+found+" FOUND     /     ENTER FOR "+side;
-            Type(label,cx-380,seam+1,760,46,22,hover<0?Parchment:Gold,serif);
-            Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
             float bar=baseY+25;
+            bool occupied=hover==player||hover==cpu;
+            if(occupied)label+="    /    OTHER SIDE SWAPS";
+            if(hover<0)label="N   SIMILAR KIT    /    "+(roster.fighters[player].unarmed!=roster.fighters[cpu].unarmed?"WEAPON ADVANTAGE    /    B   FILM RANGE":"TAB   CHANGE SIDE    /    SHIFT F5   GROUP 5");
+            if(hover<0&&Time.unscaledTime<ctx.peerUntil)label=ctx.peerMessage;
+            if(Hot(cx-344,bar,137,38))label="SERIES    /    FIRST TO TWO CINEMATIC WINS    /    B   RANGE";
+            if(Hot(cx+350,bar,138,38))label="TRIAL    /    64 ARCADE MATCHES AND ONE REPLAY    /    FIXED START";
+            if(Hot(cx+493,bar,156,38))label="SIMULATE    /    ONE CINEMATIC DUEL    /    B   RANGE";
+            if(ctx.query!=null){
+                int id=ctx.MatchId;
+                label=ctx.query.Length==0?"TYPE NAME OR REGION    /    ARROWS TO CYCLE    /    ESC TO CLOSE":
+                    ctx.query+"   /   "+(id<0?"NO MATCHES":ctx.MatchNumber+" of "+found+"   "+roster.fighters[id].title+"   /   ENTER "+side+(id==(ctx.opponentCursor?player:cpu)?" (SWAP)":""));
+            }
+            Type(label,cx-380,seam+1,760,46,18,ctx.query!=null||hover>=0?Gold:Parchment,bold,TextAnchor.MiddleCenter,true);
+            Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
             Hairline(cx,baseY+8,width-48,Bronze);
             Command(cx-778,bar,138,"P","PROFILE",KeyCode.P);
             Command(cx-634,bar,136,"V","ARMORY",KeyCode.V);

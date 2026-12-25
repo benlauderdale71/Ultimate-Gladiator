@@ -471,7 +471,11 @@ namespace Gladiators {
                 float shoulder=Zone((x-.224f)/.093f,(y+.011f)/.103f);
                 float ribs=Zone((x-.104f)/.13f,(y+.123f)/.114f);
                 float neck=Zone((x-.095f)/.055f,(y-.046f)/.086f);
+                // Shape the deltoid and rib cage separately while leaving sockets fixed.
                 float gain=.001f*shape.build*mask;
+                shoulder*=1f+.035f*shape.jaw;
+                ribs*=1f+.045f*shape.cheek;
+                neck*=1f+.04f*shape.length;
                 return gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));
             }

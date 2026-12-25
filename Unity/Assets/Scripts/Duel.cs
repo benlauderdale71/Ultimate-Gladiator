@@ -1029,7 +1029,14 @@ namespace Gladiators
             bool breakAway=!a.connected||c.fatigue>.54f||c.fade&&random.NextDouble()<.63
                 ||c.point&&gap<c.measure-17||a.finisher!=null;
             if(breakAway&&o.hp>0){
-                c.retreat=(c.fade?22:13)+random.Next(12);c.wait=Math.Max(c.wait,c.retreat+4);
+                c.retreat=(c.fade?22:13)+random.Next(12);
+                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&gap>c.measure){
+                    // A clean miss outside measure needs a fresh entry, not another long retreat.
+                    c.retreat=Math.Min(c.retreat,6);
+                    c.wait=Math.Min(c.wait,13);
+                    c.closeNext=true;
+                }
+                c.wait=Math.Max(c.wait,c.retreat+4);
                 c.drift=4;
             }
         }

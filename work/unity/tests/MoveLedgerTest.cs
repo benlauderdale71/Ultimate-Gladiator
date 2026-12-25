@@ -75,7 +75,19 @@ namespace Gladiators
             var arena=new BattleArena();
             arena.roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             arena.book=Bloodlines.Load(arena.roster);
-            foreach(var f in arena.roster.fighters)arena.CheckFighter(f);
+            foreach(var f in arena.roster.fighters){
+                arena.CheckFighter(f);
+                var drill=new Duel(f,arena.roster.fighters[(f.id+1)%114],993+f.id){training=true};
+                drill.left.disarmed=true;
+                Duel.QueueCommand(drill.left,CombatBook.Get(f,0));
+                drill.Step(default,default);
+                Require(drill.left.attack?.technique==CombatBook.Disarmed(f,0)&&!drill.left.attack.ranged,"Disarm "+f.number);
+            }
+            arena.altKeys=true;
+            var mapped=new HashSet<string>();
+            for(int n=0;n<56;n++)Require(mapped.Add(arena.Code(n))&&arena.Code(n).Trim('J','K','L',';')=="","Alternate mapping");
+            Require(arena.TranslateKeys("Down > In  +  A")=="Down > In  +  J","Direction letters");
+            Console.WriteLine("All 114 disarm substitutions and 56 alternate codes passed.");
             Console.WriteLine("228 pages, 6,384 Armory commands, 6,384 practice commands, 114 profiles and live pause/restore checks passed.");
         }
         void CheckFighter(Fighter f){

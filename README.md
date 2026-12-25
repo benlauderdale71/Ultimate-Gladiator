@@ -1,8 +1,8 @@
 # Gladiators: Bloodlines of War
 
-The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build combat preview** for the latest Windows build. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
+The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build quality preview** in Unity, then launch `Unity/Builds/QualityPreview/Gladiators.exe`. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
 
-In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 52 combinations in addition to the four basics.
+In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 52 additional single techniques, four basics and three linked routes. Press Tab in the move guide to compare them.
 
 The seven [art source packages](ArtPackages/README.md) are preserved separately from the active player assets.
 

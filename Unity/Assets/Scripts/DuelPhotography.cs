@@ -64,6 +64,12 @@ namespace Gladiators {
                 return;
             }
             if(LooseWeaponCue>0)return;
+            // Read the approach, contact and recoil from the same side of the line.
+            if(duel.FreeFloor&&(!release||since<.29f)){
+                if(take==1||take==2||take==5||take==0){take=6;cutTime=elapsed;}
+                cutAt=Mathf.Max(cutAt,elapsed+.30f);
+                return;
+            }
             if(elapsed<cutAt)return;
             if(!release&&since>.18f&&elapsed<cutAt+(sequence==0?.48f:1.02f))return;
             if(duel.FreeFloor&&since<.12f)return;

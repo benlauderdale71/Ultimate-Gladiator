@@ -272,7 +272,7 @@ namespace Gladiators {
                                         }
                                         // A high shield or swinging club can fill the entire
                                         // close-up. Restore it for the full in-guard capture.
-                                        bool obscured=proof&&(n==4||n==5||n==106||n==113);
+                                        bool obscured=proof&&(v.Gear.HasShield||n==4||n==5||n==106||n==113);
                                         if(proof)v.OpenReviewEyes();
                                         if(obscured)v.ReviewEquipment(false);
                                         try{Photograph((i+1).ToString("D2"));}

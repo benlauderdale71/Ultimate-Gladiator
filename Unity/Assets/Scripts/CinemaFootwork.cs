@@ -26,6 +26,7 @@ namespace Gladiators {
             }
 
             public void Advance(Matrix4x4 stage,Vector3 back,Vector3 front,float tempo,float lift,float dt){
+                if(ready&&dt<=0)return;
                 var frame=stage.inverse;
                 var origin=Floor(stage.MultiplyPoint3x4(Vector3.zero));
                 var displacement=origin-previous;
@@ -61,9 +62,9 @@ namespace Gladiators {
                             heading=Vector3.Dot(leadError,front)-Vector3.Dot(rearError,back);
                         moving=frontGap>backGap+.041f?1:backGap>frontGap+.041f?0:heading>=0?1:0;
                         departure=Foot(moving).anchor;
-                        seconds=Mathf.Clamp((.206f-.064f*pace)*tempo,.096f,.226f);
+                        seconds=Mathf.Clamp((.206f-.064f*pace)*tempo,.109f,.226f);
                         float loadTime=Mathf.Min(seconds,.53f*Mathf.Abs(heading>=0?back.x:front.x)/Mathf.Max(.1f,pace));
-                        var stride=Vector3.ClampMagnitude(travel*(seconds+.70f*loadTime),.363f);
+                        var stride=Vector3.ClampMagnitude(travel*(seconds+.65f*loadTime),.363f);
                         var reach=Floor(stage.MultiplyVector(moving==0?back:front));
                         arrival=origin+Turn(reach,PivotLead(turnRate)*seconds)+stride;
                         float distance=(arrival-departure).magnitude;
@@ -88,7 +89,12 @@ namespace Gladiators {
                     float safe=vx>.02f?(span-.067f)/vx:vx<-.02f?(.507f-span)/-vx:1;
                     float timeLeft=(1-phase)*seconds/(1+1.5f*urgency);
                     float remaining=Mathf.Min(timeLeft,Mathf.Max(0,safe));
-                    if(phase>0&&safe<dt*1.10f)remaining=0;
+                    if(phase>0&&safe<dt*1.35f)remaining=0;
+                    // When reversing at speed, the supporting foot can be near
+                    // its lateral limit even with ample forward reach.
+                    float lateral=sign*velocity.z;
+                    float margin=lateral>.02f?(track-.024f)/lateral:lateral<-.02f?(.275f-track)/-lateral:1;
+                    if(phase>0&&margin<dt*1.5f)remaining=0;
                     float advance=dt<=0?0:remaining<=dt?1-phase:(1-phase)*dt/remaining;
                     phase=Mathf.Min(1,phase+Mathf.Min(phase==0?.55f:1,advance));
                     ref var foot=ref (moving==0?ref rear:ref lead);

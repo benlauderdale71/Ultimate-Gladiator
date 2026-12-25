@@ -93,6 +93,9 @@ public sealed class WindowsContent : BuildPlayerProcessor
         });
         if(result.summary.result!=BuildResult.Succeeded)
             throw new BuildFailedException("Gladiators build "+result.summary.result);
+        string stamp=System.Environment.GetEnvironmentVariable("GLADIATORS_BUILD_ID");
+        if(string.IsNullOrEmpty(stamp)&&File.Exists("Logs/BuildId.txt"))stamp=File.ReadAllText("Logs/BuildId.txt").Trim();
+        File.WriteAllText(Path.Combine(folder,"build.txt"),(stamp??output)+"  "+System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm")+" UTC");
         Debug.Log("Gladiators Windows x64 built in "+folder);
     }
 

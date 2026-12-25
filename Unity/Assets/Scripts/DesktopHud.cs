@@ -182,6 +182,13 @@ namespace Gladiators
         static readonly string[] meaning={"Move","Dash","Guard","Jump"};
         static void Guide(Combatant p){
             float x=width*.5f-780,y=height-105;
+            if(ctx.compact){
+                var pinned=CombatBook.Get(p.fighter,ctx.guideSlot);
+                Paint(x,height-44,1560,44,RGB(10,10,13,231));
+                Type(ctx.Layout+"   /   F1  MOVES   /   P  PAUSE   /   `  EXPAND",x+12,height-42,680,40,19,Parchment);
+                Type(ctx.practice?"SHIFT + "+ctx.Code(ctx.guideSlot)+"   "+pinned.name+"   /   "+ctx.Readout:p.attack?.technique?.name??"Ready",x+704,height-42,840,40,20,Gold);
+                return;
+            }
             Paint(0,y,width,105,RGB(10,10,13,233));
             Paint(0,y,width,2,Bronze);Paint(x,y+52,1560,1,Bronze);
             for(int i=0;i<4;i++){
@@ -192,7 +199,7 @@ namespace Gladiators
             for(int i=0;i<6;i++){
                 float k=x+523+i*146;
                 bool active=i<4?p.attack?.technique?.slot%4==i:i==4?p.clip==7:p.clip==8||p.energy==100;
-                Key(Keys[i],k,y+13,31,active?Gold:Bronze);
+                Key(ctx.Button(i),k,y+13,31,active?Gold:Bronze);
                 Type(i<4?CombatBook.Get(p.fighter,i).name:i==4?p.fighter.distance.name:"Special",k+37,y+8,103,35,17,active?Gold:Parchment,bold,TextAnchor.MiddleLeft);
                 if(i==4)Gauge(k+37,y+39,103,8,100*(1-p.rangeCooldown/(float)Mathf.Max(1,p.fighter.distance.cooldown)),false,Steel);
             }
@@ -200,11 +207,11 @@ namespace Gladiators
             Zone(x+1410,y+5,145,43,KeyCode.P);
             Chip(x,y+61,195,"F1    56 MOVES",KeyCode.F1,true);
             var current=p.attack?.technique??CombatBook.Get(p.fighter,ctx.guideSlot==0?5:ctx.guideSlot);
-            string prompt=StrokeBuffer.Label(current.slot);
+            string prompt=ctx.TranslateKeys(StrokeBuffer.Label(current.slot));
             if(p.attack?.linkBeat==2){
                 for(int i=0;i<3;i++){
                     var row=CombatBook.Combination(p.fighter,i);
-                    if(row.last==current){prompt=row.input;break;}
+                    if(row.last==current){prompt=ctx.TranslateKeys(row.input);break;}
                 }
             }
             Type(prompt+"    "+current.name,x+211,y+61,400,34,17,p.attack?.technique!=null?Gold:Sand,bold,TextAnchor.MiddleLeft);

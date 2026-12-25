@@ -410,7 +410,7 @@ namespace Gladiators
                 var wrist=shoulder+Vector3.ClampMagnitude(desired-shoulder,reach);
                 // Clamping to the shoulder sphere can put the pad back inside
                 // the arm. Alternate the two projections, ending on reach.
-                for(int step=0;step<5;step++){
+                for(int step=0;step<7;step++){
                     var bone=wrist;
                     // Slide along the sleeve where the previous forearm line
                     // would intersect. Keep the hand on the grip surface.
@@ -457,8 +457,40 @@ namespace Gladiators
                             (delta-axis*(1.12f*inward))*blend,reach);
                     }
                 }
+                // Project any remaining penetration back toward the shoulder.
+                // Keep the wrist inside the reach sphere throughout.
+                if(weight>.01f){
+                    for(int pass=0;pass<6;pass++){
+                        var pad=wrist+offset;
+                        if(!Resolve(ref pad,.047f))break;
+                        var delta=pad-(wrist+offset);
+                        var radial=(wrist-shoulder).normalized;
+                        wrist=shoulder+Vector3.ClampMagnitude(wrist-shoulder+delta-
+                            radial*1.6f*Mathf.Max(0,Vector3.Dot(delta,radial)),reach);
+                    }
+                }
+                // Recover a missed purchase by sliding toward the nearest point on the
+                // upper sleeve. Reject any fallback that collides with the forearm.
+                if(weight>.98f&&Cost(wrist+offset)>.014f){
+                    var start=joints[arm];var axis=joints[arm+1]-start;
+                    var pad=wrist+offset;
+                    var center=start+axis*Mathf.Clamp01(Vector3.Dot(pad-start,axis)/Mathf.Max(.00001f,axis.sqrMagnitude));
+                    var toward=center+(pad-center).normalized*(sleeve+.055f);
+                    var trial=shoulder+Vector3.ClampMagnitude(toward-offset-shoulder,reach);
+                    var soft=trial+offset;var elbowLine=trial+toElbow*.43f;
+                    if((trial-wrist).sqrMagnitude<.0049f&&!Resolve(ref soft,.052f)&&
+                       !Resolve(ref elbowLine,.063f)&&Cost(soft)<Cost(pad))wrist=trial;
+                }
                 return wrist;
             }
+            float Cost(Vector3 pad){
+                var p=pad;
+                Resolve(ref p,.046f);
+                var line=joints[arm+1]-joints[arm];
+                var close=joints[arm]+line*Mathf.Clamp01(Vector3.Dot(pad-joints[arm],line)/Mathf.Max(.00001f,line.sqrMagnitude));
+                return 6*(p-pad).magnitude+Mathf.Max(0,(pad-close).magnitude-sleeve-.051f);
+            }
+            internal float Purchase(Vector3 pad)=>1-Mathf.SmoothStep(0,1,(Cost(pad)-.004f)/.012f);
             internal Vector3 Swivel(Vector3 pole,Vector3 axis,Vector3 pivot,float bend,Vector3 wrist,float weight){
                 // Gradient along the elbow circle. The pole stays perpendicular
                 // to the arm axis, so steering cannot stretch either bone.
@@ -506,6 +538,11 @@ namespace Gladiators
                 MeasureFeet();
                 Plant(0,skinDelta);Plant(1,skinDelta);
             }
+            // The field mesh is skinned in Upload from the solved skeleton.
+            // Its donor is permanently hidden. During film, contact landmarks
+            // and toes come from the field mesh, and side-view foot shadows
+            // are disabled. Preserve the plant solve above, skip donor dressing.
+            if(fieldBody!=null&&filmOpponent!=null&&!sourcePose)return;
             ApplyBody();FitCuffs();
             Deform(skinDelta,skinFlash);
             // Resolve both sleeves against the barrel in the final gun frame,
@@ -612,12 +649,14 @@ namespace Gladiators
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
             var vertices=FullSurface?surfacePoints:points;
             target.SetVertices(vertices,0,vertices.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
-            target.SetNormals(FullSurface?surfaceNormals:normals);
+            var shading=FullSurface?surfaceNormals:normals;
+            target.SetNormals(shading,0,shading.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
             target.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }
         public void Dispose()
         {
+            root.gameObject.SetActive(false);
             fieldBody?.Release();
             ReleaseViews();
             ReleaseShoes();

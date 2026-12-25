@@ -1,5 +1,22 @@
 # Gladiators: Bloodlines of War for Unity
 
+## Windows beta
+
+Use **Gladiators > Build quality preview** and launch `Builds/QualityPreview/Gladiators.exe`. Report the build stamp and preset on the selector. Run `work/unity/tests/VerifyPlayer.ps1` from the repository for cast and reference passes. Use MeasurePlayer.ps1 with -Variant QualityPreview -Api D3D12 -Samples 360 to compare the twelve benchmark scenes.
+
+| Entry | Rules |
+|---|---|
+| Enter | Arcade, first to two |
+| T | Practice. B toggles guard. Minus slows time. |
+| V | Armory and motion preview |
+| W | 64 Arcade matches and a replay |
+| F5 | One free-floor duel |
+| K | Free-floor series, first to two |
+
+B changes the opening range for F5 and K. N cycles opponents with a matching weapon family and distance attack type, where available. It keeps the normal damage and armor rules. Use Q for unrestricted opponent cycling. Tab changes the active side for arrows, groups and numbers. Use Shift+F5 for the fifth group. Choosing the other side's fighter exchanges roles. Slash opens search, arrows cycle results and Escape cancels. Mouse buttons always choose player and opponent respectively.
+
+Equals enlarges small text where space permits. Backquote toggles the compact footer and pins the selected move in practice. Backslash changes the six live combat keys from A S D F E Q to J K L semicolon U I. Roster shortcuts keep their standard keys. With alternate keys use Minus for slow practice and pause before using J or I. Use the selected attack layout for Shift codes too. Each key must follow within 27 simulation ticks.
+
 Open the `Unity` folder in Hub with **6000.5.7f1**, open **Assets/Scenes/Gladiators.unity**, then press **Play**. The scene creates the fighters, cameras, lights, venue and interface at runtime. Give the Game tab focus. Double-click the tab for a larger view.
 
 For the full-resolution Windows textures, clone the complete repository and keep `work/heroes9` alongside `Unity`. The scene can still use the optimized textures when those source files are unavailable. No web server, browser, npm dependencies or account sign-in is required to run the built game.
@@ -54,7 +71,7 @@ The selector contains 114 portraits. Runtime assets under Assets/Resources/Studi
 
 ### Cinematic choreography and sources
 
-The F5 simulation uses weapon reach, counter opportunities, stance, fatigue and injury to choose attacks, enter or break range and make feints. The camera changes its coverage in response to the exchange. The simulation is still based on paired distance and a pivot angle. It does not simulate full wrestling holds or free movement around an arena.
+The F5 simulation uses weapon reach, counter opportunities, stance, fatigue and injury to choose attacks, enter or break range and make feints. The camera changes its coverage in response to the exchange. Each fighter has a position and facing on a bounded circular floor. Cinematic grappling uses paired tracks and procedural adjustments. The simulation does not model every wrestling hold.
 
 Each fighter has a stance and timing profile plus three melee tracks and a defensive track. The 456 excerpts come from 56 recordings. Excerpts can overlap and the 20 underlying skeletons are shared. The movement is adapted to the existing grip and foot constraints. These are interpretations, not documentary performances by specialists in all 114 fighting traditions.
 

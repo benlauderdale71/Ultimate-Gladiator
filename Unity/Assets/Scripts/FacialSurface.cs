@@ -372,8 +372,8 @@ namespace Gladiators {
                     var sum=direction[span.a]+direction[span.b];
                     shading[i]=sum.sqrMagnitude>.0001f?sum.normalized:direction[span.a];
                 }
-                float inhale=v.inhale+.42f*v.exhale;
-                float strain=Mathf.Clamp01(v.effort*.69f+.37f*v.focusLoad+.29f*v.exhale);
+                float inhale=v.inhale+.64f*v.exhale+.19f*v.effort;
+                float strain=Mathf.Clamp01(v.effort*.78f+.52f*v.focusLoad+.29f*v.exhale);
                 float hit=Mathf.Clamp01(Mathf.Max(v.skinFlash*.12f,v.flinch)),aim=v.gaze.y*(1-v.eyelids);
                 for(int j=0;j<expression.Length;j++){
                     ref var e=ref expression[j];

@@ -227,7 +227,7 @@ namespace Gladiators {
             {-52,-21,-173,800,-600,900,27,279,151,310,-800,-600,-900,24},
             // End paired response
         };
-        float resistanceTime,resistanceGain;
+        float resistanceTime,resistanceGain,resistanceRate,resistanceTwist;
         int resistanceTake;
         bool resistanceReceiver;
         internal static int ResistanceTake(Duel.ContactReport h){
@@ -244,6 +244,12 @@ namespace Gladiators {
         void BeginResistance(Duel.ContactReport h,bool defending,float force){
             resistanceTake=ResistanceTake(h);
             resistanceTime=0;
+            // Both halves of the same contact use the same clock. A parry
+            // unwinds faster than a body lock. Reverse the torque on the receiver.
+            resistanceRate=h.parried?1.24f:h.disarmed?.84f:h.blocked?1.09f:
+                Mathf.Lerp(1.08f,.81f,Mathf.Clamp01(h.damage/32f));
+            resistanceTwist=(defending?-1:1)*(h.key=='s'||h.key=='f'?-1:1)*
+                (h.zone=="LEGS"?1.6f:h.parried?3.7f:2.4f);
             resistanceGain=resistanceTake<0?0:Mathf.Min(1,force)*(resistanceTake==2?.46f:.83f);
             resistanceReceiver=defending;
         }
@@ -259,9 +265,11 @@ namespace Gladiators {
         }
         void PlayResistance(Combatant actor,float dt,ref Motion body){
             if(resistanceGain<=0)return;
-            resistanceTime+=dt*(120f/64f);
+            resistanceTime+=dt*(120f/64f)*resistanceRate;
             if(resistanceTime>=1||actor.Down||actor.hp<=0||actor.y>0){resistanceGain=0;return;}
             Vector3 shift=ResponseSample(resistanceTake,resistanceReceiver,resistanceTime,out var turn,out float elbow);
+            float recoil=Mathf.Sin(resistanceTime*Mathf.PI);
+            turn.z+=resistanceTwist*recoil*recoil;
             body.Add(resistanceGain,shift.x,shift.y,shift.z,turn.x,turn.z,elbow,0,0,turn.y);
         }
         PartnerMotion partner,partnerRate;

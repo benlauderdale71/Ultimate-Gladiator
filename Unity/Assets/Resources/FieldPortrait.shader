@@ -87,13 +87,18 @@ Shader "Gladiators/FieldPortrait" {
               float2 shoulder=pow(saturate(.5+.5*strand),7);
               float projected=1-smoothstep(.0018,.0047,frame.pixel);
               float layer=projected*cloth*(max(shoulder.x,shoulder.y)-.29);
-              map.w+=layer*(.086*tactical+.141*gi);
+              // Garment-space webbing with a stitched edge, fading before subpixel aliasing.
+              float strap=abs(frac((local.y+.08*abs(local.x))*18.0)-.5);
+              float thread=1-smoothstep(.015,.051,abs(strap-.31));
+              float stitch=thread*(.6+.4*cos(local.x*730+local.z*310));
+              map.w+=projected*cloth*tactical*(.22*stitch-.053*smoothstep(.29,.39,strap));
+              map.w+=layer*(.099*tactical+.141*gi);
               map.xy+=strand*(.044*tactical+.091*gi)*projected*cloth;
               response+=.063*cloth*relief-.038*cloth*max(0,ridge);
           }
           [branch] if(skin>.01){
               float4 tissue=materialGrain(_Dermis,p,w,.089,frame.pixel,gloss);
-              map+=tissue*(1.07*skin);
+              map+=tissue*(1.16*skin);
               response+=gloss*.37*skin;
           }
           [branch] if(hide>.01){

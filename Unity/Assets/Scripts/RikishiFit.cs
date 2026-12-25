@@ -723,7 +723,7 @@ namespace Gladiators {
                 // as the indigo wrap in the material.
                 float lip=RoundPatch((band-.651f)/.011f)+RoundPatch((band-.778f)/.012f);
                 float turns=Mathf.Cos((band-.65f+.002f*Mathf.Sin(p.x*11))*184.8f);
-                float trim=waist*(.0046f+.0037f*lip+.0016f*turns)*width;
+                float trim=waist*(.0047f+.00375f*lip+.00165f*turns)*width;
                 trim+=.0049f*apron;
                 // Knit binding at the neck and the rolled arm openings.
                 // Gather along diagonal lines from the loaded armpit, and
@@ -750,7 +750,7 @@ namespace Gladiators {
                     upright=radial.normalized, chest=chest,
                     seat=Ramp(-.19f,.19f,p.x),
                     gather=press*RoundPatch((band-.695f)/.123f),
-                    pleat=press*(.0056f*RoundPatch((foldY-.021f)/.035f)-.003f*RoundPatch((foldY+.022f)/.024f)),
+                    pleat=press*(.0055f*RoundPatch((foldY-.021f)/.035f)-.0029f*RoundPatch((foldY+.022f)/.024f)),
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
                     rest=trim+fabric*(.004f+.0043f*tape+ripple),
                     belly=belly,

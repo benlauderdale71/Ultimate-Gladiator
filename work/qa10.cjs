@@ -19,7 +19,7 @@ const sceneOnly=args.includes('--scene-only')||heroesOnly||lensesOnly
 assert(!(heroesOnly&&lensesOnly),'incompatible scene filters')
 assert(!((rigOnly&&sceneOnly)||((rigOnly||sceneOnly)&&(modules||args.includes('--no3d')))),'incompatible test filters')
 const file=modules?'--modules':args.find(a=>!a.startsWith('--'))||target
-const html=modules?'':read(file), sha256=modules?null:crypto.createHash('sha256').update(html).digest('hex'), images={},n=20, ranged=new Set([4,17]),ids=Array.from({length:n},(_,k)=>k)
+const html=modules?'':read(file), sha256=modules?null:crypto.createHash('sha256').update(html).digest('hex'), images={},n=20, ranged=new Set(),ids=Array.from({length:n},(_,k)=>k)
 const motionStart=26, motionCount=7, assetCount=motionStart+motionCount
 const motionId=i=>motionStart+Math.floor(i/3)
 const cropKey=(id,xywh)=>[id,...xywh.slice(0,4)].join(',')
@@ -256,6 +256,8 @@ function verify(s){
 }
 
 const meta=setup().state(),spec=meta.styles
+spec.forEach((kit,i)=>{if(kit.ranged)ranged.add(i)})
+assert(!spec[4].ranged&&!spec[17].ranged,'Melee loadout regression')
 const heroIDs=ids.filter(i=>['a','n','r'].some(s=>images['hero'+i+s]))
 const filterIDs=args.find(a=>a.startsWith('--models='))?.slice(9).split(',').map(Number)
 const probeIDs=filterIDs||heroIDs
@@ -511,7 +513,7 @@ if(!legacy){
    assert(d.range>=500&&d.speed<=80&&d.cooldown>d.recovery&&d.pose>=0&&d.pose<=15)
    profiles.add(JSON.stringify(f));arms.add(d.name)
   }
-  assert.equal(profiles.size,n);assert.equal(arms.size,n)
+  assert.equal(profiles.size,n);assert.equal(arms.size,n-1);assert(arms.has('Light javelin'))
   assert(spec.every(s=>typeof s.styleTip==='string'&&s.styleTip.length>10));assert.equal(new Set(spec.map(s=>s.styleTip)).size,n)
  })
  for(const i of ids){
@@ -633,7 +635,7 @@ if(!legacy){
  }
  test('heavy armor protects more than light armor under identical attack conditions',()=>{
    const report=combatStats.armors
-   assert.equal(report.length,n);assert.equal(launch.size,7)
+   assert.equal(report.length,n);assert.equal(launch.size,6)
    const average=ids=>ids.reduce((a,i)=>a+report[i][3]-report[i][2],0)/ids.length
    const heavy=average([0,5,6,14]),light=average([7,11,17,19])
    assert(heavy-light>=1.5,JSON.stringify({heavy,light}))

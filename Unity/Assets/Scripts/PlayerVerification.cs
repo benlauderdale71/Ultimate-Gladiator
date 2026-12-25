@@ -261,6 +261,9 @@ namespace Gladiators
 #if UNITY_EDITOR
             if(verifyFighter==-3){StartCoroutine(VerifyHilts());return;}
 #endif
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verifyCast")>=0){
+                StartCoroutine(VerifyCast());return;
+            }
             StartCoroutine(Verify());
         }
         void Fault(string message,string trace,LogType type){
@@ -622,6 +625,83 @@ namespace Gladiators
             else UnityEditor.EditorApplication.ExitPlaymode();
         }
 #endif
+        IEnumerator VerifyCast(){
+            var seen=new System.Collections.Generic.HashSet<int>();
+            var folder=Path.Combine(Path.GetDirectoryName(Application.consoleLogPath),"CastProof");
+            Directory.CreateDirectory(folder);
+            var image=new Texture2D(480,270,TextureFormat.RGB24,false);
+            var target=RenderTexture.GetTemporary(480,270,24);
+            high=true;
+            for(int i=0;i<roster.fighters.Length;i++){
+                var f=roster.fighters[i];
+                Debug.Log("CAST_BEGIN "+f.number+" "+f.title);
+                if(f.number==90){
+                    foreach(string typed in new[]{"UDT/SEAL","UDT SEAL","UDT"}){
+                        query=typed;RefreshFind();Check(MatchId==i,"Slash input "+typed);
+                    }
+                }
+                Check(seen.Add(f.number)&&f.number>=1&&f.number<=114,"Publication "+i);
+                query=f.title;RefreshFind();Check(MatchId==i,"Exact search "+f.title);
+                foreach(bool opponent in new[]{false,true}){
+                    int first=(i+1)%roster.fighters.Length,second=(i+2)%roster.fighters.Length;
+                    int kept=opponent?first:second;
+                    AssignSide(ref first,ref second,MatchId,opponent);
+                    Check((opponent?second:first)==i&&(opponent?first:second)==kept,"Cursor "+f.title);
+                    AssignSide(ref first,ref second,kept,opponent);
+                    Check((opponent?second:first)==kept&&(opponent?first:second)==i,"Swap "+f.title);
+                }
+                query=null;
+                armory=true;Select(i,false);zoom=0;angle=ReviewAngle;studio=1;
+                // Destroy is deferred until the frame ends. Never photograph
+                // a replacement alongside the retiring model.
+                yield return null;
+                LightRig();
+                for(int j=0;j<9;j++)Present(Tick);
+                float deadline=Time.realtimeSinceStartup+45;
+                while(!left.MapsReady&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
+                Check((left.FieldModel||left.FullMaps)&&left.fighter==f&&left.ValidFieldPose(),"Model "+i);
+                int renderers=0;
+                foreach(var mesh in left.root.GetComponentsInChildren<Renderer>()){
+                    if(!mesh.enabled||mesh.forceRenderingOff)continue;
+                    renderers++;
+                    foreach(var mat in mesh.sharedMaterials)Check(mat&&mat.shader&&mat.shader.isSupported&&mat.shader.name!="Hidden/InternalErrorShader","Material "+i);
+                }
+                Check(renderers>0,"No renderer "+i);
+                var previous=eye.targetTexture;var active=RenderTexture.active;
+                try{
+                    eye.targetTexture=target;eye.Render();RenderTexture.active=target;
+                    image.ReadPixels(new Rect(0,0,480,270),0,0,false);
+                    image.Apply(false);
+                    File.WriteAllBytes(Path.Combine(folder,f.number.ToString("D3")+".jpg"),image.EncodeToJPG(95));
+                }finally{RenderTexture.active=active;eye.targetTexture=previous;}
+                var bout=MatchTrials.Open(f,roster.fighters[(i+1)%roster.fighters.Length],551+i);
+                int hits=0;
+                bout.OnContact+=h=>hits++;
+                for(int t=0;t<6500&&!bout.finished;t++)bout.Spectate();
+                Check(bout.finished&&hits>0,"Combat "+i);
+                left.BeginRound();
+                foreach(int clip in new[]{4,6,11}){
+                    left.Animate(clip,clip==11?.84f:.41f,Tick,0);
+                    // Bespoke fighters never upload their donor's hidden plates.
+                    // Check the displayed surface plus its hands and rig bounds.
+                    bool valid=left.FieldModel?left.ValidFieldPose():left.ValidPose();
+                    Check(valid&&left.FaceCenter.sqrMagnitude<10&&left.Tip.sqrMagnitude<25,
+                        "Pose "+f.number+"/"+clip+" "+left.FitReport());
+                }
+                var drill=new Duel(f,bout.right.fighter,993+i){training=true};
+                drill.left.disarmed=true;
+                Duel.QueueCommand(drill.left,CombatBook.Get(f,0));
+                drill.Step(default,default);
+                Check(drill.left.attack?.technique==CombatBook.Disarmed(f,0)&&!drill.left.attack.ranged,"Disarm "+i);
+                Debug.Log("CAST_OK "+f.number+" hits="+hits+" winner="+bout.winner);
+                yield return null;
+                if(i%6==5)yield return Resources.UnloadUnusedAssets();
+            }
+            RenderTexture.ReleaseTemporary(target);Destroy(image);
+            Check(seen.Count==114,"Roster size");
+            Debug.Log("CAST_COMPLETE count="+seen.Count+" errors="+faults);
+            Application.Quit(faults==0?0:1);
+        }
         IEnumerator Verify(){
             high=true;
             var references=Path.GetFullPath(Path.Combine(Application.dataPath,

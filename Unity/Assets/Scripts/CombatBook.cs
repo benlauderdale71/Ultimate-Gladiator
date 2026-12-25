@@ -42,6 +42,8 @@ namespace Gladiators
             if(f==null)throw new ArgumentNullException(nameof(f));
             return f.number>0 ? f.number : (uint)f.id<legacy.Length ? legacy[f.id] : throw new ArgumentOutOfRangeException(nameof(f));
         }
+        internal static bool Comparable(Fighter a,Fighter b)=>styles[Number(a)-1].kit==styles[Number(b)-1].kit&&
+            (a.unarmed&&b.unarmed||a.distance.kind==b.distance.kind);
         public static CombatMove Get(Fighter f,int slot)=>Get(Number(f),slot);
         public static CombatMove Get(int number,int slot)=>Read(number,slot,false);
         public static CombatMove Disarmed(Fighter f,int slot)=>Read(Number(f),slot,true);
