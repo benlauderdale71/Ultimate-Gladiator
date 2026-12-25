@@ -1,13 +1,13 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
-const source=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Scripts/FighterView.cs'),'utf8');
+const source=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Scripts/SkinPalette.cs'),'utf8');
 for(const p of [
- 'static Vector3 SkinNormal(Matrix4x4 m,Vector3 n)',
- 'Vector3.Cross(b,c)','Vector3.Cross(c,a)','Vector3.Cross(a,b)',
- 'float determinant=Vector3.Dot(a,x)','if(Mathf.Abs(determinant)<1e-6f)return PoseNormal',
- 'if(determinant<0)transformed=-transformed','return PoseNormal(transformed,n)',
- 'if(weights[j]==255){m=a;rigid=true;break;}','points[i]=m.MultiplyPoint3x4(shape[i])',
- 'normals[i]=rigid?PoseNormal(m.MultiplyVector(normal[i]),normal[i]):SkinNormal(m,normal[i])'
+ 'void SkinGroups(Vector3[] shape)','float det=m.m00*ixx+m.m10*iyx+m.m20*izx',
+ 'if(Mathf.Abs(det)>=1e-6f)','float sign=det<0?-1f:1f',
+ 'if(weights[j]==255){m=a;rigid=true;break;}','if(len<=1e-10f)normals[i]=PoseNormal(Vector3.zero,n)',
+ 'ixx=m.m11*m.m22-m.m21*m.m12','iyx=m.m21*m.m02-m.m01*m.m22','izx=m.m01*m.m12-m.m11*m.m02',
+ 'xy=(m.m12*m.m20-m.m22*m.m10)*sign','yy=(m.m22*m.m00-m.m02*m.m20)*sign','zy=(m.m02*m.m10-m.m12*m.m00)*sign',
+ 'xz=(m.m10*m.m21-m.m20*m.m11)*sign','yz=(m.m20*m.m01-m.m00*m.m21)*sign','zz=(m.m00*m.m11-m.m10*m.m01)*sign'
 ])assert.ok(source.includes(p),'Missing skin normal invariant: '+p);
 const dot=(a,b)=>a.reduce((n,v,i)=>n+v*b[i],0),norm=a=>Math.sqrt(dot(a,a)),mul=(a,k)=>a.map(x=>x*k);
 const add=(a,b)=>a.map((x,i)=>x+b[i]),unit=a=>mul(a,1/norm(a));

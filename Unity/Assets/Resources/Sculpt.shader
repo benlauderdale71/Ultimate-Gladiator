@@ -9,16 +9,8 @@ Shader "Gladiators/Sculpt" {
  }
  SubShader {
     Tags { "RenderType"="Opaque" }
-    Pass {
-      Tags {"LightMode"="ForwardBase"}
-      Cull Off
-      CGPROGRAM
-      #pragma target 4.6
-      #pragma vertex controlPoint
-      #pragma hull refine
-      #pragma domain evaluateSurface
-      #pragma fragment fragment10
-      #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
+    Cull Off
+    CGINCLUDE
       #include "WarriorPass.cginc"
 
       struct Corner {
@@ -38,9 +30,17 @@ Shader "Gladiators/Sculpt" {
       }
       struct Factors { float outer[3]:SV_TessFactor; float inner:SV_InsideTessFactor; };
       float splits(Corner a,Corner b){
+        // These endpoints are pinned on both UV islands. Every displacement
+        // on that edge is multiplied by a zero mask, so it stays straight.
+        if(a.data.b==0 && b.data.b==0)return 1;
         // Evaluate the shared edge in pixels independently of triangle order.
-        float span=length(mul((float3x3)UNITY_MATRIX_MV,a.p.xyz-b.p.xyz).xy);
-        float pixels=span*_ScreenParams.y/max(.01,unity_OrthoParams.y);
+        // A perspective lens has no orthographic height. Measure the
+        // projected edge, so a distant subpixel seam isn't subdivided as
+        // heavily as the silhouette of a face in close-up.
+        float4 start=UnityObjectToClipPos(a.p);
+        float4 end=UnityObjectToClipPos(b.p);
+        float2 uv=start.xy/max(start.w,.001)-end.xy/max(end.w,.001);
+        float pixels=length(uv*(.5*_ScreenParams.xy));
         float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
         float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
         float y=(a.rest.y+b.rest.y)*.5;
@@ -80,6 +80,9 @@ Shader "Gladiators/Sculpt" {
         v.color=w.x*a.data+w.y*b.data+w.z*c.data;
         v.texcoord.xy=w.x*a.uv+w.y*b.uv+w.z*c.uv;
         v.texcoord1.xyz=w.x*a.rest+w.y*b.rest+w.z*c.rest;
+        v.texcoord2.xyz=w.x*a.bind+w.y*b.bind+w.z*c.bind;
+        v.texcoord3=w.x*a.visibility+w.y*b.visibility+w.z*c.visibility;
+        [branch] if(v.color.b==0)return vertex10(v);
         // Use the same signed curvature as the material. Interpolate a
         // displacement vector per corner so shared edges agree at all LODs.
         float3 ridgeVector=w.x*a.n*(a.data.a-.502)*a.data.b+
@@ -96,7 +99,7 @@ Shader "Gladiators/Sculpt" {
             float3 direction=w.x*a.n*a.data.b+w.y*b.n*b.data.b+w.z*c.n*c.data.b;
             v.vertex.xyz+=direction*move;
         }
-        v.texcoord3=w.x*a.visibility+w.y*b.visibility+w.z*c.visibility;
+
         // The wider relief field separates overlapping folds, embossing and
         // helmet ridges. Seam displacements are zero on both UV islands.
         float3 detail=w.x*a.n*a.data.b*a.visibility.w+
@@ -113,9 +116,46 @@ Shader "Gladiators/Sculpt" {
             float mask=smoothstep(.02,.88,v.color.b);
             v.vertex.xyz+=v.normal*(clamp(height,-.7,.7)*mask*lerp(.00185,.00048,headBand));
         }
-        v.texcoord2.xyz=w.x*a.bind+w.y*b.bind+w.z*c.bind;
+
         return vertex10(v);
       }
+      // Keep the shoe cutout in the depth pass. The identical displaced
+      // geometry then rejects hidden fabric, hair and armour before shading.
+      half4 coverage(StageVertex IN) : SV_Target {
+        if(_ShoeCut>0)clip(IN.rest.y-_ShoeCut);
+        return 0;
+      }
+    ENDCG
+    Pass {
+      Tags {"LightMode"="Always"}
+      ColorMask 0 ZWrite On ZTest LEqual
+      CGPROGRAM
+      #pragma editor_sync_compilation
+      #pragma target 4.6
+      #pragma vertex controlPoint
+      #pragma hull refine
+      #pragma domain evaluateSurface
+      #pragma fragment coverage
+      ENDCG
+    }
+    Pass {
+      Tags {"LightMode"="ForwardBase"}
+      ZWrite Off ZTest Equal
+      CGPROGRAM
+      #pragma editor_sync_compilation
+      #pragma target 4.6
+      #pragma vertex controlPoint
+      #pragma hull refine
+      #pragma domain evaluateSurface
+      #pragma fragment shadeVisible
+      #pragma multi_compile_local_fragment __ SCULPT_MENPO SCULPT_NORSE
+      #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
+      // A late depth test would run the full material under other layers.
+      // No depth/stencil writes in this pass, so the shoe clip is safe.
+      #if defined(SHADER_API_D3D11)
+      [earlydepthstencil]
+      #endif
+      float4 shadeVisible(StageVertex IN):SV_Target {return fragment10(IN);}
       ENDCG
     }
     UsePass "Legacy Shaders/VertexLit/SHADOWCASTER"

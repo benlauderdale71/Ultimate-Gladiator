@@ -4,6 +4,7 @@ Shader "Gladiators/Lamellar" {
     Tags { "RenderType"="Opaque" }
     Cull Off
     CGPROGRAM
+    #pragma editor_sync_compilation
     #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
     #pragma target 3.0
     half _Red;
@@ -62,11 +63,21 @@ Shader "Gladiators/Lamellar" {
         float socket=1-smoothstep(.094,.155+pixel,length(dotPos));
         o.Albedo*=1-.51*saturate(socket-stud);
         o.Albedo+=float3(.071,.057,.037)*roll;
+        // Silk passes over the edge in pairs. The recessed eyelets and
+        // their lacquer lips alternate with the bright face of each cord.
+        float2 throat=float2(abs(cord.x)-.117,abs(cord.y)-.301);
+        float throatR=length(throat);
+        float opening=(1-smoothstep(.035,.076+pixel,throatR))*coarse;
+        float ringLip=(1-smoothstep(.008,.021+pixel,abs(throatR-.083)))*coarse;
+        float raisedLace=lace*(1-opening)*(.69+.31*cos(19*cord.y));
+        o.Albedo*=1-.52*opening+.13*ringLip+.17*raisedLace;
+        o.Albedo+=float3(.038,.021,.009)*ringLip;
         // Lacquer and lacing are dielectric coatings; exposed brass is metallic.
         o.Metallic=lerp(.025,.84,accent);
         float coating=lerp(.47,.29,lace);
+        finish+=.08*ringLip-.13*opening;
         o.Smoothness=clamp(lerp(coating,.61,accent)+finish,.18,.78);
-        o.Occlusion=.61+.39*smoothstep(.014,.13,rim);
+        o.Occlusion=(.61+.39*smoothstep(.014,.13,rim))*(1-.52*opening);
     }
     ENDCG
  }

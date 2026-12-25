@@ -1,0 +1,144 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using UnityEngine;
+
+namespace Gladiators {
+    static class DeliveryContactTest {
+        static void Main(string[] args){
+            AssemblyLoadContext.Default.Resolving+=(context,name)=>
+                name.Name.StartsWith("UnityEngine.")?context.LoadFromAssemblyPath(Path.Combine(args[0],name.Name+".dll")):null;
+            Run();
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Run(){
+            FighterView.VerifyDelivery(false);
+            FighterView.VerifyDelivery(true);
+        }
+    }
+    internal sealed partial class FighterView {
+        // Isolate only the posed skeleton and tools. The move catalogue, side
+        // selection, capsule lengths and adjudication are production code.
+        internal static void VerifyDelivery(bool fitted){
+            FighterView Pose(){
+                var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+                typeof(FighterView).GetField("fighter").SetValue(view,new Fighter{stature=1});
+                const BindingFlags fields=BindingFlags.Instance|BindingFlags.NonPublic;
+                var profile=new FilmSurface{valid=true};
+                typeof(FighterView).GetField("surface",fields).SetValue(view,profile);
+                typeof(FilmSurface).GetField("size",fields).SetValue(profile,1f);
+                profile.PrepareLinks();
+                if(fitted)view.fieldBody=(FieldBody)RuntimeHelpers.GetUninitializedObject(typeof(FieldBody));
+                return view;
+            }
+            var src=Pose();var dst=Pose();var a=src.surface;
+            var opponent=new Combatant(dst.fighter,-1);
+            var far=Vector3.left;var near=Vector3.left*.1f;
+            void Position(Vector3 at){
+                Array.Fill(a.joint,at);Array.Fill(a.palms,at);Array.Fill(a.toes,at);
+                a.shield=a.weapon=true;a.boss=a.hilt=a.mid=a.tip=at;
+            }
+            int hands=0,feet=0,weapons=0,boards=0;
+            for(int n=1;n<=114;n++){
+                src.fighter.number=n;
+                for(int pass=0;pass<2;pass++)for(int k=0;k<CombatBook.Count;k++){
+                    var m=pass==0?CombatBook.Get(n,k):CombatBook.Disarmed(n,k);
+                    if(m.ranged||m.impact==ImpactKind.Disarm)continue;
+                    string label=$"{n}/{k} {m.name} disarmed={pass} fitted={fitted}";
+                    // Neither endpoint touches. Film must see a first contact
+                    // before the centreline, Arcade must discard stale history.
+                    src.filmOpponent=opponent;
+                    Position(far);a.BeginSweep();Position(-far);
+                    var first=src.MeleeTouch(m,dst,false);
+                    if(!(first.gap<=0&&first.gap>-.001f&&first.time>.33f&&first.time<.43f))
+                        throw new Exception($"Bad swept contact for {label} t={first.time} gap={first.gap}");
+                    src.filmOpponent=null;
+                    void Check(bool expect){
+                        var touch=src.MeleeTouch(m,dst,false);
+                        if(expect?touch.gap>0:!(touch.gap>.048f))
+                            throw new Exception($"Wrong contact for {label}, expected hit={expect}, gap={touch.gap}");
+                    }
+                    Check(false);Position(far);Check(false);
+                    if(m.weapon){
+                        bool board=m.stroke=="board"||m.stroke=="rim";
+                        if(board){a.tip=near;boards++;}else{a.boss=near;weapons++;}
+                        Check(false);
+                        a.boss=a.tip=near;Check(true);
+                        a.shield=a.weapon=false;Check(false);
+                    }else if(m.lower){
+                        int side=m.leg-1;
+                        int ankle=(fitted?side==0:side==1)?11:17;
+                        int support=28-ankle;
+                        a.joint[support]=a.joint[support-1]=a.toes[1-side]=near;
+                        Check(false);
+                        if(m.legPath==LegPath.Knee)a.joint[ankle-1]=near;
+                        else a.joint[ankle]=a.toes[side]=near;
+                        Check(true);feet++;
+                    }else{
+                        int side=src.LeadingHand(m)?1:0;
+                        int wrist=(fitted?side==0:side==1)?8:14;
+                        a.joint[11]=a.joint[17]=a.toes[0]=a.toes[1]=near;
+                        Check(false);
+                        if(m.stroke=="elbow")a.joint[wrist-1]=near;
+                        else a.joint[wrist]=a.palms[side]=near;
+                        Check(true);hands++;
+                    }
+                }
+            }
+            if(Math.Min(Math.Min(hands,feet),Math.Min(weapons,boards))==0)throw new Exception("Missing attack family");
+            Console.WriteLine($"Fitted={fitted} {hands} hand and upper limb, {feet} leg, {weapons} weapon, {boards} shield cases passed.");
+            if(fitted)VerifyMissRecovery(Pose);
+        }
+        // Force a cold opening whose poses never connect, then allow actual
+        // intersections again. Keep the real range, AI, guard and hit windows.
+        // These are controlled geometry cases, not simulated match statistics.
+        static void VerifyMissRecovery(Func<FighterView> pose){
+            var options=new System.Text.Json.JsonSerializerOptions{IncludeFields=true};
+            T Read<T>(string name)=>System.Text.Json.JsonSerializer.Deserialize<T>(
+                File.ReadAllText("Unity/Assets/Resources/"+name+".json"),options);
+            var baseCast=Read<Roster>("Roster").fighters;
+            foreach(var row in Read<Bloodlines>("Bloodlines").entries)
+                if(string.IsNullOrEmpty(row.label))baseCast[row.rig].number=row.number;
+            FighterView Make(Fighter fighter,Combatant other,Vector3 at){
+                var view=pose();
+                typeof(FighterView).GetField("fighter").SetValue(view,fighter);
+                view.filmOpponent=other;
+                var s=view.surface;
+                Array.Fill(s.joint,at);Array.Fill(s.palms,at);Array.Fill(s.toes,at);
+                s.weapon=true;s.hilt=s.mid=s.tip=at;
+                s.PrepareLinks();
+                return view;
+            }
+            int attempts=0,slowest=0;
+            for(int k=0;k<baseCast.Length;k++){
+                var first=baseCast[k];var second=baseCast[(k+7)%baseCast.Length];
+                var duel=new Duel(first,second,1300+k){simulation=true,deferContact=true};
+                duel.left.rangeCooldown=duel.right.rangeCooldown=2000;
+                var a=Make(first,duel.right,Vector3.left);
+                var b=Make(second,duel.left,Vector3.right);
+                int contacts=0,landed=0,missed=0;
+                duel.OnContact+=h=>{contacts++;if(!h.blocked)landed++;};
+                for(int t=0;t<360;t++){
+                    duel.Watch();
+                    if(duel.PendingFilmHit){missed++;duel.SettleFilmHits(a,b);}
+                }
+                if(missed==0||contacts!=0||duel.finished)
+                    throw new Exception($"Invalid miss-only opening {k}, active={missed} contacts={contacts}");
+                attempts+=missed;
+                a=Make(first,duel.right,Vector3.left*.039f);
+                b=Make(second,duel.left,Vector3.right*.039f);
+                int recovery=0;
+                while(landed==0&&recovery<600&&!duel.finished){
+                    duel.Watch();
+                    if(duel.PendingFilmHit)duel.SettleFilmHits(a,b);
+                    recovery++;
+                }
+                if(landed==0)throw new Exception($"No recovery after misses {first.title}/{second.title}");
+                slowest=Math.Max(slowest,recovery);
+            }
+            Console.WriteLine($"{baseCast.Length} miss-recovery pairs passed, {attempts} empty contact ticks, slowest reacquisition {slowest} ticks.");
+        }
+    }
+}

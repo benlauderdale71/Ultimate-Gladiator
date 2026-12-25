@@ -125,7 +125,7 @@ namespace Gladiators
             ContactSound(hit,gore,point.x);
             if(!film)Tone(hit.blocked?370:hit.finisher?80:150+hit.beat*24,hit.finisher?.30f:.13f);
             if(!film)point.z=-.54f;
-            bool bleed=!hit.blocked&&gore!=0&&hit.damage>0;
+            bool bleed=hit.wound&&!hit.blocked&&gore!=0&&hit.damage>0;
             string hitSurface=hit.target.fighter.stats.material.ToLowerInvariant();
             bool hard=hit.parried||hit.absorbed>0||hitSurface.Contains("steel")||hitSurface.Contains("bronze");
             var kit=MovementStyle.Load(hit.source.fighter.Rig);
@@ -159,6 +159,21 @@ namespace Gladiators
                     a=q*a;b=q*b;
                 }
             }
+            Quad(p,a,b,c,softness);
+        }
+        // Keep the axis in the plane of the real trajectory. Turning the
+        // camera can foreshorten the streak but must never rotate it twice.
+        void Stroke(Vector3 p,Vector3 axis,float radius,Color c,float softness=0){
+            if(!film){Dot(p,axis,radius,c,softness);return;}
+            var view=listener.transform;
+            var across=Vector3.Cross(view.forward,axis);
+            if(across.sqrMagnitude<.0000001f){
+                Dot(p,Vector2.right*radius,radius,c,softness);
+                return;
+            }
+            Quad(p,axis,across.normalized*radius,c,softness);
+        }
+        void Quad(Vector3 p,Vector3 a,Vector3 b,Color c,float softness){
             int k=positions.Count;
             positions.Add(p-a-b);positions.Add(p-a+b);positions.Add(p+a+b);positions.Add(p+a-b);
             uv.Add(new Vector3(-1,-1,softness));uv.Add(new Vector3(-1,1,softness));
@@ -166,37 +181,50 @@ namespace Gladiators
             for(int i=0;i<4;i++)colors.Add(c);
             indices.Add(k);indices.Add(k+1);indices.Add(k+2);indices.Add(k);indices.Add(k+2);indices.Add(k+3);
         }
-        void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Dot((a+b)*.5f,(b-a)*.5f,r,c,softness);
+        void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Stroke((a+b)*.5f,(b-a)*.5f,r,c,softness);
         static float Frac(float n)=>n-Mathf.Floor(n);
         void Weather(float time,bool low){
             int count=venue==11?530:venue==7||venue==8?300:venue==6||venue==17?123:64;
             if(low)count=(count+1)/2;
+            // Far particles first. Soften the near layer when it crosses a face.
+            for(int layer=0;layer<2;layer++)
             for(int j=1;j<=count;j++){
+                if((j%6==0)!=(layer==1))continue;
                 float pace=.68f+.75f*Frac(.7491f*j);
                 float depth=j%6==0?-.56f:1.78f;
                 float seed=Frac(j*.618034f);
                 float gust=Mathf.Sin(time*.79f+seed*12);
                 float speed=venue==11?-.987f:venue==7?-.126f:venue==6?-.086f:venue==16?-.47f:.044f;
                 float wind=venue==8?.25f:venue==7?.087f:venue==11?.078f:.023f;
-                float x=9*(Frac(seed+time*wind*pace)-.5f)+.093f*gust;
-                float y=4*Frac(j*.353f+time*speed*pace)-.49f;
+                float tx=Frac(seed+time*wind*pace),ty=Frac(j*.353f+time*speed*pace);
+                float x=9*(tx-.5f)+.093f*gust;
+                float y=4*ty-.49f;
+                // Bright motes in the shrine follow closed paths. Neither
+                // these nor waterfall spray uses the horizontally wrapped x.
+                float fade=venue==17?1:WeatherEdge(ty,.065f)*(venue==16?1:WeatherEdge(tx,.045f));
+                if(layer==1)fade*=.61f;
                 var p=new Vector3(x,y,film?7.8f*(Frac(j*.714187f)-.34f):depth);
-                if(venue==11)Dot(p,new Vector2(-.015f,.078f)*pace,.0012f,new Color(.60f,.8f,1,.36f),.66f);
+                if(venue==11)Dot(p,new Vector2(-.015f,.078f)*pace,.0012f,new Color(.60f,.8f,1,.36f*fade),.66f);
                 else if(venue==6){
                     p.y+=.06f*gust;
-                    Dot(p,new Vector2(.014f*Mathf.Cos(time*3+seed),.009f*gust)*pace,.006f*pace,new Color(1,.44f,.57f,.82f),.41f);
-                }else if(venue==7)Dot(p,new Vector2(.005f,-.007f)*pace,.004f*pace,new Color(.85f,.90f,1,.77f),.68f);
+                    float spin=time*pace*2.33f+seed*14;
+                    float face=.5f+.5f*Mathf.Cos(spin);
+                    p.x+=.069f*Mathf.Sin(spin*.84f);
+                    Dot(p,new Vector2(.014f*Mathf.Cos(spin),.009f*gust)*pace,(.002f+.005f*face)*pace,
+                        new Color(1,.44f+.23f*face,.57f+.18f*face,.82f*fade),.41f);
+                }else if(venue==7)Dot(p,new Vector2(.005f,-.007f)*pace,.004f*pace,new Color(.85f,.90f,1,.77f*fade),.68f);
                 else if(venue==8){
                     p.y=.05f+Mathf.Abs(y)*.58f;
-                    Dot(p,new Vector2(.048f,.003f*gust)*pace,.003f,new Color(1,.57f,.18f,.22f),.84f);
+                    Dot(p,new Vector2(.048f,.003f*gust)*pace,.003f,new Color(1,.57f,.18f,.22f*fade),.84f);
                 }else if(venue==17){
                     float a=j*4+time*pace*.19f;
                     p.x=2.7f*Mathf.Cos(a)*pace;p.y=1.38f+Mathf.Sin(a)*pace;
-                    Dot(p,new Vector2(-Mathf.Sin(a),.5f*Mathf.Cos(a))*.022f,.0029f,new Color(1.4f,.72f,.25f,.57f),.63f);
+                    Dot(p,new Vector2(-Mathf.Sin(a),.5f*Mathf.Cos(a))*.022f,.0029f,new Color(1.4f,.72f,.25f,.57f*fade),.63f);
                 }else{
                     if(venue==16)p.x=1.9f+seed*.68f;
                     bool cool=venue==5||venue==12||venue==14||venue==16;
                     var c=cool?new Color(.64f,.86f,1,.27f):new Color(1,.69f,.31f,.4f);
+                    c.a*=fade;
                     Dot(p,new Vector2(.005f,.002f)*pace,.0029f*pace,c,.7f);
                 }
             }
@@ -361,35 +389,61 @@ namespace Gladiators
                 }
             }
             foreach(var z in p.projectiles){
+                if(film&&z.filmTravel==0)continue;
                 float shotX=project(z.x+z.direction*z.speed*subframe/110f);
                 float shotY=(z.y*110f+33+Mathf.Sin(z.angle)*subframe*z.speed)/197f;
                 Projectile(z,tint,shotX,shotY,subframe);
                 if(z.age<4&&z.kind=="bullet"){
-                    var origin=film?model.Tip:new Vector3(model.Tip.x,model.Tip.y,-.65f);
-                    Dot(origin,Vector2.right*.34f,.23f,new Color(1.9f,1.1f,.35f,.88f),1);
-                    Dot(origin,Vector2.right*.09f,.29f,Color.white,1);
+                    if(film){
+                        // The live grip may already be stowed or recoiling. Draw
+                        // the short flare at the world release used for this shot.
+                        var origin=new Vector3(z.launchX,z.launchY,z.launchZ);
+                        var direction=new Vector3(z.filmDX,z.filmDY,z.filmDZ).normalized;
+                        float age=z.age+subframe;
+                        float pulse=Mathf.Clamp01(1-age*.28f);
+                        var flare=direction*(.058f+.073f*pulse);
+                        Dot(origin+flare*.55f,Vector2.right*.153f,.132f,new Color(1.9f,.81f,.22f,.57f*pulse),1);
+                        Stroke(origin+flare,flare,.038f*pulse,new Color(2,1.64f,.88f,pulse),1);
+                    }else{
+                        var origin=new Vector3(model.Tip.x,model.Tip.y,-.65f);
+                        Dot(origin,Vector2.right*.34f,.23f,new Color(1.9f,1.1f,.35f,.88f),1);
+                        Dot(origin,Vector2.right*.09f,.29f,Color.white,1);
+                    }
                 }
             }
         }
         void Projectile(Projectile shot,Color tint,float x,float y,float subframe){
             string k=shot.kind;var p=new Vector3(x,y,-.53f);
-            if(film)p=Quaternion.Euler(0,filmAxis,0)*new Vector3(x,y,0);
             float angle=shot.angle+(k=="axe"?(shot.age+subframe)*.51f*shot.direction:0);
             var u=new Vector3(Mathf.Cos(angle),Mathf.Sin(angle),0);
             var v=new Vector3(-u.y,u.x,0);
+            if(film){
+                // Draw the verified point in world space. Re-projecting its
+                // logical X against a moving camera used to bend the flight.
+                p=new Vector3(shot.filmX,shot.filmY,shot.filmZ);
+                u=new Vector3(shot.filmDX,shot.filmDY,shot.filmDZ);
+                float span=Mathf.Max(1,shot.aimDistance-72);
+                u.y+=shot.arc*(1-2*(shot.filmTravel-72)/span)/(197f*span);
+                u.Normalize();
+                var side=Vector3.Cross(u,Vector3.up).normalized;
+                if(k=="axe")u=Quaternion.AngleAxis((shot.age+subframe)*29.22f,side)*u;
+                v=Vector3.Cross(side,u);
+                // The collision point is the leading edge, not the midpoint.
+                if(k!="stone"&&k!="bullet")p-=u*(k=="spear"?.72f:k=="arrow"?.41f:k=="axe"?.18f:k=="knife"?.264f:.20f);
+            }
             var steel=new Color(.87f,.89f,.94f);var wood=new Color(.53f,.32f,.16f);
             tint.a=.6f;
             if(!film)Dot(p-Vector3.right*.17f*shot.direction,Vector2.right*.34f,.045f,tint,1);
             if(k=="stone"){Dot(p,Vector2.right*.054f,.046f,Color.gray);return;}
-            if(k=="bullet"){Dot(p,u*.087f,.013f,new Color(1.8f,1.2f,.6f));return;}
+            if(k=="bullet"){Stroke(film?p-u*.087f:p,u*.087f,.013f,new Color(1.8f,1.2f,.6f));return;}
             float len=k=="spear"?.67f:k=="arrow"?.36f:k=="axe"?.25f:.146f;
-            Dot(p,u*len,k=="axe"?.023f:.014f,wood);
+            Stroke(p,u*len,k=="axe"?.023f:.014f,wood);
             if(k=="axe"){
-                Dot(p+u*.18f,v*.136f,.057f,steel);
-                Dot(p+u*.18f+v*.113f,u*.094f,.054f,steel);
+                Stroke(p+u*.18f,v*.136f,.057f,steel);
+                Stroke(p+u*.18f+v*.113f,u*.094f,.054f,steel);
             }else{
                 float blade=k=="knife"?.142f:.061f;
-                for(int i=0;i<5;i++)Dot(p+u*(len+blade*(i*.36f-1)),u*blade*.39f,.039f-i*.007f,steel);
+                for(int i=0;i<5;i++)Stroke(p+u*(len+blade*(i*.36f-1)),u*blade*.39f,.039f-i*.007f,steel);
                 if(k=="arrow"||k=="dart")for(int i=-1;i<=1;i+=2)Line(p-u*(len-.08f),p-u*len+v*i*.034f,.014f,tint);
             }
         }

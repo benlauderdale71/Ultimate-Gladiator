@@ -201,11 +201,14 @@ namespace Gladiators {
             }
             neckCenter/=96;
             collarSeam[96]=collarSeam[0];
-            var pinOut=Vector3.ProjectOnPlane(collarSeam[83]-neckCenter,vertical).normalized;
-            var pinSide=Vector3.ProjectOnPlane(collarSeam[85]-collarSeam[81],vertical).normalized;
+            // The selector's brooch sits on the inner fold, just to the
+            // wearer's right of the sternum. Keep gathers and pin coincident.
+            const int pin=91;
+            var pinOut=Vector3.ProjectOnPlane(collarSeam[pin]-neckCenter,vertical).normalized;
+            var pinSide=Vector3.ProjectOnPlane(collarSeam[pin+2]-collarSeam[pin-2],vertical).normalized;
             var outAxis=Vector3.Cross(pinSide,vertical).normalized;
             if(Vector3.Dot(outAxis,pinOut)<0)outAxis=-outAxis;
-            var pinAt=collarSeam[83]+pinOut*.039f+vertical*.002f;
+            var pinAt=collarSeam[pin]+pinOut*.034f-vertical*.006f;
             var yoke=mantleYoke;
             for(int i=0;i<yoke.position.Length;i++){
                 var p=yoke.rest[i];float t=p.z;
@@ -222,23 +225,24 @@ namespace Gladiators {
                     // into broader folds across the back. Let the cloth fall
                     // further over the outside of each shoulder.
                     float lateral=Mathf.Sin(a);
-                    float clasp=Bell((Mathf.DeltaAngle(311.25f,360f*j/96f))/21f);
+                    float separation=Mathf.DeltaAngle(360f*pin/96,360f*j/96);
+                    float clasp=Bell(separation/19f);
                     float frontFall=Bell(Mathf.DeltaAngle(0,360f*j/96f)/49f);
                     float rise=Mathf.Sin(Mathf.PI*t);
                     float reach=Mathf.Pow(lateral,6);
                     float draw=1f-.42f*clasp;
-                    float phase=2*Mathf.PI*(2.64f*t+.12f*Mathf.Sin(3*a+t)+.062f*Mathf.Sin(6*a-2*t)+.24f*clasp);
-                    float ripple=Mathf.Sin(phase)+.42f*Mathf.Sin(2*phase+.74f);
-                    var start=pivot+radial*.059f+vertical*(.019f+.006f*Mathf.Sin(2*a));
+                    float phase=2*Mathf.PI*(3.25f*t+.17f*Mathf.Sin(3*a+t)+.096f*Mathf.Sin(6*a-2*t)+.33f*clasp);
+                    float ripple=Mathf.Sin(phase)+.37f*Mathf.Sin(2*phase+.74f)+.13f*Mathf.Sin(4*phase-.63f);
+                    var start=pivot+radial*.054f+vertical*(.024f+.008f*Mathf.Sin(2*a));
                     var end=edge-vertical*(.009f+.032f*frontFall+.022f*reach)+radial*(.015f+.044f*reach+.009f*clasp+.017f*frontFall);
                     float k=t*(1.68f-.68f*t);
                     float lip=Bell((t-.947f)/.035f);
                     yoke.position[i]=Vector3.Lerp(start,end,k)
-                         +vertical*(rise*(.038f+.0102f*draw*ripple-.026f*frontFall+.011f*reach)+.006f*lip)
-                         +radial*(rise*(.019f+.010f*draw*ripple+.021f*reach+.015f*frontFall)+.006f*lip);
+                         +vertical*(rise*(.043f+.0124f*draw*ripple-.032f*frontFall+.011f*reach)+.006f*lip)
+                         +radial*(rise*(.019f+.012f*draw*ripple+.021f*reach+.015f*frontFall)+.006f*lip);
                     // Compress all layers under the brooch face. The cloth
                     // can slide past its rim as the shoulder tilts.
-                    if(j>=74&&j<=92){
+                    if(Mathf.Abs(separation)<37){
                         var offset=yoke.position[i]-pinAt;
                         float x=Vector3.Dot(offset,pinSide),y=Vector3.Dot(offset,vertical);
                         float caught=Ramp(.054f,.035f,Mathf.Sqrt(x*x+y*y));

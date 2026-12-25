@@ -13,6 +13,7 @@ Shader "Gladiators/Fighter" {
       Tags {"LightMode"="ForwardBase"}
       Cull Off
       CGPROGRAM
+      #pragma editor_sync_compilation
       #pragma vertex vertex10
       #pragma fragment fragment10
       #pragma target 4.0

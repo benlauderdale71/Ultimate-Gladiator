@@ -3,6 +3,7 @@ Shader "Gladiators/Guardian" {
  SubShader {
   Cull Off
   CGPROGRAM
+  #pragma editor_sync_compilation
   #pragma surface surf Standard fullforwardshadows addshadow
   #pragma target 4.0
   sampler2D _MainTex,_Bump,_Rough;

@@ -2,6 +2,7 @@ Shader "Gladiators/Sparks" {
  SubShader { Tags { "Queue"="Transparent+15" "RenderType"="Transparent" }
  Pass { Blend SrcAlpha OneMinusSrcAlpha ZWrite Off Cull Off
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma target 3.0
  #pragma vertex vert
  #pragma fragment frag

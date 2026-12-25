@@ -198,6 +198,15 @@ namespace Gladiators
                     }
                     continue;
                 }
+                if(a.technique?.lower==true){
+                    // Lift the guard over the supporting side without
+                    // inheriting an inside punch from the secondary button.
+                    float brace=a.technique.leg==1?1:-1;
+                    m.Add(w,0,-.8f,brace*.74f,.5f,-2*brace,1,3);
+                    m.Add(e,0,0,brace*.6f,0,0,0,4);
+                    m.Add(f,0,-.5f,0,0,brace*1.5f,0,2);
+                    continue;
+                }
                 int pose=a.special!=null?a.special.poses[i]:a.finisher!=null?a.finisher.pose:a.move.pose;
                 bool weaponBeat=a.finisher!=null||(a.special!=null?pose==6||pose==10:a.key=='d');
                 if(filmOpponent!=null&&fighter.unarmed)weaponBeat=false;

@@ -23,3 +23,12 @@ Adaptations of HSR0040-Body-074, HSR0042-Body-045, HSR0081-Body-074 and
 HSR0102-Body-073. Body sections were reoriented, sized and registered
 to game meshes. Facial depth, surface relief and local color variation
 were filtered and combined with the game's art. No endorsement is implied.
+
+Source: CDC/NIOSH, NIOSH Anthropometric Data and ISO Digital Headforms
+RD-1013-2020-0, 2020. https://doi.org/10.26616/NIOSHRD-1013-2020-0
+https://stacks.cdc.gov/view/cdc/223510
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+Five averaged, symmetric headforms were converted to facial depth references
+for the game's fictional characters. These adaptations are by the game team.
+Use of these data and links does not imply endorsement or recommendation
+by CDC, ATSDR, HHS or the United States Government.

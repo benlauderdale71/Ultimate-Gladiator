@@ -8,10 +8,12 @@ Shader "Gladiators/Woven mantle" {
   Tags { "RenderType"="Opaque" }
   Cull Off
   CGPROGRAM
+  #pragma editor_sync_compilation
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
   #pragma target 4.0
   UNITY_DECLARE_TEX2DARRAY(_Loom);
   #pragma surface surf Standard fullforwardshadows addshadow vertex:vert
+  #include "Artisan.cginc"
   float _Role;
   struct Input { float2 st; float facing:VFACE; };
   void vert(inout appdata_full v,out Input o){
@@ -108,6 +110,18 @@ Shader "Gladiators/Woven mantle" {
       float3 fabricColor=lerp(tex2D(_StudioTwill,q*2.9).rgb,tex2D(_StudioLinen,q*3.6).rgb,trim);
       o.Albedo*=.77+.45*fabricColor;
       o.Normal=normalize(o.Normal+float3(.36*fibreN,0));
+      // Unfold the hem and side bands separately. A loom border can turn
+      // a corner without mirroring in screen space as the cape billows.
+      float3 sideLace=ArtisanBraid(q.y,sideEdge-.071,.037,max(pixel.y,width));
+      float3 footLace=ArtisanBraid(q.x,(1-st.y)-.071,.037,max(pixel.x,width));
+      float3 knot=lerp(sideLace,footLace,hemMix);
+      float brocade=_Role==9||_Role==12?1:_Role==13?.12:.55;
+      float ingrained=brocade*smoothstep(.084,.175,st.y)*saturate(.85+.37*wool.a);
+      float3 tinted=lerp(dye*1.34,yarn,.73)*(.92+.12*knot.y+.18*nap);
+      o.Albedo=lerp(o.Albedo*(1-.24*knot.z*ingrained),tinted,knot.x*ingrained);
+      float2 direction=lerp(float2(sign(.5-st.x),0),float2(0,-1),hemMix);
+      o.Normal=normalize(o.Normal+float3(direction*(.18*knot.y*ingrained),0));
+      o.Smoothness=saturate(o.Smoothness+.128*ingrained*knot.x);
       o.Alpha=1;
   }
   ENDCG

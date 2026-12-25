@@ -1,14 +1,69 @@
 # Gladiators: Bloodlines of War for Unity
 
+## Windows beta
+
+Use **Gladiators > Build quality preview** and launch `Builds/QualityPreview/Gladiators.exe`. Report the build stamp and preset on the selector. Run `work/unity/tests/VerifyPlayer.ps1` from the repository for cast and reference passes. Use MeasurePlayer.ps1 with -Variant QualityPreview -Api D3D12 -Samples 360 to compare the twelve benchmark scenes.
+
+| Entry | Rules |
+|---|---|
+| Enter | Arcade, first to two |
+| T | Practice. B toggles guard. Minus slows time. |
+| V | Armory and motion preview |
+| W | 64 Arcade matches and a replay |
+| F5 | One free-floor duel |
+| K | Free-floor series, first to two |
+
+B changes the opening range for F5 and K. N cycles opponents with a matching weapon family and distance attack type, where available. It keeps the normal damage and armor rules. Use Q for unrestricted opponent cycling. Tab changes the active side for arrows, groups and numbers. Use Shift+F5 for the fifth group. Choosing the other side's fighter exchanges roles. Slash opens search, arrows cycle results and Escape cancels. Mouse buttons always choose player and opponent respectively.
+
+Equals enlarges small text where space permits. Backquote toggles the compact footer and pins the selected move in practice. Backslash changes the six live combat keys from A S D F E Q to J K L semicolon U I. Roster shortcuts keep their standard keys. With alternate keys use Minus for slow practice and pause before using J or I. Use the selected attack layout for Shift codes too. Each key must follow within 27 simulation ticks.
+
 Open the `Unity` folder in Hub with **6000.5.7f1**, open **Assets/Scenes/Gladiators.unity**, then press **Play**. The scene creates the fighters, cameras, lights, venue and interface at runtime. Give the Game tab focus. Double-click the tab for a larger view.
 
 For the full-resolution Windows textures, clone the complete repository and keep `work/heroes9` alongside `Unity`. The scene can still use the optimized textures when those source files are unavailable. No web server, browser, npm dependencies or account sign-in is required to run the built game.
 
+## Combat controls
+
+Each fighter has four basic attacks and 52 combinations. Press **L** at the roster or **F1** in a fight for the selected fighter’s moves. Use **Page Up / Page Down** to switch pages. Use the arrow keys or click to highlight a row. Press **Enter** from the roster guide to preview the action in the Armory. In practice, Enter queues it against the dummy. Esc closes the guide.
+
+| Control | Action |
+| --- | --- |
+| A / S | Quick and committed upper-body attacks, including weapon and shield actions |
+| D / F | Two lower-body actions, such as a check, kick, trip or knee |
+| Hold Shift and tap three letters from A, S, D, F | Use the SHIFT column in the move list to perform one of 56 techniques. The same codes work facing either way. |
+| Down / Up / Space | Guard, dash or jump |
+| E | Distance attack or unarmed entry |
+| Q | Special when the meter is full |
+| T on the roster | Practice. B toggles dummy guard and L changes speed. |
+
+For a direct technique, hold either Shift key and press each letter separately. Allow at most 27 ticks (0.45 seconds at normal speed) between presses. For example, Shift with A, S, D selects the Viking’s planted knee, the Samurai’s step kick or the Sumo wrestler’s inside foot stop. The first two letters do not launch an attack. Distance, disarm and recovery restrictions still apply. Release Shift to use the original commands or the three-hit routes shown in the move list.
+
+**In** means toward the opponent. **Out** means away. For example, from the left, tap Down then Right then S. From the right, use Down then Left then S. Allow at most 15 simulation ticks between direction changes and 14 from the last direction to the attack. Tap twice by releasing between taps. Two attack keys within 18 ticks produce a follow-up. The first action starts immediately. At normal speed, 60 ticks equal one second. A move can miss, be interrupted or encounter a guard. Listed power is a starting value before contact and armor adjustments.
+
+The moves combine a fighter’s equipment, footwork and stance with shared captured tracks, timed limb targets and procedural corrections. The historical names, timings and outcomes are game interpretations. For a separate Windows build choose **Gladiators > Build combat preview**. This writes **Builds/CombatPreview/Gladiators.exe**.
+
+For the quality preview, use **Gladiators > Build quality preview**. The Windows player is **Builds/QualityPreview/Gladiators.exe**. To generate the offline guide from the same move data, run `work/unity/tests/CheckLive.ps1 --guide` followed by `node work/unity/MoveGuide.cjs` from the repository root. Supply a new output filename as the final argument for repeat builds.
+
 ## Simulation
 
-Select both fighters and click Simulation or press F5 on the roster. Enter starts Arcade. Simulation uses one untimed life per fighter. P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+Select both fighters, then choose a mode.
 
-F5 starts a perspective sequence with a 3840 × 2160 internal target. The display scales that frame to the available viewport. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
+| Key | Mode | Result |
+| --- | --- | --- |
+| Enter | Arcade | Play the selected fighter. The first fighter to win two rounds takes the match. |
+| W | Match trials | Run 32 paired seeds in both orientations under Arcade rules. Watch the upper median by duration in the selected orientation. The selection ignores who won. |
+| F5 | Simulate | Watch one untimed cinematic duel with full equipment. |
+| K | Series | Watch the first fighter to earn two round wins. A stoppage ends each earlier round. Both fighters return with fresh equipment, health and guard. Draws award no points. Only the deciding round keeps the lethal result. |
+| B | Film range | Before F5 or K, cycle Open, Mid and Close. The starting separations are 510, 264 and 146 game units. Weapons, damage and reach stay the same. |
+
+When testing melee against a distance fighter, start with **Close** and compare against **Open**. Each new film uses a fresh seed. Trials and films use different rules and neither gives a historical win probability.
+
+P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+
+F5 starts a perspective sequence. With Auto selected, Simulation renders at the window resolution with UHD materials, a 4096 shadow map and 4× MSAA. F12 switches between that setting and an internal 3840 × 2160 image. Select 4K UHD before starting the fight to use that target from the opening shot. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
+
+F5 and K use independent positions on a circular floor. Circling changes measured range, turning and the space left for a retreat. The visible poses and equipment determine whether a possible hit connects. The fighter's training, reach, agility, preferred guard, and the other fighter's movement influence which technique is attempted. A fighter can continue a successful attack while an opening lasts. Each follow-up is chosen at the next opportunity, with no preset arcade chain or damage bonus. W retains the Arcade rules for comparison.
+
+Simulation selects from the same command set as Arcade. Guard, parry, shield, check, retreat, slip and clinch responses depend on the fighter and opening. A lost weapon stays on the floor, the disarmed fighter switches to empty-hand attacks, and a shield stays in use. A decisive hold requires prior control at close range. Penetrating hits can end a bout in one exchange or reduce mobility, attack strength and stamina. **H** controls visible injury detail. The persistent injuries, blood loss and single-hit lethality are limited to Simulation. They are gameplay estimates.
 
 ### Art used in the player
 
@@ -16,13 +71,14 @@ The selector contains 114 portraits. Runtime assets under Assets/Resources/Studi
 
 ### Cinematic choreography and sources
 
-The F5 simulation uses weapon reach, counter opportunities, stance, fatigue and injury to choose attacks, enter or break range and make feints. The camera changes its coverage in response to the exchange. The simulation is still based on paired distance and a pivot angle. It does not simulate full wrestling holds or free movement around an arena.
+The F5 simulation uses weapon reach, counter opportunities, stance, fatigue and injury to choose attacks, enter or break range and make feints. The camera changes its coverage in response to the exchange. Each fighter has a position and facing on a bounded circular floor. Cinematic grappling uses paired tracks and procedural adjustments. The simulation does not model every wrestling hold.
 
 Each fighter has a stance and timing profile plus three melee tracks and a defensive track. The 456 excerpts come from 56 recordings. Excerpts can overlap and the 20 underlying skeletons are shared. The movement is adapted to the existing grip and foot constraints. These are interpretations, not documentary performances by specialists in all 114 fighting traditions.
 
+- [Paired responses](../work/unity/PairedResponses.csv) identifies the two additional CMU recordings of subjects 22 and 23. Take 12 provides the weight shift of a stumble and catch. Take 17 provides resistance and separation during an arm contest. Four short windows drive the root, torso and elbow on both sides of a confirmed close contact. The existing rigs govern hand placement, weapons and throws. These are adapted interactions, not complete duel performances. Place 22_12.bvh, 23_12.bvh, 22_17.bvh and 23_17.bvh from the same CMU conversion in one directory. Use **node work/unity/BakePairedResponses.cjs path/to/directory --check** to verify the sample keys and source hashes. Omit --check to regenerate.
 - [Motion index](../work/unity/CinemaTakes.csv) identifies each assignment, center frame at 120 Hz and active hand (R/L) or foot (F/G). Source material comes from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/) via [Bruce Hahne's BVH conversion](https://github.com/una-dinosauria/cmu-mocap). From the repo root, use **node work/unity/BakeCinemaTakes.cjs path/to/data --check** to verify the derived channels. Omit --check to regenerate. The source recordings are not included.
 - The six [Poly Haven](https://polyhaven.com/license) CC0 surfaces are [park sand](https://polyhaven.com/a/park_sand), [forest ground](https://polyhaven.com/a/forest_ground_04), [snow](https://polyhaven.com/a/snow_02), [cobblestone](https://polyhaven.com/a/grassy_cobblestone), [stone](https://polyhaven.com/a/stone_floor) and [planks](https://polyhaven.com/a/weathered_planks). Run **node work/unity/BakeDuelGround.cjs folder** with the 2K JPG diff, nor_gl and arm files together. The player loads a pair of packed maps for the current venue.
-- Run **work/unity/tests/CheckExpansion.ps1** to exercise each distinct fighter pairing, including seeded replay and combat variety checks.
+- Run **work/unity/tests/CheckLive.ps1** to exercise each distinct fighter pairing in the live decision model, including seeded replays. This headless check does not render the meshes. The dressed contact solver can change outcomes.
 
 The baked resources are committed. To regenerate them, restore the ArtSource files with ArtSource/restore.py and run node work/unity/BakeStudio.cjs from the repository root with sharp and three installed. Use Gladiators > Build expanded roster for the Windows player.
 
@@ -51,7 +107,10 @@ Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offli
 | V | Open the Armory and preview individual attacks |
 | J or comma | Next or previous arena. You can also click the arrows on the arena name. |
 | T | Practice |
-| W | Run 64 computer matches and watch a representative match |
+| W | Run 64 Arcade matches and watch a median-duration replay |
+| B | Cycle the initial cinematic range |
+| F5 | Simulate one duel |
+| K | Simulate a first-to-two series |
 | Enter | Fight the selected opponent |
 
 In a profile use the bracket keys to switch fighters and the arrow keys to read chapters. O opens the main reference on supported history pages. B opens a second reference when available. In the Armory W toggles weapons. In combat P pauses.
@@ -66,7 +125,8 @@ Run the following from the repository root. The PowerShell tests use the .NET SD
 
 - After replacing a baked expansion mesh, run **node work/unity/BakeFieldLight.cjs** to regenerate the matching per-vertex exposure, fold and curvature data in **Assets/Resources/FieldLight**.
 - **node work/unity/tests/CheckExpansionModels.cjs** checks the independent meshes, joint sequences, weights, textures, ground level and roster bindings.
-- **./work/unity/tests/CheckExpansion.ps1** tests the 114 profiles, 570 attack inputs and 6,441 pairings. Set **FIELD_TRIALS=1** in the environment to regenerate the 64-match results and verify the selected replay outcomes.
+- **./work/unity/tests/CheckCombatBook.ps1** checks repertoire, equipment and disarmed alternatives. **./work/unity/tests/CheckCommands.ps1** replays every combination from both sides at two distances.
+- **./work/unity/tests/CheckExpansion.ps1** tests 114 profiles and preserves the old choreography benchmark of 570 original attack inputs and 6,441 rehearsal pairings. Set **FIELD_TRIALS=1** in the environment to regenerate the 64-match results and verify the selected replay outcomes.
 - **node work/unity/FieldGuide.cjs** exports the offline HTML guide from those two test outputs. Supply a destination filename to override the default in outputs. To include current in-game portraits for all fighters, run the Windows executable with **-testRoster** first, then run **node work/unity/FieldGuide.cjs Unity/Builds/RosterPreview/FieldGuide.html Unity/Builds/RosterPreview/Checks**.
 - **node work/unity/tests/CheckProfileCoverage.cjs** uses the full roster run and profile export to write **ProfileCoverage.csv**. The review columns distinguish editorial follow-up from keyword checks. A matching term cannot establish historical accuracy.
 - **Gladiators > Check anatomy** renders a targeted sample of guard poses. Use the full Windows **-testRoster** for the complete set of guards, arena captures and motion checks. The tests can detect a reflected rig and extreme joint values. Examine the frames for finger contact, clothing intersections and awkward transitions.
@@ -121,7 +181,13 @@ To compare two Windows verification runs, save the first player log before rerun
 
 ## HD roster review
 
-Press **F12** on the roster or during a match to switch between 4K UHD and Auto. **O** cycles Auto, Ultra, 4K UHD and Performance. **I** shows the render size. **F11** switches to fullscreen. Use **V** for the Armory and **Z** to cycle the camera.
+In Play mode, choose **Gladiators > Review standing and walking** from the Unity Editor. The review loads each fighter on a separate stage, samples a ready pose and 16 points in one walk cycle, and saves joint readings and selected reference frames under `Logs/Posture-*`. The selector stays available, though loading the 4K maps can briefly slow the editor.
+
+Use **Number** to match a fighter to `WarriorPosture`. **Slot** follows roster loading order. **Flexion** is the knee angle in degrees from straight. **Forward** is the horizontal component, in metres, of the knee offset from the hip-to-ankle line. A negative value flags a possible reverse bend. Inspect the rendered frame as well, particularly around loose clothing. **Valid** checks the expanded rigs for missing surfaces, hand alignment and out-of-range geometry. It does not check weapon contact.
+
+The profiles control stance width, stagger, knee bend, torso turn, lean, guard and walking rhythm. They are authored animation targets layered on shared performances. The original and expansion rigs use different skinning paths. Keep cases in `FieldMaterials.FitPortrait` keyed to publication numbers when fitting new face or garment details.
+
+Press **F12** on the roster or during Arcade to switch between 4K UHD and Auto. In Simulation the same key switches between 4K UHD and Native. **O** cycles Auto, Ultra, 4K UHD and Performance. **I** shows the render size and measured frame rate. **F11** switches to fullscreen. Use **V** for the Armory and **Z** to cycle the camera.
 
 4K UHD renders the 3D scene into a 3840 × 2160 target with up to four MSAA samples per pixel and a 4096 shadow map. The desktop or Game tab determines how many pixels you see. A smaller window gets a downsampled scene and the interface stays at display resolution. The renderer uses the existing artist maps. It computes fine weave, skin grain, metal polish and contact shading at render time. The arena plates still have less than 4K source resolution. If the GPU cannot allocate the render target, the game selects Ultra.
 
@@ -151,25 +217,25 @@ For the attack and wardrobe refit, compare against the immediate pre-refit log w
 
 | Screen | Input | Action |
 | --- | --- | --- |
-| Roster | Arrows, 1–0, Page Up/Down, left click | Select a fighter. Page keys shift ten places. |
+| Roster | Arrows, Page Up/Down, left click | Select a fighter. Page keys switch groups. |
 | Roster | Q, right click | Pick the opponent. |
 | Roster | X, V | Compare attributes and range, inspect the selected fighter. |
 | Roster or Armory | Enter, T | Start a first-to-two CPU match or practice. |
 | Armory | Drag, Z or mouse wheel, N | Rotate, change zoom, cycle lighting. |
 | Armory | U, K, R | Change detailed/classic model, pose or move repeat. |
-| Armory | Y, B | Preview either full combo. The highlighted key shows the current strike. |
+| Armory | Y, B | Preview signature attacks. F1 opens the complete list. |
 | Armory | L, W | Cycle slow, quarter and full playback speed. Hide or show weapons and shields. |
-| Armory or fight | A, S, D, E, F | Preview or perform two close attacks, main weapon, distance attack and special. |
+| Armory or fight | A, S, D, F, E, Q | Preview or perform the two upper and two lower attacks, distance action and special. |
 | Fight | Left, Right, Up, Down, Space | Move, dash, guard, jump. |
-| Fight | Right + A | Driving check. Step forward to close the gap and push the opponent back. |
-| Fight | Left + S | Pull counter. Retreat briefly and return with the second attack. Hits during recovery get a damage bonus. |
+| Fight | Down then In then A | Enter with the fighter’s advancing upper action. |
+| Fight | In then Out then S | Use the fighter’s retreating counter. |
 | Practice | B, L, R | Toggle guard, half speed or reset the drill. |
 | Match | P, Esc, R | Pause, return to selection, restart. Enter also rematches after the final result. |
 | Roster, paused match or practice | J or comma | Cycle the 18 venues in either direction. |
 | Display | G, C, O, I | Switch 3D/illustrated, toggle capture blending, choose quality or show frame and texture information. |
 | General | H, M, F11 | Cycle gore/blood/clean, toggle audio, change full screen in the player. |
 
-Start with **T** and try the Viking's **D S D** sequence, then **E** and **F**. The readout shows the hit location, health lost, damage absorbed and armor wear. The practice partner recovers between exchanges. [All fighters and combo routes](../Fighters.md).
+Start with **T** and try **Down, In, S**, then **E** and **Q**. The readout shows the hit location, health lost, damage absorbed and armor wear. The practice partner recovers between exchanges.
 
 ## Arena and silhouette review
 
@@ -284,6 +350,32 @@ node work/unity/tests/CheckStudies.cjs
 The first two commands check the baked motion, body fits, UV seams and facial data. Run.ps1 compares 5,600 outcomes with the original combat engine (20 attackers × 20 opponents × 7 attack routes × 2 defenses). It checks health, armor, energy and remaining guard against both open and guarding opponents. The suite checks contact metadata across 14,100 contacts, including 2,800 ranged hits and 5,780 blocks. It also runs 1,347 assertions, including all 400 ordered CPU matchups. It needs Node.js and the .NET Framework compiler. VerifyPlayer.ps1 checks the packaged GLBs by SHA-256, then starts the built player with a graphics device and the optional `-gladiatorsVerify` switch. It exercises the shaders, 20 fighters, both motion sets, 16 illustrated poses per fighter, special contacts and first-to-two scoring. Its log is in `Unity/Logs/GladiatorsVerification.log`.
 
 The runtime uses the built-in render pipeline, legacy input, fixed 60 Hz combat and a native C# presentation layer. Auto uses full maps on GPUs reporting at least 3,500 MB. Ultra requests full maps and 8x MSAA. Both Ultra and full-quality Auto run two garment constraint passes. Performance uses optimized maps and reduces shadows, weather and postprocessing. Hardware support and desktop size can limit the requested settings.
+
+## Paired combat regression checks
+
+Run these Windows tests from the repository root.
+
+```powershell
+./work/unity/tests/CheckCommands.ps1
+./work/unity/tests/CheckCommandMotion.ps1
+./work/unity/tests/CheckDeliveryContact.ps1
+./work/unity/tests/CheckSetFloor.ps1
+./work/unity/tests/CheckFilmSteps.ps1
+./work/unity/tests/CheckPairedGrip.ps1
+./work/unity/tests/CheckDrape.ps1
+./work/unity/tests/CheckFaceRelief.ps1 -Stress
+./work/unity/tests/CheckLive.ps1 --mirrored
+./work/unity/tests/CheckLive.ps1 --mirrored --mid
+./work/unity/tests/CheckLive.ps1 --mirrored --close
+```
+
+CheckPairedGrip compares the previous first-order blend with the current solver using 342 interrupted sequences at each sample rate. Compare peak third differences within one rate. The fixture uses neutral agility and scripted interruptions to isolate chest motion. It also verifies the weapon timing, paired response samples, grip clearance and retained hand contact. CheckFilmSteps counts planted-foot movement over 1 mm. Neither test measures how a complete fight looks.
+
+For a roster check from the idle selector in Editor Play mode, put `castall` in `Unity/Logs/Review.once`. Wait for `CAST_END`. Inspect the five contact sheets in the reported directory. The automated checks can detect empty images and shader failures, while visual inspection is needed for fit, pose and likeness.
+
+The mirrored runs use the same seed and swap each of 6,441 pairs. They test the numerical decision and damage model. They do not run the fitted contact geometry used during play. With the Unity editor in Play at the fighter roster, place `seriescheck` in `Unity/Logs/Review.once` for the K and F5 integration check. Wait for `SERIES_END complete=True errors=0` before the next review. A separate `sumostudy` request produces the Sumo and Monk Arcade sequence, contact frame numbers and two high-resolution portraits. The opponent in this sequence is a passive test partner. Keep scripts unchanged until `SUMO_END`.
+
+The optional Windows player performance check accepts `-Pairs Viking,Monk,Sumo,Seal`. It renders to an offscreen buffer. Check the slow frames and image files before describing any preset as 60 fps.
 
 ## Source and visual checks
 

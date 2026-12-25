@@ -13,8 +13,13 @@ namespace Gladiators {
             readonly Vector3[] axes=new Vector3[3],tops=new Vector3[3],across=new Vector3[3];
             readonly int sign;
             readonly bool red;
+            readonly FighterView owner;
+            readonly Spring[] hinge=new Spring[3];
+            readonly Vector3[] previousAxis=new Vector3[3],suspended=new Vector3[3];
+            bool live;
             const int Width=40, Rows=12;
             internal Lamellar(FighterView view,int side,Material mat){
+                owner=view;
                 sign=side;red=view.fighter.Rig==18;
                 var go=new GameObject("Lacquered shoulder guard");
                 go.transform.SetParent(view.root,false);
@@ -71,6 +76,36 @@ namespace Gladiators {
                 return Mathf.Clamp(peak-(.024f-.005f*band),0,.016f);
             }
             readonly float[] lift=new float[3];
+            internal void Reset(){
+                live=false;
+                System.Array.Clear(hinge,0,hinge.Length);
+            }
+            // Independent plate frames pivot at the upper lace. Acceleration
+            // excites a short, damped return, with more play in the lower
+            // suspension. Zero-time contact refits do not advance the hinge.
+            void Suspend(int k,ref Vector3 x,Vector3 z,float spacing){
+                float dt=owner.skinDelta;
+                var raised=Vector3.Cross(z,x)*sign;
+                if(!live||dt>.16f||Vector3.Dot(previousAxis[k],x)<.35f){
+                    previousAxis[k]=x;hinge[k]=default;
+                }else if(dt>.00001f){
+                    float turn=Vector3.Dot(x-previousAxis[k],raised)/dt;
+                    float slack=(1+k)*.0027f;
+                    float target=Mathf.Clamp(-turn*slack,-.07f,.07f);
+                    hinge[k].Step(target,33-k*4,16-k*2,dt);
+                    previousAxis[k]=x;
+                }
+                var tilted=UnitOr(x+raised*Mathf.Clamp(hinge[k].value,-.082f,.082f),x,x);
+                // Limit the gap between laces on a compressed shoulder.
+                // Each sheet retains the same length and curved profile.
+                var anchor=tops[k]+(tilted-x)*(.5f*spacing);
+                if(k>0){
+                    var d=anchor-suspended[k-1];
+                    float span=Mathf.Clamp(d.magnitude,.76f*spacing,1.064f*spacing);
+                    anchor=suspended[k-1]+UnitOr(d,x,x)*span;
+                }
+                suspended[k]=anchor;x=tilted;
+            }
             // Preserve an orthonormal display frame even if captured anchor
             // distances briefly collapse or two adjacent plate axes cancel.
             static Vector3 UnitOr(Vector3 value,Vector3 prior,Vector3 fallback){
@@ -98,18 +133,19 @@ namespace Gladiators {
                 }
                 int i=0;
                 for(int k=0;k<3;k++){
-                    // Loft all three plates on one moving surface. Adjacent
-                    // rims keep their overlap when the elbow rises or twists.
+                    // Take one orthonormal frame across the whole sheet. The
+                    // overlap changes at the laces instead of stretching steel.
+                    int a=k==0?0:1,near=k;
+                    float t=k==0?.08f:k==1?.046f:.92f;
+                    var z=UnitOr(Vector3.Lerp(across[a],across[a+1],t),across[near],Vector3.forward);
+                    var x=PlaneOr(Vector3.Lerp(axes[a],axes[a+1],t),axes[near],z);
+                    float spacing=red?.060f:.068f;
+                    Suspend(k,ref x,z,spacing);
+                    var y=Vector3.Cross(z,x)*sign;
                     for(int row=0;row<=Rows;row++){
                         float v=(float)row/Rows;
                         float r=k+Mathf.Lerp(-.61f,.57f,v);
-                        int a=r<1?0:1;
-                        float t=r-a;
-                        var center=Vector3.LerpUnclamped(tops[a],tops[a+1],t);
-                        int near=t<.5f?a:a+1;
-                        var z=UnitOr(Vector3.Lerp(across[a],across[a+1],t),across[near],Vector3.forward);
-                        var x=PlaneOr(Vector3.Lerp(axes[a],axes[a+1],t),axes[near],z);
-                        var y=Vector3.Cross(z,x)*sign;
+                        var center=suspended[k]+x*((r-k)*spacing);
                         float width=(red?.116f:.132f)-.005f*r;
                         float height=(red?.063f:.065f)-.003f*r;
                         float lip=row==0||row==Rows?-.009f:row==1||row==Rows-1?.002f:0;
@@ -118,13 +154,14 @@ namespace Gladiators {
                             float edge=col==0||col==Width?-.008f:0;
                             float bow=.004f*(1-u*u);
                             float offset=.043f-.005f*k+lip+edge-height*u*u;
-                            offset+=Mathf.Lerp(lift[a],lift[a+1],t);
+                            offset+=lift[k];
                             float frontBias=(red?.035f:.018f)*Mathf.Clamp01(1-r*.43f);
                             pos[i]=center+x*bow+y*offset+z*(width*u-frontBias);
                             norm[i]=(y+z*(2*height*u/width)+x*(row==0?-.7f:row==Rows?.7f:0)).normalized;
                         }
                     }
                 }
+                live=true;
                 mesh.SetVertices(pos);mesh.SetNormals(norm);
             }
         }
@@ -135,7 +172,10 @@ namespace Gladiators {
         readonly Vector3[] guardVertices=new Vector3[4*97*11];
         readonly Vector3[] guardNormals=new Vector3[4*97*11];
         Vector3[] restGuard,restAxes;
+        readonly Spring[] neckLatch=new Spring[4];
+        Vector3 priorGuard;
         void BindNeckGuard(){
+            if(fighter.number==17)menpo=new Menpo(root);
             shikoro=new Mesh{name="Shikoro"};shikoro.MarkDynamic();
             var go=new GameObject("Kabuto neck guard");
             go.transform.SetParent(root,false);
@@ -174,9 +214,26 @@ namespace Gladiators {
         }
         void FitNeckGuard(){
             var m=pose[headIndex];if(dynamicPose)m=skull*m;
-            for(int i=0;i<restGuard.Length;i++){
-                guardVertices[i]=m.MultiplyPoint3x4(restGuard[i]);
-                guardNormals[i]=m.MultiplyVector(restAxes[i]).normalized;
+            menpo?.Pose(m,eyePoint);
+            var up=m.MultiplyVector(Vector3.up).normalized;
+            var forward=m.MultiplyVector(Vector3.forward).normalized;
+            float dt=skinDelta;
+            bool teleport=priorGuard.sqrMagnitude<.5f||Vector3.Dot(priorGuard,up)<.4f||dt>.16f;
+            float rate=teleport||dt<=.00001f?0:Vector3.Dot(up-priorGuard,forward)/dt;
+            if(teleport||dt>0)priorGuard=up;
+            const int sheet=97*11;
+            for(int band=0;band<4;band++){
+                float pitch=Vector3.Dot(forward,Vector3.up);
+                float target=Mathf.Clamp(-pitch*3f+rate*.22f,-1.55f,1.55f)*band;
+                if(teleport)neckLatch[band]=default;
+                else if(dt>0)neckLatch[band].Step(target,34-4*band,16-2*band,dt);
+                // Hinge at the rear lacing, leaving the top affixed.
+                var pivot=new Vector3(0,1.605f-.04225f*band,.109f+.017f*band);
+                var hinge=Quaternion.AngleAxis(neckLatch[band].value,Vector3.right);
+                for(int i=band*sheet;i<(band+1)*sheet;i++){
+                    guardVertices[i]=m.MultiplyPoint3x4(pivot+hinge*(restGuard[i]-pivot));
+                    guardNormals[i]=m.MultiplyVector(hinge*restAxes[i]).normalized;
+                }
             }
             shikoro.SetVertices(guardVertices);shikoro.SetNormals(guardNormals);
         }

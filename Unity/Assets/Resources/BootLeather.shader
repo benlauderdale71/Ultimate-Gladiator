@@ -3,6 +3,7 @@ Shader "Gladiators/BootLeather" {
   Tags { "RenderType"="Opaque" }
   Cull Off
   CGPROGRAM
+  #pragma editor_sync_compilation
   #pragma surface surf Hide noforwardadd addshadow vertex:vert
   half4 LightingHide(SurfaceOutput s,half3 lightDir,half3 viewDir,half atten){
     half key=saturate(dot(s.Normal,lightDir)*.78+.22);
@@ -12,6 +13,7 @@ Shader "Gladiators/BootLeather" {
     return half4(s.Albedo*(sky+lamp*key*atten)+glint*s.Gloss*key*atten*lamp,1);
   }
   #pragma target 4.0
+  #include "Artisan.cginc"
   sampler2D _StudioHide,_StudioHideGrain; float _Hedeby;
   struct Input { float2 hideUV; float4 tint:COLOR; float3 rest; float2 pattern; };
   void vert(inout appdata_full v,out Input o){
@@ -66,6 +68,31 @@ Shader "Gladiators/BootLeather" {
        o.Albedo*=1+.22*creaseN.x-.11*creaseN.y;
        o.Gloss=.067-.039*tread+.029*creaseN.y;
     }
+    // Two-ply waxed cord recessed into the counter and cap. Use measured
+    // heel-to-toe distance so stitch size stays independent of body scale.
+    float acrossSigned=i.pattern.x;
+    float around=acrossSigned+p.y*.63;
+    float along=(frac(around/.0082+.5)-.5)*.0082;
+    float groove=join-.008;
+    float hole=ArtisanLine(length(float2(along,groove)),.00121,px);
+    float channel=ArtisanLine(groove,.0021,px);
+    float cord=ArtisanLine(groove+.24*along,.00078,px)*(1-hole);
+    float activeHide=panel*(1-smoothstep(.0024,.0056,px));
+    float wrinkles=sin(413*toe+6*sin(across*42)+3*grain);
+    float toeFlex=exp2(-5980*(toe+.041)*(toe+.041))*fine;
+    float polish=smoothstep(.003,.052,toe)*(1-smoothstep(.08,.134,p.y));
+    o.Albedo*=1-activeHide*(.28*channel+.46*hole)+panel*(.114*wrinkles*toeFlex+.075*polish);
+    o.Albedo=lerp(o.Albedo,max(o.Albedo*1.28,float3(.093,.065,.042)),.8*cord*activeHide);
+    o.Gloss=clamp(o.Gloss+panel*(.023*polish+.008*wrinkles*toeFlex)
+        +activeHide*(.009*cord-.017*hole),.001,.124);
+    // Burnished heel edge and a matte, abraded welt. Keep the deeply
+    // recessed outsole dark even on a raised and lit foot.
+    float layer=ArtisanLine(p.y-.019,.00154,px)*welt;
+    float edgeWear=welt*smoothstep(.015,.047,across)*(.71+.21*grain);
+    float scuff=panel*smoothstep(.034,.055,toe)*smoothstep(.06,.33,grain);
+    o.Albedo*=1-.31*layer+.14*edgeWear;
+    o.Albedo+=float3(.032,.018,.009)*scuff;
+    o.Gloss=clamp(o.Gloss+.017*edgeWear-.022*scuff-.012*layer,.001,.124);
     o.Alpha=1;
   }
   ENDCG

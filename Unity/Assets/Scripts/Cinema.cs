@@ -16,7 +16,9 @@ namespace Gladiators {
             location=Make("Location");
             ground=new Material(shader);ground.SetFloat("_Kind",1);
             stone=new Material(shader);stone.SetFloat("_Kind",2);
-            panorama=new Material(shader);
+            // The opaque floor and gallery occlude most of the sphere. Submit it last
+            // within the opaque range so those pixels fail the depth test before shading.
+            panorama=new Material(shader){renderQueue=(int)UnityEngine.Rendering.RenderQueue.Geometry+100};
             var floor=Primitive(PrimitiveType.Plane,location,ground,"Fighting surface");
             floor.localScale=new Vector3(2.6f,1,2.6f);
             floor.localPosition=Vector3.down*.012f;
@@ -50,27 +52,38 @@ namespace Gladiators {
         void EnterFilm(){
             if(!inFilm){
                 previousGrade=grade;previousArt=illustrated;previousCapture=capture;
+                // Auto uses the display resolution. Explicit UHD, offline
+                // captures and reproducible tests keep the exact UHD target.
+                filmAtDisplay=grade==0&&!verifying;
                 grade=3;ApplyQuality();illustrated=false;capture=true;
             }
+#if JADE_HDRP
+            inFilm=true;
+#else
             if(!location)CreateSet();
             inFilm=true;location.gameObject.SetActive(true);lens.enabled=true;
             stone.mainTexture=ground.mainTexture=panorama.mainTexture=photo;
             ring.gameObject.SetActive(arena==3||arena==4);
             DressCinemaSet();SetGround();
+#endif
             cutSeed=player*13+cpu*31+arena*7;subjectSide=0;actionTime=-10;parry=legStrike=false;
             plate.gameObject.SetActive(false);
             eye.orthographic=false;eye.nearClipPlane=.055f;eye.farClipPlane=36;
-            elapsed=cutTime=axisAngle=0;impactTime=-10;take=0;cutAt=2.65f;sequence=0;
+            elapsed=cutTime=axisAngle=0;impactTime=-10;take=0;cutAt=2.27f;sequence=0;
             aim=Vector3.up*1.1f;
             intro=83;laneL=laneR=0;clearanceOffset=Vector3.zero;
             left.surface.valid=right.surface.valid=false;
         }
         void ExitFilm(){
             if(!inFilm)return;
-            inFilm=false;location.gameObject.SetActive(false);lens.enabled=false;
+            inFilm=false;
+#if !JADE_HDRP
+            location.gameObject.SetActive(false);lens.enabled=false;
+#endif
             eye.orthographic=true;eye.nearClipPlane=.3f;eye.farClipPlane=24;
             eye.transform.rotation=Quaternion.identity;plate.gameObject.SetActive(true);
             shadowL.gameObject.SetActive(true);shadowR.gameObject.SetActive(true);
+            filmAtDisplay=false;
             grade=previousGrade;illustrated=previousArt;capture=previousCapture;ApplyQuality();
             left.filmGuard=right.filmGuard=left.filmWear=right.filmWear=0;
         }
@@ -86,6 +99,21 @@ namespace Gladiators {
         // spot. Reorient the hips toward the opponent after a sidestep.
         void PlanPair(float dt){
             elapsed+=dt;
+            if(duel.FreeFloor){
+                // Render the same two floor points used by the combat clock.
+                // Solve weapons in the pair's frame, then StagePair restores world space.
+                float u=duel.finished?1:Alpha;
+                axisAngle=Mathf.Lerp(duel.wasAxis,duel.Axis,u);
+                var inverse=Quaternion.AngleAxis(-axisAngle,Vector3.up);
+                Vector3 Local(Duel.GroundPoint before,Duel.GroundPoint now){
+                    return inverse*new Vector3(Mathf.Lerp(before.x,now.x,u),0,Mathf.Lerp(before.z,now.z,u));
+                }
+                pairFacing=0;
+                if(!duel.finished)clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
+                markL=Local(duel.wasL,duel.footL)+clearanceOffset;
+                markR=Local(duel.wasR,duel.footR)-clearanceOffset;
+                return;
+            }
             axisAngle=Mathf.LerpAngle(axisAngle,duel.Axis,1-Mathf.Exp(-6*dt));
             float Lane(Combatant p,float lane){
                 if(duel.finished)return lane;
@@ -104,17 +132,29 @@ namespace Gladiators {
             float mid=(laneL+laneR)*.5f;
             markL=new Vector3(centre-distance*.5f,0,mid-offset*.5f);
             markR=new Vector3(centre+distance*.5f,0,mid+offset*.5f);
-            clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
+            if(!duel.finished)
+                clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
             markL+=clearanceOffset;markR-=clearanceOffset;
         }
         // Costumes and fitted gloves can displace a weapon a final few
         // centimetres after the grip solve. Search the floor plane for the
         // smallest useful separation, then carry it into the next foot plant.
-        void RelieveOverlap(){
+        void RelieveOverlap(bool fitted=false){
             var l=left.surface;var r=right.surface;
-            if(duel.finished||(!l.weapon&&!r.weapon))return;
-            float Clearance(Vector3 delta){
+            if(!fitted&&(duel.finished||(!l.weapon&&!r.weapon)))return;
+            // Reject a trial step as soon as one surface fails its required
+            // separation. Steps used to calculate a distance still evaluate
+            // the exact minimum, including both directions of a board catch.
+            float Clearance(Vector3 delta,float stop=float.NegativeInfinity){
                 float gap=1;
+                if(fitted){
+                    if(l.weapon)gap=r.WeaponGap(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,100,stop);
+                    if(gap<stop)return gap;
+                    if(r.weapon)gap=l.WeaponGap(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,gap,stop);
+                    if(gap<stop)return gap;
+                    gap=l.CoreGap(r,delta,gap,stop);
+                    return gap<stop?gap:r.CoreGap(l,-delta,gap,stop);
+                }
                 if(l.weapon){
                     gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
                     if(r.AcrossGuard(l.hilt+delta,l.mid+delta,l.tip+delta))
@@ -128,9 +168,11 @@ namespace Gladiators {
                 return gap;
             }
             float best=Clearance(Vector3.zero);
-            if(best>-.018f)return;
+            float trigger=fitted?.0002f:-.009f, settle=fitted?.001f:-.005f;
+            if(best>trigger)return;
+            float limit=fitted?.29f:.104f;
             Vector3 shift=Vector3.zero;
-            for(int i=0;i<7&&best<-.011f;i++){
+            for(int i=0;i<7&&best<settle;i++){
                 var next=shift;
                 // Search around the current plant in both lateral directions.
                 // Score the displacement that can actually be applied at the
@@ -138,8 +180,8 @@ namespace Gladiators {
                 for(int k=-4;k<=4;k++){
                     var step=shift+Quaternion.AngleAxis(k*36,Vector3.up)*Vector3.left*.014f;
                     if(step.x>.018f||step.sqrMagnitude>.098f*.098f)continue;
-                    step=2*(Vector3.ClampMagnitude(clearanceOffset+step*.5f,.104f)-clearanceOffset);
-                    float score=Clearance(step);
+                    step=2*(Vector3.ClampMagnitude(clearanceOffset+step*.5f,limit)-clearanceOffset);
+                    float score=Clearance(step,best);
                     if(score>best){next=step;best=score;}
                 }
                 if(next==shift&&best<-.037f){
@@ -150,36 +192,108 @@ namespace Gladiators {
                     for(int ring=1;ring<=3;ring++){
                         for(int k=-3;k<=3;k++){
                             var test=Quaternion.AngleAxis(k*32,Vector3.up)*Vector3.left*(ring*.032f);
-                            test=2*(Vector3.ClampMagnitude(clearanceOffset+test*.5f,.104f)-clearanceOffset);
-                            float score=Clearance(test);
+                            test=2*(Vector3.ClampMagnitude(clearanceOffset+test*.5f,limit)-clearanceOffset);
+                            float score=Clearance(test,best+.0002f);
                             if(score>best+.0002f){next=test;best=score;}
                         }
-                        if(best>-.011f)break;
+                        if(best>settle)break;
                     }
                 }
                 if(next==shift)break;
                 shift=next;
             }
-            var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,.104f);
+            // The nearer edge of a shield and a trapped glove can demand
+            // opposing corrections. The local gradient then points into a
+            // dead end. Find the shortest clearing step on a fan of escape
+            // paths, preferring withdrawal over a wide lateral jump.
+            if(fitted&&best<trigger){
+                float cost=float.PositiveInfinity;
+                for(int i=0;i<=12;i++){
+                    int ray=(i+1)/2;
+                    float angle=(i%2==0?-1:1)*ray*15;
+                    var axis=Quaternion.AngleAxis(angle,Vector3.up)*Vector3.left;
+                    float lo=0,hi=.015f;
+                    for(int n=0;n<9;n++){
+                        Vector3 Test(float x)=>2*(Vector3.ClampMagnitude(clearanceOffset+axis*(.5f*x),limit)-clearanceOffset);
+                        var candidate=Test(hi);
+                        float gap=Clearance(candidate);
+                        if(gap>=settle){
+                            for(int j=0;j<6;j++){
+                                float mid=(lo+hi)*.5f;
+                                if(Clearance(Test(mid),settle)>=settle)hi=mid;else lo=mid;
+                            }
+                            candidate=Test(hi);
+                            float score=candidate.sqrMagnitude*(1+.045f*ray);
+                            if(score<cost){cost=score;best=settle;shift=candidate;}
+                            break;
+                        }
+                        if(gap>best){shift=candidate;best=gap;}
+                        if(hi>=.34f||hi*hi>=cost)break;
+                        lo=hi;hi=Mathf.Min(.34f,hi+Mathf.Max(.012f,-gap+.003f,hi*.56f));
+                    }
+                }
+            }
+            // A broad search gets past a saddle between crossed edges.
+            // Refine back toward the old plants to avoid moving either
+            // foot 7 mm for a contact requiring a fraction of that.
+            if(fitted&&best>=settle){
+                float lo=0,hi=1;
+                for(int k=0;k<7;k++){
+                    float t=(lo+hi)*.5f;
+                    if(Clearance(shift*t,settle)>=settle)hi=t;else lo=t;
+                }
+                shift*=hi;
+            }
+            var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,limit);
             var change=newOffset-clearanceOffset;
-            if(change.sqrMagnitude<.000001f)return;
+            if(change.sqrMagnitude<(fitted?.00000001f:.000001f))return;
             left.root.localPosition+=change;right.root.localPosition-=change;
             clearanceOffset=newOffset;
             l.Read(left);r.Read(right);
         }
         void ResolvePair(){
             left.surface.Read(left);right.surface.Read(right);
-            RelieveOverlap();
-            if(!duel.finished){
-                left.ClearDressedGuard(right);
-                right.ClearDressedGuard(left);
+#if JADE_HDRP
+            if(PilotPair){
+                if(!jadeReference)ResolveJadeContact();
+                else{
+                    RelieveOverlap();
+                    if(!duel.finished){
+                        left.ClearDressedGuard(right);
+                        right.ClearDressedGuard(left);
+                        RelieveOverlap();
+                    }
+                }
+                AuditJadePose();
+            }
+            else
+#endif
+            {
+                // Solve the two hand frames first. A later wrist adjustment
+                // can reintroduce overlap with the first fighter's glove,
+                // so only distribute the remaining clearance at the feet
+                // once both dressed poses have been read back.
+                if(!duel.finished){
+                    left.ClearDressedGuard(right,true);
+                    right.ClearDressedGuard(left,true);
+                }
+                RelieveOverlap(true);
+                // A glove pinned between the board and a crossing edge can
+                // have no clear solution at the original grip position.
+                // Retry the wrist in its new frame only for unresolved
+                // contacts, never a second jump of the planted feet.
+                if(!duel.finished){
+                    bool Pinned(FilmSurface a,FilmSurface b)=>a.weapon&&
+                        b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.0002f;
+                    if(Pinned(left.surface,right.surface))left.ClearDressedGuard(right,true,true);
+                    if(Pinned(right.surface,left.surface))right.ClearDressedGuard(left,true,true);
+                }
             }
             left.hasStrikePoint=right.hasStrikePoint=false;
             if(!duel.PendingFilmHit)return;
             duel.SettleFilmHits(left,right);
             if(!duel.finished)return;
-            if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
-            result=105;
+            FinishRound();
         }
         readonly Vector4[] castVolumes=new Vector4[14];
         static readonly int CastID=Shader.PropertyToID("_CastVolumes");
@@ -212,10 +326,12 @@ namespace Gladiators {
             }
             Shader.SetGlobalVectorArray(CastID,castVolumes);
             shadowL.gameObject.SetActive(false);shadowR.gameObject.SetActive(false);
+#if !JADE_HDRP
             for(int i=0;i<4;i++){
                 var f=(i<2?left:right).Sole(i%2);
                 ground.SetVector(marks[i],new Vector4(f.x,f.z,1-Mathf.SmoothStep(0,1,Mathf.Max(0,f.y)/.32f),0));
             }
+#endif
         }
     }
     internal sealed partial class FighterView {

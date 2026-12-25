@@ -4,6 +4,7 @@ Shader "Gladiators/Chased Metal" {
   Tags {"RenderType"="Opaque"}
   Cull Off
   CGPROGRAM
+  #pragma editor_sync_compilation
   #pragma target 4.0
   #pragma surface surf Standard fullforwardshadows vertex:vert addshadow
   float _Stage,_Blood,_Effort;

@@ -8,6 +8,11 @@ namespace Gladiators
     public sealed partial class Equipment : IDisposable
     {
         readonly int id,number,clothTint;
+        // Bloodlines uses the first twenty IDs for donors. Use the publication
+        // number for finish and ornament and the donor only for socket geometry.
+        readonly bool dressed;
+        bool Detailed=>number>0&&!Bare;
+        bool Service=>number>=71&&number<=100;
         bool Campaign=>number>=61&&number<=70;
         bool Bare=>number>=49&&number<=60;
         Transform leftGlove,rightGlove,rifleGloves,helmet,carrier,battleBelt,whip,utilityL,utilityR;
@@ -22,6 +27,7 @@ namespace Gladiators
         readonly Shader shader;
         Texture2D leatherGrain, metalGrain;
         bool disposed;
+        internal bool dropped;
 
         const int Iron = 0x414956, Steel = 0x94a4ae, Edge = 0xe2eaf0, Brass = 0xe4b869,
             Bronze = 0xa36a39, Wood = 0x80492c, Ash = 0xba8654, Ink = 0x222831,
@@ -71,6 +77,7 @@ namespace Gladiators
             if ((uint)fighterId >= Reach.Length) throw new ArgumentOutOfRangeException(nameof(fighterId));
             if (!leftHand || !rightHand) throw new ArgumentNullException(!leftHand ? nameof(leftHand) : nameof(rightHand));
             id = fighterId;number=publication;clothTint=string.IsNullOrEmpty(dye)?0x38444a:Convert.ToInt32(dye,16);
+            dressed=publication>0 && !string.IsNullOrEmpty(dye) && !Bare;
             left = leftHand;
             right = rightHand;
             shader = Resources.Load<Shader>("Armaments") ?? Shader.Find("Standard") ?? Shader.Find("Legacy Shaders/Diffuse");
@@ -106,7 +113,7 @@ namespace Gladiators
                     Secondary();
                     spare = Bake("Distance weapon", grip);
                 }
-                if (id == 0 || id == 3 || id == 6 || id == 7 || id == 8 || id == 4 || id == 17)
+                if (ShieldKit)
                 {
                     Shield();
                     shield = Bake("Shield", left, true);
@@ -127,7 +134,7 @@ namespace Gladiators
             if (!shield) return;
             shield.SetParent(shieldSocket ? shieldSocket : left, false);
             shield.localRotation = Quaternion.identity;
-            shield.localPosition = shieldSocket ? Vector3.zero : V(0,0,.119f);
+            shield.localPosition = (shieldSocket ? V(0,0,-.119f) : Vector3.zero)-BoardHand;
         }
 
         static void Show(Transform node, bool show)
@@ -170,9 +177,9 @@ namespace Gladiators
                 }
             }
             if(!shield)return;
-            float radius=id==0?.41f:id==3?.39f:id==6?.32f:id==4?.265f:id==17?.31f:.242f,h=id==6?.5f:id==7?.56f:radius;
+            float radius=BoardWidth,h=BoardHeight;
             for(int j=-3;j<=3;j++){
-                float width=radius*(id==6?1:Mathf.Sqrt(1-j*j/9f));
+                float width=radius*(id==6&&!PlainsKit?1:Mathf.Sqrt(1-j*j/9f));
                 int count=Mathf.CeilToInt(width/.143f);
                 for(int k=-count;k<=count;k++)Add(shield,V(k*width/Mathf.Max(1,count),j*h/3,.022f),.102f);
             }
@@ -201,16 +208,18 @@ namespace Gladiators
         {
             if (disposed) return;
             phase = Mathf.Clamp01(phase);
-            if(id==0&&shield){
-                // Carry the board on the palm. Preserve its independent roll.
-                shield.position=left.position-shield.TransformVector(V(0,0,-.119f));
+            if(shield&&BracedBoard){
+                // Start with the captured roll. The solved elbow supplies
+                // the second attachment when the arm is dressed.
+                shield.localRotation=Quaternion.identity;
+                shield.position=left.position-shield.TransformVector(BoardHand);
             }
-            bool cast = clip == 7 && spare;
+            bool cast = !dropped && clip == 7 && spare;
             {
                 float u=Mathf.InverseLerp(releasePhase,1,phase);
                 OpenGrip=cast && id!=2 && !Pistol ? Mathf.SmoothStep(0,1,u/.21f)*(1-Mathf.SmoothStep(0,1,(u-.46f)/.51f)) : 0;
             }
-            Show(main, !cast);
+            Show(main, !cast&&!dropped);
             Show(spare, cast && (id==2 || Pistol || phase < releasePhase));
             if(id==2){
                 RifleActive=cast;
@@ -251,6 +260,9 @@ namespace Gladiators
         // directly so the props never introduce physics colliders or rigidbodies.
         readonly List<Vector3> vertices = new List<Vector3>();
         readonly List<Vector2> uv = new List<Vector2>();
+        // Local coordinates across the bevel and along the cutting edge.
+        // Only meshes with a blade receive this stream.
+        readonly List<Color32> honing = new List<Color32>();
         readonly Dictionary<int,List<int>> surfaces = new Dictionary<int,List<int>>();
         List<int> Face(int material)
         {
@@ -283,6 +295,31 @@ namespace Gladiators
             return tex;
         }
 
+        // The current rig determines prop sockets. Materials follow the
+        // individual kit instead, including hardware on shared rifle rigs.
+        void Workshop(Material m,int tint,int surface)
+        {
+            if(!Detailed || !m.HasProperty("_Workshop"))return;
+            bool modern=Service;
+            bool campaign=Campaign && id==2;
+            int finish=tint==Edge?1:tint==Steel?2:tint==Brass||tint==Bronze?3:
+                tint==Iron?modern?4:5:tint==Obsidian?6:
+                tint==Jade && modern?7:
+                modern && (tint==Ink||tint==clothTint||tint==Olive)?8:
+                surface==1||tint==0x7c4b2b||tint==0x996339||tint==0x64331d||
+                tint==0x894f2b||tint==0x4f2816||campaign&&tint==Russet?9:
+                surface==5||surface==9||id==7&&tint==Ivory?10:
+                surface==2||tint==Red||id==8&&tint==Ink?11:0;
+            if(finish==0)return;
+            float age=modern?.27f:campaign?.59f:PlainsKit?.53f:.41f;
+            float seed=Mathf.Repeat(number*.61803399f,.999f);
+            m.SetVector("_Workshop",new Vector4(finish,seed,age+.19f*seed,modern?1:0));
+            float metallic=finish<=3?.79f:finish==4?.34f:finish==5?.68f:finish==6?.19f:0;
+            float sheen=finish==1?.79f:finish==2?.61f:finish==3?.56f:finish==4?.43f:
+                finish==5?.46f:finish==6||finish==7?.78f:finish==8?.29f:finish==11?.39f:.31f;
+            m.SetFloat("_Metallic",metallic);
+            m.SetFloat("_Glossiness",sheen);
+        }
         Material Finish(int tint)
         {
             if (finishes.TryGetValue(tint,out var existing)) return existing;
@@ -319,6 +356,7 @@ namespace Gladiators
                     if(tint==Ash)m.color=new Color32(143,92,52,255);
                 }
                 if(m.HasProperty("_Fighter"))m.SetFloat("_Fighter",id);
+                Workshop(m,tint,surface);
             }
             finishes.Add(tint,m);
             return m;
@@ -332,6 +370,10 @@ namespace Gladiators
             if(vertices.Count>65534)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetUVs(0,uv);
+            if(honing.Count!=0){
+                while(honing.Count<vertices.Count)honing.Add(default);
+                mesh.SetColors(honing);honing.Clear();
+            }
             mesh.subMeshCount = surfaces.Count;
             var materials = new Material[surfaces.Count];
             int k = 0;
@@ -346,10 +388,22 @@ namespace Gladiators
             node.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer=node.gameObject.AddComponent<MeshRenderer>();
             renderer.sharedMaterials=materials;
-            if(name=="Main arm"||name=="Distance weapon"||name=="Left grasp"||name=="Right grasp"){
+            if(name=="Main arm"||name=="Distance weapon"||name=="Left grasp"||name=="Right grasp"||
+                name=="Shield"||name=="Assault rifle"){
                 var block=new MaterialPropertyBlock();
                 bool glove=name=="Left grasp"||name=="Right grasp";
-                block.SetVector("_GripShade",new Vector4(glove?0:1,glove?gloveBore[name=="Left grasp"?1:0]:0,id==3?.058f:.045f,0));
+                bool board=name=="Shield";
+                block.SetVector("_GripShade",new Vector4(glove||board?0:1,glove?gloveBore[name=="Left grasp"?1:0]:0,id==3?.058f:.045f,0));
+                if(!glove&&Detailed&&shader.FindPropertyIndex("_Craft")>=0){
+                    // Material instances are shared by all parts of a fighter.
+                    // Restrict ornament to the weapon or board it was made for.
+                    float radius=board&&!PlainsKit&&!ShapedBoard&&id!=6&&id!=7?
+                        (id==0?.41f:id==3?.39f:id==4?.265f:id==17?.31f:.242f):0;
+                    int style=Service?0:Campaign||number==45||PlainsKit||id==7||id==11||id==10||id==17?1:
+                        id==1||id==18?2:id==3?3:id==0||id==6||id==9?4:
+                        id==4||id==8||id==12||id==14||id==15?5:6;
+                    block.SetVector("_Craft",new Vector4(board?2:name=="Main arm"?1:3,style,radius,number));
+                }
                 renderer.SetPropertyBlock(block);
             }
             vertices.Clear(); uv.Clear(); surfaces.Clear();
@@ -393,6 +447,13 @@ namespace Gladiators
             }
             var idx=Face(mat);
             Bridge(idx,start,sides);
+            // Split the cap normals from the lathed wall on large ferrules
+            // and hafts. A shared ring used to splay the specular highlight.
+            if(Detailed && Mathf.Max(r,end)>=.009f){
+                int wall=start;
+                start=vertices.Count;
+                for(int i=0;i<2*sides;i++)Vertex(vertices[wall+i]);
+            }
             int ca=Vertex(a), cb=Vertex(b);
             for (int i=0; i<sides; i++)
             {
@@ -405,11 +466,13 @@ namespace Gladiators
         void Orb(int mat, Vector3 p, float x, float y, float z)
         {
             int first = vertices.Count;
-            const int n=12;
+            bool boss=Detailed&&Mathf.Max(x,Mathf.Max(y,z))>.028f;
+            int n=boss?32:12;
+            int steps=boss?20:8;
             var idx = Face(mat);
-            for (int j=0; j<=8; j++)
+            for (int j=0; j<=steps; j++)
             {
-                float a = (j-4)*.3926f;
+                float a = boss?(j-10)*.15706f:(j-4)*.3926f;
                 for (int i=0; i<n; i++)
                 {
                     float b=Tau*i/n;
@@ -448,6 +511,67 @@ namespace Gladiators
         void Band(float y, float radius, float height, int mat=Brass)
             => Rod(mat,Y(y-height*.5f),Y(y+height*.5f),radius,-1,20);
 
+        // Turn both ferrule lips and cut a recessed centre course, all within
+        // the earlier 9 mm collar. The outer grip radius stays unchanged.
+        void GripFacing(float y,float r)
+        {
+            bool leather=PlainsKit||id==7||id==10||id==11||id==17;
+            int lip=leather?Hide:id==1||id==18||Campaign?Iron:id==3?Steel:Brass;
+            int middle=leather?Russet:id==3?Iron:Bronze;
+            Rod(middle,Y(y-.0044f),Y(y+.0044f),r-.002f,-1,24);
+            const int sides=64;
+            void Ring(float height,float radius,int mat,bool first=false){
+                int index=vertices.Count;
+                for(int i=0;i<sides;i++){
+                    float a=Tau*i/sides;
+                    // Opposed chevrons meet in the centre of the collar.
+                    // The cuts stay entirely within the original grip radius.
+                    float tooth=leather||Mathf.Abs(height)>.0018f?0:
+                        .00052f*(.5f+.5f*C(8*a+Mathf.Abs(height)*2450));
+                    Vertex(new Vector3((radius-tooth)*C(a),y+height,(radius-tooth)*S(a)));
+                }
+                if(!first)Bridge(Face(mat),index-sides,sides);
+            }
+            Ring(-.0045f,r-.0038f,lip,true);
+            Ring(-.0045f,r-.0009f,lip);
+            Ring(-.0036f,r,lip);
+            Ring(-.0026f,r,lip);
+            Ring(-.0019f,r-.00094f,middle);
+            Ring(-.00135f,r-.00056f,middle);
+            Ring(-.00052f,r-.00034f,lip);
+            Ring(0,r-.00039f,middle);
+            Ring(.00052f,r-.00034f,lip);
+            Ring(.00135f,r-.00056f,middle);
+            Ring(.0019f,r-.00094f,middle);
+            Ring(.0026f,r,lip);
+            Ring(.0036f,r,lip);
+            Ring(.0045f,r-.0009f,lip);
+            Ring(.0045f,r-.0038f,lip);
+        }
+
+        // Recessed metal seats and bright wire follow the face of an existing
+        // round fitting. A continuous section keeps tight highlights coherent.
+        void WireRing(Vector3 center,Vector3 normal,float radius,float wire,int mat,int count=48,int lobes=0)
+        {
+            const int facets=6;
+            var rotate=Quaternion.FromToRotation(Vector3.forward,normal);
+            int first=vertices.Count;
+            var tris=Face(mat);
+            for(int i=0;i<count;i++){
+                float a=Tau*i/count;
+                float shape=radius*(1+(lobes>0?.128f*C(lobes*a):0));
+                for(int j=0;j<facets;j++){
+                    float b=Tau*j/facets;
+                    float d=shape+wire*C(b);
+                    Vertex(center+rotate*new Vector3(d*C(a),d*S(a),wire*S(b)));
+                }
+            }
+            for(int i=0;i<count;i++)for(int j=0;j<facets;j++){
+                int a=first+i*facets,b=first+(i+1)%count*facets,k=(j+1)%facets;
+                Tri(tris,a+j,b+j,b+k);Tri(tris,a+j,b+k,a+k);
+            }
+        }
+
         void Wrap(float a,float b,int mat=Hide,float radius=.017f)
         {
             Rod(mat,Y(a),Y(b),radius);
@@ -472,7 +596,11 @@ namespace Gladiators
                     Rod(id==14?Russet:Ink,Under(j),Under(j+1),.0024f,-1,6);
                 }
             }
-            Band(a,radius+.003f,.009f); Band(b,radius+.003f,.009f);
+            if(Detailed){
+                GripFacing(a,radius+.003f);GripFacing(b,radius+.003f);
+            }else{
+                Band(a,radius+.003f,.009f); Band(b,radius+.003f,.009f);
+            }
         }
 
         // The visible skin at the cut wrist comes from the corresponding body texture.
@@ -615,7 +743,7 @@ namespace Gladiators
         {
             bool glove=id==1 || id==2 || id==3 || id==5 || id==12;
             bool plate=id==1 || id==5 || id==6 || id==8 || id==9 || id==12 || id==14 || id==18;
-            bool shieldHand=side>0 && (id==0 || id==3 || id==6 || id==7 || id==8 || id==4 || id==17);
+            bool shieldHand=side>0 && ShieldKit;
             int leather=id==2 ? Olive : id==1 || id==16 || id==18 ? Ink : Hide;
             int trim=id==2 ? Ink : plate ? Steel : Hide;
             int skin=Tone[id], nail=glove ? Ink : ColorNail(skin);
@@ -810,6 +938,21 @@ namespace Gladiators
             float[] profile={0,.42f,.95f,.74f,.95f,.45f,0,-.45f,-.95f,-.74f,-.95f,-.42f};
             float[] width={1,.90f,.58f,.50f,.42f,.10f,0,.10f,.42f,.50f,.58f,.90f};
             Vector3 At(Vector4 row,int j) => V(row.w*profile[j],row.x,Mathf.Lerp(row.y,row.z,width[j]));
+            // Retain the sharp junctions across a bevel. Share vertices up
+            // its length so highlights follow the curve without stepping
+            // at every longitudinal sample.
+            int Rail(Vector4 row){
+                int first=vertices.Count;
+                while(honing.Count<first)honing.Add(default);
+                byte along=(byte)Mathf.RoundToInt(255*Mathf.InverseLerp(rows[0].x,rows[rows.Length-1].x,row.x));
+                for(int j=0;j<12;j++)for(int k=0;k<2;k++){
+                    int side=(j+k)%12;
+                    Vertex(At(row,side));
+                    honing.Add(new Color32((byte)Mathf.RoundToInt(255*width[side]),along,128,255));
+                }
+                return first;
+            }
+            int previous=Rail(rows[0]);
             for(int i=1;i<rows.Length;i++)
             {
                 // Interpolate the spine and edge independently, limiting the
@@ -827,17 +970,32 @@ namespace Gladiators
                     }
                     return result;
                 }
+                // Split the rail where its silhouette curves, leaving a
+                // straight blade face at its authored sampling density.
                 int cuts=Mathf.Clamp(Mathf.CeilToInt((rows[i].x-rows[i-1].x)*40),2,10);
+                for(int refine=0;refine<2;refine++){
+                    float maxError=0;
+                    for(int q=0;q<cuts;q++){
+                        var mid=Slice((q+.5f)/cuts);
+                        var chord=.5f*(Slice(q/(float)cuts)+Slice((q+1f)/cuts));
+                        maxError=Mathf.Max(maxError,Mathf.Max(Mathf.Abs(chord.y-mid.y),Mathf.Abs(chord.z-mid.z)));
+                    }
+                    if(maxError<=.000064f)break;
+                    cuts*=2;
+                }
                 for(int s=0;s<cuts;s++){
                 Vector4 a=Slice(s/(float)cuts),b=Slice((s+1f)/cuts);
+                int next=Rail(b);
                 for(int j=0;j<12;j++)
                 {
-                    int k=(j+1)%12;
                     bool cutting=j==0 || j==11 || twin && (j==5 || j==6);
                     bool groove=j==2 || j==3 || j==8 || j==9;
                     int mat=cutting?Edge:groove?Iron:Steel;
-                    Panel(mat,At(a,j),At(b,j),At(b,k),At(a,k));
+                    int u=previous+2*j,v=next+2*j;
+                    var face=Face(mat);
+                    Tri(face,u,v,v+1);Tri(face,u,v+1,u+1);
                 }
+                previous=next;
                 }
             }
         }
@@ -864,6 +1022,17 @@ namespace Gladiators
             else Rod(Iron,Y(start-.07f),Y(start),.001f,.017f);
             Rod(id==9?Bronze:Iron,Y(neck-.11f),Y(neck+.006f),.019f,.012f);
             for(int i=0;i<3;i++) Band(neck-.105f+i*.012f,.019f,.004f,id==7?Hide:Brass);
+            if(dressed && id!=0){
+                // Rolled collars and the peened through-pin sit on the socket,
+                // clear of the working hand and the edge of the spearhead.
+                int trim=id==7||number==24?Iron:Bronze;
+                Band(neck-.035f,.01555f,.005f,trim);
+                Band(neck-.045f,.01625f,.003f,trim);
+                for(int side=-1;side<=1;side+=2){
+                    Orb(trim,V(side*.0159f,neck-.061f,0),.0028f,.0043f,.0043f);
+                    Rod(Iron,V(side*.014f,neck-.123f,0),V(side*.013f,neck-.193f,0),.004f,.002f,10);
+                }
+            }
             if(number==24||number==42){
                 // Offset cheeks and rear hook, with the true spike at the authored tip.
                 bool bill=number==24;
@@ -912,9 +1081,25 @@ namespace Gladiators
                     float f=(i+.5f)/steps;
                     Orb(Ivory,V(sign*.017f,Mathf.Lerp(start,.071f,f),0),.002f,.009f,.005f);
                 }
-                Band(.072f,.058f,.013f,Iron);
-                Band(.078f,.059f,.003f,Brass);
-                Band(.087f,.024f,.016f,Bronze);
+                // Guard diameter for the katana follows Met 36.120.199 and
+                // 36.120.210. Keep the capture's hand seat and blade length.
+                float guardRadius=id==1?.0415f:.049f;
+                float gauge=id==1?.0046f:.0065f;
+                Rod(Iron,Y(.074f-gauge*.5f),Y(.074f+gauge*.5f),guardRadius,-1,64);
+                Band(.069f,.022f,.0055f,Brass);
+                Band(.078f,.022f,.0037f,Brass);
+                Band(.087f,.018f,.016f,Bronze);
+                var face=Y(.074f+gauge*.5f);
+                WireRing(face,Vector3.up,guardRadius-.00125f,.00095f,Iron,80);
+                WireRing(face,Vector3.up,guardRadius*.756f,.0008f,id==14?Bronze:Iron,96,
+                    number==17?5:number==18?4:8);
+                WireRing(face,Vector3.up,.024f,.00069f,Bronze);
+                for(int j=0;j<6;j++){
+                    float angle=Tau*j/6+.29f,rad=guardRadius*.865f;
+                    Vector3 seat=face+V(C(angle)*rad,0,S(angle)*rad);
+                    WireRing(seat,Vector3.up,.00245f,.00046f,Brass,18);
+                    Orb(Bronze,seat,.0011f,.00072f,.0011f);
+                }
                 if(id==14) for(int i=-1;i<=1;i++)
                     Rod(Red,Y(start),V(-.097f,start-.064f+i*.014f,.033f+i*.018f),.005f,.012f);
             }
@@ -945,6 +1130,12 @@ namespace Gladiators
                     Vector3 end=V(0,id==13? .164f:id==16? .103f:.071f,sign*span);
                     Rod(id==5||id==16?Steel:Bronze,Y(.076f),end,id==16? .008f:.016f,id==16? .005f:.011f);
                     Orb(Brass,end,.012f,.012f,.012f);
+                    if(id==5||id==13||id==16){
+                        var axis=(end-Y(.076f)).normalized;
+                        float r=id==16?.0055f:.0118f;
+                        WireRing(end-axis*.015f,axis,r,.0015f,Brass,20);
+                        WireRing(end-axis*.020f,axis,r+.00022f,.0011f,Iron,20);
+                    }
                     if(id==13)
                         for(int k=0;k<3;k++)
                             Orb(Steel,end+V(0,.014f*C(k*Tau/3),.014f*S(k*Tau/3)),.009f,.013f,.013f);
@@ -981,9 +1172,15 @@ namespace Gladiators
             float L=Reach[id];
             if(twin)
             {
-                float w=id==16? .009f:id==6? .037f:.033f;
-                Blade(true,Row(.071f,-w,w,.007f),Row(.168f,-w*.96f,w*.96f,.0065f),
-                    Row(L*.64f,-w*.8f,w*.8f,.005f),Row(L*.83f,-w*.71f,w*.71f,.004f),
+                // Compare the Pompeii gladius (Naples 5757, 49 mm wide).
+                // Keep its parallel sides and short taper distinct from the
+                // longer, more triangular European cut-and-thrust blades.
+                float w=id==16?.009f:id==6?.0245f:id==13?.031f:number==15?.0275f:.026f;
+                float waist=id==6?.973f:id==16?.65f:.8f;
+                float shoulder=id==6?.946f:id==16?.37f:id==13?.62f:.53f;
+                float half=id==16?.0041f:id==6?.0039f:id==13?.0048f:.0043f;
+                Blade(true,Row(.071f,-w,w,half),Row(.168f,-w*.975f,w*.975f,half*.94f),
+                    Row(L*.64f,-w*waist,w*waist,half*.69f),Row(L*.83f,-w*shoulder,w*shoulder,half*.49f),
                     Row(L,-.0006f,.0006f,.0005f));
             }
             else
@@ -995,7 +1192,8 @@ namespace Gladiators
                 {
                     float t=j/16f, c=-curve*t*t+(id==15? .066f*S(t*Mathf.PI):0);
                     float w=width*(id==1?1-.24f*t:.86f+.33f*t)*Mathf.Clamp01((1.001f-t)*7.2f);
-                    rows[j]=Row(Mathf.Lerp(.081f,L,t),c-w*.5f,c+w*.5f,.0055f-.003f*t);
+                    float rootGauge=id==1?.00365f:id==19?.0049f:.00405f;
+                    rows[j]=Row(Mathf.Lerp(.081f,L,t),c-w*.5f,c+w*.5f,rootGauge*(1-.51f*t)*(1-.82f*Mathf.Pow(t,18)));
                 }
                 Blade(false,rows);
             }
@@ -1012,6 +1210,21 @@ namespace Gladiators
             Band(h+.052f,.029f,.012f);
             Band(h-.052f,.03f,.008f,Bronze);
             Block(Iron,V(0,h,-.047f),.046f,.071f,.07f);
+            // Peened poll washers and narrow binding at the axe eye.
+            // Keep the working edge and the socket clear.
+            if(Detailed&&!light){
+                for(int sign=-1;sign<=1;sign+=2){
+                    var seat=V(.0234f*sign,h,-.055f);
+                    var n=Vector3.right*sign;
+                    WireRing(seat,n,.013f,.0017f,number==22?Brass:Steel,40);
+                    WireRing(seat,n,.008f,.0013f,Bronze,48,number==9?3:4);
+                    Orb(Steel,seat,.0027f,.0052f,.0052f);
+                }
+                for(int j=0;j<5;j++){
+                    float t=h-.065f-.0053f*j;
+                    Band(t,.0249f,.0038f,j==0||j==4?Bronze:Hide);
+                }
+            }
             // Folded cheeks sweep down into the beard. The ground edge follows the same curve.
             for(int side=-1;side<=1;side+=2)
             {
@@ -1029,6 +1242,21 @@ namespace Gladiators
                 }
                 for(int j=0;j<3;j++)
                     Orb(Brass,V(side*.020f*k,h+(.018f*j-.023f)*k,.042f*k),.004f,.005f,.005f);
+                // Inset paired strands on each axe cheek. Sample the changing
+                // cheek width instead of projecting the pattern onto the air.
+                for(int strand=-1;strand<=1;strand+=2){
+                    Vector3 Strand(float f){
+                        float phase=(f-.33f)*Tau*3.3f;
+                        float t=.53f+.119f*strand*S(phase);
+                        var p=FacePoint(t,f);
+                        p.x+=side*k*(.00076f+.00063f*strand*C(phase));
+                        return p;
+                    }
+                    for(int j=0;j<26;j++){
+                        float a=.33f+j*.017f;
+                        Rod(strand<0?Iron:number==22?Bronze:Brass,Strand(a),Strand(a+.017f),.00165f*k,-1,5);
+                    }
+                }
             }
             for (int j=0;j<=1;j++)
             {
@@ -1139,10 +1367,11 @@ namespace Gladiators
                 }
                 if(number==64||number==63)for(int j=0;j<10;j++)Band(-.066f+j*.014f,.019f,.003f,Hide);
                 Band(-.075f,.021f,.015f,Iron);Band(.065f,.018f,.009f,Iron);
+                WireRing(Y(-.0825f),Vector3.down,.016f,.00115f,Steel,28);
                 Block(Iron,Y(.075f),.025f,.011f,tapered?.103f:.075f);
                 float width=tapered?.015f:.022f;
                 Blade(false,Row(.08f,-width,width,.005f),Row(.187f,-width,width,.005f),
-                    Row(.244f,-width*.5f,width*.85f,.003f),Row(.289f,.004f,.004f,0));
+                    Row(.244f,-width*.5f,width*.85f,.003f),Row(.289f,.0038f,.0042f,.00015f));
                 for(int side=-1;side<=1;side+=2)
                     Rod(Iron,V(.004f*side,.105f,.004f),V(.0036f*side,.215f,.004f),.0014f,-1,8);
                 return;
@@ -1157,6 +1386,35 @@ namespace Gladiators
             for(int i=-5;i<=5;i++)Band(.012f*i,.022f,.004f,Iron);
             Band(-.078f,.023f,.012f,Steel);
             Block(Iron,Y(.078f),.03f,.013f,.084f);
+            // Knurled butt insert and blackened eyelet seats. Neither changes
+            // the hand station, blade path or extents of the grip.
+            WireRing(Y(-.084f),Vector3.down,.0165f,.0012f,Ink,32);
+            Rod(Iron,Y(-.084f),Y(-.0846f),.012f,-1,24);
+            for(int side=-1;side<=1;side+=2){
+                var seat=V(.015f*side,.078f,-.033f);
+                WireRing(seat,Vector3.right*side,.0044f,.00088f,Ink,16);
+                Rod(Ink,seat,seat+Vector3.right*(.0004f*side),.0031f,-1,12);
+            }
+            if(dressed){
+                // Keep both stations, guard and point at the original marks.
+                // Change the spine, belly and swage on the individual meshes.
+                bool narrow=number==72||number==77||number==80||number==81||number==85||number==89||number==96;
+                bool swept=number==75||number==78||number==87||number==90||number==94;
+                bool clipped=number==74||number==79||number==82||number==86||number==93||number==98||number==99;
+                float w=narrow?.015f:swept?.019f:clipped?.022f:.020f;
+                float back=narrow?-.012f:clipped?-.005f:swept?-.017f:-.011f;
+                float rise=clipped?.207f:narrow?.164f:.191f;
+                float shoulder=swept?.024f:clipped?.021f:narrow?.013f:.017f;
+                Blade(narrow,Row(.084f,-w,w,.006f),Row(.109f,-w,w,.006f),
+                    Row(rise,-w,shoulder,.0052f),Row(.247f,back,shoulder*.86f,.0041f),
+                    Row(.274f,clipped?.001f:back*.43f,.010f,.0022f),Row(.289f,.0028f,.0032f,.00016f));
+                // Recessed fasteners on the non-grasping sides of the grip.
+                for(int side=-1;side<=1;side+=2)
+                for(int j=-1;j<=1;j++){
+                    Rod(Ink,V(.024f*side,.052f*j,0),V(.0243f*side,.052f*j,0),.0022f,-1,6);
+                }
+                return;
+            }
             Blade(false,Row(.084f,-.021f,.022f,.006f),Row(.115f,-.021f,.022f,.006f),
                 Row(.211f,-.021f,.021f,.005f),Row(.252f,-.008f,.016f,.004f),Row(.289f,.003f,.003f,0));
         }
@@ -1430,6 +1688,7 @@ namespace Gladiators
                     float z=.008f+.075f*j;
                     Rod(Ink,V(.029f*side,.072f,z),V(.032f*side,.072f,z),.0055f,-1,16);
                     Orb(Steel,V(.032f*side,.072f,z),.0008f,.0015f,.0015f);
+                    WireRing(V(.032f*side,.072f,z),Vector3.right*side,.0041f,.00058f,Iron,16);
                 }
                 Block(Ink,V(.029f*side,.094f,.091f),.005f,.024f,.082f);
                 Block(Iron,V(.032f*side,.097f,.091f),.003f,.017f,.074f);
@@ -1474,6 +1733,12 @@ namespace Gladiators
                     Block(Iron,V(.028f*side,.116f,.024f*j),.005f,.007f,.013f);
                 Rod(Ink,V(side*.019f,.17f,.048f),V(side*.035f,.17f,.048f),.014f,-1,20);
                 Rod(Olive,V(side*.035f,.17f,.048f),V(side*.037f,.17f,.048f),.011f,-1,20);
+                WireRing(V(.037f*side,.17f,.048f),Vector3.right*side,.0088f,.0009f,Ink,24);
+                for(int j=0;j<8;j++){
+                    float a=Tau*j/8;
+                    var d=V(0,.0136f*C(a),.0136f*S(a));
+                    Rod(Ink,V(.027f*side,.17f,.048f)+d,V(.0345f*side,.17f,.048f)+d,.0011f,-1,5);
+                }
             }
             for(int j=0;j<3;j++){
                 float z=.009f+.038f*j;
@@ -1513,19 +1778,9 @@ namespace Gladiators
         void Shield()
         {
             if(PlainsKit){BuffaloHide();return;}
-            // The shield socket is at the centre of the board, forward of the clenched hand.
-            Rod(Hide,V(0,-.096f,-.119f),V(0,.096f,-.119f),.016f);
-            for(int i=-1;i<=1;i+=2)
-                Rod(Iron,V(0,.087f*i,-.119f),V(0,.113f*i,id==0?.035f:0),.015f);
+            BoardHardware();
+            if(ShapedBoard){LongBoard();return;}
             if(id==0){
-                for(int s=-1;s<=1;s+=2){
-                    Rod(Brass,V(0,.113f*s,.019f),V(0,.113f*s,.036f),.031f,.039f,36);
-                    Rod(Hide,V(0,.113f*s,.016f),V(0,.113f*s,.021f),.028f,.029f,32);
-                    Rod(Brass,V(0,.087f*s,-.119f),V(0,.081f*s,-.119f),.019f,.021f,28);
-                }
-                for(int j=-8;j<=8;j++){
-                    Rod(Hide,V(0,j*.008f,-.119f),V(0,j*.008f+.005f,-.119f),.0175f,.016f,24);
-                }
                 // Bent wooden core, laced hide and inner reinforcing ribs.
                 for(int i=0;i<96;i++){
                     float a=Tau*i/96,b=Tau*(i+1)/96;
@@ -1545,12 +1800,54 @@ namespace Gladiators
 
         void RoundShield()
         {
-            float radius=id==0 ? .41f : id==3 ? .39f : id==4 ? .265f : id==17 ? .31f : .242f;
+            float radius=BoardWidth;
             float crown=id==0 ? .059f : id==3 ? .008f : .043f;
-            int rim=id==3 ? Steel : id==17 ? Hide : id==4 ? Bronze : Brass;
+            int rim=id==3 ? Steel : id==17||number==12||number==41 ? Hide : id==4 ? Bronze : Brass;
             Vector3 At(float t,float angle,float offset=0)
                 => V(radius*t*C(angle),radius*t*S(angle),crown*(1-t*t)+offset);
             int n=id==0?96:48;
+            if(Detailed && id!=0){
+                // Separate continuous outer and inner faces, both following
+                // the crown. Avoid the faceted radial lighting of a board
+                // assembled from disjoint wedges.
+                const int facets=160,rows=42;
+                for(int face=0;face<2;face++){
+                    bool front=face==0;
+                    float depth=front?0:-.025f;
+                    int center=Vertex(At(0,0,depth));
+                    for(int row=1;row<=rows;row++){
+                        float t=row/(float)rows;
+                        float rolled=.0011f*Bell((t-.872f)/.029f)-.0016f*Bell((t-.923f)/.027f);
+                        int ring=vertices.Count;
+                        for(int j=0;j<facets;j++){
+                            float a=j*Tau/facets;
+                            float warp=t*(1-t)*.0025f*S(7*a+t*6)*C(5*a-8*t);
+                            Vertex(At(t,a,depth+warp+(front?rolled:0)));
+                        }
+                        for(int j=0;j<facets;j++){
+                        int material=!front?Hide:number==11?Bronze:number==12?0x83502d:id==17?0x7c4b2b:id==4?Hide:id==3?((j/(facets/8))%2==0?Blue:0x762f27):Ink;
+                            var tris=Face(material);
+                            int a=ring+j,b=ring+(j+1)%facets;
+                            if(!front){int swap=a;a=b;b=swap;}
+                            if(row==1)Tri(tris,center,b,a);
+                            else{
+                                Tri(tris,a-facets,b-facets,b);
+                                Tri(tris,a-facets,b,a);
+                            }
+                        }
+                    }
+                }
+                // Hide return, through-rivets, and small back washers are
+                // visible in the reverse shot as the board rotates.
+                for(int j=0;j<n;j++){
+                    float a=j*Tau/n,b=(j+1)*Tau/n;
+                    Rod(Russet,At(.953f,a,-.025f),At(.953f,b,-.025f),.0036f,-1,8);
+                    if((j&1)==0){
+                        Orb(rim,At(.945f,a,-.025f),.009f,.009f,.003f);
+                        Orb(Iron,At(.945f,a,-.028f),.0039f,.0039f,.0017f);
+                    }
+                }
+            }
             if(id==0){
                 // Spin one continuous bronze facing. Shared normals prevent
                 // the light breaking into flat wedges as the shield turns.
@@ -1584,9 +1881,9 @@ namespace Gladiators
                 float a=Tau*j/n,b=Tau*(j+1)/n;
                 int board=id==17 ? 0x7c4b2b : id==4 ? Hide : id==0 ? Bronze : id==3 ? (j/6)%2==0 ? Blue : 0x762f27 : Ink;
                 var center=Face(board);
-                if(id!=0)Tri(center,Vertex(At(0,a)),Vertex(At(.2f,b)),Vertex(At(.2f,a)));
-                Tri(Face(Hide),Vertex(At(0,a,-.025f)),Vertex(At(.2f,a,-.025f)),Vertex(At(.2f,b,-.025f)));
-                for(int i=1;i<5;i++)
+                if(id!=0&&!Detailed)Tri(center,Vertex(At(0,a)),Vertex(At(.2f,b)),Vertex(At(.2f,a)));
+                if(id==0||!Detailed)Tri(Face(Hide),Vertex(At(0,a,-.025f)),Vertex(At(.2f,a,-.025f)),Vertex(At(.2f,b,-.025f)));
+                for(int i=1;i<5&&(id==0||!Detailed);i++)
                 {
                     float u=i*.2f,v=u+.2f;
                     if(id!=0)Panel(board,At(u,a),At(u,b),At(v,b),At(v,a));
@@ -1595,8 +1892,8 @@ namespace Gladiators
                 Panel(rim,At(1,a),At(1,b),At(1,b,-.025f),At(1,a,-.025f));
                 Rod(rim,At(1,a,-.01f),At(1,b,-.01f),.016f);
                 Rod(rim,At(.89f,a),At(.89f,b),.005f);
-                if(j%(id==0?4:2)==0) Orb(Brass,At(.945f,a),.007f,.007f,.007f);
-                if(id==8) Rod(Brass,At(.72f,a),At(.72f,b),.003f);
+                if(number!=12&&number!=41&&j%(id==0?4:2)==0) Orb(Brass,At(.945f,a),.007f,.007f,.007f);
+                if(id==8&&number!=12&&number!=41) Rod(Brass,At(.72f,a),At(.72f,b),.003f);
                 if(id==0){
                     if((j&1)==1)continue;
                     b=Tau*(j+2)/n;
@@ -1613,7 +1910,7 @@ namespace Gladiators
                     float a2=Mathf.Lerp(a,b,.46f);
                     Rod(Hide,At(.971f,a,.003f),At(1,a2,.005f),.0038f,-1,6);
                     Rod(Hide,At(1,a2,.005f),At(1,b,-.026f),.004f,-1,6);
-                }else if(id==4){
+                }else if(id==4&&number!=11){
                     for(int k=1;k<=14;k++){
                         float t=.14f+.051f*k;
                         Rod((j+k)%3==0?Wood:0x996339,At(t,a),At(t,b),.0058f,-1,6);
@@ -1621,9 +1918,33 @@ namespace Gladiators
                 }else if(id==17){
                     Rod((j%4)<2?Ivory:Russet,At(.83f,a),At(.925f,(a+b)*.5f),.0043f,-1,6);
                     Rod((j%4)<2?Ivory:Russet,At(.925f,(a+b)*.5f),At(.83f,b),.0043f,-1,6);
+                }else if(number==41){
+                    for(int k=0;k<18;k++){
+                        float t=.403f+.033f*k;
+                        Rod(k%2==0?0x382820:0x44352b,At(t,a),At(t,b),.0044f,-1,7);
+                        if(j%3==k%3)Rod(0x705644,At(t-.017f,a,.0042f),At(t+.017f,a+.024f,.0042f),.0011f,-1,5);
+                    }
+                }else if(number==12){
+                    Rod(Russet,At(.942f,a,.002f),At(.985f,b,.004f),.003f,-1,7);
+                    if(j%3==0)Rod(Ash,At(.938f,a,.001f),At(.966f,a,.003f),.002f,-1,6);
                 }else if(id==8){
                     Rod(Brass,At(.744f,a),At(.819f,(a+b)*.5f),.0028f,-1,6);
                     Rod(Brass,At(.819f,(a+b)*.5f),At(.744f,b),.0028f,-1,6);
+                }
+            }
+            if(id==3&&Detailed){
+                // Close-set straps return behind the board. The metal
+                // washers sit on the crown, below the lip of the boss.
+                int stations=number==9?3:number==22?8:4;
+                for(int j=0;j<stations;j++){
+                    float angle=Tau*(j+.5f)/stations;
+                    var centre=At(.498f,angle,.0009f);
+                    var metal=number==9?Bronze:number==22?Brass:Iron;
+                    WireRing(centre,Vector3.back,.0134f,.002f,metal,28);
+                    Orb(metal,centre,.009f,.009f,.003f);
+                    Orb(Steel,centre+V(0,0,.0024f),.0048f,.0048f,.0023f);
+                    Orb(Hide,At(.498f,angle,-.0255f),.013f,.013f,.0036f);
+                    Orb(Iron,At(.498f,angle,-.028f),.006f,.006f,.003f);
                 }
             }
             if(id==0&&(number==2||number==8))ShieldInlay(radius,crown);
@@ -1645,10 +1966,28 @@ namespace Gladiators
                 Orb(Hide,V(0,0,crown),.075f,.075f,.014f);
                 for(int k=0;k<8;k++) Orb(Russet,At(.204f,k*Tau/8,.007f),.009f,.009f,.006f);
             }
-            else if(id==3||id==4)
+            else if(number==12){
+                // Tie the hide hand loop and the armband to the face.
+                for(int s=-1;s<=1;s+=2){
+                    var p=BackPlate(BoardHand.x,.121f*s)+V(0,0,.027f);
+                    var q=BackPlate(BandStation,.099f*s)+V(0,0,.027f);
+                    Orb(Russet,p,.017f,.017f,.006f);
+                    Orb(Russet,q,.017f,.017f,.006f);
+                }
+            }
+            else if(id==3||id==4||number==41)
             {
                 Rod(Iron,V(0,0,crown),V(0,0,crown+.011f),.112f,-1,32);
                 Orb(Steel,V(0,0,crown),.088f,.088f,.076f);
+                var foot=V(0,0,crown+.011f);
+                WireRing(foot,Vector3.back,.090f,.0025f,id==3?Steel:Bronze,80);
+                WireRing(foot,Vector3.back,.108f,.0017f,Steel,80);
+                for(int i=0;i<8;i++){
+                    float a=(i+.5f)*Tau/8;
+                    var p=foot+V(.099f*C(a),.099f*S(a),0);
+                    Orb(id==3?Iron:Bronze,p,.006f,.006f,.0024f);
+                    Orb(Brass,p+V(0,0,.0019f),.0034f,.0034f,.0016f);
+                }
                 for(int i=0;i<8;i++) Orb(Brass,At(.256f,Tau*i/8,.012f),.006f,.006f,.006f);
             }
             else for(int i=0;i<4;i++)
@@ -1691,8 +2030,26 @@ namespace Gladiators
                 Rod(Bronze,At(.014f*i,.132f*j),At(.014f*i,.39f*j),.005f,-1,8);
                 Rod(Brass,At(.014f*i,.39f*j),At(.064f*i,.344f*j),.006f,.002f,8);
             }
+            // The gladiator's paired raised palm branches follow the curved
+            // face, distinguishing the arena kit from the legionary board.
+            if(number==4){
+                for(int s=-1;s<=1;s+=2)for(int t=-1;t<=1;t+=2){
+                    for(int j=0;j<13;j++){
+                        float y=.126f+.0215f*j;
+                        float x=.216f-.046f*(j*j/169f);
+                        Rod(Bronze,At(s*x,t*y,.003f),At(s*(x-.001f*(1+j*.5f)),t*(y+.022f),.003f),.0029f,-1,7);
+                        if(j%2==0)Rod(Brass,At(s*x,t*y,.004f),At(s*(x-.026f),t*(y+.019f),.004f),.0041f,.001f,7);
+                    }
+                }
+            }
             Block(Bronze,At(0,0),.221f,.219f,.017f);
             Orb(Steel,At(0,0),.092f,.092f,.082f);
+            WireRing(At(0,0,.0085f),Vector3.back,.097f,.0027f,Brass,72);
+            for(int x=-1;x<=1;x+=2)for(int y=-1;y<=1;y+=2){
+                var p=At(0,0,.0085f)+V(x*.094f,y*.094f,0);
+                WireRing(p,Vector3.back,.009f,.0017f,Iron,24);
+                Orb(Brass,p,.005f,.005f,.0036f);
+            }
         }
 
         void HideShield()
@@ -1715,15 +2072,16 @@ namespace Gladiators
                     Rod(Russet,At(.95f*sign,a,.004f),At(sign,(a+b)*.5f,.005f),.003f,-1,6);
                 }
             }
-            Rod(Wood,V(0,-.62f,.041f),V(0,.64f,.041f),.016f);
+            // The reinforcing stave sits on the reverse of the hide.
+            Rod(Wood,V(0,-.62f,.006f),V(0,.64f,.006f),.016f);
             for(int j=-6;j<=6;j++)
             for(int sign=-1;sign<=1;sign+=2)
             {
                 Block(j%2==0 ? Ink : Ivory,V(.043f*sign,j*.047f,.039f),.051f,.022f,.013f);
-                Rod(Hide,V(.021f*sign,j*.047f,.04f),V(0,j*.047f,.053f),.007f);
+                Rod(Hide,V(.021f*sign,j*.047f,.04f),V(0,j*.047f,-.013f),.007f);
             }
             for(int i=0;i<7;i++)
-                Rod(Ink,V(0,.564f,.041f),V(.037f*C(i*Tau/7),.66f,.041f+.037f*S(i*Tau/7)),.006f,.012f);
+                Rod(Ink,V(0,.564f,.006f),V(.037f*C(i*Tau/7),.66f,.006f+.037f*S(i*Tau/7)),.006f,.012f);
         }
     }
 }

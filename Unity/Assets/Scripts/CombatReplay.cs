@@ -100,7 +100,8 @@ namespace Gladiators {
                             input.a=t==152;
                             input.attackAxis=t==98?-1:t==152?1:0;
                             input.f=t==201;
-                            if(all)input=new InputFrame{d=t==12,f=t==61};
+                            input.authoredReplay=true;
+                            if(all)input=new InputFrame{authoredReplay=true,d=t==12,f=t==61};
                             if(combos)input=RouteKey(keys,t-6);
                             TickDuel();clock+=Tick;LightRig();Present(Tick);
                             if(t<0)continue;

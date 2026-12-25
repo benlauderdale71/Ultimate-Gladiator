@@ -41,7 +41,7 @@ namespace Gladiators {
             Add(clothVertices[collarIndex]);Add(clothVertices[collarIndex+24]);Add(clothVertices[collarIndex+48]);Add(clothVertices[collarIndex+72]);
             Add(root.InverseTransformPoint(PortraitCenter));
             for(int side=0;side<2;side++){
-                var handle=(side==0?sockets[2]:sockets[3]).localRotation*Vector3.up;
+                var handle=GraspAxis(side);
                 Add(wristCenter[side]);
                 Add(hands[side].localRotation*Vector3.up);
                 Add(handle);

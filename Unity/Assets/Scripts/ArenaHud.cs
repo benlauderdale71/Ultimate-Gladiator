@@ -25,7 +25,7 @@ namespace Gladiators
             "PERSIAN PALACE",
             "SHAOLIN TEMPLE",
             "THE ARENA OF TIME" };
-        static readonly string[] Keys = { "A", "S", "D", "E", "F" };
+        static readonly string[] Keys = { "A", "S", "D", "F", "E", "Q" };
         static readonly GUIContent Content = new GUIContent();
         static readonly string[] Counts = MakeCounts();
         static GUIStyle serif, body, bold;
@@ -109,7 +109,7 @@ namespace Gladiators
             Content.text = text;
             style.alignment = anchor;
             var bounds = Box(x, y, w, h);
-            int px = Mathf.Max(8, Mathf.RoundToInt(size * scale));
+            int px = Mathf.Max(8, Mathf.RoundToInt(size * scale * (ctx!=null&&ctx.largeType&&size<=23?1.24f:1f)));
             style.fontSize = px;
             var measured = style.wordWrap ? new Vector2(bounds.width,style.CalcHeight(Content,bounds.width)) : style.CalcSize(Content);
             float fit = Mathf.Min(bounds.width / Mathf.Max(1, measured.x), bounds.height / Mathf.Max(1, measured.y));
@@ -158,7 +158,8 @@ namespace Gladiators
                 for(int i=zones.Count-1;i>=0;i--){
                     var item=zones[i];
                     if(!item.bounds.Contains(e.mousePosition))continue;
-                    if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
+                    if(item.fighter<=-100)game.SelectTechnique(-100-item.fighter);
+                    else if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
                     else if(item.fighter>=0)game.Select(item.fighter,e.button==1);
                     else game.Action(item.key);
                     e.Use();break;
@@ -176,6 +177,7 @@ namespace Gladiators
             {
                 Prepare();
                 GUI.contentColor = Color.white;
+                if(game.guideOpen){MoveGuide(roster.fighters[player],match==null,practice);return;}
                 if(game.history>=0){Chronicle();return;}
                 if (game.armory) Armory(roster.fighters[player]);
                 else if (match == null) { Selection(roster,player,cpu,arena);return; }
@@ -187,8 +189,12 @@ namespace Gladiators
                     }else if(game.intro>0){
                         float fade=Mathf.Clamp01(Mathf.Min((178-game.intro)/22f,game.intro/26f));
                         Color ink=new Color(1,.89f,.68f,fade);
-                        Type(Stages[arena],width*.5f-410,height*.72f,820,42,23,ink,serif,TextAnchor.MiddleCenter,true);
+                        Type(game.cinematicSeries?"FIRST TO TWO     /     ROUND "+game.round+"     /     "+game.wins+"  -  "+game.losses:Stages[arena],width*.5f-410,height*.72f,820,42,23,ink,serif,TextAnchor.MiddleCenter,true);
                         Type(roster.fighters[player].title+"    /    "+roster.fighters[cpu].title,width*.5f-745,height*.72f+38,1490,64,39,ink,serif,TextAnchor.MiddleCenter,true);
+                    }
+                    if(match.simulation&&game.cinematicSeries&&game.result>0&&!game.Ended){
+                        string review=match.winner==0?"DRAW":"ROUND "+game.round+"    /    "+roster.fighters[match.winner>0?player:cpu].title;
+                        Type(review+"      "+game.wins+"  -  "+game.losses,width*.5f-580,height*.76f,1160,52,30,Gold,serif,TextAnchor.MiddleCenter,true);
                     }
                     if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
                 }
@@ -230,7 +236,7 @@ namespace Gladiators
             bool ready = f.energy >= 100 && f.projectile == null;
             Type("ARMOR", armorX + (right ? span - 73 : 0), 74, 73, 24, 15, Steel, bold, align, true);
             Gauge(armorX + (right ? 0 : 77), 80, span - 77, 13, f.armor, right, Steel);
-            Type(ready ? "F  READY" : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
+            Type(ready ? "Q  READY" : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
             Gauge(specialX + (right ? 0 : 88), 80, span - 88, 13, f.energy, right, ready ? Parchment : Gold);
             {
                 Type(f.guardLock>0?"BROKEN":f.blocking?"BLOCK":"GUARD", armorX + (right ? span - 73 : 0), 99, 73, 24, 15, Sand, bold, align, true);
@@ -283,29 +289,28 @@ namespace Gladiators
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
-                if(duel.simulation)Type("END OF DUEL",cx-320,y+138,640,30,15,Sand);
+                if(duel.simulation)Type(ctx.cinematicSeries?"END OF SERIES     /     "+ctx.wins+"  -  "+ctx.losses:"END OF DUEL",cx-320,y+138,640,30,15,Sand);
                 Type(duel.simulation?(duel.winner==0?"Mutual defeat":result):result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
             {
                 if(duel.simulation){
-                    Type("SIMULATION    /    One life each",cx-300,y+120,600,46,25,Gold);
-                    Type("F10   Request 4K on desktop",cx-300,y+180,600,42,19,Sand);
+                    Type(ctx.cinematicSeries?"SIMULATION    /    First to two":"SIMULATION    /    One life each",cx-300,y+120,600,46,25,Gold);
+                    Type("Start   "+ctx.FilmRange+"      /      F10   Request 4K on desktop",cx-300,y+180,600,42,19,Sand);
                 }else{
                 var f = roster.fighters[player];
                 Type("LEFT / RIGHT   Move      UP   Dash      DOWN   Guard      SPACE   Jump",
                     cx - 313, y + 94, 626, 35, 18, Sand);
-                Type("A   " + f.moves[0] + "       S   " + f.moves[1] + "       D   " + f.moves[2],
+                Type("A   " + CombatBook.Get(f,0).name + "       S   " + CombatBook.Get(f,1).name,
                     cx - 313, y + 139, 626, 31, 21, Parchment);
-                Type("E   " + f.distance.name + "       F   " + f.specialName,
+                Type("D   " + CombatBook.Get(f,2).name + "       F   " + CombatBook.Get(f,3).name,
                     cx - 313, y + 178, 626, 31, 20, Gold);
-                Type("RIGHT + A   Driving check         LEFT + S   Pull counter",
+                Type("E   " + f.distance.name + "       Q   " + f.specialName,
                     cx - 313, y + 207, 626, 26, 17, Parchment, body);
-                Type("Chain hits with " + f.combos[0].keys.ToUpperInvariant() + " or " + f.combos[1].keys.ToUpperInvariant(),
-                    cx - 313, y + 232, 626, 26, 16, Parchment, body);
-                Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing F",
-                    cx - 313, y + 257, 626, 30, 18, Sand, body);
+                Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing Q",
+                    cx - 313, y + 237, 626, 30, 18, Sand, body);
                 }
+                Chip(cx-146,y+272,292,"F1    ALL 56 TECHNIQUES",KeyCode.F1);
             }
             Paint(cx - 298, y + h - 83, 596, 1, Bronze);
             if (!done) Hint("P", "Resume", cx - 260, y + h - 55, 34, 145);

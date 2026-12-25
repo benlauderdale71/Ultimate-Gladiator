@@ -1,9 +1,186 @@
 // Millimetre masks in each model's measured eye frame. Keep pigmentation,
 // scars and irises in the source maps. Fade subpixel detail before it shimmers.
 float2 _FocusOffset;
+float4 _ExpressionPulse; // breath, exhalation, attention, impact
 float3 _WearZones;
 
 float falloff2(float2 p){return exp2(-dot(p,p));}
+
+// Pigment is already supplied by the scan. Model the thin capillary layer
+// between iris and lid and the changing shade cast by the descending lid.
+// All distances are measured in the registered eye plane, in millimetres.
+float3 lidTransmission(float2 p,float2 gaze,float top,float pixel,float visible){
+    float radius=length(p-gaze);
+    float outer=smoothstep(5.1,6.6,radius);
+    float corner=smoothstep(7.4,14,abs(p.x))*outer;
+    float gap=max(0,top-p.y);
+    float cast=exp2(-gap*gap/(3.7+pixel*pixel));
+    float thin=1-smoothstep(1.25,3.3,pixel);
+    float2 q=p-gaze;
+    float rim=exp2(-2.6*(radius-5.3)*(radius-5.3));
+    float arc=atan2(q.y,q.x+.0001);
+    // Filter radial detail by the projected arc length of a single spoke.
+    float spokes=sin(arc*15.0+radius*2.2)*(1-smoothstep(.13,.48,2.39*pixel/max(radius,1)));
+    float filaments=.79*spokes+.35*sin(arc*7.0-radius*.81)*(1-smoothstep(.16,.5,1.11*pixel/max(radius,1)));
+    float iris=smoothstep(1.7,2.7,radius)*(1-smoothstep(4.6,5.4,radius));
+    float sunlitIris=smoothstep(.4,4.9,-q.y)*iris;
+    float pupil=1-smoothstep(1.42,2.57,radius);
+    // Broken collarette inside the iris. Fade its fine lobes separately
+    // from the larger limbal shadow so they do not pulse as the head turns.
+    float ring=radius-3.42-.22*spokes;
+    float collarette=exp2(-6.7*ring*ring)*(1-smoothstep(.22,.84,pixel));
+    float film=exp2(-1.33*(abs(p.x)-9.1)*(abs(p.x)-9.1))*outer;
+    float redness=film*(1-smoothstep(.57,1.54,pixel));
+    return 1+visible*(thin*(iris*filaments*.15-rim*.16)
+          +collarette*float3(.114,.086,.051)-redness*float3(.019,.11,.13)
+          +sunlitIris*float3(.114,.095,.066)-.129*pupil
+          -outer*float3(.061,.081,.09)-corner*float3(.061,.177,.154)
+          -cast*float3(.263,.278,.291));
+}
+
+// Resolve the orbital shelf, malar fat pad, masseter and chin independently.
+// Compression shifts the cheek up and changes the lower lid slope. Broad
+// variation follows the head when it moves across the light. Mask away
+// painted irises and hair before changing the facial planes.
+void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float blink,
+                  inout float3 albedo,inout float3 n,inout float rough){
+    float w=tissue*(1-smoothstep(.0037,.0105,f.pixel));
+    [branch] if(w<.006)return;
+    float side=mm.x<0?-1:1;
+    float x=abs(mm.x),y=mm.y;
+    float tighten=saturate(.54*effort+.16*blink+.26*_ExpressionPulse.z+.19*_ExpressionPulse.y+.29*_ExpressionPulse.w);
+    float asymmetry=.74*sin(7*seed+side*1.9);
+    float malarY=y+24.5-2.3*tighten+asymmetry;
+    float malarX=x-39.5-1.6*sin(13*seed);
+    float cheek=falloff2(float2(malarX/20,malarY/15));
+    float chin=falloff2(float2(x/19,(y+80)/12));
+    float jaw=falloff2(float2((x-52)/13,(y+58)/23));
+    float temple=falloff2(float2((x-58)/12,(y-7)/19));
+    float arch=y-13+.009*(x-34)*(x-34)+2.7*tighten;
+    float brow=falloff2(float2((x-29)/18,arch/6.1));
+    float arc=y+7.2-.015*(x-32)*(x-32)-1.26*tighten;
+    float orbital=falloff2(float2((x-32)/13,arc/3.25));
+    float bridge=falloff2(float2(x/9,(y+15)/24));
+    float plane=smoothstep(4.6,10,length(float2(.46*(x-32),y)));
+    float2 xy=cheek*float2(.0052*malarX,.0074*malarY);
+    xy+=float2(.0053*x*chin+.007*(x-52)*jaw*(.3+tighten)+.009*x*bridge,
+               .0088*(y+80)*chin+.024*arch*brow+.034*orbital*arc);
+    xy.x*=side;
+    n=normalize(n+rotate10(f,float3(xy,0))*(w*plane));
+    albedo*=1+w*plane*(cheek*float3(.039,-.009,-.02)*(1+.54*tighten)
+        -.082*temple-.07*orbital+.029*brow);
+    rough+=w*(.044*jaw+.025*temple-.031*cheek-.042*bridge);
+
+    // The fold below the cheek runs from the alar wing towards the
+    // corner of the mouth. Move the upper end slightly with exertion.
+    // Derive opposing slopes for the raised and recessed edges so the
+    // line changes value as the face turns through the light.
+    float faceLOD=w*smoothstep(-49,-20,mm.z);
+    float wing=13.7-.52*(y+34)+asymmetry+.9*tighten;
+    float foldX=x-wing;
+    float crease=falloff2(float2(foldX/3.35,(y+47)/14));
+    float pad=falloff2(float2((foldX-6.8)/7.6,(y+49)/15));
+    float philtrum=falloff2(float2(x/3.8,(y+43.8)/6));
+    float lowerLip=falloff2(float2(x/15,(y+58.3+asymmetry)/3.5));
+    float lipShadow=falloff2(float2(x/15,(y+65.5)/3.65));
+    float upperSocket=falloff2(float2((x-32)/14.7,(y-5.8+.015*(x-32)*(x-32))/3.9));
+    float chinPlane=falloff2(float2(x/26,(y+90-.004*x*x)/10));
+    float slope=.016*pad*(foldX-6.8)-(.037+.02*tighten)*crease*foldX-.021*philtrum*x;
+    float2 facialSlope=float2(side*slope,.42*slope+.032*(y+58.3)*lowerLip-.041*(y+65.5)*lipShadow);
+    n=normalize(n+rotate10(f,float3(facialSlope,0))*faceLOD);
+    albedo*=1+faceLOD*(.069*pad-.12*crease-.074*philtrum-.087*lipShadow-.142*upperSocket
+             -.127*chinPlane+lowerLip*float3(.057,-.064,-.056));
+    rough+=faceLOD*(.057*crease-.102*lowerLip-.022*pad+.041*chinPlane);
+    // Thin vessels in the inner canthus, cheek pads and the wings of the
+    // nose respond to exertion. Fade the tiny folds below their footprint.
+    float lid=falloff2(float2((x-21.5)/4.7,(y+1.3)/2.6));
+    float ala=falloff2(float2((x-13)/5.6,(y+33)/7.4));
+    float flush=faceLOD*(.54*cheek+.38*ala+.26*lowerLip)*tighten;
+    albedo*=1+flush*float3(.133,-.056,-.087)+faceLOD*lid*float3(.096,-.113,-.137);
+    float creaseY=y-25.4+.005*x*x+1.7*sin(.14*x+seed*9)+2.8*tighten;
+    float crows=y+1.2+.22*(x-48)*side;
+    float lines=falloff2(float2(x/31,creaseY/1.15));
+    float fine=falloff2(float2((x-51)/6.1,crows/1.08));
+    float detail=faceLOD*(1-smoothstep(.00055,.0023,f.pixel))*(.34+.51*tighten);
+    n=normalize(n+rotate10(f,float3(side*fine*crows*.061,-.112*lines*creaseY-.083*fine*crows,0))*detail);
+    // Compression on the chewing side bunches the masseter and lifts the
+    // corner of the mouth. Filter the narrow vermilion edge separately.
+    float bite=tighten*(.77+.21*side*sin(seed*6.283185));
+    float hinge=falloff2(float2((x-45.4)/13.8,(y+56.1-2.1*bite)/16.4));
+    float commissure=falloff2(float2((x-20.3)/4.6,(y+56.6-1.7*bite)/3.5));
+    float seamY=y+55.1-.0048*x*x+.81*sin(x*.38+seed*.34)-1.1*bite;
+    float lipJoin=exp2(-.84*seamY*seamY)*(1-smoothstep(12,24,x));
+    float furrow=falloff2(float2((x-6.7-.076*y)/1.73,(y-15)/9));
+    float tissueFine=faceLOD*(1-smoothstep(.0009,.0034,f.pixel));
+    albedo*=1+faceLOD*(.051*bite*hinge-.17*commissure)-tissueFine*(.19*lipJoin+.124*bite*furrow);
+    // Resolve the small ridge above the nostril and a softer opposing
+    // plane along the jaw. Both remain attached to the actor's eye frame.
+    float nasalWing=x-11.2+.4*(y+33)+.47*asymmetry-.84*bite;
+    float noseFold=falloff2(float2(nasalWing/2.13,(y+33)/5.7));
+    float chinDimple=falloff2(float2((x+asymmetry)/7.8,(y+70)/4.2));
+    float exertion=tissueFine*(.49+.51*bite);
+    albedo*=1-exertion*(.13*noseFold+.066*chinDimple);
+    float2 cheekLoad=float2(side*.006*(x-45.4),.005*(y+56.1))*hinge*bite;
+    float2 mouthLoad=float2(-.064*side*(x-6.7-.076*y)*furrow*bite,-.118*seamY*lipJoin);
+    float2 lipBase=float2(-.08*side*nasalWing*noseFold,-.026*(y+70)*chinDimple);
+    n=normalize(n+rotate10(f,float3(faceLOD*cheekLoad+tissueFine*mouthLoad+exertion*lipBase,0)));
+    // Local movement in the registered eye frame. The far lid catches
+    // the key while the near eyelid folds, before the cheeks release.
+    float breath=_ExpressionPulse.x;
+    float purse=_ExpressionPulse.y;
+    float sidePull=side*sin(seed*6.283185+1.73);
+    float lidY=y-5.1+.019*(x-32)*(x-32)+2.2*tighten+3.8*blink;
+    float hood=falloff2(float2((x-32)/13.5,lidY/2.3));
+    float nostrilY=y+34+.18*(x-10)+.51*breath;
+    float cavity=falloff2(float2((x-9.3-.48*breath)/4.6,nostrilY/1.95));
+    float sealY=seamY+.71*purse+.58*sidePull*tighten;
+    float aperture=exp2(-sealY*sealY/(.89+1.42*purse))*(1-smoothstep(7,19,x));
+    float lower=falloff2(float2(x/14,(sealY+3.7)/2.6));
+    float2 planeShift=float2(side*.061*(x-9)*cavity,-.058*lidY*hood+.103*nostrilY*cavity-.056*sealY*aperture);
+    n=normalize(n+rotate10(f,float3(planeShift,0))*tissueFine);
+    albedo*=1-tissueFine*(.115*hood+.21*cavity+.24*purse*aperture);
+    albedo*=1+faceLOD*lower*float3(.036,-.010,-.017);
+    rough-=tissueFine*(lower*.049+hood*.022);
+    float film=faceLOD*(.36*bridge+.29*ala+.24*chin+.28*malarX*malarX*.002*cheek);
+    rough=clamp(rough-.13*film*(.3+tighten)+.042*detail*(lines+fine),.24,.92);
+}
+
+// Scatter a little more red across the diffuse terminator than blue.
+// The coarse surface supplies the broad lobe and its fine normal the oil
+// highlight. Replacing stacked highlights avoids a waxy additive veil.
+float3 skinReturn(float3 c,float3 baseN,float3 fineN,float3 lamp,float rough,
+                  float weight,float ao,float shade,float effort,float thin){
+    if(weight<.003)return 0;
+    float diffuse=dot(baseN,lamp);
+    float nv=saturate(dot(baseN,view10));
+    float back=saturate(.19-diffuse);
+    float edge=1-nv;
+    float3 root=sqrt(max(.0001,c));
+    float3 scatter=root*float3(.113,.042,.018)*exp2(-8.1*diffuse*diffuse);
+    scatter+=root*float3(.106,.034,.015)*back*edge*thin;
+    float3 halfRay=lamp+view10;
+    halfRay*=rsqrt(max(.00001,dot(halfRay,halfRay)));
+    float oily=saturate(.45+effort*.38+( .45-rough)*1.4);
+    float nh=saturate(dot(fineN,halfRay));
+    float shine=pow(nh,lerp(81,172,oily))*(.036+.049*oily);
+    float soft=pow(saturate(dot(baseN,halfRay)),28)*.022;
+    float3 film=(shine+soft)*float3(1,.94,.89)*smoothstep(-.04,.34,diffuse);
+    // Scattered skylight varies slowly over a face. Lift deep tissue
+    // shadows in proportion to pigment so the nose and mouth retain
+    // their local contrast on darker complexions.
+    float darkness=1-smoothstep(.038,.196,dot(c,float3(.213,.715,.072)));
+    float upward=saturate(.5+.5*dot(baseN,worldAxis(float3(0,1,0))));
+    float3 diffuseSky=lerp(float3(.038,.027,.024),float3(.096,.107,.146),upward);
+    float3 fill=root*diffuseSky*darkness*(.43+.57*saturate(.51-diffuse));
+    // Keep a cool diffuse sky return and a narrower warm terminator.
+    // Thin tissue transmits more at grazing incidence. Reduce the white
+    // second highlight on broader cheeks and forearms.
+    float horizon=saturate(1-abs(diffuse)*1.56);
+    float3 transmitted=root*float3(.061,.014,.008)*thin*horizon*edge;
+    float3 bleeding=scatter*(.34+.58*shade)+fill+transmitted;
+    film*=.68+.22*oily;
+    return weight*(ao*film*shade+sqrt(saturate(ao))*bleeding);
+}
 
 // Approximate pixel integration of a millimetre-scale Gaussian eye highlight.
 // The footprint is supplied by the caller before its material branches.
@@ -12,6 +189,22 @@ float corneaGlint(float2 position,float2 width,float2 dx,float2 dy){
     float2 broad=1+1.38629436*width*width*variance;
     float2 q=position*width;
     return exp2(-dot(q*q,1/broad))*rsqrt(broad.x*broad.y);
+}
+
+// A small rectangular source reflected on the curved cornea. The key
+// travels over the iris with gaze and camera angle, the softer fill
+// occupies the opposite quadrant of the visible eye.
+float windowReflection(float2 p,float2 gaze,float2 dx,float2 dy){
+    float3 light=key10();
+    float3 halfRay=light+view10;
+    halfRay*=rsqrt(max(.0001,dot(halfRay,halfRay)));
+    float2 baseP=p-.54*gaze;
+    float2 offset=baseP-halfRay.xy*5.7;
+    float glint=corneaGlint(offset,float2(1.16,1.77),dx,dy);
+    float span=corneaGlint(offset+float2(0,.43),float2(.54,1.39),dx,dy);
+    float2 secondary=baseP+float2(3.25*sign(light.x),-1.16);
+    float bounce=corneaGlint(secondary,float2(1.64,1.93),dx,dy);
+    return .85*glint+.15*span+.22*bounce;
 }
 
 void cornea(float2 p,float2 st,float2 ds,float2 dt,float2 dxMM,float2 dyMM,
@@ -36,8 +229,7 @@ void cornea(float2 p,float2 st,float2 ds,float2 dt,float2 dxMM,float2 dyMM,
     float upper=smoothstep(.2,4.6,p.y);
     dye*=1-visible*(.14*limbus+.18*upper+.095*(1-iris));
     // Move the reflection with the key light, separately from the gaze.
-    float2 offset=p-.54*_FocusOffset-key10().xy*3.45;
-    float reflection=corneaGlint(offset,float2(1.15,1.8),dxMM,dyMM);
+    float reflection=windowReflection(p,_FocusOffset,dxMM,dyMM);
     // The tear-line bends in the eye frame; include its own local gradient.
     float2 tearDx=float2(dxMM.x,dxMM.y-.03*p.x*dxMM.x);
     float2 tearDy=float2(dyMM.x,dyMM.y-.03*p.x*dyMM.x);
@@ -47,7 +239,7 @@ void cornea(float2 p,float2 st,float2 ds,float2 dt,float2 dxMM,float2 dyMM,
 
 void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
                 float skin,float exertion,inout float3 color,inout float3 n,inout float roughness){
-    if(skin<.002)return;
+    [branch] if(skin<.002)return;
     float nearDetail=1-smoothstep(.0011,.005,frame.pixel);
     float x=abs(faceMM.x),y=faceMM.y;
     float orbit=falloff2(float2((x-32)*.061,(y+10)*.165));
@@ -57,18 +249,31 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     float redness=cheek*.44+bridge*.17+orbit*.21;
     color*=1+flesh*(redness*float3(.088,-.082,-.067)-orbit*float3(.075,.098,.079));
     roughness+=flesh*(.049*orbit-.064*bridge-.041*forehead);
-    if(nearDetail<.002)return;
+    [branch] if(nearDetail<.002)return;
     // Complexion mottling and fine stipple have different cell sizes.
     // Average the unresolved band toward zero independently so broad
     // colour variation survives after the fine pore-sized noise retires.
     float footprint=length(frame.dx)+length(frame.dy);
     float blotchKeep=1-smoothstep(.5,1.35,footprint*143);
     float stippleKeep=1-smoothstep(.5,1.35,footprint*351);
-    float blotch=(grain3(local*143+seed*39)-.5)*blotchKeep;
-    float stipple=(grain3(local*351+seed*61)-.5)*stippleKeep;
+    float blotch=0,stipple=0;
+    [branch] if(blotchKeep>0)blotch=(grain3(local*143+seed*39)-.5)*blotchKeep;
+    [branch] if(stippleKeep>0)stipple=(grain3(local*351+seed*61)-.5)*stippleKeep;
     float strength=nearDetail*skin;
-    color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083);
+    // Larger pigment variation stays anchored in bind space below
+    // the pore band. Low frequency differences survive a medium shot.
+    float mottling=grain3(local*38.7+seed*17.2)-.5;
+    float capillary=saturate(.35+cheek*.39+bridge*.24+forehead*.12);
+    color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083+
+        mottling*float3(.131,.195,.219)*capillary);
+    roughness+=strength*.076*mottling;
     roughness+=strength*(.092*stipple+.065*blotch);
+    // Moisture gathers in discrete patches above the cheeks and along
+    // the nose before moving into the forehead under exertion.
+    float film=saturate(stipple*.84+blotch*.47+.26);
+    float damp=nearDetail*flesh*exertion*film*(.58*cheek+.86*forehead+.75*bridge);
+    color*=1-.079*damp;
+    roughness-=.12*damp;
     // Creases follow the lower orbital arc and gather toward the brow in effort.
     float q=y+9.7-.014*(x-32)*(x-32)+1.68*blotch;
     float fold=exp2(-q*q*.51)*orbit;
@@ -82,18 +287,34 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
 void garmentDetail(Frame10 frame,float3 local,float3 dxView,float3 dyView,
                    float cloth,float metal,float sheltered,inout float3 color,inout float roughness,inout float3 n){
     float lod=1-smoothstep(.002,.009,frame.pixel);
-    if(lod<.002||cloth+metal<.03)return;
+    [branch] if(lod<.002||cloth+metal<.03)return;
     // Compare projected and rest-space areas to pick out folds under load.
     float area=length(cross(dxView,dyView))/max(1e-10,length(cross(frame.dx,frame.dy)));
     float gathered=saturate((1-area)*2.2);
     float warp=grain3(local*float3(48,94,48))-.5;
     float fleck=grain3(local*float3(198,204,177))-.5;
     float fibre=cloth*lod;
-    float seam=sin(360*local.y+60*local.x+warp*5);
-    float crease=fibre*gathered;
-    color*=1+fibre*(.126*warp+.083*fleck)-.091*crease*seam*seam;
-    n=normalize(n+rotate10(frame,float3(.13,seam,.11))*(.13*crease));
+    // Drape follows the bind direction of each sleeve or trouser leg. Resolve
+    // broad compression at joints before the much finer individual threads.
+    float arm=smoothstep(.215,.345,abs(local.x))*smoothstep(.93,1.19,local.y);
+    float lane=lerp(local.y,abs(local.x),arm);
+    float crosswise=lerp(local.x,local.y,arm)+.34*local.z;
+    float joint=lerp(abs(local.y-.481),abs(abs(local.x)-.42),arm);
+    float bunch=exp2(-79*joint*joint);
+    float phase=lane*206+crosswise*33+1.7*sin(38*crosswise)+.87*warp;
+    float seam=sin(phase);
+    float crease=fibre*gathered*(.35+.65*bunch);
+    float warpLOD=1-smoothstep(.00058,.0024,frame.pixel);
+    float bias=sin(1459*lane+251*crosswise);
+    float twill=sin(crosswise*1793+1.63*bias);
+    float crimp=.42*bias+.58*twill;
+    float3 along=float3(arm*sign(local.x),1-arm,.114);
+    float3 thread=float3(twill,bias,-.35*crimp)*(.043*fibre*warpLOD);
+    color*=1+fibre*(.11*warp+.061*fleck+.075*crimp*warpLOD)-.127*crease*seam*seam;
+    n=normalize(n+rotate10(frame,along*(.159*crease*cos(phase))+thread));
+    roughness+=.039*crease*(.32-seam)+.043*fibre*warpLOD*crimp;
     float polish=metal*lod*(1-sheltered);
-    color*=1+polish*(.07*warp+.085*fleck);
-    roughness+=.052*fibre*warp+polish*(.091*fleck-.023);
+    float burnish=sin(911*lane+39*crosswise+1.2*warp)*warpLOD;
+    color*=1+polish*(.07*warp+.085*fleck+.045*burnish)-.104*metal*lod*saturate(sheltered);
+    roughness=clamp(roughness+.052*fibre*warp+polish*(.091*fleck-.043-.032*burnish),.18,.96);
 }

@@ -68,8 +68,8 @@ namespace Gladiators
         // A compact check retracts directly. Long cuts clear the opposing
         // guard on the return. Both offsets vanish at the contact tick.
         void LinkStroke(Attack a,float age,Stroke profile,ref Vector4 path,ref float plane,ref float cover){
-            if(a==null||a.ranged||a.Chain<2||age>=a.hit)return;
-            char previous=a.path[a.Chain-2];
+            if(a==null||a.ranged||a.BlendStartup==0||age>=a.hit)return;
+            char previous=a.PreviousClip;
             bool cut=previous=='d'&&!fighter.ranged;
             bool repeated=previous==a.key;
             float t=Mathf.Clamp01(age/a.hit);
@@ -95,7 +95,7 @@ namespace Gladiators
             var profile=strokes[id];
             var a=actor.attack;
             float cover=actor.blocking?1.5f:.62f,plane=0;
-            float free=a==null?1:a.Chain>1&&age<a.hit?0:1-Ramp(0,Mathf.Min(a.hit*.57f,6),age)*Ramp(a.total,a.LastBeat+2,age);
+            float free=a==null?1:age<a.BlendStartup?0:1-Ramp(0,Mathf.Min(a.hit*.57f,6),age)*Ramp(a.total,a.LastBeat+2,age);
             Vector4 path=profile.ready*(free*(actor.stun>0||actor.y>0?0:actor.blocking?.42f:1));
             if(a!=null)for(int j=0;j<a.Count;j++){
                 float beat=a.Beat(j),t=age-beat;
@@ -139,6 +139,7 @@ namespace Gladiators
         float stopWeight,filmCover,filmWeaponMix;
         internal bool BladeAttack(Attack a){
             if(a==null||a.ranged||fighter.unarmed)return false;
+            if(a.technique!=null)return a.technique.weapon&&a.technique.pose==6;
             if(a.key=='d')return true;
             if(a.key=='a')return fighter.moves[0]=="Tap"||fighter.moves[0]=="Feint";
             return a.key=='s'&&(fighter.moves[1]=="Swing"||fighter.moves[1]=="Reach");
@@ -253,6 +254,9 @@ namespace Gladiators
             float release=Ramp(a.total, a.hit+recover*(heavy?.63f:.49f),age);
             mix=Ramp(0,gather,age)*release;
             var load=Chamber(line,point,beat,linked);
+#if JADE_HDRP
+            if(a.jadeStroke!=0)load=JadeChamber(load,a.jadeStroke);
+#endif
             float level=(high?1.55f:low?.69f:1.146f)*filmOpponent.fighter.stature/fighter.stature;
             float raise=Mathf.Clamp((level-chest.y)*(knife?.86f:point?.57f:.42f),-.34f,.185f);
             float extend=beat?.323f:gear.ForwardHand?.29f:

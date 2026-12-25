@@ -9,6 +9,7 @@ Shader "Gladiators/Spartan portrait" {
  Tags {"RenderType"="Opaque" "Queue"="Geometry"}
  Cull Off
  CGPROGRAM
+ #pragma editor_sync_compilation
  #pragma surface surf StandardSpecular fullforwardshadows addshadow vertex:shape
  #pragma target 4.5
  UNITY_DECLARE_TEX2DARRAY(_Chasing);
@@ -34,6 +35,14 @@ Shader "Gladiators/Spartan portrait" {
         v.vertex.y-=jaw*(.00086+.00072*sin(3.9*_Sway.w)+.0039*_Expression.w);
         float brow=bell((q.y-11)/9)*bell((abs(q.x)-23)/18)*smoothstep(64,84,q.z);
         v.vertex.y-=brow*(.0017*_Expression.w+.0005*sin(2.51*_Sway.w));
+        // Contract the cheeks and the masseter with the jaw. Leave the
+        // eye opening, beard roots and helmet fittings in their own frames.
+        float cheekPad=bell((abs(q.x)-39)/18)*bell((q.y+25)/12)*smoothstep(54,80,q.z);
+        float clench=bell((abs(q.x)-56)/11)*bell((q.y+52)/17)*smoothstep(24,60,q.z);
+        float flex=saturate(_Expression.w);
+        v.vertex.x+=sign(q.x)*.00115*clench*flex;
+        v.vertex.y+=.00105*cheekPad*flex;
+        v.vertex.z-=.00081*cheekPad*flex;
     }
     if(_Layer>.5&&_Layer<1.5&&v.color.r>.001){
         float region=v.color.r*255;
@@ -79,8 +88,8 @@ Shader "Gladiators/Spartan portrait" {
         // sample to a single texel along the edge of the scan.
         float2 poreUV=.15+.70*abs(2*frac(uv*3.54)-1);
         float3 poresample=tex2D(_Detail,poreUV).rgb;
-        float noise=fleck(floor(uv*1780))-.5;
-        float pores=(poresample.b-.93)*.35+noise*.143*area;
+        float noise=(fleck(floor(uv*1780))-.5)*(1-smoothstep(.32,.86,length(fwidth(uv))*1780));
+        float pores=(poresample.b-.93)*.31+noise*.094*area;
         rgb=c*float3(.77,.594,.496)*(1+pores);
         rgb*=1-cheek*float3(.015,.126,.117)-orbital*float3(.09,.22,.21);
         float crease=bell((top+2.13-Y)/.61)*orbital;
@@ -93,7 +102,7 @@ Shader "Gladiators/Spartan portrait" {
         rgb*=1-.38*socket-.21*crease-.18*bag+.063*puff-.18*fold*_Expression.w;
         rgb*=1+float3(.063,-.013,-.028)*flush;
         rgb*=1-.22*smoothstep(5,11,Y)*orbital;
-        rgb*=1-.29*orbital;
+        rgb*=1-.19*orbital;
         rgb*=1-.27*bell((abs(p.x)-61)/17)*bell((p.y+16)/15);
         rgb=lerp(rgb,float3(.078,.021,.012),.68*rim);
         rgb*=1-.85*lashes;
@@ -108,8 +117,20 @@ Shader "Gladiators/Spartan portrait" {
         stubble=max(stubble,bell((p.y+43)/5.9)*bell(p.x/19)*smoothstep(76,86,p.z));
         rgb*=1-.71*stubble;
         rough=.54+.10*orbital+.11*stubble-.11*bell(p.x/16)*bell((p.y+15)/22);
-        spec=float3(.03,.025,.022);
-        light=rgb*float3(.088,.028,.012)*pow(1-saturate(i.viewDir.z),2);
+        float tissue=smoothstep(52,76,p.z)*(1-stubble)*(1-orbital);
+        float muscle=bell((abs(p.x)-39)/21)*bell((p.y+26)/15)*tissue;
+        float coat=bell(p.x/23)*bell((p.y-23)/16)*tissue;
+        float shine=saturate(.34*muscle+.57*coat)*saturate(.29+.71*_Expression.w);
+        rough=clamp(rough-.081*shine+.022*crease,.33,.77);
+        rgb*=1+muscle*_Expression.w*float3(.044,-.026,-.039);
+        spec=lerp(float3(.026,.023,.021),float3(.034,.032,.03),shine);
+        // The deep-set cheek pieces shade both the eye opening and the
+        // centre gap. Limit the glint on skin behind the polished rim.
+        float shelter=smoothstep(41,84,p.z)*(1-smoothstep(51,75,abs(p.x)));
+        rgb*=1-.66*shelter;
+        occ*=1-.42*shelter;
+        spec*=1-.54*shelter;
+        light=rgb*float3(.039,.013,.006)*pow(1-saturate(i.viewDir.z),2);
         float stain=smoothstep(.54,.62,_Weather.x*.5+.18*noise+.45*cheek);
         rgb=lerp(rgb,float3(.09,.004,.002),stain*.64);
     } else if(_Layer<1.5){
@@ -117,26 +138,35 @@ Shader "Gladiators/Spartan portrait" {
         q-=float2(_Expression.y*.87,_Expression.z*.7);
         q.y-=1.04;
         float radius=length(q);
-        float az=atan2(q.y,q.x);
+        float az=atan2(q.y,q.x+.0001);
         float f=max(.12,fwidth(radius));
-        float spokes=sin(az*37+radius*1.3)*.13+.24*sin(az*79-2*radius)*area;
+        // Each band retires at its own angular sampling limit.
+        float angular=f/max(.5,radius);
+        float spokes=sin(az*37+radius*1.3)*.13*(1-smoothstep(.035,.09,angular))
+                    +.19*sin(az*79-2*radius)*(1-smoothstep(.018,.044,angular));
         float3 iris=lerp(float3(.134,.064,.019),float3(.043,.028,.017),smoothstep(2,5.1,radius))*(.89+spokes);
         float fibre=.63*sin(139*az+sin(57*az)+radius*1.65)+.37*cos(83*az-radius*3.2);
-        iris*=1+.29*fibre*area+.18*bell((radius-3.43)/.66);
+        iris*=1+.24*fibre*(1-smoothstep(.013,.029,angular))+.18*bell((radius-3.43)/.66);
         iris*=1-.72*bell((radius-5.27)/.62);
         iris=lerp(float3(.0016,.001,.0009),iris,smoothstep(1.9-f,1.98+f,radius));
         rgb=lerp(iris,float3(.175,.141,.114),smoothstep(5.58-f,5.64+f,radius));
-        occ=.44+.42*bell((p.y+.75)/2.76);
-        rgb*=.43+.51*bell((p.y+.9)/3.9);
+        occ=.31+.34*bell((p.y+.75)/2.76);
+        rgb*=.25+.41*bell((p.y+.9)/3.9);
         float localX=abs(p.x)-30;
         float corner=pow(saturate(abs(localX)/13.0),3);
         float wet=bell((p.y-.115*localX+2.51-.011*localX*localX)/.32);
         rgb*=1-float3(.17,.47,.52)*corner;
-        float glint=bell((q.x+2.26)/1.21)*bell((q.y-1.29)/.44);
-        spec=.041+.025*wet;rough=.169-.055*wet;
-        float l=length(q-float2(-1.85,1.43));
-        light=float3(.72,.74,.72)*(.57*bell(l/(.36+.21*f))+.16*bell(l/1.14));
-        light+=.12*glint+.039*wet;
+        float collarette=bell((radius-3.2-.16*spokes)/.38)*(1-smoothstep(.2,.79,f));
+        rgb*=1+collarette*float3(.16,.11,.07);
+        rgb*=1-.16*wet*float3(.16,.72,.78);
+        // Reflection now comes from the real key on the curved cornea.
+        // The moving upper lid casts a soft shadow. The cornea emits no light.
+        float lid=2.79-.014*localX*localX-_Expression.x*5.72-.65*_Expression.w;
+        float shadow=bell(max(0,lid-p.y)/(1.39+.3*f));
+        rgb*=1-.31*shadow;
+        spec=(.035+.02*wet)*(1-.43*shadow);
+        rough=.179-.042*wet+.067*saturate(f*.71);
+        light=0;
         if(region>.5){
             float lash=step(2.5,region);
             float film=bell((uv.y-.38)/.21);
@@ -144,7 +174,7 @@ Shader "Gladiators/Spartan portrait" {
             rgb=lerp(float3(.088,.035,.023),float3(.174,.053,.036),lower)*(.67+.24*film);
             rgb=lerp(rgb,float3(.018,.007,.004),lash);
             spec=lerp(.036+.018*film,.011,lash);rough=lerp(.47-.23*film,.69,lash);
-            light=.009*film*lower*(1-lash);occ=.69;
+            occ=.69;
         }
     } else if(_Layer<2.5){
         float2 st=p.xy+p.z*float2(.71,.26);
@@ -177,11 +207,35 @@ Shader "Gladiators/Spartan portrait" {
         float gash=(bell(scar1/(.64+fwidth(scar1)))+.42*bell(scar2/.53))*bell((p.y-47)/21);
         float pits=smoothstep(.76,.96,fleck(floor(st*1.81)))*patina*area;
         float3 pat=alloy*tint*(.82+.94*a.b+.54*b.b-.36*chase-.23*leaf-.32*gash-.21*pits);
-        rgb=pat*.385;
-        spec=.48*pat+.018;
+        // Beads along the cheek guard remain beneath its narrow rolled edge.
+        float2 punch=float2(frac(uv.x*39)-.5,(uv.y-.206)*14);
+        float punchPx=length(fwidth(punch));
+        float radius=length(punch);
+        float punchKeep=faceplate*area*(1-smoothstep(.18,.55,punchPx));
+        float dome=punchKeep*(1-smoothstep(.045,.135,radius));
+        float lipCut=punchKeep*bell((radius-.176)/.038);
+        // Hammer blows interrupt the broad reflections across the bowl.
+        // Run paired cuts and stamped lozenges along the brow rail.
+        float2 hammer=float2(st.x+.21*st.y,st.y-.14*st.x)*.107;
+        float2 cell=frac(hammer)-.5;
+        float strike=bell(length(cell)*3.1)*(.28+.72*fleck(floor(hammer)));
+        float rail=(1-smoothstep(.12,.48,region))*area;
+        float2 lozenge=float2(frac(uv.x*32)-.5,(uv.y-.155)*12);
+        float cutline=abs(abs(lozenge.x)+abs(lozenge.y)-.405);
+        float stamp=rail*(1-smoothstep(.016,.067+.14*fwidth(s),cutline));
+        float trim=rail*bell((abs(uv.y-.155)-.038)/.0028);
+        float fluting=faceplate*area*bell((uv.x-.5)/.32)*sin(uv.x*70+.82*sin(11*uv.y));
+        float aged=saturate(.64+.71*b.b+.41*a.b-.47*patina+.23*strike);
+        pat*=lerp(float3(.329,.295,.279),float3(.827,.862,.9),aged);
+        pat*=1+.23*dome-.49*lipCut-.46*stamp+.36*trim+.087*fluting;
+        pat=lerp(pat,float3(.48,.289,.114)*(.75+1.6*b.b),.6*burnish);
+        rgb=pat*.29;
+        spec=.52*pat+.011;
         slope=.83*a.rg+.35*b.rg+float2(.15*chase+.32*sign(scar1)*gash,.26*rim+.19*leaf);
-        rough=clamp(.425+.26*a.a+.19*patina-.124*burnish,.23,.79);
-        light=pat*.057;
+        slope+=punch*1.86*dome+.235*strike*cell+float2(.105*fluting,.115*trim-.17*stamp);
+        rough=clamp(.425+.26*a.a+.19*patina-.124*burnish-.066*dome+.052*lipCut,.23,.79);
+        rough=clamp(rough+.055*strike+.122*stamp-.057*trim,.24,.79);
+        light=pat*.021;
         occ=.86+.14*shade;
     } else if(_Layer>4.5){
         float wool=smoothstep(6.5,7,region);
@@ -232,7 +286,11 @@ Shader "Gladiators/Spartan portrait" {
         float ends=saturate(uv.y);
         float3 hair=_Layer>3.5?float3(.185,.008,.005):float3(.029,.013,.006);
         if(region<1.5)hair=lerp(hair,float3(.112,.071,.042),smoothstep(1.31,1.72,tint));
-        rgb=hair*tint*lerp(.42,1.29,ends);
+        float clump=sin(p.x*.46+.18*p.z+2.3*sin(.04*p.y));
+        float strandTone=1+area*(.24*clump+.13*fleck(floor(p.xy)));
+        if(_Layer>3.5)hair*=float3(.87,.56,.54);
+        else hair*=.46;
+        rgb=hair*tint*strandTone*lerp(.32,1.19,ends);
         spec=lerp(.006,.015,ends);
         rough=.64-.13*ends;
         occ=.57+.43*ends;

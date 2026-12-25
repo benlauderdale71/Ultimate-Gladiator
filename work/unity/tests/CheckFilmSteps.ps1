@@ -35,14 +35,17 @@ $program=$code.Substring(0,$code.IndexOf('        FencingSteps steps;'))+@'
             public Vector3 MultiplyPoint3x4(Vector3 p)=>MultiplyVector(p)+new Vector3(x,0,z);
         }
         public static void Main(){
-            foreach(int fps in new[]{24,30,60,120})foreach(float speed in new[]{.54f,1.17f,1.72f,2.43f}){
+            foreach(int fps in new[]{24,30,60,120,48})foreach(float speed in new[]{.54f,1.17f,1.72f,2.43f}){
                 int samples=0,flights=0,stops=0,bad=0,slip=0,first=-1;
                 float maxSlip=0,peak=0,delta=1f/fps;
                 foreach(float direction in new[]{1f,-1f})foreach(float sign in new[]{1f,-1f})foreach(float scale in new[]{.89f,1.05f})foreach(float tempo in new[]{.86f,1.2f}){
                     FencingSteps steps=default;steps.weight=1;
                     FootPlan[] old=new FootPlan[2];
+                    float clock=0;
                     for(int i=0;i<fps*6;++i){
-                        float t=i*delta;
+                        if(fps==48)delta=(i%3==0?.6f:i%3==1?1.5f:.9f)/fps;
+                        if(i>0)clock+=delta;
+                        float t=fps==48?clock:i*delta;
                         float d=speed*direction*(Mathf.Clamp(t,0,2)-Mathf.Clamp(t-2.7f,0,2));
                         var stage=new Matrix4x4{x=sign*d,z=.05f*Mathf.Sin(t*3),yaw=(sign<0?Mathf.PI:0)+.15f*Mathf.Sin(t*2),k=scale};
                         if(t==0)first=-1;

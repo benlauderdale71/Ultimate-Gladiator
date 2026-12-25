@@ -80,19 +80,19 @@ namespace Gladiators
             var style=model.style;
             var soleA=model.Sole(0);var soleB=model.Sole(1);
             float at=model.illustrated||model.classic?displayX:(soleA.y<soleB.y?soleA.x:soleB.x);
+            float track=film?(soleA.y<soleB.y?soleA.z:soleB.z):-.23f;
             float heft=.59f+style.land*.014f;
             if(p.y>0&&lastHeight[i]==0&&p.stun==0)Play(Cue.Cloth,displayX,1.36f/heft,.17f);
-            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,at,1.18f/heft,.34f*heft);Dust(at,Mathf.RoundToInt(9*heft),heft);}
+            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,at,1.18f/heft,.34f*heft);Dust(at,track,Mathf.RoundToInt(9*heft),heft);}
             if((p.clip==1||film&&p.attack!=null)&&p.y==0){
                 nextStep[i]-=Mathf.Abs(distance);
                 if(nextStep[i]<=0){
-                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,at,(1.39f+Rand()*.18f)/heft,.154f*heft);Dust(at,p.dash>0?7:Mathf.RoundToInt(1+style.lift*.106f),heft);
+                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,at,(1.39f+Rand()*.18f)/heft,.154f*heft);Dust(at,track,p.dash>0?7:Mathf.RoundToInt(1+style.lift*.106f),heft);
                 }
             }
             lastHeight[i]=p.y;
         }
-        void Dust(float displayX,int n,float heft=1){
-            float floorDepth=film?-displayX*Mathf.Tan(filmAxis*Mathf.Deg2Rad):-.23f;
+        void Dust(float displayX,float floorDepth,int n,float heft=1){
             bool wet=venue==1||venue==2;
             for(int i=0;i<n;i++)spray.Add(new Drop{
                 p=new Vector3(displayX+Rand()*.146f-.073f,.015f,floorDepth),v=new Vector3((Rand()-.5f)*(wet?1.43f:1.12f),(.32f+Rand()*(wet?1.35f:.77f))*heft,0),

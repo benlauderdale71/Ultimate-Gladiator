@@ -1,0 +1,214 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using UnityEngine;
+
+namespace Gladiators {
+    static class CommandMotionTest {
+        static void Main(string[] args) {
+            AssemblyLoadContext.Default.Resolving+=(context,name)=>
+                name.Name.StartsWith("UnityEngine.") ? context.LoadFromAssemblyPath(Path.Combine(args[0],name.Name+".dll")) : null;
+            Run(args[1],bool.Parse(args[2]));
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Run(string output,bool baseline){
+            FighterView.CheckCommandMotion(output,baseline);
+            FighterView.CheckGestures(baseline);
+#if DELIVERY
+            FighterView.CheckTransferSources();
+#endif
+        }
+    }
+    // Isolate the command-driven control points before live IK and cloth.
+    // Same fighter, same donor clip, same repetition index. Time-normalising
+    // both halves stops duration alone from counting as a new trajectory.
+    internal sealed partial class FighterView {
+#if DELIVERY
+        // Exercise the production weight curves and both equipped and lost
+        // weapon variants. The files are the shipped motion samples, not a
+        // substitute implementation of their interpolation.
+        internal static void CheckTransferSources(){
+            var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+            var f=new Fighter();
+            typeof(FighterView).GetField("fighter").SetValue(view,f);
+            var actor=new Combatant(f,1);
+            byte[] src=File.ReadAllBytes("Unity/Assets/Resources/Desktop/CinemaTakes.bytes");
+            cinemaSamples=new short[114*4*33*BodyChannels];
+            if(src.Length!=cinemaSamples.Length*2)throw new Exception("Incomplete cast take bank");
+            Buffer.BlockCopy(src,0,cinemaSamples,0,src.Length);
+            var manifest=File.ReadAllLines("work/unity/CinemaTakes.csv");
+            var slots=new string[114][];
+            for(int i=0;i<114;i++)slots[i]=manifest[i*4+2].Split(',');
+            bool Foot(int i)=>slots[i][5]=="leg"&&(slots[i][8]=="F"||slots[i][8]=="G");
+            int lower=0,repaired=0,foot=0,authored=0,disarmed=0,branches=0;
+            var paths=new System.Collections.Generic.HashSet<LegPath>();
+            var pilots=new System.Collections.Generic.List<Vector3>();
+            view.spin=new Vector3[13];
+            view.engaged=view.hasRotationHistory=true;
+            float peak=0,peakDrift=0;
+            for(int i=0;i<114;i++){
+                f.id=i; f.number=int.Parse(slots[i][1]);f.moves=new[]{"",slots[i][4],""};
+                view.balance=WarriorPosture.For(f.number);
+                if(HasLegTake(f)!=Foot(i))throw new Exception($"Capture manifest mismatch {f.number}");
+                bool pilot=Array.IndexOf(new[]{13,17,49,51,71,74},f.number)>=0;
+                for(int pass=0;pass<=1;pass++)for(int k=0;k<CombatBook.Count;k++){
+                    var m=pass==0?CombatBook.Get(f,k):CombatBook.Disarmed(f,k);
+                    var a=actor.attack=new Attack{technique=m,hit=m.hit,total=m.hit+m.recovery,path=""};
+                    view.SetCommand(actor,0);
+                    view.spin[6]=Vector3.zero;
+                    float rest=view.TransitionTime(m.pose,.084f);
+                    view.spin[6]=Vector3.right*12;
+                    float moving=view.TransitionTime(m.pose,.084f);
+                    if(!(0<rest&&rest<=moving&&moving<(float)m.hit/60))
+                        throw new Exception($"Transition overshoot {f.number}/{k}");
+                    if(pilot&&!m.lower&&!m.ranged){
+                        BodyTake entry=default;
+                        view.FinishExchange(ref entry,a,.39f,1);
+                        if(entry.root.magnitude<.005f||pilots.Exists(x=>(x-entry.root).magnitude<.005f))
+                            throw new Exception($"Indistinct entry weight for pilot {f.number}");
+                        pilot=false;
+                        pilots.Add(entry.root);
+                    }
+                    if(!m.ranged){
+                        BodyTake clean=default,check=default,miss=default;
+                        view.FinishExchange(ref miss,a,1.47f,1);
+                        a.struck=0;view.FinishExchange(ref check,a,1.47f,1);
+                        a.connected=true;view.FinishExchange(ref clean,a,1.47f,1);
+                        if((miss.chest-check.chest).sqrMagnitude<1e-6f||
+                           (clean.chest-check.chest).sqrMagnitude<1e-6f||
+                           (clean.chest-miss.chest).sqrMagnitude<1e-6f)
+                            throw new Exception($"Missing recovery variant {f.number}/{k}");
+                        branches++;
+                    }
+                    if(!m.lower)continue;
+                    paths.Add(m.legPath);
+                    int row=LegSource(m);
+                    if(row>=0&&!Foot(row))throw new Exception($"Hand sample on {f.number}/{k}");
+                    if(pass==0){
+                        lower++;if(!Foot(i))repaired++;
+                        if(row>=0)foot++;else authored++;
+                    }else disarmed++;
+                    for(int j=0;j<=40;j++){
+                        float t=j*.05f;
+                        var pose=view.LegTransfer(m,t,Ramp(0,.4f,t)*Ramp(2,1.6f,t));
+                        if(!(pose.root.magnitude<.081f&&pose.chest.magnitude<.045f&&
+                             Math.Abs(pose.hip)<21&&Math.Abs(pose.shoulder)<20))
+                            throw new Exception($"Leg transfer limit {f.number}/{k}/{j}");
+                        if((j==0||j==40)&&pose.root.sqrMagnitude>0)
+                            throw new Exception("Transfer does not settle");
+                        if(j==20&&pose.root.z*(m.leg==1?1:-1)<=.010f)
+                            throw new Exception("Support leg loaded on wrong side");
+                        peak=Math.Max(peak,pose.root.magnitude);
+                    }
+                    // Controlled planted interval, 50 mm total motion across
+                    // the arena lane, plus lateral excursion from the hips.
+                    view.SetCommand(actor,0);
+                    Vector3 start=default;
+                    for(int j=0;j<=20;j++){
+                        view.SetCommand(actor,m.hit*.5f+j*(m.hit*.5f+m.recovery*.25f)/20);
+                        view.floorX=.0025f*j;
+                        var ankle=new Vector3(-.08f,.09f,.11f+j*.00093f);
+                        Vector3 hinge=default;
+                        view.BraceFoot(ref ankle,ref hinge);
+                        ankle.x+=view.floorX;
+                        if(j==0)start=ankle;
+                        peakDrift=Math.Max(peakDrift,(ankle-start).magnitude);
+                    }
+                    view.SetCommand(null,0);
+                    if(view.braceSet)throw new Exception("Lingering support after cancel");
+                }
+            }
+            if(pilots.Count!=6||paths.Count!=13||lower!=2688||repaired!=553||peakDrift>.00001f)
+                throw new Exception($"Leg motion coverage {paths.Count} / {lower} / {repaired} / {peakDrift}");
+            Console.WriteLine($"{paths.Count} leg paths, {lower} equipped ({foot} foot windows, {authored} authored ground actions), {disarmed} disarmed. {repaired} formerly hand-based. Peak commanded transfer {peak*1000:F1} mm. Synthetic support drift {peakDrift*1000:F4} mm. {branches} hit/check/miss triples.");
+        }
+#endif
+        internal static void CheckCommandMotion(string output,bool baseline){
+            const int N=40;
+            var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+            var fighter=new Fighter();
+            typeof(FighterView).GetField("fighter").SetValue(view,fighter);
+            var actor=new Combatant(fighter,1);
+            var curves=new BodyTake[CombatBook.Count,N+1];
+            int pairs=0,near=0,legs=0,protectedCount=0,total=0,maxNear=0;
+            double jerk=0,jumps=0,peakJerk=0,maxHand=0,weighted=0,peakWeighted=0;
+            using var csv=new StreamWriter(output);
+            for(int n=1;n<=114;n++){
+                int matched=0;
+                fighter.number=n;
+                view.balance=WarriorPosture.For(n);
+                for(int i=0;i<CombatBook.Count;i++){
+                    var move=CombatBook.Get(n,i);
+                    char key=move.ranged?'e':move.lower?'s':move.pose==6?'d':'a';
+                    int lane=key=='s'?1:key=='d'?2:0;
+                    var a=actor.attack=new Attack{key=key,technique=move,path="",hit=move.hit,
+                        ranged=move.ranged,step=move.step,line=move.line,total=move.hit+move.recovery};
+                    total++;
+                    for(int j=0;j<=N;j++){
+                        float t=j*(2f/N),gain=Ramp(0,.4f,t)*Ramp(2,1.6f,t);
+                        var p=new BodyTake();
+                        view.IndividualStrike(ref p,a,lane,0,t,gain);
+                        curves[i,j]=p;
+                        float hand=Math.Max(p.weapon.magnitude,p.guard.magnitude);
+                        if(!(hand<.20f))throw new Exception($"Hand limit {n}/{i}: {hand}");
+                        maxHand=Math.Max(maxHand,hand);
+                        if(j==0||j==N||(j>=18&&j<=21)){
+                            if(p.hip!=0||p.shoulder!=0||hand!=0||p.root.sqrMagnitude!=0||p.chest.sqrMagnitude!=0||
+                               p.elbow.sqrMagnitude!=0||p.offElbow.sqrMagnitude!=0||p.front.sqrMagnitude!=0||
+                               p.rear.sqrMagnitude!=0||p.knee.sqrMagnitude!=0||p.backKnee.sqrMagnitude!=0||p.gaze.sqrMagnitude!=0)
+                               throw new Exception($"Protected window changed {n}/{i}/{t}");
+                            protectedCount++;
+                        }
+                    }
+                    for(int k=0;k<i;k++){
+                        var prior=CombatBook.Get(n,k);
+                        if(prior.ranged!=move.ranged||prior.pose!=move.pose)continue;
+                        bool same=true;
+                        for(int j=1;j<N&&same;j++){
+                            var u=curves[k,j];var v=curves[i,j];
+                            same=(u.weapon-v.weapon).sqrMagnitude<.000025f&&(u.guard-v.guard).sqrMagnitude<.000025f;
+                        }
+                        if(same){near++;matched++;}
+                        pairs++;
+                    }
+                    if(!move.lower)continue;
+                    legs++;
+                    // Third differences in the striker's local ankle target,
+                    // sampled in actual 60 Hz steps and normalised to leg length.
+                    Vector3 previous=default,velocity=default,acceleration=default;
+                    // Also sample the full blend from one fixed planted
+                    // reference, isolating ankle control from torso motion.
+                    Vector3 planted=new Vector3(-.072f,-.90f,.053f*(move.leg*2-3));
+                    Vector3 priorFoot=default,priorV=default,priorA=default;
+                    double worst=0,speed=0,worstWeighted=0;
+                    for(int tick=0;tick<=a.total;tick++){
+                        view.SetCommand(actor,tick);
+                        view.StrikeLeg(Vector3.zero,move.leg*2-3,1,out var knee,out var tip,out var toe);
+                        if(!(tip.magnitude<=.961f&&tip.magnitude>.19f&&knee.x>.3f&&Math.Abs(toe.magnitude-1)<.00001f))
+                            throw new Exception($"Foot limit {n}/{i}/{tick}");
+                        if(tick==a.hit)
+                            csv.WriteLine(FormattableString.Invariant($"{n},{i},{tip.x:R},{tip.y:R},{tip.z:R},{knee.x:R},{knee.y:R},{knee.z:R},{toe.x:R},{toe.y:R},{toe.z:R}"));
+                        var v=tip-previous;var b=v-velocity;
+                        if(tick>=1)speed=Math.Max(speed,v.magnitude);
+                        if(tick>=3)worst=Math.Max(worst,(b-acceleration).magnitude);
+                        previous=tip;velocity=v;acceleration=b;
+                        var foot=Vector3.Lerp(planted,tip,view.moveLoad);
+                        var footV=foot-priorFoot;var footA=footV-priorV;
+                        if(tick>=3)worstWeighted=Math.Max(worstWeighted,(footA-priorA).magnitude);
+                        priorFoot=foot;priorV=footV;priorA=footA;
+                    }
+                    jerk+=worst;peakJerk=Math.Max(peakJerk,worst);jumps+=speed;
+                    weighted+=worstWeighted;peakWeighted=Math.Max(peakWeighted,worstWeighted);
+                }
+                maxNear=Math.Max(matched,maxNear);
+            }
+            Console.WriteLine($"{total} commands, {pairs} same-clip hand curve pairs, {near} within 5 mm, worst performer {maxNear} pairs. Max authored hand offset {maxHand*1000:F2} mm. {protectedCount} protected samples.");
+            Console.WriteLine($"{legs} lower strikes, mean peak ankle step {jumps/legs:F7}, mean peak third difference {jerk/legs:F7}, worst {peakJerk:F7} (per leg length per tick).");
+            Console.WriteLine($"With reference plant, mean peak third difference {weighted/legs:F7}, worst {peakWeighted:F7}.");
+            if(!baseline&&(total!=6384||legs==0||near>pairs*.01||maxNear>12||jerk/legs>.025||weighted/legs>.03))
+                throw new Exception("Command path coverage regressed");
+        }
+    }
+}

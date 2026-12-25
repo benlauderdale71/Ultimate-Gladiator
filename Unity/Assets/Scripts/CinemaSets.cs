@@ -9,12 +9,17 @@ namespace Gladiators {
         Mesh scenery;
         Transform sceneryRoot;
         Material scenerySurface;
+        Texture2D setFloor;
 
         void DressCinemaSet() {
             if (sceneryRoot && dressedVenue == arena) return;
             DisposeCinemaSet();
-            scenery = new CinemaSetBuilder(arena).Build();
+            var builder=new CinemaSetBuilder(arena);
+            scenery=builder.Build();
+            setFloor=builder.FloorMap();
+            ground.SetTexture("_SetFloor",setFloor);
             scenerySurface = new Material(Resources.Load<Shader>("CinemaScenery"));
+            scenerySurface.SetVector("_Inlay", CinemaSetBuilder.InlayFor(arena));
             sceneryRoot = DesktopAssets.Part(location, scenery.name, scenery, scenerySurface);
             sceneryRoot.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
             dressedVenue = arena;
@@ -28,6 +33,11 @@ namespace Gladiators {
             }
             if (scenery) Destroy(scenery);
             if (scenerySurface) Destroy(scenerySurface);
+            if (setFloor) {
+                if(ground)ground.SetTexture("_SetFloor",null);
+                Destroy(setFloor);
+                setFloor=null;
+            }
             dressedVenue = -1;
         }
     }
@@ -35,6 +45,28 @@ namespace Gladiators {
     // One static draw per venue. All measurements in metres, +Z points outward
     // from the fight. The outer photo dome contributes the distant skyline.
     internal sealed class CinemaSetBuilder {
+        // Count each modeled fitting once, independent of tessellation.
+        int details;
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        void Detail(){details++;}
+#if UNITY_EDITOR
+        internal void Inspect(int previous){
+            var mesh=Build();
+            try{
+                int invalid=0;
+                for(int i=0;i<indices.Count;i+=3){
+                    var a=points[indices[i]];
+                    var b=points[indices[i+1]];
+                    var c=points[indices[i+2]];
+                    var area=Vector3.Cross(b-a,c-a).sqrMagnitude;
+                    if(!(area>=1e-15f&&float.IsFinite(area)))invalid++;
+                }
+                Debug.Log($"Set review venue={venue} before={previous} details={details} triangles={indices.Count/3} invalid={invalid} draws={mesh.subMeshCount}");
+                if(invalid!=0||details<previous*1.7f||mesh.subMeshCount!=1)
+                    throw new InvalidOperationException("Set review failed in "+venue);
+            }finally{UnityEngine.Object.Destroy(mesh);}
+        }
+#endif
         readonly int venue;
         readonly System.Random rng;
         readonly List<Vector3> points = new List<Vector3>(48000);
@@ -50,6 +82,35 @@ namespace Gladiators {
         const int Bronze=0xb47d40, Gold=0xe0b45c, Iron=0x4b4542, Oak=0x70462e, Cedar=0x9a6544;
         const int Marble=0xd7c5a8, Slate=0x56585d, Ash=0x383335, Granite=0x87837c;
         const int Vermilion=0x9b3023, Lapis=0x284775, Jade=0x33796b, Sand=0xc79e63;
+
+        // Finish of each set's carved mouldings, in Stages order. Wild terrain
+        // keeps its own plants, stone and wood without architectural gilding.
+        enum Carving { Score, Key, Braid, Ovolo, Lozenge, Star, Step }
+        static readonly (int dye,Carving pattern)[] finishes={
+            (0x9f7053,Carving.Score),    // Valley of Ash
+            (0xc69247,Carving.Key),      // Jade Gate
+            (0x97734e,Carving.Braid),    // Raven Fjord
+            (0xc68649,Carving.Ovolo),    // Red Amphitheatre
+            (0xd4ac69,Carving.Ovolo),    // Colosseum
+            (0xae7849,Carving.Key),      // Thermopylae
+            (0xb59258,Carving.Lozenge),  // Samurai Castle
+            (0xc18e53,Carving.Braid),    // Viking Longhouse
+            (0x268c91,Carving.Lozenge),  // Egyptian Temple
+            (0xa36139,Carving.Braid),    // Mongolian Steppe
+            (0x437d72,Carving.Step),     // Aztec Pyramid
+            (0x978577,Carving.Lozenge),  // Medieval Castle
+            (0x7a8283,Carving.Score),    // Great Wall
+            (0xa06c40,Carving.Score),    // African Savannah
+            (0x837763,Carving.Score),    // Scottish Highlands
+            (0xe2ae62,Carving.Star),     // Persian Palace
+            (0xa67d42,Carving.Key),      // Shaolin Temple
+            (0xddac63,Carving.Star),     // Arena of Time
+        };
+        internal static Vector4 InlayFor(int index){
+            var finish=finishes[index];
+            var c=((Color)Paint(finish.dye,1)).linear;
+            return new Vector4(c.r,c.g,c.b,(float)finish.pattern);
+        }
 
         public CinemaSetBuilder(int arena) {
             venue = arena;
@@ -73,21 +134,32 @@ namespace Gladiators {
             indices.Add(a); indices.Add(c); indices.Add(d);
         }
 
-        void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 col,int surface) {
+        void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 col,int surface,int repeats=0) {
             int j = points.Count;
-            Vertex(a,col,surface); Vertex(b,col,surface);
-            Vertex(c,col,surface); Vertex(d,col,surface);
+            if(repeats>0){
+                Vertex(a,col,surface,0,0,1); Vertex(b,col,surface,0,1,1);
+                Vertex(c,col,surface,repeats,1,1); Vertex(d,col,surface,repeats,0,1);
+            } else {
+                Vertex(a,col,surface); Vertex(b,col,surface);
+                Vertex(c,col,surface); Vertex(d,col,surface);
+            }
             QuadIndex(j,j+1,j+2,j+3);
         }
 
         // Boards, lintels, tapering retaining walls and pitched eaves.
         void Block(Vector3 p,Vector3 x,Vector3 y,Vector3 z,int colour,int surface=Stone,float taper=1) {
+            Detail();
             var col = Paint(colour,R(.84f,1.10f));
+            // Only the two broad faces of a narrow lintel or railing carry
+            // inlay. Terminate on a whole repeat at both ends, even on tapers.
+            float height=y.magnitude,width=x.magnitude;
+            int count=surface<=Metal && height>=.064f && height<=.39f && width>3.35f*height
+                ? Mathf.Clamp(Mathf.RoundToInt(width/(1.12f*height)),3,28) : 0;
             x*=.5f; y*=.5f; z*=.5f;
             Vector3 a=p-y-x-z,b=p-y+x-z,c=p-y+x+z,d=p-y-x+z;
             Vector3 e=p+y-(x+z)*taper,f=p+y+(x-z)*taper,g=p+y+(x+z)*taper,h=p+y+(z-x)*taper;
-            Face(a,e,f,b,col,surface); Face(b,f,g,c,col,surface);
-            Face(c,g,h,d,col,surface); Face(d,h,e,a,col,surface);
+            Face(a,e,f,b,col,surface,count); Face(b,f,g,c,col,surface);
+            Face(c,g,h,d,col,surface,count); Face(d,h,e,a,col,surface);
             Face(e,h,g,f,col,surface); Face(a,b,c,d,col,surface);
         }
 
@@ -102,15 +174,21 @@ namespace Gladiators {
         // A turned profile, including horizontal cap faces. Split at each
         // change in radius to retain sharp mouldings without split seams.
         void Tube(Vector3 a,Vector3 b,float r,float s,int rgb,int surface=Stone,int sides=12,bool caps=true) {
+            Detail();
             Vector3 axis=(b-a).normalized;
             Vector3 u=Vector3.Cross(axis,Mathf.Abs(axis.z)>.98f ? X : Z).normalized;
             Vector3 v=Vector3.Cross(u,axis);
             Color32 col=Paint(rgb,R(.91f,1.08f));
             int k=points.Count;
+            // A turned shaft only needs the distance from each collar. No
+            // angular coordinate to smear at the join around the back.
+            float shaft=axis.y>.998f && surface<=Metal && venue!=0 && venue!=13 &&
+                Mathf.Min(r,s)>.084f && Mathf.Max(r,s)<.76f && b.y-a.y>.68f ? b.y-a.y : 0;
             for (int i=0;i<sides;i++) {
                 float angle=Circle*i/sides;
                 Vector3 n=u*Mathf.Cos(angle)+v*Mathf.Sin(angle);
-                Vertex(a+n*r,col,surface); Vertex(b+n*s,col,surface,0,0,surface==Fire ? 1 : 0);
+                Vertex(a+n*r,col,surface,shaft,0,shaft>0?-1:0);
+                Vertex(b+n*s,col,surface,shaft,shaft,shaft>0?-1:surface==Fire?1:0);
                 int l=k+2*i,m=k+2*((i+1)%sides);
                 QuadIndex(l,l+1,m+1,m);
             }
@@ -130,8 +208,51 @@ namespace Gladiators {
         void Turn(Vector3 p,float height,float baseRadius,float crown,int rgb,int surface=Stone,int sides=12) =>
             Tube(p,p+Y*height,baseRadius,crown,rgb,surface,sides);
 
+        // A low four-facet setting catches light across the ridge. Its back
+        // lies in the host surface and is never visible. Keep all details in
+        // the single venue mesh and avoid consuming the layout random stream.
+        void Inlay(Vector3 p,Vector3 across,Vector3 rise,Vector3 relief,int dye,int kind=Metal) {
+            Detail();
+            int j=points.Count;
+            var rim=Paint(dye,.83f);
+            Vertex(p-across,rim,kind,0,.5f);
+            Vertex(p+rise,rim,kind,.5f,1);
+            Vertex(p+across,rim,kind,1,.5f);
+            Vertex(p-rise,rim,kind,.5f,0);
+            Vertex(p+relief,Paint(dye,1.12f),kind,.5f,.5f);
+            for(int k=0;k<4;k++){
+                indices.Add(j+k);indices.Add(j+(k+1)%4);indices.Add(j+4);
+            }
+        }
+
+        // Petals, carved leaves and stamped roundels share a measured centre.
+        void Rosette(Vector3 p,float r,int count,int colour,int stud,int kind=Metal) {
+            for(int k=0;k<count;k++){
+                float a=Circle*k/count;
+                Vector3 stem=X*Mathf.Cos(a)+Y*Mathf.Sin(a);
+                Vector3 width=Y*Mathf.Cos(a)-X*Mathf.Sin(a);
+                Inlay(p+stem*(.55f*r),width*(1.27f*r/count),stem*(.45f*r),-Z*(.102f*r),colour,kind);
+            }
+            Inlay(p,X*(.205f*r),Y*(.205f*r),-Z*(.18f*r),stud,kind);
+        }
+
+        void Foliage(Vector3 foot,Vector3 shoot,Vector3 spread,int dye) {
+            Detail();
+            int k=points.Count;
+            Vector3 knee=foot+shoot*.46f+Y*(spread.magnitude*.53f);
+            Vertex(foot,Paint(dye,.61f),Reed,.5f,0,0);
+            Vertex(knee-spread,Paint(dye,.95f),Reed,0,.46f,.37f);
+            Vertex(foot+shoot,Paint(dye,1.18f),Reed,.5f,1,1);
+            Vertex(knee+spread,Paint(dye,.89f),Reed,1,.46f,.37f);
+            Vertex(knee+Y*(spread.magnitude*.41f),Paint(dye,1.14f),Reed,.5f,.46f,.37f);
+            for(int j=0;j<4;j++){
+                indices.Add(k+j);indices.Add(k+(j+1)%4);indices.Add(k+4);
+            }
+        }
+
         // Two offset rings give each outcrop its own contour, strata and crest.
         void Crag(Vector3 p,float r,float h,int rgb,int surface=Stone) {
+            Detail();
             Vector3 top=p+Y*h+X*R(-.27f,.27f)*r;
             Vector3 a=Vector3.zero,b=Vector3.zero,firstA=Vector3.zero,firstB=Vector3.zero;
             for(int i=0;i<=7;i++) {
@@ -157,6 +278,20 @@ namespace Gladiators {
         }
 
         void Grass(Vector3 p,float h,int rgb) {
+            Detail();
+            // Separate the bamboo spray, prairie seed heads, heather tips
+            // and dry steppe leaves by profile, colour and arc of the stem.
+            int sprays=venue==16?8:venue==14?4:3;
+            int dye=venue==16?0x8c9f46:venue==14?(rgb==0x925478?0xbd7597:0x7c8848):
+                venue==13?0xe3b968:0xa29c59;
+            for(int j=0;j<sprays;j++){
+                float a=Circle*j/sprays+p.x*11+p.z*7;
+                var direction=Radial(a);
+                float reach=venue==16?.96f:venue==14?.29f:.48f;
+                var axis=direction*reach+Y*((venue==16?.15f:.86f)+.21f*Mathf.Cos(3*a));
+                float width=venue==16?.021f:venue==14?.024f:.013f;
+                Foliage(p,axis*(h*(.77f+.19f*Mathf.Sin(5*a))),Vector3.Cross(Y,direction)*width,dye);
+            }
             for(int i=0;i<26;i++) {
                 Vector3 ray=Radial(R(0,Circle)),baseAt=p+ray*R(0,p.y>.1f ? .031f : .4f);
                 Vector3 span=Vector3.Cross(Y,ray)*R(.017f,.045f);
@@ -174,15 +309,30 @@ namespace Gladiators {
         }
 
         void Standard(Vector3 p,float h,float w,int fabric,int pole=Oak) {
+            Detail();
             var crest=p+Y*h;
             Turn(p,h+.12f,.058f,.035f,pole,Timber,8);
             Turn(crest+Y*.1f,.21f,.083f,.002f,Gold,Metal,8);
             Tube(crest-X*w*.62f,crest+X*w*.62f,.034f,.034f,Bronze,Metal,8);
+            // Fasten the fabric to the crossbar with folded tabs. The free
+            // lower edge is entirely in the shader's moving silk surface.
+            for(int x=-3;x<=3;x++){
+                Vector3 pin=crest+X*(w*x/6f);
+                float depth=.09f+.038f*Mathf.Sin(19*(.5f+x/6f));
+                Inlay(pin-Z*.027f,X*.023f,Y*.036f,-Z*.015f,Gold);
+                Face(pin-X*.019f+Y*.025f-Z*.02f,pin+X*.019f+Y*.025f-Z*.02f,
+                    pin+X*.019f-Y*.016f-Z*(depth+.005f),pin-X*.019f-Y*.016f-Z*(depth+.005f),Paint(fabric,.95f),Timber);
+            }
             Color32 col=Paint(fabric,1);
             int start=points.Count;
             for (int j=0;j<=7;j++) for (int i=0;i<=10;i++) {
                 float u=i*.1f,v=j/7f;
-                float length=w*(1.47f+.22f*Mathf.Abs(2*u-1));
+                float hem=venue==3?.13f*Mathf.Cos(6*Mathf.PI*u):
+                          venue==4?.34f*(1-Mathf.Abs(2*u-1)):
+                          venue==6?.054f*Mathf.Cos(10*Mathf.PI*u):
+                          venue==9?.115f*Mathf.Cos(4*Mathf.PI*u):
+                          venue==15?.12f*Mathf.Sin(Mathf.PI*u):.22f*Mathf.Abs(2*u-1);
+                float length=w*(1.47f+hem);
                 Vector3 drape=crest+X*(u-.5f)*w-Y*length*v-Z*(.09f+.038f*Mathf.Sin(19*u+.67f*v));
                 Vertex(drape,col,Silk,u,v,v*v);
                 int k=start+j*11+i;
@@ -198,6 +348,13 @@ namespace Gladiators {
                 Tube(p-Z*.076f-ray*r*.85f,p-Z*.076f+ray*r*.85f,.013f,.013f,Bronze,Metal,5);
             }
             Tube(p-Z*.071f,p-Z*.158f,r*.31f,r*.17f,Gold,Metal,12);
+            for(int j=0;j<12;j++){
+                float a=Circle*(j+.5f)/12;
+                Vector3 ray=X*Mathf.Cos(a)+Y*Mathf.Sin(a);
+                var rim=p+ray*(r*.929f)-Z*.026f;
+                Inlay(rim,Vector3.Cross(Z,ray)*(.053f*r),ray*(.061f*r),-Z*.012f,j%3==0?Iron:Gold);
+            }
+            Rosette(p-Z*.159f,r*.155f,venue==5?6:8,Bronze,Gold);
         }
 
         void Brazier(Vector3 p) {
@@ -207,6 +364,13 @@ namespace Gladiators {
             Turn(p+Y*.84f,.24f,.14f,.41f,Iron,Metal);
             Turn(p+Y*1.08f,.055f,.43f,.43f,Bronze,Metal);
             Turn(p+Y*1.135f,.024f,.37f,.31f,0xe66612,Fire);
+            // Hammered leaves follow the flare of the bowl. Give their
+            // outward faces a raised ridge so the local flame can pick it up.
+            for(int k=0;k<12;k++){
+                var ray=Radial(Circle*k/12);
+                Inlay(p+Y*.965f+ray*.281f,Vector3.Cross(Y,ray)*.052f,Y*.108f+ray*.1215f,ray*.027f,Bronze);
+                Inlay(p+Y*1.108f+ray*.429f,Vector3.Cross(Y,ray)*.022f,Y*.026f,ray*.016f,Gold);
+            }
             for(int i=0;i<8;i++) {
                 Vector3 a=p+Y*1.15f+Radial(i*Circle/8)*R(.035f,.26f);
                 Tube(a,a+Y*R(.18f,.47f)+X*R(-.04f,.09f),.088f,.002f,0xff982f,Fire,5);
@@ -225,6 +389,17 @@ namespace Gladiators {
                 }
             }
             Box(0,rows*height+.046f,z,width-.012f,.128f,.67f,rgb);
+            // Carve the front of the coping, leaving the mortar and the
+            // upper walking surface clear. Wet stone and glazed brick differ.
+            int dye=venue==6?Slate:venue==8?Jade:venue==15?Lapis:venue==12?0x546669:0x78634f;
+            for(int k=-10;k<=10;k++){
+                float step=width/21;
+                float y=rows*height+.046f;
+                Vector3 p=V(k*step,y,z-.336f);
+                Inlay(p,X*(.466f*step),Y*.052f,-Z*.017f,dye,Stone);
+                Inlay(p-Z*.017f,X*(.165f*step),Y*.018f,-Z*.008f,
+                    venue==8||venue==15?Gold:rgb,venue==8||venue==15?Metal:Stone);
+            }
         }
 
         void Gate(float z,float width,int wood,int tiles) {
@@ -245,11 +420,16 @@ namespace Gladiators {
                 Turn(lamp+Y*.16f,.19f,.182f,.18f,0xf9763a,Lamp);
                 Turn(lamp+Y*.35f,.09f,.18f,.104f,0xe56b33,Lamp);
                 Turn(lamp+Y*.44f,.05f,.107f,.107f,Iron,Metal);
+                for(int k=0;k<12;k++){
+                    Vector3 ray=Radial(k*Circle/12);
+                    Inlay(lamp+Y*.253f+ray*.181f,Vector3.Cross(Y,ray)*.007f,Y*.101f,ray*.006f,Oak,Timber);
+                }
             }
             Box(0,2.86f,z,width,.165f,.26f,wood,Timber);
             Box(0,3.29f,z,width,.23f,.4f,wood,Timber);
             Box(0,3.09f,z-.22f,.41f,.52f,.087f,Gold,Metal);
             Box(0,3.09f,z-.28f,.34f,.45f,.054f,Lapis);
+            Rosette(V(0,3.09f,z-.309f),.146f,venue==1?8:venue==6?5:6,Gold,Bronze);
             // Curve each eave upward and run round roof tiles along the slope.
             for(int i=-10;i<=10;i++) {
                 float t=i/10f,x=width*.54f*t,y=3.46f+.23f*t*t*t*t;
@@ -258,6 +438,7 @@ namespace Gladiators {
                     Tube(V(x,y,z+d*.78f),V(x,y+.43f,z),.09f,.082f,tiles,Stone,6);
                 Box(x,y+.25f,z,width*.056f,.39f,1.31f,tiles,Stone,.24f);
                 Box(x,y+.49f,z,width*.056f,.12f,.23f,tiles);
+                Rosette(V(x,y,z-.797f),.078f,6,venue==1?0x588c7c:Granite,venue==1?Gold:Slate,Stone);
             }
         }
 
@@ -278,6 +459,10 @@ namespace Gladiators {
             float h=hall ? 2.86f : R(1.13f,1.47f);
             Turn(V(0,-.03f,8.76f),h,.169f,.14f,Oak,Timber,10);
             Turn(V(0,h-.18f,8.76f),.096f,.16f,.157f,Iron,Metal,10);
+            for(int j=0;j<10;j++){
+                Vector3 ray=Radial(Circle*j/10);
+                Inlay(V(0,h-.131f,8.76f)+ray*.159f,Vector3.Cross(Y,ray)*.021f,Y*.025f,ray*.012f,Bronze);
+            }
             if (hall) {
                 for(int j=0;j<6;j++)
                     Box(0,.08f+j*.184f,9.08f,w+.164f,.175f,.18f,j%2==0?Oak:Cedar,Timber);
@@ -285,6 +470,15 @@ namespace Gladiators {
                     Beam(V(0,1.49f,8.73f),V(side*1.1f,2.64f,8.73f),.15f,.166f,Cedar);
                 Box(0,2.7f,8.76f,w,.24f,.32f,Oak,Timber);
                 Box(0,2.87f,8.72f,w,.12f,.45f,Cedar,Timber);
+                // Paired carved strands cross in alternating relief.
+                for(int k=0;k<24;k++){
+                    float phase=Circle*(k+.5f)/8;
+                    for(int side=-1;side<=1;side+=2){
+                        var p=V(((k+.5f)/24-.5f)*w,2.698f+side*.054f*Mathf.Sin(phase),8.599f);
+                        var step=V(w/47,.022f*side*Mathf.Cos(phase),0);
+                        Inlay(p,step,Y*.028f,-Z*(.02f+side*.009f*Mathf.Cos(phase)),side<0?Cedar:0xba8554,Timber);
+                    }
+                }
                 Box(0,2.988f,8.71f,w,.133f,.48f,0xc7d1d9,Stone,.87f);
                 Shield(V(-.77f,.73f,8.928f),.33f,0x315762);
                 Shield(V(.77f,.73f,8.928f),.33f,Vermilion);
@@ -368,6 +562,14 @@ namespace Gladiators {
                 Tube(basePt+Y*3.163f+spoke*r*.843f,basePt+Y*3.66f+spoke*r*1.49f,.021f,.043f,Gold,Metal,6);
             }
             Turn(basePt+Y*3.645f,.105f,r*1.58f,r*1.58f,Gold,Metal,16);
+            for(int k=0;k<20;k++){
+                var ray=Radial(k*Circle/20);
+                var width=Vector3.Cross(Y,ray)*(.136f*r);
+                Inlay(basePt+Y*.921f+ray*(.969f*r),width,Y*.154f-ray*(.011f*r),ray*.024f,
+                    k%2==0?Gold:nile?Jade:Lapis);
+                Inlay(basePt+Y*2.635f+ray*(.851f*r),width*.79f,Y*.166f-ray*(.0115f*r),ray*.023f,
+                    k%2==0?(nile?Jade:Lapis):Gold);
+            }
             Box(0,3.806f,8.87f,r*3.35f,.158f,r*3.35f,rock);
             if(nile) {
                 if(i%2==1) Brazier(V(1.29f,0,8.58f));
@@ -388,6 +590,10 @@ namespace Gladiators {
                 }
                 Box(0,.433f,8.59f,.171f,.955f,.17f,Vermilion,Timber);
                 Turn(V(0,.91f,8.59f),.14f,.134f,.066f,Gold,Metal,8);
+                for(int j=0;j<3;j++)for(int k=-2;k<=2;k++){
+                    float depth=k==0?8.502f:8.621f;
+                    Rosette(V(.48f*k,.21f+j*.29f,depth),.036f,4,Bronze,Gold);
+                }
                 if (i%4==0) Gate(9.82f,4.61f,Vermilion,Jade);
                 if (i%2==1) Lantern(V(0,0,7.95f));
             } else if(venue==6) {
@@ -397,6 +603,7 @@ namespace Gladiators {
                 for(int j=-6;j<=6;j++) {
                     float x=j*w/13;
                     Tube(V(x,1.12f,8.52f),V(x,1.26f,9.32f),.098f,.098f,Slate,Stone,8);
+                    Rosette(V(x,1.12f,8.5f),.082f,5,Granite,Marble,Stone);
                 }
                 if(i%4==0) Gate(9.92f,4.65f,Oak,Slate);
                 else Standard(V(0,0,8.49f),R(2.41f,2.99f),.651f,i%2==0?Vermilion:0x232d47);
@@ -423,6 +630,11 @@ namespace Gladiators {
                 for(int j=0;j<3;j++) {
                     Box(0,.152f+j*.38f,9.37f+j*.21f,w+.12f,.395f,2.29f-j*.42f,Granite,Stone,.972f);
                     Box(0,.312f+j*.38f,9.36f+j*.21f,w+.12f,.068f,2.33f-j*.42f,Jade);
+                    for(int k=-4;k<=4;k++){
+                        float y=.131f+j*.38f,depth=8.20f+j*.42f;
+                        Inlay(V(k*w/9,y,depth),X*(w*.049f),Y*(k%2==0?.117f:.067f),-Z*.037f,
+                            k%2==0?Sand:0x406a5c,Stone);
+                    }
                 }
                 if(i%3==0) {
                     for(int j=0;j<7;j++)
@@ -535,11 +747,100 @@ namespace Gladiators {
                     Vector3 n=q*Quaternion.AngleAxis(k*11.25f,Z)*Y;
                     Vector3 t=q*Quaternion.AngleAxis(k*11.25f,Z)*X;
                     Block(centre+n*r,t*(r*.207f),n*.052f,q*Z*.084f,j==1?Bronze:Gold,Metal);
+                    Inlay(centre+n*r+q*Z*.0425f,t*(r*.071f),n*.022f,q*Z*.011f,
+                        k%4==0?0x438b90:0x493e35,k%4==0?Glass:Metal);
                     if(j==0 && k%2==0) Block(centre+n*(r-.081f),t*.028f,n*.143f,q*Z*.041f,Gold,Metal);
                 }
             }
             Turn(centre-Y*.488f,.488f,.003f,.192f,0x4499a3,Glass,6);
             Turn(centre,.488f,.192f,.003f,0x78dbc9,Glass,6);
+        }
+
+        // Match the 26 m plane. Rasterize low structural edges once after
+        // placement, including vertical posts crossing the floor. Skip
+        // flags, foliage and flames so their motion cannot leave a stain.
+        const int floorSize=384;
+        const float floorScale=floorSize/26f;
+        internal Color32[] FloorSamples(){
+            const int n=floorSize;
+            var distance=new float[n*n];
+            Array.Fill(distance,100f);
+            void Trace(Vector3 a,Vector3 b){
+                if(a.y>b.y)(a,b)=(b,a);
+                if(a.y>.105f||b.y<-.13f)return;
+                float dy=b.y-a.y;
+                if(dy>.00001f){
+                    var ray=(b-a)/dy;
+                    if(b.y>.105f)b-=ray*(b.y-.105f);
+                    if(a.y<-.13f)a+=ray*(-.13f-a.y);
+                }
+                float x=(a.x+13)*floorScale,z=(a.z+13)*floorScale;
+                float dx=(b.x-a.x)*floorScale,dz=(b.z-a.z)*floorScale;
+                int steps=Mathf.Max(1,Mathf.CeilToInt(Mathf.Max(Mathf.Abs(dx),Mathf.Abs(dz))));
+                float gap=Mathf.Max(0,a.y+.012f)*floorScale*1.48f;
+                for(int i=0;i<=steps;i++){
+                    int u=Mathf.FloorToInt(x+dx*i/steps),v=Mathf.FloorToInt(z+dz*i/steps);
+                    if((uint)u>=n||(uint)v>=n)continue;
+                    int slot=u+n*v;
+                    distance[slot]=Mathf.Min(distance[slot],gap);
+                }
+            }
+            for(int k=0;k<indices.Count;k+=3){
+                int a=indices[k],b=indices[k+1],c=indices[k+2];
+                if(data[a].x>Metal)continue;
+                Trace(points[a],points[b]);Trace(points[b],points[c]);Trace(points[c],points[a]);
+            }
+            // Two sweeps of a chamfer distance transform give a tight
+            // contact shadow and a wider penumbra at a fixed cost.
+            for(int pass=0;pass<2;pass++){
+                int step=pass==0?1:-1;
+                for(int y=1;y<n-1;y++)for(int x=1;x<n-1;x++){
+                    int slot=pass==0?y*n+x:n*n-1-y*n-x;
+                    int previous=slot-step*n;
+                    float axis=1+Mathf.Min(distance[slot-step],distance[previous]);
+                    float diag=1.414214f+Mathf.Min(distance[previous-1],distance[previous+1]);
+                    distance[slot]=Mathf.Min(distance[slot],Mathf.Min(axis,diag));
+                }
+            }
+            var pixels=new Color32[n*n];
+            for(int i=0;i<pixels.Length;i++){
+                float d=distance[i]/floorScale;
+                if(d>.83f)continue;
+                float tight=Mathf.Max(0,1-d/.215f),wide=Mathf.Max(0,1-d/.83f);
+                pixels[i].r=(byte)(255*(.60f*tight*tight+.40f*wide*wide));
+            }
+            // Bake irradiance and the nearest lamp's phase into G, B, A.
+            // Store phase multiplied by intensity for stable mip filtering.
+            foreach(var lamp in practicals){
+                float h=lamp.y+.012f;
+                if(h<=0)continue;
+                float phase=21*lamp.x;
+                float a=.5f+.5f*Mathf.Cos(phase),b=.5f+.5f*Mathf.Sin(phase);
+                float sx=(lamp.x+13)*floorScale-.5f,sz=(lamp.z+13)*floorScale-.5f;
+                int minX=Mathf.Max(0,Mathf.FloorToInt(sx-3*floorScale));
+                int maxX=Mathf.Min(n-1,Mathf.CeilToInt(sx+3*floorScale));
+                int minZ=Mathf.Max(0,Mathf.FloorToInt(sz-3*floorScale));
+                int maxZ=Mathf.Min(n-1,Mathf.CeilToInt(sz+3*floorScale));
+                for(int z=minZ;z<=maxZ;z++)for(int x=minX;x<=maxX;x++){
+                    float u=(x-sx)/floorScale,v=(z-sz)/floorScale,r2=u*u+v*v;
+                    if(r2>=9)continue;
+                    float d2=h*h+r2,fade=1-r2/9;
+                    float light=1.75f*h*fade*fade/((.15f+d2)*Mathf.Sqrt(d2));
+                    byte value=(byte)(255*Mathf.Clamp01(light));
+                    ref var sample=ref pixels[x+z*n];
+                    if(value<=sample.g)continue;
+                    sample.g=value;sample.b=(byte)(value*a);sample.a=(byte)(value*b);
+                }
+            }
+            return pixels;
+        }
+        internal Texture2D FloorMap(){
+            var map=new Texture2D(floorSize,floorSize,TextureFormat.RGBA32,true,true){
+                name="Set contacts and lanterns",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear
+            };
+            map.SetPixels32(FloorSamples());
+            map.Apply(true,true);
+            return map;
         }
 
         public Mesh Build() {

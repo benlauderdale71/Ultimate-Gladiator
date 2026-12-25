@@ -2,9 +2,11 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const source=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Scripts/ArticulatedSurface.cs'),'utf8');
 for(const p of [
- 'var axis=(normals[e.a]+normals[e.b]).normalized',
- 'surfaceNormals[i]=PoseNormal(surfaceNormals[e.a]+surfaceNormals[e.b],surfaceNormals[e.a])',
- 'surfacePoints[i]=e.source==i?(surfacePoints[e.a]+surfacePoints[e.b])*.5f+axis*e.bulge:surfacePoints[e.source]',
+ 'float x=a.x+b.x,y=a.y+b.y,z=a.z+b.z',
+ 'var axis=length>1e-10f?new Vector3(x,y,z)/Mathf.Sqrt(length):Vector3.zero',
+ 'surfaceNormals[i]=same?axis:PoseNormal(sa+sb,sa)',
+ 'surfacePoints[i]=surfacePoints[e.source]',
+ ...['x','y','z'].map(k=>'target.'+k+'=(p.'+k+'+q.'+k+')*.5f+axis.'+k+'*e.bulge'),
  'var before=surfaceNormals[f.vertex]',
  'surfaceNormals[f.vertex]=PoseNormal(before+head.MultiplyVector(f.normalDelta),before)'
 ])assert.ok(source.includes(p),'Missing refined-normal invariant: '+p);

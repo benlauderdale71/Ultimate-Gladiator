@@ -131,7 +131,7 @@ namespace Gladiators {
             PosePortrait();
             for(int side=0;side<2;side++){
                 FitSpartanArm(side);
-                var k=hingeKnee[side]+support[side].knee;
+                var k=DressedKnee(side);
                 var h=Joint(side==0?15:9)+Pelvis(side);
                 legRoots[side]=h;knees[side]=k;
                 Vector3 greave=Vector3.zero;

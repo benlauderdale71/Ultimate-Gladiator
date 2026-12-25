@@ -42,7 +42,39 @@ namespace Gladiators {
                 shoulder+=(other.shoulder-shoulder)*t;hip+=(other.hip-hip)*t;
             }
         }
-        BodyTake take;
+        BodyTake take,carryRate;
+        // Retain incoming velocity when a strike is checked or a counter
+        // interrupts the recovery. Preserve the grip clock and contact keys.
+        static void FollowPoint(ref Vector3 p,ref Vector3 speed,Vector3 target,float rate,float dt){
+            if(dt<=0)return;
+            var d=p-target;
+            var b=speed+rate*d;
+            float k=Mathf.Exp(-rate*dt);
+            p=target+(d+b*dt)*k;
+            speed=(speed-rate*dt*b)*k;
+        }
+        void TransferMass(BodyTake target,Attack a,float age,float dt){
+            if(dt>.12f){take=target;carryRate=default;return;}
+            float urgency=a==null?0:Ramp(5,0,Mathf.Abs(age-a.hit));
+            float agility=Mathf.Clamp((fighter.stats.agility-61)*.02f,-.4f,.6f);
+            // Allow the previous action to carry through the first six
+            // ticks. Contact urgency still takes priority on quick counters.
+            float rate=(a==null?32:30+13*Ramp(1,7,age))+5*agility+30*urgency;
+            FollowPoint(ref take.root,ref carryRate.root,target.root,rate*1.13f,dt);
+            FollowPoint(ref take.chest,ref carryRate.chest,target.chest,rate,dt);
+            FollowPoint(ref take.gaze,ref carryRate.gaze,target.gaze,rate*.87f,dt);
+            FollowPoint(ref take.elbow,ref carryRate.elbow,target.elbow,rate*1.14f,dt);
+            FollowPoint(ref take.offElbow,ref carryRate.offElbow,target.offElbow,rate*1.08f,dt);
+            FollowPoint(ref take.knee,ref carryRate.knee,target.knee,rate*1.22f,dt);
+            FollowPoint(ref take.backKnee,ref carryRate.backKnee,target.backKnee,rate*1.22f,dt);
+            Settle(ref take.hip,ref carryRate.hip,target.hip,rate*1.20f,dt);
+            Settle(ref take.shoulder,ref carryRate.shoulder,target.shoulder,rate,dt);
+            float grip=1-Mathf.Exp(-dt*(a==null?37:30));
+            take.weapon=Vector3.LerpUnclamped(take.weapon,target.weapon,grip);
+            take.guard=Vector3.LerpUnclamped(take.guard,target.guard,grip);
+            take.front=Vector3.LerpUnclamped(take.front,target.front,grip);
+            take.rear=Vector3.LerpUnclamped(take.rear,target.rear,grip);
+        }
         static BodyTake ReadTake(int track,float t,float gain,short[] source=null){
             var samples=source??bodySamples;
             float sample=Mathf.Clamp(t*16,0,32);
@@ -68,12 +100,105 @@ namespace Gladiators {
                 shoulder=Mathf.Clamp(Scalar(33)*32,-14,14),hip=Mathf.Clamp(Scalar(34)*44,-9,9)
             };
         }
+        // Unarmed secondary buttons include pulls, hooks, checks and shoves.
+        // They are not the capture source for the command book's leg actions.
+        // A value below zero is an authored low contact. These stay on the
+        // ground and do not borrow the pelvic lift of a high kick.
+        // Other values are saved fighter slots from CinemaTakes.csv with
+        // measured F/G (foot) windows. The bake mirrors left into right.
+        static int LegSource(CombatMove move){
+            switch(move.legPath){
+                case LegPath.Knee: return move.leg==1?6:38;
+                case LegPath.ShinBlock: return 52;
+                case LegPath.LowRound: return 103;
+                case LegPath.FrontKick: return move.leg==1?0:1;
+                case LegPath.HeelPush: return move.leg==1?82:106;
+                case LegPath.Crescent: return 104;
+                case LegPath.HighRound:return move.leg==1?75:45;
+                case LegPath.FootCheck: case LegPath.Pivot:
+                case LegPath.Reap: case LegPath.Sweep:
+                case LegPath.Trip: case LegPath.Hook: return -1;
+                default: throw new InvalidDataException("Unmapped lower action "+move.legPath);
+            }
+        }
+        BodyTake LegTransfer(CombatMove move,float t,float gain){
+            // Support foot in the actor's facing space. The stance knee
+            // softens before lifting, with the ribs trailing the pelvis.
+            float supportSide=move.leg==1?1:-1;
+            float advance,level,turn,bank,catchTime;
+            switch(move.legPath){
+                // Forward, vertical and lateral movement in millimetres,
+                // hip turn in degrees, and the end of the loaded phase.
+                case LegPath.FootCheck:advance=8;level=-6;turn=2;bank=20;catchTime=1.39f;break;
+                case LegPath.ShinBlock:advance=-14;level=-4;turn=4;bank=33;catchTime=1.51f;break;
+                case LegPath.LowRound:advance=7;level=-9;turn=10;bank=28;catchTime=1.66f;break;
+                case LegPath.Knee:advance=23;level=12;turn=4;bank=32;catchTime=1.62f;break;
+                case LegPath.FrontKick:advance=-11;level=8;turn=2;bank=36;catchTime=1.59f;break;
+                case LegPath.HeelPush:advance=-18;level=9;turn=6;bank=39;catchTime=1.69f;break;
+                case LegPath.Crescent:advance=-15;level=12;turn=12;bank=41;catchTime=1.73f;break;
+                case LegPath.HighRound:advance=-21;level=13;turn=15;bank=45;catchTime=1.78f;break;
+                case LegPath.Sweep:advance=14;level=-26;turn=11;bank=31;catchTime=1.75f;break;
+                case LegPath.Reap:advance=19;level=-20;turn=-9;bank=29;catchTime=1.71f;break;
+                case LegPath.Trip:advance=22;level=-14;turn=5;bank=25;catchTime=1.67f;break;
+                case LegPath.Hook:advance=11;level=-19;turn=-8;bank=22;catchTime=1.62f;break;
+                case LegPath.Pivot:advance=-7;level=-10;turn=9;bank=25;catchTime=1.52f;break;
+                default:throw new InvalidDataException("Missing leg transfer");
+            }
+            float tempo=Mathf.Clamp(balance.cadence-.98f,-.18f,.22f);
+            float hold=Bell(t,0,.54f-tempo*.32f,1.09f,catchTime+.12f)*gain;
+            float load=Bell(t,.01f,.37f,.42f,.91f)*gain;
+            float reach=Bell(t,.26f,.94f,1.06f,catchTime)*gain;
+            float land=Bell(t,1.20f,catchTime-.04f,catchTime,2)*gain;
+            float bankMetres=.001f*bank*supportSide*Mathf.Clamp(balance.width*3.4f,.83f,1.23f);
+            float swivel=supportSide*turn*(reach-.42f*load+.25f*land);
+            BodyTake pose=default;
+            int source=LegSource(move);
+            if(source>=0&&cinemaSamples!=null){
+                // Extract only the measured trunk and bend plane residual.
+                // StrikeLeg and the floor own both ankles. A hand, hilt and
+                // shield must never be dragged along a performer's foot arc.
+                var leg=ReadTake(source*4+1,t,gain,cinemaSamples);
+                // Retain a fighter's own foot window as a secondary timing
+                // accent only where the original bank actually recorded feet.
+                if(HasLegTake(fighter)){
+                    var personal=ReadTake(fighter.id*4+1,t,gain,cinemaSamples);
+                    leg.Blend(personal,.31f);
+                }
+                pose.chest=Vector3.Scale(leg.chest,new Vector3(.37f,.23f,.31f*supportSide));
+                pose.gaze=Vector3.Scale(leg.gaze,new Vector3(.31f,.26f,.31f*supportSide));
+                pose.hip=.31f*supportSide*leg.hip;
+                pose.shoulder=.26f*supportSide*leg.shoulder;
+                var brace=Vector3.Scale(leg.backKnee,new Vector3(.17f,0,.16f*supportSide));
+                if(move.leg==1)pose.backKnee=brace;
+                else pose.knee=brace;
+            }
+            pose.root=new Vector3(.001f*advance*reach-.009f*load,
+                .001f*level*reach-.013f*load-.012f*land,bankMetres*hold);
+            pose.chest+=new Vector3(.00048f*advance*reach,0,-.38f*bankMetres*reach);
+            pose.hip+=swivel;
+            pose.shoulder-=swivel*.68f;
+            pose.guard=new Vector3(-.016f*load,.017f*hold,-.0019f*swivel);
+            pose.weapon=new Vector3(-.011f*reach,.009f*hold,.0014f*swivel);
+            pose.elbow=new Vector3(-.018f*reach,.01f*hold,.0022f*swivel);
+            pose.offElbow=new Vector3(.009f*load,.012f*hold,-.0023f*swivel);
+            return pose;
+        }
+        static bool HasLegTake(Fighter actor){
+            if(actor.number<1||(uint)actor.id>=114||actor.moves==null||actor.moves.Length<2)return false;
+            string key=actor.moves[1];
+            return key=="Kick"||key=="Knee"||key=="Boot";
+        }
         void FollowBody(Combatant actor,float age,float dt){
             var action=actor.attack;
             if(dt<=0)return;
             var next=new BodyTake();
             bool film=filmOpponent!=null;
-            if(film)BindCinemaTakes();
+            // The cast recording bank is indexed by the published slot.
+            // Field actors can have the same donor skeleton while carrying
+            // entirely different movement. Keep raw rig previews supported.
+            bool castTake=fighter.number>0 && fighter.id>=0 && fighter.id<114;
+            if(film||(capture&&castTake&&(action!=null||actor.blocking)))BindCinemaTakes();
+            TrackExchange(action,age);
             float gripWeight=0;
             // Blend one complete weight transfer into a raised guard. On
             // release, ease out from the current phase without reversing time.
@@ -83,7 +208,8 @@ namespace Gladiators {
                 float tempo=1.36f+.25f*rhythm[fighter.Rig].tempo;
                 guardAge=Mathf.Min(2,guardAge+dt*tempo);
                 float gain=.58f*Ramp(0,.35f,guardAge)*Ramp(2,1.51f,guardAge);
-                next=ReadTake(fighter.Rig,guardAge,gain,guardSamples);
+                next=castTake?ReadTake(fighter.id*4+3,guardAge,gain,cinemaSamples):
+                    ReadTake(fighter.Rig,guardAge,gain,guardSamples);
                 next.root*=.71f;next.shoulder*=.62f;next.hip*=.68f;
                 // Preserve the existing weapon line and keep both soles grounded.
                 next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
@@ -105,15 +231,20 @@ namespace Gladiators {
                     bool hasTake=!action.ranged&&!(slot==2&&(fighter.Rig==2||fighter.Rig==4||fighter.Rig==17));
                     float t=age<contact?Mathf.InverseLerp(before,contact,age):1+Mathf.InverseLerp(contact,after,age);
                     float weight=Ramp(0,.4f,t)*Ramp(2,1.6f,t)*(action.Chain>1?.86f:1);
+                    if(action.technique?.lower==true){
+                        next=LegTransfer(action.technique,t,weight);
+                        IndividualStrike(ref next,action,1,i,t,weight);
+                        FinishExchange(ref next,action,t,weight);
+                        break;
+                    }
                     // Return strokes reverse the sweep around the spine without
                     // flipping the support leg or swapping the gripping hand.
                     // Authored weight transfer replaces the reused upper body
                     // take. Preserve the calibrated step and support contacts.
                     next=Perform(primary?2:slot,action.ranged,t,weight);
-                    // Each melee slot has its own recording. Mix its shoulder,
-                    // knee and elbow phrasing into the authored line. Leave
-                    // weapon contact and the grip separation to the rig.
-                    if(hasTake&&!film){
+                    // Keep the original actor's foot plant and calibrated
+                    // contact, including throws with an authored aim.
+                    if(!film&&hasTake){
                         var actorTake=ReadTake(3*fighter.Rig+slot,t,weight);
                         next.front=actorTake.front;next.rear=actorTake.rear;
                         if(fighter.Rig!=0){
@@ -156,17 +287,37 @@ namespace Gladiators {
                         StudyMotion+=(prior.root-next.root).magnitude+(prior.chest-next.chest).magnitude;
                     }
                     if(film&&!action.ranged)CinemaStrike(ref next,action,slot,t,weight);
+                    if(!film&&castTake&&!action.ranged){
+                        // Carry the roster-specific performance across contact,
+                        // keeping the original grip and foot constraints.
+                        float open=Ramp(.15f,.49f,Mathf.Abs(t-1));
+                        var cast=ReadTake(fighter.id*4+slot,t,weight,cinemaSamples);
+                        cast.front=next.front;cast.rear=next.rear;
+                        cast.root*=.81f;cast.chest*=.74f;cast.gaze*=.61f;
+                        cast.hip*=.61f;cast.shoulder*=.72f;
+                        cast.weapon=Vector3.Lerp(next.weapon,cast.weapon,.48f);
+                        cast.guard=Vector3.Lerp(next.guard,cast.guard,gear.HasShield?.48f:.76f);
+                        next.Blend(cast,.84f*open);
+                        float carry=.31f*(1-open);
+                        next.root=Vector3.LerpUnclamped(next.root,cast.root,carry);
+                        next.chest=Vector3.LerpUnclamped(next.chest,cast.chest,carry);
+                        next.hip=Mathf.LerpUnclamped(next.hip,cast.hip,carry);
+                    }
                     if(slot==2&&((i+action.Chain-1)&1)!=0){
                         next.shoulder*=-1;next.hip*=-1;
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;
                         next.elbow.z*=-1;next.offElbow.z*=-1;
                     }
+                    Phrase(ref next,action,slot,i,t,weight);
+                    IndividualStrike(ref next,action,slot,i,t,weight);
+                    FinishExchange(ref next,action,t,weight);
                     gripWeight=Ramp(.01f,.55f,Mathf.Abs(t-1));
                     break;
                 }
             }
+            if(action==null&&(film||capture))IndividualGuard(ref next,actor);
             FollowCapture(next,gripWeight,dt);
-            take.Blend(next,1-Mathf.Exp(-dt*(action!=null?30:37)));
+            TransferMass(next,action,age,dt);
         }
         // Rotate the bend plane without altering the two segment lengths.
         // This preserves both ends of a grip or a planted leg.

@@ -10,6 +10,7 @@ Shader "Gladiators/ArenaPlate" {
         Pass {
             Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
             CGPROGRAM
+            #pragma editor_sync_compilation
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
@@ -20,18 +21,33 @@ Shader "Gladiators/ArenaPlate" {
             float _DetailUHD;
             // Bound the interpolation to nearby source colours. Single-pixel
             // edges benefit most when the plate is magnified at UHD.
-            half3 resolvePlate(float2 uv,half3 baseSample,float surface){
+            half3 resolvePlate(float2 uv,half3 baseSample,float surface,float2 dx,float2 dy){
                 float2 d=abs(_MainTex_TexelSize.xy);
-                float footprint=max(length(ddx(uv)/d),length(ddy(uv)/d));
+                float footprint=max(length(dx/d),length(dy/d));
                 float weight=_DetailUHD*(1-smoothstep(.72,1.16,footprint));
-                half3 a=tex2D(_MainTex,uv-float2(d.x,0)).rgb;
-                half3 b=tex2D(_MainTex,uv+float2(d.x,0)).rgb;
-                half3 c=tex2D(_MainTex,uv-float2(0,d.y)).rgb;
-                half3 e=tex2D(_MainTex,uv+float2(0,d.y)).rgb;
-                half3 low=min(min(a,b),min(c,e)),high=max(max(a,b),max(c,e));
-                half3 delta=baseSample-(a+b+c+e)*.25;
-                float3 edge=clamp(delta,-.06,.06)*(.15+.29*surface);
-                return max(0,baseSample+weight*clamp(edge,min(0,low-baseSample-.008),max(0,high-baseSample+.008)));
+                // Minified stages need no reconstruction. Use the same
+                // unfolded gradients for each tap at the mirrored wings.
+                half3 resolved=baseSample;
+                [branch] if(weight>=.001){
+                    half3 a=tex2Dgrad(_MainTex,uv-float2(d.x,0),dx,dy).rgb;
+                    half3 b=tex2Dgrad(_MainTex,uv+float2(d.x,0),dx,dy).rgb;
+                    half3 c=tex2Dgrad(_MainTex,uv-float2(0,d.y),dx,dy).rgb;
+                    half3 e=tex2Dgrad(_MainTex,uv+float2(0,d.y),dx,dy).rgb;
+                    half3 low=min(min(a,b),min(c,e)),high=max(max(a,b),max(c,e));
+                    half3 delta=baseSample-(a+b+c+e)*.25;
+                    float3 edge=clamp(delta,-.06,.06)*(.15+.29*surface);
+                    // A broad key grazes the original relief in the stone and
+                    // carvings. Suppress it on silhouettes and distant surfaces.
+                    half3 luma=half3(.213,.715,.072);
+                    float slope=dot(.54*(a-b)+.84*(c-e),luma);
+                    float relief=(1-smoothstep(.12,.35,dot(high-low,luma)))*surface;
+                    float recess=saturate(-12*dot(delta,luma));
+                    float gild=smoothstep(.026,.196,baseSample.r-baseSample.b);
+                    half3 key=lerp(half3(.74,.89,1),half3(1.18,.98,.62),gild);
+                    edge+=baseSample*(key*clamp(slope,-.10,.10)*.71-.138*recess)*relief;
+                    resolved=max(0,baseSample+weight*clamp(edge,min(0,low-baseSample-.008),max(0,high-baseSample+.008)));
+                }
+                return resolved;
             }
             float _Contact, _Sprite, _Venue, _ArenaTime;
             struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; };
@@ -85,15 +101,23 @@ Shader "Gladiators/ArenaPlate" {
                 float middle=1-smoothstep(.16,.40,abs(uv.x-.5));
                 // Preserve the original background softening while supplying the uncollapsed
                 // texture footprint at folds. Mirror the gradient signs for anisotropic filtering.
-                float lodScale=exp2(wall*(.26+.89*middle));
+                float lodScale=exp2(wall*lerp(.26+.89*middle,.07+.69*middle,_DetailUHD));
                 half3 c=tex2Dgrad(_MainTex,uv,rawDx*mirrorSlope*lodScale,rawDy*mirrorSlope*lodScale).rgb;
                 // Resolve the local grain of the floor and the outer scenery,
                 // while letting atmospheric haze carry the distant centre.
-                c=resolvePlate(uv,c,1-.67*wall*middle);
-                half3 broad=tex2Dbias(_MainTex,float4(uv,0,2.4)).rgb;
+                c=resolvePlate(uv,c,1-.67*wall*middle,rawDx*mirrorSlope,rawDy*mirrorSlope);
+                half3 broad=tex2Dgrad(_MainTex,uv,rawDx*mirrorSlope*5.278,rawDy*mirrorSlope*5.278).rgb;
                 c=max(0,c+clamp(c-broad,-.046,.046)*(.41-.34*wall*middle));
-                float stone=sin(uv.x*491+sin(uv.y*267))*cos(uv.y*182+sin(uv.x*88));
-                c*=1+.029*stone*(1-wall);
+                // Derive worn edges from the original floor values so the
+                // grooves remain attached to each venue's paving or terrain.
+                float facet=dot(c-broad,half3(.213,.715,.072));
+                // Scale the relief of the nearer carvings and eaves at
+                // playback resolutions too. The skyline remains hazy.
+                float trim=wall*(1-middle*.71)*(1-smoothstep(.63,.85,uv.y))*_DetailUHD;
+                c*=1+trim*clamp(facet*1.64,-.116,.083);
+                float fleck=clamp(facet,-.075,.075)*(1-wall)*_DetailUHD;
+                c*=1+fleck*lerp(.38,.19,wet);
+                c+=water*max(0,fleck)*float3(.09,.14,.21);
                 c+=wall*middle*float3(.003,.004,.006);
                 float lum=dot(c,half3(.213,.715,.072));
                 c=lerp(c,half3(.088,.098,.125),.13*middle*wall*(1-smoothstep(.53,.8,uv.y)));

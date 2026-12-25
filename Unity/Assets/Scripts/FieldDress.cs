@@ -76,6 +76,32 @@ namespace Gladiators {
         const float Lower=.726f,Interval=.044f;
         struct SkinPin {public int index;public float weight;}
         struct PatternPoint {public int i,j;public float u,v,height,loose;}
+        struct PanelEdge {
+            internal int a,b;
+            internal float length,pull,minimum,maximum;
+        }
+        PanelEdge[] panelEdges;
+        void SeatLayers(){
+            // Plates stay close to their cut length in both compression and
+            // tension. Hanging tabs can buckle but may not elongate. The
+            // lining and collar have their own meshes and remain untouched.
+            if(panelEdges==null||panelEdges.Length==0)return;
+            for(int pass=0;pass<4;pass++){
+                bool moved=false;
+                for(int i=0;i<panelEdges.Length;i++){
+                    ref readonly var edge=ref panelEdges[(pass&1)==0?i:panelEdges.Length-1-i];
+                    ref var a=ref clothVertices[edge.a];ref var b=ref clothVertices[edge.b];
+                    var d=b-a;
+                    float q=d.sqrMagnitude;
+                    if(q<1e-10f||q>=edge.minimum&&q<=edge.maximum)continue;
+                    float length=Mathf.Sqrt(q);
+                    d*=Mathf.Clamp((length-edge.length)*.64f,-.002f,.002f)/length;
+                    a+=d*edge.pull;b-=d*(1-edge.pull);
+                    moved=true;
+                }
+                if(!moved)break;
+            }
+        }
         SkinPin[] clothPins;
         Vector3[] grid,smoothed,outward,clothVertices;
         PatternPoint[] pieces;
@@ -180,6 +206,29 @@ namespace Gladiators {
         void Dress(){
             FitPatternGrid();
             var layout=new List<PatternPoint>();
+            var joints=new List<PanelEdge>();
+            // The cut is always taken from the dressed bind pose, even
+            // when the first frame seen by a camera is a lunge.
+            for(int i=0;i<Cells;i++){
+                Vector3 p=Vector3.zero;
+                for(int j=0;j<6;j++){var pin=clothPins[6*i+j];p+=dressed[pin.index]*pin.weight;}
+                grid[i]=p;
+            }
+            EaseChart();
+            Vector3 SamplePattern(int n){
+                var p=layout[n];
+                return Vector3.LerpUnclamped(Vector3.LerpUnclamped(grid[p.i],grid[p.j],p.u),
+                    Vector3.LerpUnclamped(grid[p.i+AroundBody],grid[p.j+AroundBody],p.u),p.v);
+            }
+            void Stitch(int a,int b,bool rigid){
+                float wa=rigid?1:layout[a].loose,wb=rigid?1:layout[b].loose;
+                if(wa+wb<.01f)return;
+                float height=layout[a].height-layout[b].height;
+                float sq=(SamplePattern(a)-SamplePattern(b)).sqrMagnitude+height*height;
+                if(sq<.000009f||sq>.0064f)return;
+                joints.Add(new PanelEdge{a=a,b=b,pull=wa/(wa+wb),length=Mathf.Sqrt(sq),
+                    minimum=rigid?sq*.88f:0,maximum=rigid?sq*1.14f:sq*1.21f});
+            }
             var stitch=new List<int>();var uv=new List<Vector2>();var panel=new List<Vector4>();
             var dyes=new List<Color>();
             float belt=cut.waist*.001f,top=cut.top*.001f;
@@ -195,6 +244,12 @@ namespace Gladiators {
                     float xf=Mathf.Repeat(p.x,1)*AroundBody,yf=Mathf.Clamp((p.y-Lower)/Interval,0,Levels-1.001f);
                     int cell=(int)yf*AroundBody+((int)xf%AroundBody);
                     layout.Add(new PatternPoint{i=cell,j=NextPin(cell),u=xf-Mathf.Floor(xf),v=yf-(int)yf,height=p.z,loose=p.w});
+                    if(design!=1&&(construction==1||construction==2)){
+                        int edge=layout.Count-1;
+                        if(i>0)Stitch(edge,edge-1,construction==1);
+                        if(j>0)Stitch(edge,edge-nx-1,construction==1);
+                        if(i>0&&j>0&&construction==1)Stitch(edge,edge-nx-2,true);
+                    }
                     uv.Add(new Vector2(p.x*1.18f,p.y));
                     panel.Add(new Vector4(u,v,kind,construction));
                     dyes.Add(dye);
@@ -216,25 +271,49 @@ namespace Gladiators {
             bool coat=design==5||design==9||design==15||design==17;
             bool closed=plate||coat||design==4||design==6;
             float yoke=top-(design==1?.043f:0);
-            CutLining(belt,closed?yoke:0);
+            // The originals wear this second garment over an already dressed
+            // scan. Turn the opening back into the scan at the neck, and keep
+            // the binding, lames and facing on a single curve through motion.
+            bool tailored=fighter.id<20&&design!=1;
+            float Neck(float angle){
+                float c=Mathf.Cos(angle);
+                if(!tailored)return yoke+.018f*Mathf.Cos(2*angle)-.021f*c;
+                float centre=Mathf.Max(0,c);
+                float fall=coat?.028f:.016f;
+                return yoke+.009f-.017f*c-fall*centre*centre+.005f*Mathf.Sin(2*angle);
+            }
+            // Keep all of the original body below a V-shaped front until it
+            // overlaps the folded edge. This also covers the shoulder turns.
+            float overlap=tailored?(coat?.030f:.017f):0;
+            CutLining(belt,closed?yoke-overlap:0);
             if(closed){
                 // Continuous dark backing closes the spaces between overlapping
                 // lames. At the neck, a rolled binding follows the yoke.
                 Panel(72,10,plate?"382a23":cut.cloth,plate?2:cut.fiber,11,(u,v)=>{
                     float a=u*2*Mathf.PI;
-                    float neck=yoke+.018f*Mathf.Cos(2*a)-.021f*Mathf.Cos(a);
+                    float neck=Neck(a);
                     return new Vector4(u,Mathf.Lerp(belt-.015f,neck-.009f,v),-.004f,0);
                 });
                 if(design==1)collarIndex=layout.Count+6*97;
-                Panel(96,6,plate?"65432b":cut.sash,plate?2:cut.fiber,12,(u,v)=>{
+                string binding=tailored&&coat?cut.cloth:plate?"65432b":cut.sash;
+                Panel(96,6,binding,plate?2:cut.fiber,12,(u,v)=>{
                     float a=u*2*Mathf.PI;
-                    float neck=yoke+.018f*Mathf.Cos(2*a)-.021f*Mathf.Cos(a);
+                    float neck=Neck(a);
+                    if(tailored){
+                        float turn=Ramp(.43f,.99f,v);
+                        float edge=(plate?.016f:.010f)+.003f*Mathf.Sin(Mathf.PI*v);
+                        return new Vector4(u,neck-.013f+.021f*v-.005f*turn,Mathf.Lerp(edge,-.008f,turn),0);
+                    }
                     return new Vector4(u,neck-.012f+.013f*v,(design==1?.023f:.014f)+.005f*Mathf.Sin(v*Mathf.PI),0);
                 });
                 int rows=design==2?5:design==7?6:design==10?7:1;
                 int n=design==2?5:design==10?12:design==14?6:design==7?2:design==1?2:design==4?1:2;
                 int surface=design==14?2:plate?3:design==4?3:design==15?2:cut.fiber;
                 string tint=plate||design==4||design==15?cut.plate:cut.cloth;
+                // The Musketeer's baldric crosses a blue wool doublet.
+                if(fighter.id==16){surface=cut.fiber;tint=cut.cloth;}
+                if(fighter.id==18)tint="4f2429";
+                if(fighter.id==1)tint="252635";
                 for(int row=0;row<rows;row++)for(int part=0;part<n;part++){
                     float start=(float)part/n-(plate?.5f/n:0);
                     Panel(design==1?144:Mathf.Max(5,72/n),design==1?86:rows==1?18:5,tint,surface,design==4?6:design==6?7:plate?1:0,(u,v)=>{
@@ -242,8 +321,7 @@ namespace Gladiators {
                         float a=t*6.283185f;
                         float h=(row+v)/rows;
                         float slope=coat?.043f*cut.cross*Mathf.Sin(a):0;
-                        float neckline=.018f*Mathf.Cos(2*a)-.021f*Mathf.Cos(a)-(design==1?.043f:0);
-                        float y=Mathf.Lerp(belt-.008f,top+neckline,h)+slope*(1-h);
+                        float y=Mathf.Lerp(belt-.008f,Neck(a),h)+slope*(1-h);
                         float ridge=Mathf.Sin(u*Mathf.PI);
                         float roll=rows==1?.003f*Mathf.Sin(6.28f*h):.012f*(1-v);
                         float fold=0;
@@ -254,7 +332,9 @@ namespace Gladiators {
                         }else if(design==1){
                             fold=Repousse(a,h);
                         }
-                        return new Vector4(t,y,(plate?.014f:.0095f)+ridge*.003f+roll+fold,0);
+                        float depth=(plate?.014f:.0095f)+ridge*.003f+roll+fold;
+                        if(tailored)depth-=Ramp(.84f,1,h)*(plate?.0065f:.005f);
+                        return new Vector4(t,y,depth,0);
                     });
                 }
             }
@@ -325,11 +405,18 @@ namespace Gladiators {
             float rimHeight=plate?.032f:coat?.024f:design==3?.012f:.018f;
             Wrap(belt,fabric?.076f:.061f,rimHeight,cut.sash,fabric?cut.fiber:2,design==12?4:3,fall);
             if(plate){
-                if(design!=1)Wrap(top-.028f,.019f,.032f,design==2?"935036":"927650",design==2?2:3,9);
+                if(tailored){
+                    Panel(96,6,design==2?"75442f":"847049",design==2?2:3,9,(u,v)=>
+                        new Vector4(u,Neck(u*2*Mathf.PI)-.033f+.017f*v,.0185f+.002f*Mathf.Sin(v*Mathf.PI),0));
+                }else if(design!=1)Wrap(top-.028f,.019f,.032f,design==2?"935036":"927650",design==2?2:3,9);
                 if(design==7||design==14){
                     for(int side=-1;side<=1;side+=2){
-                        Panel(5,18,design==1?"805733":"513622",2,3,(u,v)=>
-                            new Vector4(side*(.064f+.086f*v+.04f*(u-.5f)),Mathf.Lerp(belt+.046f,top-.014f,v),.031f+.004f*Mathf.Sin(u*3.14f),0));
+                        Panel(5,18,"513622",2,3,(u,v)=>{
+                            float t=side*(.064f+.086f*v+.04f*(u-.5f));
+                            float join=tailored?Neck(t*2*Mathf.PI)-.024f:top-.014f;
+                            return new Vector4(t,Mathf.Lerp(belt+.046f,join,v),
+                                .031f+.004f*Mathf.Sin(u*3.14f)-(tailored?.016f*Ramp(.74f,1,v):0),0);
+                        });
                     }
                 }
             }
@@ -378,12 +465,24 @@ namespace Gladiators {
                     return new Vector4(t,belt+.007f+.065f*(v-.5f),rimHeight+raised+.01f+.007f*Mathf.Sin(3.14f*u)*Mathf.Sin(3.14f*v),0);
                 });
             }
+            panelEdges=joints.ToArray();
             pieces=layout.ToArray();clothVertices=new Vector3[pieces.Length];
             suit=new Mesh{name=cut.name};suit.MarkDynamic();suit.vertices=clothVertices;
             suit.SetUVs(0,uv);suit.SetUVs(1,panel);suit.SetColors(dyes);suit.SetTriangles(stitch,0,false);
             finish=new Material(Resources.Load<Shader>("Wardrobe"));
             BindLoom(finish);finish.SetFloat("_Style",design);
             clothing=DesktopAssets.Part(root,cut.name,suit,finish).GetComponent<MeshRenderer>();
+        }
+        void EaseChart(){
+            // Smooth the support, never the edges of separate lames.
+            for(int pass=0;pass<3;pass++){
+                for(int i=0;i<Cells;i++){
+                    int a=Mathf.Max(0,i-AroundBody),b=Mathf.Min(Cells-1,i+AroundBody);
+                    var value=.46f*grid[i]+.19f*(grid[NextPin(i)]+grid[PrevPin(i)]);
+                    smoothed[i]=value+.08f*((i<AroundBody?grid[i]:grid[a])+(i>=Cells-AroundBody?grid[i]:grid[b]));
+                }
+                var swap=grid;grid=smoothed;smoothed=swap;
+            }
         }
         void UpdateClothes(){
             clothing.enabled=!classic&&!illustrated&&!gearHidden;
@@ -404,15 +503,7 @@ namespace Gladiators {
                     for(int k=0;k<6;k++){var p=clothPins[a*6+k];c+=points[p.index]*p.weight;}
                     grid[a]=c;
                 }
-                // Smooth the support, never the edges of separate lames.
-                for(int pass=0;pass<3;pass++){
-                    for(int i=0;i<Cells;i++){
-                        int a=Mathf.Max(0,i-AroundBody),b=Mathf.Min(Cells-1,i+AroundBody);
-                        var value=.46f*grid[i]+.19f*(grid[NextPin(i)]+grid[PrevPin(i)]);
-                        smoothed[i]=value+.08f*((i<AroundBody?grid[i]:grid[a])+(i>=Cells-AroundBody?grid[i]:grid[b]));
-                    }
-                    var swap=grid;grid=smoothed;smoothed=swap;
-                }
+                EaseChart();
             }
             if(anatomy&&ShowCuffs)FitSkirt();
             MoveTabs();
@@ -445,7 +536,7 @@ namespace Gladiators {
                 }
                 clothVertices[k]=v;
             }
-            if(hoplite){SwingStrips();PoseCollar();}else stripsLive=false;
+            if(hoplite){SwingStrips();PoseCollar();}else {stripsLive=false;SeatLayers();}
             suit.SetVertices(clothVertices);suit.RecalculateNormals();suit.bounds=new Bounds(Vector3.up,Vector3.one*5);
             finish.SetFloat("_Wear",1-integrity);
         }

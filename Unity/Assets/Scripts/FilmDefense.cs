@@ -7,6 +7,7 @@ namespace Gladiators {
         FilmSurface opponent;
         Vector3 opponentStep;
         internal void SetMeasure(Combatant actor,float age,FighterView other,Vector3 position){
+            surface.BeginSweep();
             opponent=other.surface;
             opponentStep=position-opponent.origin;
             var a=actor.attack;
@@ -68,15 +69,18 @@ namespace Gladiators {
         // the board has no useful direction. Try small rotations about the
         // actual grip, testing BOTH segments on the final dressed opponent.
         // Keep the smallest clearing motion, and refit the hands with it.
-        internal void ClearDressedGuard(FighterView other){
-            if(!surface.weapon||clip==11||gear.RifleActive||!engaged)return;
+        internal void ClearDressedGuard(FighterView other,bool includeSteel=false,bool pinned=false){
+            if(!surface.weapon||clip==11||gear.RifleActive||(!engaged&&!includeSteel))return;
             var b=other.surface;
             var grip=surface.hilt;
             var mid=surface.mid-grip;
             var tip=surface.tip-grip;
             if((grip-b.origin).sqrMagnitude>7.84f||tip.sqrMagnitude<.0025f)return;
-            float initial=b.Trace(grip,surface.mid,surface.tip,surface.axe,false).gap;
-            if(initial>=-.023f)return;
+            float initial=b.Trace(grip,surface.mid,surface.tip,surface.axe,includeSteel).gap;
+            // The dedicated Jade pair has its own swept-steel solver. For
+            // other pairings test the opposing tool here too. It may have
+            // moved during the second fighter's elbow and cloth pass.
+            if(initial>=(includeSteel?.0002f:-.009f))return;
             var shaft=tip.normalized;
             var across=Vector3.Cross(shaft,Mathf.Abs(shaft.y)<.8f?Vector3.up:Vector3.right).normalized;
             var vertical=Vector3.Cross(shaft,across);
@@ -84,27 +88,66 @@ namespace Gladiators {
             Quaternion turn=Quaternion.identity;
             Vector3 shift=Vector3.zero;
             for(int ring=0;ring<=7;ring++){
-                float angle=ring*4;
+                float angle=includeSteel?ring*(.5f+.5f*ring):ring*4;
                 int samples=ring==0?1:12;
                 for(int i=0;i<samples;i++){
                     float arc=i*(Mathf.PI/6);
                     var axis=across*Mathf.Cos(arc)+vertical*Mathf.Sin(arc);
                     var q=Quaternion.AngleAxis(angle,axis);
                     var m=q*mid;var t=q*tip;
-                    var hit=b.Trace(grip,grip+m,grip+t,surface.axe,false);
+                    var hit=b.Trace(grip,grip+m,grip+t,surface.axe,includeSteel);
                     Vector3 delta=Vector3.zero;
-                    if(hit.gap<.001f){
-                        delta=Vector3.ClampMagnitude(hit.normal*(.002f-hit.gap),.042f);
+                    // After clearing a limb the limiting surface may
+                    // switch to the rim or the opposing edge. Constrain
+                    // the total wrist correction, not each separate push.
+                    int attempts=pinned?5:includeSteel?3:1;
+                    for(int pass=0;pass<attempts&&hit.gap<.001f;pass++){
+                        var candidate=Vector3.ClampMagnitude(delta+hit.normal*(.002f-hit.gap),pinned?.082f:.042f);
+                        if((candidate-delta).sqrMagnitude<1e-9f)break;
+                        delta=candidate;
                         var moved=grip+delta;
-                        hit=b.Trace(moved,moved+m,moved+t,surface.axe,false);
+                        hit=b.Trace(moved,moved+m,moved+t,surface.axe,includeSteel);
                     }
-                    float score=Mathf.Min(.001f,hit.gap)-angle*.00033f-delta.magnitude*.16f;
+                    float penalty=angle*.00033f+delta.magnitude*.16f;
+                    float score=Mathf.Min(.001f,hit.gap)-penalty*(includeSteel?.29f:1f);
                     if(score<=best)continue;
                     best=score;turn=q;shift=delta;
                 }
-                if(best>=.001f-(angle+4)*.00033f)break;
+                float nextAngle=includeSteel?angle+ring+1:angle+4;
+                if(best>=.001f-nextAngle*.00033f*(includeSteel?.29f:1f))break;
             }
-            if(best<=initial+.001f)return;
+            // The hilt can rest in a saddle between the shield and a
+            // forearm. If normal pushes cancel, slide the grip sideways
+            // and check the entire blade again, without another foot jump.
+            if(pinned&&best<0){
+                var seed=turn;
+                for(int ring=1;ring<=3;ring++){
+                    for(int k=0;k<12;k++){
+                        float arc=k*Mathf.PI/6;
+                        var axis=across*Mathf.Cos(arc)+vertical*Mathf.Sin(arc);
+                        var delta=axis*(ring*.021f);
+                        var q=seed;
+                        for(int t=0;t<4;t++){
+                            var g=grip+delta;
+                            var hit=b.Trace(g,g+q*mid,g+q*tip,surface.axe,true);
+                            float score=Mathf.Min(.001f,hit.gap)-.035f*delta.magnitude;
+                            if(score>best){turn=q;shift=delta;best=score;}
+                            if(hit.gap>=.001f)break;
+                            var push=hit.normal*(.002f-hit.gap);
+                            var radius=hit.edge-g;
+                            if(radius.sqrMagnitude>.01f){
+                                var rotate=Quaternion.RotateTowards(Quaternion.identity,
+                                    Quaternion.FromToRotation(radius,radius+push),8);
+                                q=rotate*q;
+                                push-=rotate*radius-radius;
+                            }
+                            delta=Vector3.ClampMagnitude(delta+push,.082f);
+                        }
+                    }
+                    if(best>=0)break;
+                }
+            }
+            if(best<=initial+(includeSteel?.0001f:.001f))return;
             var qLocal=Quaternion.Inverse(root.rotation)*turn*root.rotation;
             var adjust=Around(root.InverseTransformPoint(grip),qLocal,root.InverseTransformVector(shift));
             if(fieldBody!=null)fieldBody.RefitGuard(this,adjust,qLocal);
@@ -163,6 +206,7 @@ namespace Gladiators {
             // Recompute the wrist landmarks used for skinning and diagnostics.
             for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
             FilmJoints(surface.joint,true);
+            surface.PrepareLinks();
         }
 
         // Descending cuts can cross a forearm in a single frame. Sweep the
@@ -226,36 +270,93 @@ namespace Gladiators {
 
     public sealed partial class Duel {
         internal bool PendingFilmHit=>deferContact&&contacts.Count!=0;
+        // Freeze the line once, on release. A moving target can intercept the
+        // path or clear it. Neither camera motion nor later shoulder movement
+        // may steer an in-flight projectile. Resolve every segment, even when
+        // both endpoints lie outside the original target-width test.
+        static FilmSurface.Touch Flight(Projectile shot,FighterView source,FighterView target){
+            var angle=source.filmAxis;
+            var rotation=Quaternion.Euler(0,angle,0);
+            float span=Mathf.Max(1,shot.aimDistance-72);
+            if(shot.filmTravel==0){
+                var launch=source.Gear.ReleasePoint(shot.kind=="bullet");
+                var b=target.surface;
+                var aim=shot.attack.line==1?b.joint[5]:shot.attack.line==3?
+                    Vector3.Lerp(b.joint[10],b.joint[16],.5f):Vector3.Lerp(b.joint[0],b.joint[4],.64f);
+                var velocity=rotation*(aim-launch)/span;
+                var p=rotation*launch;
+                shot.launchX=p.x;shot.launchY=p.y;shot.launchZ=p.z;
+                shot.filmX=p.x;shot.filmY=p.y;shot.filmZ=p.z;
+                shot.filmDX=velocity.x;shot.filmDY=velocity.y;shot.filmDZ=velocity.z;
+                shot.filmTravel=72;shot.filmAxis=angle;
+            }
+            var start=new Vector3(shot.filmX,shot.filmY,shot.filmZ);
+            var end=start+new Vector3(shot.filmDX,shot.filmDY,shot.filmDZ)*(shot.distance-shot.filmTravel);
+            float Arc(float distance){
+                float t=(distance-72)/span;
+                return shot.arc*t*(1-t)/197f;
+            }
+            end.y+=Arc(shot.distance)-Arc(shot.filmTravel);
+            var from=Quaternion.Euler(0,-shot.filmAxis,0)*start;
+            var to=Quaternion.Inverse(rotation)*end;
+            shot.filmX=end.x;shot.filmY=end.y;shot.filmZ=end.z;
+            shot.filmTravel=shot.distance;shot.filmAxis=angle;
+            var touch=FilmSurface.Miss;
+            float radius=shot.kind=="bullet"?.007f:shot.kind=="axe"?.056f:shot.kind=="stone"?.033f:.018f;
+            target.surface.Sweep(ref touch,from,from,to,to,radius,false);
+            return touch;
+        }
+        static int ContactZone(int part)=>part==0?1:part>=8&&part<=11?3:part>=4&&part<=7?4:2;
         // In the live film a range check only opens the hit window. Give
         // both blows a chance to land before either reaction cancels a move.
         internal void SettleFilmHits(FighterView l,FighterView r){
             foreach(var hit in contacts){
                 var source=hit.attacker==left?l:r;
                 var target=source==l?r:l;
-                if(hit.shot==null&&source.BladeAttack(hit.attack)){
-                    var a=source.surface;
-                    var b=target.surface;
-                    var touch=b.Trace(a.hilt,a.mid,a.tip,a.axe,hit.target.blocking);
-                    if(!a.weapon||touch.gap>.048f){
-                        // A short miss gets the rest of its authored window.
+                var m=hit.attack.technique;
+                FilmSurface.Touch touch;
+                if(hit.shot!=null){
+                    touch=Flight(hit.shot,source,target);
+                    if(touch.gap>0||hit.target.Down)continue;
+                    hit.attacker.shots.Remove(hit.shot);
+                }else{
+                    bool blade=source.BladeAttack(hit.attack);
+                    bool disarm=m?.impact==ImpactKind.Disarm;
+#if JADE_HDRP
+                    if(source.jadeVerified&&!disarm)touch=source.surface.weapon?source.jadeTouch:FilmSurface.Miss;
+                    else
+#endif
+                    if(m!=null)touch=source.MeleeTouch(m,target,hit.target.blocking);
+                    else if(blade)touch=target.surface.BladeContact(source.surface,hit.target.blocking);
+                    else {
+                        // Legacy scripted rehearsal has no technique metadata.
+                        ResolveExchange(hit);continue;
+                    }
+                    float limit=disarm?.025f:blade?.048f:.032f;
+                    if(!(touch.gap<=limit)){
                         hit.attack.struck=hit.beat-1;
+                        // An exhausted window is an honest miss. Adjust the
+                        // next approach rather than scoring at extended range.
+                        if(!rehearsal&&hit.attack.age-hit.attack.Beat(hit.beat)>=(hit.attack.key=='a'?1:2)){
+                            var side=Side(hit.attacker);
+                            side.closeNext=true;
+                            if(!disarm)side.measure=System.Math.Max(108,side.measure-4);
+                        }
                         continue;
                     }
-                    source.strikePoint=touch.point;
-                    source.hasStrikePoint=true;
-                    bool held=hit.target.blocking;
-                    int guardAge=hit.target.guardAge;
-                    bool caught=touch.kind!=FilmSurface.Kind.Body;
-                    if(caught&&!held&&hit.target.guard>8){
-                        hit.target.blocking=true;
-                        hit.target.guardAge=7; // incidental catch, no perfect parry
-                    }
-                    var actual=hit;
-                    if(touch.kind==FilmSurface.Kind.Body)
-                        actual.contactZone=touch.part==0?1:touch.part>=8&&touch.part<=11?3:2;
-                    ResolveExchange(actual);
-                    if(!held){hit.target.blocking=false;hit.target.guardAge=guardAge;}
-                }else ResolveExchange(hit);
+                }
+                source.strikePoint=touch.point;source.hasStrikePoint=true;source.contactGap=touch.gap;
+                bool held=hit.target.blocking;
+                int guardAge=hit.target.guardAge;
+                var actual=hit;
+                actual.caught=touch.kind!=FilmSurface.Kind.Body;
+                if(actual.caught&&!held&&hit.target.guard>8){
+                    hit.target.blocking=true;
+                    hit.target.guardAge=7; // incidental catch, no perfect parry
+                }
+                if(!actual.caught)actual.contactZone=ContactZone(touch.part);
+                ResolveExchange(actual);
+                if(!held){hit.target.blocking=false;hit.target.guardAge=guardAge;}
             }
             contacts.Clear();
             if(left.hp>0&&right.hp>0)return;
@@ -266,6 +367,7 @@ namespace Gladiators {
     }
     internal sealed partial class FighterView {
         internal Vector3 strikePoint;
+        internal float contactGap;
         internal bool hasStrikePoint;
     }
 }

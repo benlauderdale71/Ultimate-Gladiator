@@ -1,6 +1,7 @@
 // The old tile ornament was baked over every garment. Cut the visible
 // undersuit by region and sample the same six scans as the outer patterns.
 UNITY_DECLARE_TEX2DARRAY(_Loom);
+#include "Artisan.cginc"
 float3 _Yarn,_Facing;
 float _ClothKind;
 void costume21(float role,float3 p,float2 uv,float px,float fabric,
@@ -37,4 +38,34 @@ void costume21(float role,float3 p,float2 uv,float px,float fabric,
     base=lerp(base,lerp(replacement,lerp(neutral,base,.68),retained),mask);
     rough=lerp(rough,saturate(.72-.28*armor-.09*hide+.25*(grain.a-.5)),mask);
     base*=1-.15*mask*recess;
+    // Bind-space threads fade both at a distance and at grazing angles.
+    // Retain the original artist's buckles and garment edges across UV cuts.
+    float closeFit=1-smoothstep(.001,.0045,px);
+    float garment=mask*(1-saturate(skin+eye+face));
+    float pick=saturate(fabric)*garment*(1-armor)*(1-hide);
+    float welt=hide*garment*(1-armor);
+    float2 plane=coords*float2(.54348,.4878);
+    float3 emboss=clamp(d-mean,-.078,.078);
+    float groove=dot(emboss,float3(.224,.663,.113));
+    float3 threads=sin(float3(plane.x*1271,plane.y*1197,dot(plane,float2(534,771)))+grain.rgb*1.31);
+    float twill=dot(threads,float3(.35,.32,.33))*closeFit;
+    float nap=saturate(.48+.61*ridge-.67*recess+.39*(grain.a-.5));
+    base*=1+pick*(.132*twill+.22*(nap-.5))+groove*garment*.89;
+    rough+=pick*(.055*twill+.061*(.47-nap));
+    // Front and back face the same direction on the unfolded cuff chart.
+    float cuff=abs(p.x)-.493+.027*(p.y-1.35);
+    float3 stitches=ArtisanBraid(plane.y,cuff,.029,px);
+    float cuffMask=welt*smoothstep(1.04,1.22,p.y)*(role==2?0:.85);
+    base*=1-.245*cuffMask*stitches.z;
+    base=lerp(base,float3(.213,.131,.065)*(1+.34*stitches.y),cuffMask*stitches.x);
+    float leatherFold=sin(218*cuff+grain.g*3)*closeFit;
+    base*=1+welt*(.087*leatherFold+.11*(patina-.5));
+    rough+=welt*(.088*leatherFold-.078*nap)-.09*cuffMask*stitches.x;
+    float alloyArea=garment*armor*(1-smoothstep(.189,.277,abs(p.x)));
+    float etchedEdge=p.y-(1.303+.026*frac(role*.618))-p.x*p.x*.72;
+    float3 lineWork=ArtisanBead(plane.x,etchedEdge,.018,px);
+    float patinated=alloyArea*clamp(.6+.58*patina-.31*recess,.08,1)*(role==2?0:1);
+    base*=1+patinated*(.19*lineWork.x-.54*lineWork.y);
+    base+=patinated*lineWork.x*float3(.05,.029,.009);
+    rough+=patinated*(.101*lineWork.y-.16*lineWork.x);
 }

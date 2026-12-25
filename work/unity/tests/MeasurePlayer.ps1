@@ -1,0 +1,51 @@
+[CmdletBinding()]
+param(
+    [ValidateRange(90,1800)] [int]$Samples=240,
+    [ValidateSet("Auto","D3D11","D3D12")] [string]$Api="Auto",
+    [ValidateSet("Viking","Monk","Sumo","Seal")][string[]]$Pairs=@("Viking","Monk","Sumo","Seal"),
+    [switch]$Require60,
+    [ValidateSet("CombatPreview","QualityPreview")][string]$Variant="CombatPreview"
+)
+# A hidden swap chain can skip draws. FrameTest renders explicitly into
+# an MSAA target and saves a proof frame after each timed interval.
+$ErrorActionPreference="Stop"
+$root=(Resolve-Path (Join-Path $PSScriptRoot "../../../Unity")).Path
+$build=Join-Path $root "Builds/$Variant"
+$exe=(Get-Item -LiteralPath (Join-Path $build "Gladiators.exe")).FullName
+$out=Join-Path $root ("Logs/FrameTest-"+(Get-Date -Format yyyyMMdd-HHmmssfff))
+[void](New-Item -ItemType Directory -Path $out)
+$force=if($Api -ne "Auto"){"-force-"+$Api.ToLowerInvariant()}else{""}
+$rows=foreach($name in $Pairs){
+    $extra=if($name -eq "Viking"){""}else{"-test$name"}
+    $log=Join-Path $out "$name.log"
+    $flags="-screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -noaudio $force -frameTest -frameCountTest $Samples $extra -logFile ""$log"""
+    $job=Start-Process -WindowStyle Hidden -WorkingDirectory $build -FilePath $exe -ArgumentList $flags -PassThru
+    if(!$job.WaitForExit(420000)){throw "Player $($job.Id) is still running. See $log"}
+    $lines=Get-Content -LiteralPath $log
+    $proofs=@($lines -cmatch "^FRAME_RESULT ")
+    if($job.ExitCode -ne 0 -or $proofs.Count -ne 3 -or !($lines -cmatch "^FRAME_END full_quality=True") -or
+       ($lines -match '^Shader error|Exception:|^Gladiators verification failed')){throw "Invalid run in $log"}
+    $driver=($lines -match "^\s+Version:\s+Direct3D" |Select-Object -First 1).Trim()
+    foreach($entry in $proofs){
+        if($entry -notmatch "forced_draw=True .*samples=$Samples .*full_maps=True reduced=False msaa=4"){throw $entry}
+        $r=@{}
+        foreach($pair in [regex]::Matches($entry,"(\w+)=([^\s]+)")){$r[$pair.Groups[1].Value]=$pair.Groups[2].Value}
+        $res=if($r.mode -eq "Simulation"){"3840 x 2160"}else{"1920 x 1080"}
+        if(!$entry.Contains("size=$res ")){throw "Unexpected render size $entry"}
+        $suffix=@{Arcade="arcade"; Simulation="simulation"; SimDisplay="native"}[$r.mode]
+        $file=Join-Path $out "$name.$suffix.png"
+        if(!$suffix -or (Get-Item -LiteralPath $file).Length -lt 1000){throw "Missing proof $file"}
+        [pscustomobject]@{Opponent=$name;Mode=$r.mode;Size=$res;FPS=[double]$r.fps;
+            MedianMs=[double]$r.median_ms;P95Ms=[double]$r.p95_ms;WorstMs=[double]$r.worst_ms;
+            Late=[int]$r.over_16ms;Samples=$Samples;Hits=[int]$r.hits;API=$driver;
+            ModelMs=[double]$r.model_ms;UpdateMs=[double]$r.update_ms;P99Ms=[double]$r.p99_ms;
+            Variant=$Variant;MSAA=[int]$r.msaa}
+    }
+}
+$rows |Export-Csv (Join-Path $out "timings.csv") -NoTypeInformation
+Write-Host "Evidence in $out"
+$rows |Format-Table -AutoSize
+if(($Pairs|Sort-Object -Unique).Count -eq 4){
+    & (Join-Path $PSScriptRoot 'CheckPlayerSurfaces.ps1') -Folder $out
+}
+if($Require60 -and @($rows|Where-Object {$_.Late -gt 0}).Count){throw "At least one frame exceeded 16.67 ms."}

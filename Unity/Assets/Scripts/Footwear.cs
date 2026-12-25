@@ -133,6 +133,18 @@ namespace Gladiators {
                         local.y+=lift;
                         local-=footwear[side].heading*(.07f*leg.flex*lift);
                     }
+                    if(leg.fit>0){
+                        // Seat the high rim of the boot around the shin.
+                        // The soles and toe caps remain completely rigid.
+                        var anchor=leg.fittedShoe.MultiplyPoint3x4(p);
+                        float turn=CuffTurn(p.y);
+                        if(turn>0){
+                            var ankle=bindPoints[side==0?17:11];
+                            var q=Quaternion.Slerp(leg.fittedTurn,leg.fittedShin,turn);
+                            anchor=leg.fittedFoot+q*(p-ankle);
+                        }
+                        local=Vector3.Lerp(local,anchor,leg.fit);
+                    }
                 }
                 if(bootPattern[i].y<.27f)heelBed[side]=Mathf.Min(heelBed[side],local.y);
                 if(bootPattern[i].y>.60f)ballBed[side]=Mathf.Min(ballBed[side],local.y);

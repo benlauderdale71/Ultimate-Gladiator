@@ -50,7 +50,7 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
               float cloth,float metal,float eye,float cavity,inout float3 baseColor,
               inout float3 n,inout float rough){
     float fade=1-smoothstep(.0037,.012,frame.pixel);
-    if(fade<=0||_ContactQuality<.5)return;
+    [branch] if(fade<=0||_ContactQuality<.5)return;
     float3 w=bindN*bindN;w*=w;w/=max(1e-5,w.x+w.y+w.z);
     float warm=smoothstep(.008,.13,baseColor.r-baseColor.b);
     float hide=warm*(1-smoothstep(.36,.63,baseColor.r))*smoothstep(.18,.57,rough)
@@ -61,27 +61,27 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
     // on silk garments, coarser on wool and on the archer's bindings.
     float gloss=0,textureRough=0;
     p+=frac(_Fighter*float3(.327,.742,.171));
-    if(skin>.015){
+    [branch] if(skin>.015){
         float faceZone=saturate(flesh);
         float4 field=materialGrain(_Dermis,p,w,.073,frame.pixel,gloss);
         detail+=field*skin*(1-eye)*lerp(.83,1.26,faceZone);
         textureRough+=gloss*.46*skin;
         baseColor*=1+fade*skin*field.w*float3(.05,.25,.39);
     }
-    if(metal>.015){
+    [branch] if(metal>.015){
         float4 field=clothGrain(3,p,w,.268,frame.pixel,gloss);
         detail+=field*metal*(.78+.46*rough);
         textureRough+=gloss*.69*metal;
         float stain=metal*smoothstep(.035,.31,gloss)*(.37+.63*cavity)*fade;
         baseColor*=lerp(1,float3(.81,.64,.51),stain);
     }
-    if(fabric>.015){
+    [branch] if(fabric>.015){
         float pitch=(_Fighter==1||_Fighter==8||_Fighter==14||_Fighter==18)?.094:
                      (_Fighter==3||_Fighter==13||_Fighter==17)?.165:.123;
         detail+=clothGrain(_ClothKind,p,w,.39,frame.pixel,gloss)*fabric*1.23;
         textureRough+=gloss*.53*fabric;
     }
-    if(hide>.015){
+    [branch] if(hide>.015){
         detail+=clothGrain(2,p,w,.138,frame.pixel,gloss)*hide;
         textureRough+=gloss*.73*hide;
     }
@@ -89,7 +89,7 @@ void finish11(Frame10 frame,float3 p,float3 bindN,float3 f,float flesh,float ski
     float3 normalShift=detail.xyz*1.51;
     baseColor*=clamp(1+detail.w*(1.32+.51*cloth+.46*metal),.51,1.56);
     rough+=textureRough*fade;
-    if(flesh>.005){
+    [branch] if(flesh>.005){
         float3 e=float3(.72,0,0);
         float sx=faceRelief(f-e,_Fighter,_Blink,_Effort)-faceRelief(f+e,_Fighter,_Blink,_Effort);
         float sy=faceRelief(f-e.yxz,_Fighter,_Blink,_Effort)-faceRelief(f+e.yxz,_Fighter,_Blink,_Effort);

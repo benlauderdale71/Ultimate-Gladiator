@@ -111,9 +111,7 @@ namespace Gladiators
             var q=mount.localRotation;
             var origin=mount.localPosition;
             if(side==1&&HasShield){
-                Transform anchor=shield.parent;
-                Vector3 hand=anchor.localPosition+anchor.localRotation*(shield.localPosition+V(0,0,-.119f));
-                return new HandleSection{center=hand,axis=anchor.localRotation*Vector3.up,radius=id==0?.0175f:.016f,low=-.093f,high=.093f};
+                return BoardContact();
             }
             if(!InHand)return default;
             if(RifleActive){

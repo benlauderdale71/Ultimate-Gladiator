@@ -18,7 +18,7 @@ namespace Gladiators {
                         var v=new Vector3[count];var uv=new Vector2[count];var color=new Color32[count];
                         int[] triangles=new int[length];
                         for(int i=0;i<count;i++){
-                            v[i]=Point(reader);
+                            v[i]=RegaliaFit.HopliteVertex(layer,Point(reader));
                             uv[i]=new Vector2(reader.ReadSingle(),reader.ReadSingle());
                             color[i]=new Color32(reader.ReadByte(),reader.ReadByte(),reader.ReadByte(),reader.ReadByte());
                         }

@@ -22,7 +22,9 @@ namespace Gladiators
         Mesh refined;
         MeshFilter bodyFilter;
         Split[] splits;
+        int[] linkedSplits;
         Feature[] features;
+        (int vertex,Vector3 offset)[] headAdjustments;
         int[] wrists;
         Vector3[] surfacePoints,surfaceNormals;
         float eyelids;
@@ -69,7 +71,7 @@ namespace Gladiators
         static short[] facialDepth,portraitDepth;
         // Use a common region selector for the surface and its normal atlas.
         static readonly int[] portrait={0,1,0,0,1,0,0,1,1,0,0,1,0,0,1,0,0,1,2,3};
-        float Scan(float x,float y){
+        static void EnsurePortraitDepth(){
             if(facialDepth==null){
                 using(var r=Read("Desktop/FacialDepth")){
                     using(var p=Read("Desktop/PortraitDepth")){
@@ -80,6 +82,9 @@ namespace Gladiators
                     for(int i=0;i<facialDepth.Length;i++)facialDepth[i]=r.ReadInt16();
                 }
             }
+        }
+        float Scan(float x,float y){
+            EnsurePortraitDepth();
             x=Mathf.Clamp(x+80,0,159.99f);y=Mathf.Clamp(y+120,0,191.99f);
             int u=(int)x,v=(int)y,k=v*161+u;
             float Depth(short[] a,int i)=>.01f*Mathf.Lerp(Mathf.Lerp(a[i],a[i+1],x-u),Mathf.Lerp(a[i+161],a[i+162],x-u),y-v);
@@ -293,6 +298,9 @@ namespace Gladiators
             }
             DrawFaces=faces.Count/3;
             splits=extra.ToArray();
+            var links=new List<int>();
+            for(int j=0;j<splits.Length;j++)if(splits[j].source!=n+j)links.Add(j);
+            linkedSplits=links.ToArray();
             int count=n+splits.Length;
             surfacePoints=new Vector3[count];surfaceNormals=new Vector3[count];
             Array.Resize(ref field,count);
@@ -308,11 +316,23 @@ namespace Gladiators
                 surfacePoints[i]=(rest[a]+rest[b])*.5f;
                 surfaceNormals[i]=(normal[a]+normal[b]).normalized;
             }
+            var headFit=new List<(int vertex,Vector3 offset)>();
+            float unit=(eyes.y-eyes.x)/64000f;
             for(int i=0;i<count;i++){
                 var p=surfacePoints[i];
                 if(i<n&&Mathf.Abs(p.x)>.48f&&p.y>1.104f&&p.y<1.54f)fit.Add(i);
                 if(p.y>eyePoint.y-.17f)BindFace(contours,i,p);
+                if(fighter.id<20&&p.y>=eyePoint.y-.273f&&Mathf.Abs(p.x)<.381f){
+                    var local=(p-eyePoint)/unit;
+                    local.z=-local.z;
+                    var delta=RegaliaFit.Offset(fighter.Rig,local);
+                    if(delta.sqrMagnitude>.0004f){
+                        delta.z=-delta.z;
+                        headFit.Add((i,delta*unit));
+                    }
+                }
             }
+            headAdjustments=headFit.ToArray();
             RegisterShell();
             features=contours.ToArray();wrists=fit.ToArray();
             GuardProjection(faces,welded);
@@ -380,31 +400,64 @@ namespace Gladiators
                     surfaceNormals[i]=PoseNormal((l?leftFromNormal:rightFromNormal).MultiplyVector(local),before);
                 }
             }
-            for(int j=0;j<splits.Length;j++){
+            surfaceWorkers=splits.Length>=20000?meshWorkers:1;
+            if(surfaceWorkers==1)ResolveRange(0);
+            else System.Threading.Tasks.Parallel.For(0,surfaceWorkers,surfaceTask??(surfaceTask=ResolveRange));
+            // Each split interpolates two original vertices. The sole cross-range
+            // dependency is the shared position of a duplicated UV edge.
+            foreach(int j in linkedSplits){
                 var e=splits[j];int i=n+j;
-                var axis=(normals[e.a]+normals[e.b]).normalized;
-                // The display endpoints may already have corrected cuff
-                // normals. Interpolate those for shading, while keeping the
-                // original control-cage axis for the authored bulge position.
-                surfaceNormals[i]=PoseNormal(surfaceNormals[e.a]+surfaceNormals[e.b],surfaceNormals[e.a]);
-                surfacePoints[i]=e.source==i?(surfacePoints[e.a]+surfacePoints[e.b])*.5f+axis*e.bulge:surfacePoints[e.source];
+                surfacePoints[i]=surfacePoints[e.source];
             }
             PoseShell();
             var head=pose[headIndex];
             if(dynamicPose)head=skull*head;
+            // The reference decoder uses the original bind shape, just as
+            // SkinGroups selects rest rather than dressed for that path.
+            // A rigid helmet or hair refit is a change in silhouette, not
+            // an animation delta. Apply it to all displayed poses.
+            if(!sourcePose){
+                foreach(var item in headAdjustments)
+                    surfacePoints[item.vertex]+=head.MultiplyVector(item.offset);
+            }
             foreach(var f in features){
                 surfacePoints[f.vertex]+=head.MultiplyVector(f.offset+f.blink*eyelids);
                 var before=surfaceNormals[f.vertex];
                 surfaceNormals[f.vertex]=PoseNormal(before+head.MultiplyVector(f.normalDelta),before);
             }
             foreach(var pair in seams)surfacePoints[pair.x]=surfacePoints[pair.y];
-            for(int i=0;i<splits.Length;i++){
+            foreach(int i in linkedSplits){
                 var e=splits[i];
-                if(e.source==n+i)continue;
                 surfacePoints[n+i]=surfacePoints[e.source];
                 // Shell and facial feature corrections happen after the split
                 // interpolation. Share the final shading only on smooth seams.
                 if(e.smoothSource)surfaceNormals[n+i]=surfaceNormals[e.source];
+            }
+        }
+        int surfaceWorkers;
+        System.Action<int> surfaceTask;
+        void ResolveRange(int batch){
+            int n=points.Length,stop=(batch+1)*splits.Length/surfaceWorkers;
+            for(int j=batch*splits.Length/surfaceWorkers;j<stop;j++){
+                var e=splits[j];int i=n+j;
+                // The cuff correction can rotate the shading normal. Use the
+                // original axis only where it differs from the shading axis.
+                ref readonly var a=ref normals[e.a];
+                ref readonly var b=ref normals[e.b];
+                float x=a.x+b.x,y=a.y+b.y,z=a.z+b.z;
+                float length=x*x+y*y+z*z;
+                var axis=length>1e-10f?new Vector3(x,y,z)/Mathf.Sqrt(length):Vector3.zero;
+                ref readonly var sa=ref surfaceNormals[e.a];
+                ref readonly var sb=ref surfaceNormals[e.b];
+                bool same=length>1e-10f&&sa.x==a.x&&sa.y==a.y&&sa.z==a.z&&sb.x==b.x&&sb.y==b.y&&sb.z==b.z;
+                surfaceNormals[i]=same?axis:PoseNormal(sa+sb,sa);
+                if(e.source!=i)continue;
+                ref readonly var p=ref surfacePoints[e.a];
+                ref readonly var q=ref surfacePoints[e.b];
+                ref var target=ref surfacePoints[i];
+                target.x=(p.x+q.x)*.5f+axis.x*e.bulge;
+                target.y=(p.y+q.y)*.5f+axis.y*e.bulge;
+                target.z=(p.z+q.z)*.5f+axis.z*e.bulge;
             }
         }
     }

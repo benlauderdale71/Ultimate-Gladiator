@@ -56,6 +56,7 @@ namespace Gladiators {
                 Require(Relative(slot,1)==book.slots[Bloodlines.Publication(visited.Count%all.Length)-1],"Order "+pub);
             }
             Require(visited.Count==all.Length,"Coverage");
+            // Preserve the original choreography and key bindings as a regression fixture. See LiveTest and CommandTest for current play.
             int pages=0,inputs=0,pairs=0;
             int feints=0,slips=0,guards=0,returns=0,links=0,ranged=0,entries=0,shots=0;
             int armed=0,weapon=0,kicks=0,events=0;
@@ -135,7 +136,7 @@ namespace Gladiators {
                 foreach(char key in "asdef"){
                     var game=new Duel(f,all[Relative(f.id,1)],42);
                     game.left.x=-.55f;game.right.x=.55f;game.left.energy=100;
-                    var press=new InputFrame{a=key=='a',s=key=='s',d=key=='d',e=key=='e',f=key=='f'};
+                    var press=new InputFrame{authoredReplay=true,a=key=='a',s=key=='s',d=key=='d',e=key=='e',f=key=='f'};
                     float damage=0;
                     for(int j=0;j<100;j++){
                         game.Step(j==0?press:default,default);
@@ -147,7 +148,7 @@ namespace Gladiators {
                     Require(damage>0,"No contact "+f.title+" "+key);inputs++;
                 }
                 for(int j=0;j<i;j++){
-                    var film=new Duel(f,all[book.slots[j]],i*103+j){simulation=true};
+                    var film=new Duel(f,all[book.slots[j]],i*103+j){simulation=true,rehearsal=true};
                     film.left.x=-255/110f;film.right.x=255/110f;
                     var leftMoves=new Motion();var rightMoves=new Motion();
                     bool sawFake=false,sawSlip=false;
@@ -170,7 +171,7 @@ namespace Gladiators {
                         Require(h.damage>=0&&h.target.hp>=0&&h.target.hp<=100,"Health invariant");
                     };
                     // Replay one pairing for each fighter with its original seed.
-                    var replay=j==0?new Duel(f,all[book.slots[j]],i*103+j){simulation=true}:null;
+                    var replay=j==0?new Duel(f,all[book.slots[j]],i*103+j){simulation=true,rehearsal=true}:null;
                     if(replay!=null){replay.left.x=film.left.x;replay.right.x=film.right.x;}
                     for(int frame=0;frame<36000&&!film.finished;frame++){
                         float leftHp=film.left.hp,rightHp=film.right.hp;
@@ -259,6 +260,21 @@ namespace Gladiators {
             Require(weapon>kicks,"Generic kicks displace primary weapons");
             File.WriteAllText("Unity/Logs/RosterGuide.json",JsonUtility.ToJson(profiles));
             Console.WriteLine("Roster {0}, chapters {1}, attack contacts {2}, rounds completed {3}",names.Count,pages,inputs,pairs);
+            // Check replay selection independently of the majority winner.
+            foreach(int[] pair in new[]{new[]{51,49},new[]{13,17},new[]{71,74}}){
+                var a=all[book.slots[pair[0]-1]];var b=all[book.slots[pair[1]-1]];
+                var study=new MatchTrials(a,b);
+                var trialTime=new int[MatchTrials.Samples/2];
+                Require(study.wins+study.losses+study.draws==MatchTrials.Samples,"Trial total");
+                for(int t=0;t<trialTime.Length;t++){
+                    int outcome=MatchTrials.Play(a,b,MatchTrials.Seed(a.number,b.number,t),out trialTime[t],out _);
+                    Require(study.results[2*t]==(outcome>0?'a':outcome<0?'b':'d'),"Trial replay");
+                }
+                Array.Sort(trialTime);
+                MatchTrials.Play(a,b,study.replaySeed,out int length,out _);
+                Require(length==trialTime[trialTime.Length/2],"Replay duration is not the median");
+            }
+            Console.WriteLine("Three paired Arcade samples and 96 oriented replay outcomes verified.");
             if(Environment.GetEnvironmentVariable("FIELD_TRIALS")!="1")return;
             const int repeats=MatchTrials.Samples; int rounds=0;
             var trials=new string[pairs];

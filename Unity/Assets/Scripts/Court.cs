@@ -7,7 +7,6 @@ namespace Gladiators
         internal const int CourtColumns=19;
         static Texture2D icons,laurels,challenge,dusk,halo;
         static readonly Color Night=RGB(9,12,16),Amber=RGB(255,192,86),Azure=RGB(113,213,255);
-        static bool techniques;
         static Texture2D Art(string name){
             var file=Resources.Load<TextAsset>(name);
             var tex=new Texture2D(2,2,TextureFormat.RGBA32,true);
@@ -18,6 +17,10 @@ namespace Gladiators
             Resources.UnloadAsset(file);
             return tex;
         }
+        // The material and selector use a single atlas and mip chain.
+        internal static Texture2D LikenessSource {
+            get { if(!icons)icons=Art("CourtPortraits");return icons; }
+        }
         static void CourtArt(){
             if(!icons)icons=Art("CourtPortraits");
             if(!laurels)laurels=Art("Laurels");
@@ -27,6 +30,22 @@ namespace Gladiators
                 float u=(x-63.5f)/64f,v=(y-63.5f)/64f;
                 return new Color(1,1,1,Mathf.Pow(Mathf.Clamp01(1-u*u-v*v),2));
             });
+        }
+#if UNITY_EDITOR
+        // A resource-only reimport does not reload this static texture.
+        // Drop it before capturing the next court so new art is visible.
+        internal static void InvalidateCourtPortraits(){
+            if(icons)Object.Destroy(icons);
+            icons=null;
+        }
+#endif
+        // Key by publication number. Grid order differs from the permanent
+        // asset order for the three warriors grouped with the Plains entries.
+        internal static Rect PortraitUV(int number){
+            int i=number-1;
+            const float inset=.008f;
+            return new Rect((i%CourtColumns+inset)/CourtColumns,1-(i/CourtColumns+1-inset)/6,
+                (1-2*inset)/CourtColumns,(1-2*inset)/6);
         }
         static bool Hot(float x,float y,float w,float h)=>Box(x,y,w,h).Contains(Event.current.mousePosition);
         static void Hairline(float center,float y,float w,Color color){
@@ -50,27 +69,29 @@ namespace Gladiators
             Hairline(x-164,seam-94,100,tone);Hairline(x+164,seam-94,100,tone);
             Type(f.title,x-w*.5f,seam-87,w,55,44,Parchment,serif,TextAnchor.MiddleCenter,true);
             Type(ctx.Homeland(f)+"     /     "+f.prop,x-w*.5f,seam-33,w,27,18,Sand,body,TextAnchor.MiddleCenter,true);
-            if(!ctx.compare&&!techniques)return;
+            if(!ctx.compare){
+                // Leave the animated model and its loadout visible in the
+                // middle. The outer cards show the same art as the grid.
+                float size=Mathf.Min(246,seam-206);
+                if(size>=132){
+                    float px=enemy?width-size-24:24,py=seam-116-size;
+                    Paint(px-4,py-4,size+8,size+8,Ink);
+                    Paint(px-2,py-2,size+4,size+4,tone);
+                    GUI.color=Color.white;
+                    GUI.DrawTextureWithTexCoords(Box(px,py,size,size),icons,PortraitUV(f.number));
+                }
+                return;
+            }
             float fx=enemy?width-303:20,top=seam-344;
             Plate(fx,top,283,233,Night,Bronze);
-            if(ctx.compare){Attributes(f,fx,top+3,283,tone);return;}
-            for(int i=0;i<5;i++){
-                Key(Keys[i],fx+12,top+12+i*35,32,tone);
-                Type(i<3?f.moves[i]:i==3?f.distance.name:f.specialName,fx+55,top+12+i*35,214,28,17,Parchment,bold,TextAnchor.MiddleLeft);
-            }
-            Paint(fx+14,top+188,255,1,Bronze);
-            Type("COMBOS    "+f.combos[0].keys.ToUpperInvariant()+"   /   "+f.combos[1].keys.ToUpperInvariant(),fx+12,top+192,259,35,16,tone);
+            Attributes(f,fx,top+3,283,tone);
         }
         static void Medal(Fighter f,float x,float y,float w,float h,bool first,bool second,bool over){
             Color color=first?Amber:second?Azure:over?Parchment:RGB(117,92,66);
             float rim=first||second?3:over?2:1;
             Paint(x,y,w,h,color);
-            int id=f.number-1;
             GUI.color=(over||first||second)?Color.white:RGB(224,221,216);
-            // Inset the atlas lookup to exclude adjacent portraits at fractional DPI.
-            GUI.DrawTextureWithTexCoords(Box(x+rim,y+rim,w-2*rim,h-2*rim),icons,
-                new Rect((id%19+.012f)/19f,1-(id/19+.981f)/6f,.976f/19f,.962f/6f));
-            Paint(x+rim,y+h*.70f,w-2*rim,h*.30f-rim,RGB(4,6,11,125),dusk);
+            GUI.DrawTextureWithTexCoords(Box(x+rim,y+rim,w-2*rim,h-2*rim),icons,PortraitUV(f.number));
             if(first||second){
                 Paint(x,y+h-17,first?25:36,17,color);
                 Type(first?"P1":"CPU",x,y+h-17,first?25:36,17,13,Ink);
@@ -81,7 +102,7 @@ namespace Gladiators
             CourtArt();
             float cx=width*.5f,t=Time.unscaledTime;
             int count=roster.fighters.Length,rows=(count+CourtColumns-1)/CourtColumns;
-            float step=Mathf.Min((width-52)/CourtColumns,96),row=Mathf.Min(62,(height*.385f)/rows);
+            float step=Mathf.Min((width-52)/CourtColumns,(height*.407f)/rows),row=step;
             float start=cx-step*CourtColumns*.5f,baseY=height-91,top=baseY-rows*row,seam=top-53;
             Paint(0,0,width,166,RGB(3,5,9,235),shade);
             Paint(0,0,width,2,Bronze,metal);
@@ -95,6 +116,9 @@ namespace Gladiators
             Command(width-438,9,113,"G",ctx.illustrated?"ARTWORK":"3D",KeyCode.G);
             Command(width-322,9,182,"C",ctx.capture?"MOCAP":"AUTHORED",KeyCode.C);
             Command(width-136,9,120,"I","INFO",KeyCode.I,ctx.stats);
+            Command(width-272,51,248,"B","FILM RANGE    "+ctx.FilmRange,KeyCode.B,ctx.filmDistance!=0);
+            Type("=   TEXT     /     `   HUD     /     \\   KEYS   "+ctx.Layout,20,89,475,28,15,Parchment);
+            Type(ctx.buildStamp+"    /    "+levels[ctx.grade],width-488,90,465,25,14,Sand);
             if(ctx.stats){
                 Paint(24,55,346,31,Black);
                 Type(Mathf.RoundToInt(ctx.fps)+" FPS     /     "+ctx.Resolution+"     /     F12   4K",26,55,342,31,16,Gold);
@@ -117,14 +141,15 @@ namespace Gladiators
             Type(">",cx+112,vy,43,62,29,Hot(cx+109,vy,47,62)?Parchment:Gold,body);
             Zone(cx-156,vy,47,62,KeyCode.Comma);Zone(cx-109,vy,265,62,KeyCode.J);
             Hairline(cx,seam,width-36,Bronze);
-            Paint(start,seam+1,step*CourtColumns,46,RGB(24,24,26),metal);
-            Type("LEFT CLICK    /    PLAYER",start+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
-            Type("OPPONENT    /    RIGHT CLICK",width-start-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
+            float margin=cx-770;
+            Paint(margin,seam+1,1540,46,RGB(24,24,26),metal);
+            Type("LEFT CLICK    /    PLAYER",margin+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
+            Type("OPPONENT    /    RIGHT CLICK",width-margin-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
             // The arrows and search results follow this explicit cursor. The mouse
             // always keeps left for the player and right for the opponent.
             string side=ctx.opponentCursor?"CPU":"P1";
             Color mark=ctx.opponentCursor?Azure:Amber;
-            float tag=ctx.opponentCursor?width-start-360:start+283;
+            float tag=ctx.opponentCursor?width-margin-360:margin+278;
             Paint(tag-5,seam+14,1,20,Bronze);
             Paint(tag+82,seam+14,1,20,Bronze);
             Type("TAB   "+side,tag,seam+1,77,46,14,mark,bold);
@@ -135,7 +160,7 @@ namespace Gladiators
                 float x=start+slot%CourtColumns*step,y=top+slot/CourtColumns*row;
                 bool hot=Hot(x,y,step,row);
                 if(hot)hover=index;
-                Medal(roster.fighters[index],x+2,y+2,step-4,row-4,index==player,index==cpu,hot);
+                Medal(roster.fighters[index],x+2,y+2,step-4,row-4,index==player,index==cpu,hot||index==ctx.MatchId);
                 if(ctx.query!=null){
                     if(ctx.Matches(roster.fighters[index]))found++;
                     else if(!hot)Paint(x+2,y+2,step-4,row-4,RGB(6,8,14,182));
@@ -143,18 +168,30 @@ namespace Gladiators
                 Zone(x,y,step,row,KeyCode.None,index);
             }
             string label=hover<0?(ctx.opponentCursor?"CHOOSE OPPONENT     /     ":"CHOOSE YOUR FIGHTER     /     ")+count+" WARRIORS":roster.fighters[hover].title+"     /     "+ctx.Homeland(roster.fighters[hover]);
-            if(ctx.query!=null&&hover<0)label=ctx.query.Length==0?"TYPE A NAME OR REGION     /     ESC TO CLOSE":ctx.query.ToUpperInvariant()+"     /     "+found+" FOUND     /     ENTER FOR "+side;
-            Type(label,cx-380,seam+1,760,46,22,hover<0?Parchment:Gold,serif);
-            Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
             float bar=baseY+25;
+            bool occupied=hover==player||hover==cpu;
+            if(occupied)label+="    /    OTHER SIDE SWAPS";
+            if(hover<0)label="N   SIMILAR KIT    /    "+(roster.fighters[player].unarmed!=roster.fighters[cpu].unarmed?"WEAPON ADVANTAGE    /    B   FILM RANGE":"TAB   CHANGE SIDE    /    SHIFT F5   GROUP 5");
+            if(hover<0&&Time.unscaledTime<ctx.peerUntil)label=ctx.peerMessage;
+            if(Hot(cx-344,bar,137,38))label="SERIES    /    FIRST TO TWO CINEMATIC WINS    /    B   RANGE";
+            if(Hot(cx+350,bar,138,38))label="TRIAL    /    64 ARCADE MATCHES AND ONE REPLAY    /    FIXED START";
+            if(Hot(cx+493,bar,156,38))label="SIMULATE    /    ONE CINEMATIC DUEL    /    B   RANGE";
+            if(ctx.query!=null){
+                int id=ctx.MatchId;
+                label=ctx.query.Length==0?"TYPE NAME OR REGION    /    ARROWS TO CYCLE    /    ESC TO CLOSE":
+                    ctx.query+"   /   "+(id<0?"NO MATCHES":ctx.MatchNumber+" of "+found+"   "+roster.fighters[id].title+"   /   ENTER "+side+(id==(ctx.opponentCursor?player:cpu)?" (SWAP)":""));
+            }
+            Type(label,cx-380,seam+1,760,46,18,ctx.query!=null||hover>=0?Gold:Parchment,bold,TextAnchor.MiddleCenter,true);
+            Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
             Hairline(cx,baseY+8,width-48,Bronze);
-            Command(cx-752,bar,172,"P","PROFILE",KeyCode.P);
-            Command(cx-564,bar,172,"V","ARMORY",KeyCode.V);
-            Command(cx-382,bar,166,"X","COMPARE",KeyCode.X,ctx.compare);
+            Command(cx-778,bar,138,"P","PROFILE",KeyCode.P);
+            Command(cx-634,bar,136,"V","ARMORY",KeyCode.V);
+            Command(cx-492,bar,143,"X","COMPARE",KeyCode.X,ctx.compare);
+            Command(cx-344,bar,137,"K","SERIES",KeyCode.K);
             Command(cx+207,bar,136,"T","PRACTICE",KeyCode.T);
             Command(cx+350,bar,138,"W","TRIAL",KeyCode.W);
             Command(cx+493,bar,156,"F5","SIMULATE",KeyCode.F5);
-            Command(cx+656,bar,123,"L","MOVES",KeyCode.L,techniques);
+            Command(cx+656,bar,123,"L","MOVES",KeyCode.L);
             bool fight=Hot(cx-190,bar-16,380,70);
             Paint(cx-241,bar-33,482,107,RGB(230,131,39,(byte)(fight?182:82)),halo);
             Paint(cx-190,bar-16,380,70,fight?Color.white:RGB(239,223,203),challenge);
@@ -163,7 +200,5 @@ namespace Gladiators
             Type("ENTER",cx+32,bar-3,81,43,17,Ink);
             Zone(cx-190,bar-16,380,70,KeyCode.Return);
         }
-        internal static void ToggleMoves(){techniques=!techniques;}
-        internal static void ClearMoves(){techniques=false;}
     }
 }

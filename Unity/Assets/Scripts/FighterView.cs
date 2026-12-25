@@ -127,6 +127,8 @@ namespace Gladiators
         public FighterView(Fighter data, Transform parent)
         {
             fighter = data;
+            balance=WarriorPosture.For(data.number);
+            carriage=FitCarriage();
             cut=Pattern.Load(data.Rig).ForFighter(data);style=MovementStyle.Load(data.Rig);standby=new Combatant(data,1);
             skinJob=SolveMesh;
             root = new GameObject(data.title).transform;
@@ -155,6 +157,14 @@ namespace Gladiators
                 }
                 FitScan();
                 FitPhysique();
+                // The Musketeer's right boot crosses the scan midpoint by
+                // 18 mm. Keep its tip on the same side as its ankle before
+                // charting the leg rings, contact patches and skin weights.
+                if(data.number==40)for(int i=0;i<count;i++){
+                    var p=rest[i];
+                    if(p.y<.32f && p.x<.045f)
+                        rest[i].x-=.027f*Ramp(.32f,.23f,p.y)*Ramp(-.091f,-.003f,p.x);
+                }
                 PrepareSurface(triangles);
                 mesh.vertices=rest;
                 mesh.normals=normal;
@@ -191,6 +201,14 @@ namespace Gladiators
             BindSurface();
             pose=new Matrix4x4[bones+4];
             LoadPerformance();
+            // Scale one complete left/right cycle in the fighter's local
+            // metres. A clipped running cadence made the weight transfer
+            // abrupt even at an ordinary 1.2 m/s approach. Preserve short
+            // advances for the shuffling and point-led guards.
+            float strideReach=2*balance.step/balance.cadence;
+            float advance=carriage.advance;
+            float cycle=1.17f+.38f*(strideReach-.728f)-.115f*advance;
+            WalkMetres=Mathf.Clamp(cycle,1.09f-.10f*advance,1.215f);
             scanDelta=null;
             MapBody();
             Sample(0,0,1);
@@ -205,6 +223,7 @@ namespace Gladiators
                       pose[bones+3].GetColumn(3).y>.01f?sockets[3]:null);
             if(data.bespoke)
                 fieldBody=new FieldBody(this);
+            GroupSkin();
             Animate(0,0,1,0);
         }
 
@@ -226,6 +245,7 @@ namespace Gladiators
                 var keys=fighter.combos[clip-12].keys;
                 action=4+"asdef".IndexOf(keys[keys.Length-1]);
             }
+            gear.dropped=lostWeapon;
             gear.Pose(action,phase);
             if(fighter.Rig==2){
                 var head=pose[headIndex];var chest=pose[3];
@@ -238,7 +258,265 @@ namespace Gladiators
             SkinFrame(overlap);
         }
         internal bool waitForPair;
+        internal PairWork pair;
+        internal bool grasping;
+        internal ImpactKind fallKind;
+        FighterView pairedTarget;
+        readonly Vector3[] sleeveBones=new Vector3[18];
+        // CMU 18/19 resisted pulls. See work/unity/BakePairedPull.cjs for
+        // source windows and units. Both actors share one interpolation clock.
+        static readonly short[,] pullKeys={
+        // Begin paired capture
+            {-2,-1,0,8,-18,7,1,1,0,0,4,-3,1,0},
+            {-6,-4,1,31,-70,36,2,4,1,-1,17,-21,-2,-1},
+            {-11,-8,2,58,-131,72,2,8,1,-1,35,-58,-12,-1},
+            {-16,-12,2,69,-174,82,1,12,-1,-1,65,-94,-16,-1},
+            {-20,-16,3,53,-199,67,-3,17,-3,0,117,-131,-9,1},
+            {-23,-19,3,5,-209,35,-7,23,-7,2,166,-189,-5,4},
+            {-25,-22,3,-66,-208,11,-13,31,-13,4,181,-242,-15,6},
+            {-28,-24,2,-163,-193,33,-19,40,-19,5,165,-256,-39,6},
+            {-32,-23,1,-279,-162,80,-24,42,-28,5,122,-240,-62,6},
+            {-35,-20,-1,-387,-127,114,-29,42,-38,6,48,-236,-89,6},
+            {-40,-15,-2,-470,-98,171,-34,42,-38,7,-4,-267,-104,7},
+            {-42,-8,-2,-520,-76,271,-37,42,-38,9,-13,-316,-72,7},
+            {-42,-1,-3,-545,-59,355,-37,42,-38,10,-11,-362,1,4},
+            {-42,6,-3,-555,-50,405,-34,42,-38,10,-9,-390,95,0},
+            {-42,12,-3,-551,-54,434,-28,42,-38,9,-11,-393,185,-3},
+            {-42,15,-4,-531,-60,443,-21,42,-38,7,-26,-379,246,-4},
+            {-42,16,-5,-509,-60,443,-16,42,-38,5,-46,-362,271,-4},
+            {-1,1,1,-16,-18,-20,2,0,0,0,4,-6,4,0},
+            {-3,4,2,-59,-68,-83,8,2,-2,-1,19,-19,9,0},
+            {-5,5,4,-103,-128,-179,15,5,-5,-2,32,-24,-6,0},
+            {-8,2,6,-126,-178,-277,19,8,-9,-2,23,-29,-42,-1},
+            {-11,-2,7,-135,-224,-344,21,13,-12,-1,2,-51,-70,-1},
+            {-15,-9,8,-136,-268,-370,21,17,-12,0,-17,-79,-79,-4},
+            {-18,-17,9,-129,-310,-363,19,21,-11,0,-53,-98,-72,-8},
+            {-22,-25,10,-103,-359,-342,18,25,-8,1,-89,-107,-79,-11},
+            {-25,-30,11,-65,-410,-342,18,29,-7,2,-94,-113,-117,-14},
+            {-28,-34,12,-30,-445,-359,19,34,-6,2,-92,-115,-140,-17},
+            {-31,-36,13,0,-476,-369,20,38,-4,1,-113,-112,-140,-19},
+            {-34,-38,13,22,-500,-364,22,42,-4,0,-150,-102,-133,-19},
+            {-38,-38,13,35,-500,-345,25,42,-4,-1,-190,-91,-113,-19},
+            {-42,-38,13,45,-500,-328,28,42,-3,-3,-224,-82,-96,-18},
+            {-42,-38,12,41,-500,-307,32,42,-3,-5,-245,-74,-77,-16},
+            {-42,-38,11,18,-500,-280,35,42,-4,-7,-251,-69,-36,-13},
+            {-42,-38,10,-4,-500,-266,38,42,-5,-9,-250,-68,4,-11},
+            {0,-1,1,8,-13,-6,-1,0,0,0,-5,0,32,0},
+            {1,-1,2,34,-49,-24,-3,0,0,0,-21,-5,97,0},
+            {0,0,4,67,-92,-36,-4,0,0,0,-45,-9,101,0},
+            {-1,2,4,91,-132,-46,-4,0,0,1,-67,-2,93,0},
+            {-4,4,4,99,-173,-73,-3,0,0,0,-85,10,140,0},
+            {-6,5,3,81,-217,-111,-2,-1,0,0,-107,28,150,0},
+            {-8,5,3,29,-269,-170,0,-1,0,0,-128,61,130,0},
+            {-11,4,1,-44,-316,-268,2,-1,-1,0,-143,95,128,0},
+            {-14,1,-1,-123,-358,-388,5,-1,0,0,-153,122,136,0},
+            {-18,-1,-4,-221,-398,-519,9,0,-1,-1,-152,152,141,1},
+            {-23,-4,-7,-325,-429,-662,14,0,-1,-1,-149,180,140,1},
+            {-28,-5,-11,-416,-450,-799,20,1,-2,-1,-144,208,151,1},
+            {-34,-5,-14,-496,-467,-800,25,3,-3,-2,-131,250,195,1},
+            {-39,-4,-18,-559,-484,-800,28,5,-5,-3,-118,314,263,2},
+            {-42,-3,-21,-600,-500,-800,30,7,-7,-4,-114,402,322,3},
+            {-42,-1,-25,-600,-500,-800,30,10,-8,-5,-119,500,352,5},
+            {-42,-1,-28,-600,-500,-800,31,12,-8,-6,-124,500,349,7},
+            {-1,-1,0,-15,-6,-6,2,-1,0,0,25,-7,2,2},
+            {-5,-3,-1,-53,-19,-28,7,-2,0,-1,99,-24,1,7},
+            {-11,-7,-3,-92,-33,-40,13,-4,-1,-1,197,-44,-2,14},
+            {-16,-10,-4,-114,-45,-17,18,-6,-2,-2,298,-63,21,18},
+            {-23,-13,-5,-109,-65,38,22,-7,-3,-3,418,-92,70,21},
+            {-30,-14,-5,-70,-92,106,24,-8,-5,-3,557,-130,117,23},
+            {-38,-14,-6,-5,-114,164,23,-9,-6,-2,600,-169,166,23},
+            {-42,-14,-5,58,-131,249,20,-8,-7,-2,600,-198,213,22},
+            {-42,-15,-5,98,-147,362,15,-4,-8,-2,600,-211,226,20},
+            {-42,-17,-4,120,-153,451,9,1,-8,-2,600,-215,197,16},
+            {-42,-18,-4,133,-147,526,3,8,-9,-2,600,-226,148,11},
+            {-42,-22,-4,134,-134,619,-2,16,-11,-1,600,-256,91,7},
+            {-42,-27,-4,138,-109,726,-7,25,-14,0,600,-309,53,4},
+            {-42,-32,-5,163,-71,800,-12,33,-13,2,600,-376,72,2},
+            {-42,-36,-6,204,-25,800,-14,39,-10,3,600,-446,150,2},
+            {-42,-38,-9,253,26,800,-14,42,-7,5,600,-500,237,4},
+            {-42,-38,-11,295,66,800,-13,42,-5,6,600,-500,280,7},
+        // End paired capture
+        };
+        internal Vector3 pairHip,pairSpine;
+        internal float pairElbow;
+        internal void Pair(FighterView partner,PairWork work,bool controls){
+            pairedTarget=partner;pair=work;grasping=controls;
+            if(work.load<=0){pairHip=pairSpine=Vector3.zero;pairElbow=0;return;}
+            ReadPull(work,controls,out pairHip,out pairSpine,out pairElbow);
+        }
+        static void ReadPull(PairWork work,bool controls,out Vector3 hip,out Vector3 spine,out float elbow){
+            float key=work.pullTime*16;
+            int frame=Mathf.Min(15,(int)key),row=17*work.pullTake+frame;
+            int actor=controls?0:7;
+            float mirror=work.pullReverse?-1:1;
+            float Sample(int channel)=>Mathf.Lerp(pullKeys[row,actor+channel],
+                pullKeys[row+1,actor+channel],key-frame)*work.load;
+            hip=.001f*new Vector3(Sample(0),Sample(1),mirror*Sample(2));
+            spine=.01f*new Vector3(Sample(3),mirror*Sample(4),mirror*Sample(5));
+            elbow=.001f*Sample(6);
+        }
+        void ReadSleeves(){
+            pairedTarget.FilmJoints(sleeveBones,false);
+            var local=root.worldToLocalMatrix;
+            for(int i=0;i<sleeveBones.Length;i++)sleeveBones[i]=local.MultiplyPoint3x4(sleeveBones[i]);
+        }
+        SleeveFit SleeveAnchor(int side){
+            var size=pairedTarget.root.lossyScale.y/Mathf.Max(.1f,root.lossyScale.y);
+            return new SleeveFit(sleeveBones,side,size,pairedTarget.fighter.number==51);
+        }
+        // One set of measured opponent capsules for the entire wrist/elbow solve.
+        internal readonly struct SleeveFit {
+            readonly Vector3[] joints;
+            readonly Vector3 normal;
+            readonly int arm;
+            readonly float sleeve,forearm,torso,size;
+            internal readonly Vector3 anchor;
+            public SleeveFit(Vector3[] bones,int side,float scale,bool massive){
+                joints=bones;size=scale;
+                arm=(joints[6].z<joints[12].z)==(side==0)?6:12;
+                sleeve=(massive?.113f:.085f)*size;
+                forearm=(massive?.098f:.078f)*size;
+                torso=(massive?.246f:.17f)*size;
+                var axis=joints[arm+1]-joints[arm];
+                var site=joints[arm]+axis*(side==1?.55f:.30f);
+                // Transport the contact normal from a resting arm. Projecting
+                // a fixed normal alone flips the palm on a forward-pointing arm.
+                var down=axis.normalized;
+                var pad=new Vector3(-1+.88f*down.x*down.x,0,side==1?.83f:-.83f);
+                pad-=(Vector3.down+down)*(Vector3.Dot(down,pad)/Mathf.Max(.06f,1-down.y));
+                normal=Vector3.ProjectOnPlane(pad-Vector3.right*.4f,axis).normalized;
+                if(normal.sqrMagnitude<.01f)normal=Vector3.left;
+                // When the guard folds back over the sleeve, follow its
+                // outer flank, away from the path of the raised forearm.
+                var lower=(joints[arm+2]-joints[arm+1]).normalized;
+                float fold=Mathf.SmoothStep(0,1,(lower.y-.25f)/.64f);
+                var outer=Vector3.ProjectOnPlane(new Vector3(.46f*down.y*down.y,0,side==1?1:-1),down);
+                if(fold>0&&outer.sqrMagnitude>.01f)
+                    normal=Vector3.Lerp(normal,outer.normalized,fold*Mathf.Min(1,outer.sqrMagnitude*2)).normalized;
+                anchor=site+normal*(sleeve+.043f);
+                for(int pass=0;pass<3;pass++)if(!Resolve(ref anchor,.043f))break;
+            }
+            bool Resolve(ref Vector3 point,float radius){
+                bool hit=Clear(ref point,joints[arm+1],joints[arm+2],forearm+radius,normal);
+                hit|=Clear(ref point,joints[0],joints[3],torso+radius,normal);
+                hit|=Clear(ref point,joints[3],joints[4],torso+radius,normal);
+                hit|=Clear(ref point,joints[6],joints[12],.104f*size+radius,normal);
+                hit|=Clear(ref point,joints[4],joints[5],.135f*size+radius,normal);
+                hit|=Clear(ref point,joints[arm],joints[arm+1],sleeve+radius,normal);
+                return hit;
+            }
+            internal Vector3 Reach(Vector3 shoulder,Vector3 free,Vector3 offset,float reach,float weight,Vector3 toElbow){
+                var desired=Vector3.Lerp(free,anchor-offset,weight);
+                var wrist=shoulder+Vector3.ClampMagnitude(desired-shoulder,reach);
+                // Clamping to the shoulder sphere can put the pad back inside
+                // the arm. Alternate the two projections, ending on reach.
+                for(int step=0;step<7;step++){
+                    var bone=wrist;
+                    // Slide along the sleeve where the previous forearm line
+                    // would intersect. Keep the hand on the grip surface.
+                    var middle=bone+toElbow*.43f;
+                    var clear=middle;
+                    bool hit=Resolve(ref clear,.064f);
+                    if(hit){
+                        var slide=Vector3.ProjectOnPlane(clear-middle,normal);
+                        bone+=Vector3.ClampMagnitude(slide*1.25f+.35f*(clear-middle),.024f);
+                    }
+                    // Roll around the upper arm instead of accumulating
+                    // tangential steps that carry a closed hand off the cloth.
+                    if(weight>.65f){
+                        var upper=joints[arm+1]-joints[arm];
+                        var padSite=bone+offset;
+                        var onArm=joints[arm]+upper*Mathf.Clamp01(Vector3.Dot(padSite-joints[arm],upper)/
+                            Mathf.Max(.00001f,upper.sqrMagnitude));
+                        var contact=onArm+Vector3.ClampMagnitude(padSite-onArm,sleeve+.054f);
+                        bone+=(contact-padSite)*Mathf.SmoothStep(0,1,(weight-.65f)/.35f);
+                    }
+                    hit|=Resolve(ref bone,.052f);
+                    var pad=bone+offset;
+                    // A bent wrist rolls the contact patch as the pole clears.
+                    // Reserve a small amount for that last rotation.
+                    hit|=Resolve(ref pad,.050f);
+                    if(!hit)break;
+                    float participation=Mathf.SmoothStep(0,1,Mathf.Min(1,weight*5f));
+                    var next=Vector3.Lerp(wrist,pad-offset,participation);
+                    wrist=shoulder+Vector3.ClampMagnitude(next-shoulder,reach);
+                }
+                // Near a folded guard the sleeve normal can run along the
+                // reach constraint. Slide back on the approach ray to find
+                // clearance without lengthening either arm segment.
+                if(weight>0){
+                    float blend=Mathf.SmoothStep(0,1,Mathf.Min(1,weight*5));
+                    for(int j=0;j<4;j++){
+                        var point=wrist+offset;
+                        var projected=point;
+                        if(!Resolve(ref projected,.052f))break;
+                        var delta=projected-point;
+                        var axis=(wrist-shoulder).normalized;
+                        float inward=Mathf.Max(0,Vector3.Dot(delta,axis));
+                        wrist=shoulder+Vector3.ClampMagnitude(wrist-shoulder+
+                            (delta-axis*(1.12f*inward))*blend,reach);
+                    }
+                }
+                // Project any remaining penetration back toward the shoulder.
+                // Keep the wrist inside the reach sphere throughout.
+                if(weight>.01f){
+                    for(int pass=0;pass<6;pass++){
+                        var pad=wrist+offset;
+                        if(!Resolve(ref pad,.047f))break;
+                        var delta=pad-(wrist+offset);
+                        var radial=(wrist-shoulder).normalized;
+                        wrist=shoulder+Vector3.ClampMagnitude(wrist-shoulder+delta-
+                            radial*1.6f*Mathf.Max(0,Vector3.Dot(delta,radial)),reach);
+                    }
+                }
+                // Recover a missed purchase by sliding toward the nearest point on the
+                // upper sleeve. Reject any fallback that collides with the forearm.
+                if(weight>.98f&&Cost(wrist+offset)>.014f){
+                    var start=joints[arm];var axis=joints[arm+1]-start;
+                    var pad=wrist+offset;
+                    var center=start+axis*Mathf.Clamp01(Vector3.Dot(pad-start,axis)/Mathf.Max(.00001f,axis.sqrMagnitude));
+                    var toward=center+(pad-center).normalized*(sleeve+.055f);
+                    var trial=shoulder+Vector3.ClampMagnitude(toward-offset-shoulder,reach);
+                    var soft=trial+offset;var elbowLine=trial+toElbow*.43f;
+                    if((trial-wrist).sqrMagnitude<.0049f&&!Resolve(ref soft,.052f)&&
+                       !Resolve(ref elbowLine,.063f)&&Cost(soft)<Cost(pad))wrist=trial;
+                }
+                return wrist;
+            }
+            float Cost(Vector3 pad){
+                var p=pad;
+                Resolve(ref p,.046f);
+                var line=joints[arm+1]-joints[arm];
+                var close=joints[arm]+line*Mathf.Clamp01(Vector3.Dot(pad-joints[arm],line)/Mathf.Max(.00001f,line.sqrMagnitude));
+                return 6*(p-pad).magnitude+Mathf.Max(0,(pad-close).magnitude-sleeve-.051f);
+            }
+            internal float Purchase(Vector3 pad)=>1-Mathf.SmoothStep(0,1,(Cost(pad)-.004f)/.012f);
+            internal Vector3 Swivel(Vector3 pole,Vector3 axis,Vector3 pivot,float bend,Vector3 wrist,float weight){
+                // Gradient along the elbow circle. The pole stays perpendicular
+                // to the arm axis, so steering cannot stretch either bone.
+                for(int step=0;step<8;step++){
+                    var elbow=pivot+pole*bend;
+                    var lower=Vector3.Lerp(elbow,wrist,.57f);
+                    var e=elbow;var f=lower;
+                    if(!(Resolve(ref e,.074f)|Resolve(ref f,.066f)))break;
+                    var tangent=Vector3.Cross(axis,pole);
+                    float delta=Vector3.Dot(tangent,(e-elbow)+3.6f*(f-lower))/Mathf.Max(.053f,bend);
+                    float steer=Mathf.SmoothStep(0,1,Mathf.Min(1,weight*3f));
+                    pole=(pole+tangent*(steer*Mathf.Clamp(delta,-.39f,.39f))).normalized;
+                }
+                return pole;
+            }
+        }
+        static bool Clear(ref Vector3 palm,Vector3 a,Vector3 b,float radius,Vector3 fallback){
+            var axis=b-a;
+            var center=a+axis*Mathf.Clamp01(Vector3.Dot(palm-a,axis)/Mathf.Max(.000001f,axis.sqrMagnitude));
+            var offset=palm-center;
+            if(offset.sqrMagnitude>=radius*radius)return false;
+            palm=center+radius*(offset.sqrMagnitude>.000001f?offset.normalized:fallback);
+            return true;
+        }
         internal void SkinFrame(bool overlap){
+            solveHair=fieldBody==null&&hair&&hair.enabled;
             if(overlap){pendingSkin=Task.Run(skinJob);return;}
             SolveMesh();
             Upload();
@@ -253,43 +531,18 @@ namespace Gladiators
             job.GetAwaiter().GetResult();
             Upload();
         }
-        // Blended bone matrices are generally not orthogonal. Transform
-        // shading directions with their inverse transpose (cofactor form)
-        // rather than the position matrix; keep a finite fallback at singular poses.
-        static Vector3 SkinNormal(Matrix4x4 m,Vector3 n){
-            Vector3 a=m.GetColumn(0),b=m.GetColumn(1),c=m.GetColumn(2);
-            var x=Vector3.Cross(b,c);var y=Vector3.Cross(c,a);var z=Vector3.Cross(a,b);
-            float determinant=Vector3.Dot(a,x);
-            if(Mathf.Abs(determinant)<1e-6f)return PoseNormal(m.MultiplyVector(n),n);
-            var transformed=x*n.x+y*n.y+z*n.z;
-            if(determinant<0)transformed=-transformed;
-            return PoseNormal(transformed,n);
-        }
         void SolveMesh(){
-            var shape=sourcePose?rest:dressed;
-            for(int i=0;i<rest.Length;i++){
-                // Sum influences once, then transform the entire local frame.
-                int start=i*4;
-                Matrix4x4 m=default;
-                bool rigid=false;
-                for(int j=start;j<start+4;j++){
-                    if(weights[j]==0)continue;
-                    ref readonly var a=ref pose[joints[j]];
-                    if(weights[j]==255){m=a;rigid=true;break;}
-                    float w=weights[j]*(1f/255f);
-                    m.m00+=a.m00*w;m.m01+=a.m01*w;m.m02+=a.m02*w;m.m03+=a.m03*w;
-                    m.m10+=a.m10*w;m.m11+=a.m11*w;m.m12+=a.m12*w;m.m13+=a.m13*w;
-                    m.m20+=a.m20*w;m.m21+=a.m21*w;m.m22+=a.m22*w;m.m23+=a.m23*w;
-                }
-                points[i]=m.MultiplyPoint3x4(shape[i]);
-                // Single-bone rigid vertices keep their cheaper authored path.
-                normals[i]=rigid?PoseNormal(m.MultiplyVector(normal[i]),normal[i]):SkinNormal(m,normal[i]);
-            }
+            SkinGroups(sourcePose?rest:dressed);
             ShapeLimbs();
             if(engaged){
                 MeasureFeet();
                 Plant(0,skinDelta);Plant(1,skinDelta);
             }
+            // The field mesh is skinned in Upload from the solved skeleton.
+            // Its donor is permanently hidden. During film, contact landmarks
+            // and toes come from the field mesh, and side-view foot shadows
+            // are disabled. Preserve the plant solve above, skip donor dressing.
+            if(fieldBody!=null&&filmOpponent!=null&&!sourcePose)return;
             ApplyBody();FitCuffs();
             Deform(skinDelta,skinFlash);
             // Resolve both sleeves against the barrel in the final gun frame,
@@ -313,7 +566,8 @@ namespace Gladiators
                 ClearGround(0);ClearGround(1);
             }
             FitUnderlay();
-            if(FullSurface&&!(waitForPair&&fieldBody!=null))ResolveSurface();
+            if(FullSurface&&fieldBody==null)ResolveSurface();
+            if(solveHair)Comb(skinFlash);
             MeasureFeet();
             PoseShoes();
         }
@@ -343,6 +597,10 @@ namespace Gladiators
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
             skin.SetFloat("_Fighter",fighter.Rig);BindLoom(skin);
+            if(skin.shader==detailShader){
+                if(id==1)skin.EnableKeyword("SCULPT_MENPO");
+                else if(id==3)skin.EnableKeyword("SCULPT_NORSE");
+            }
             int tile=portrait[id];
             skin.SetVector("_PortraitTile",new Vector4((tile%2)*.5f,(tile/2)*.5f,0,0));
             skin.SetVector("_Complexion",complexion);
@@ -384,17 +642,21 @@ namespace Gladiators
             UpdateClothes();DrapeMantle();UploadCuffs();
             // Preserve the refined body for instant gear and source-pose
             // changes even while the equipped Spartan hides its renderer.
-            Comb(skinFlash);
+            UploadGroom();
             if(shikoro)FitNeckGuard();
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
             Mesh target=FullSurface?refined:mesh;
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
-            target.SetVertices(FullSurface?surfacePoints:points);target.SetNormals(FullSurface?surfaceNormals:normals);
+            var vertices=FullSurface?surfacePoints:points;
+            target.SetVertices(vertices,0,vertices.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+            var shading=FullSurface?surfaceNormals:normals;
+            target.SetNormals(shading,0,shading.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
             target.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }
         public void Dispose()
         {
+            root.gameObject.SetActive(false);
             fieldBody?.Release();
             ReleaseViews();
             ReleaseShoes();
