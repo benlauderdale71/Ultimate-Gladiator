@@ -178,7 +178,7 @@ namespace Gladiators
                     Type(label,l+dx,y+top,w,37,size,tint,bold,left?TextAnchor.MiddleLeft:TextAnchor.MiddleCenter);
                 }
                 Cell("INPUT",10,152,120,Sand,true,15);
-                Cell("SHIFT +",166,65,120,Gold,true,15);
+                Cell("CODE",166,63,120,Gold,true,15);
                 Cell("TECHNIQUE",230,233,120,Sand,true,15);
                 Cell("INTENT",467,90,120,Sand,false,15);
                 Cell("DMG",562,53,120,Sand,false,15);
@@ -206,8 +206,8 @@ namespace Gladiators
             Type("SHIFT + "+ctx.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
             Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
-            Type("For one technique hold SHIFT and enter three keys, up to 0.45 s per gap. For three separate strikes release SHIFT and use TAB.",
-                x+32,y+755,1476,36,18,Sand,body,TextAnchor.MiddleLeft);
+            Type("One technique     Hold SHIFT and type the CODE within 0.45 s per key.       Linked hits     Release SHIFT and open TAB.",
+                x+32,y+755,1476,36,20,Parchment,body,TextAnchor.MiddleLeft);
             Type("Signature   "+fighter.specialName+"     /     "+fighter.styleTip,
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
             if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);

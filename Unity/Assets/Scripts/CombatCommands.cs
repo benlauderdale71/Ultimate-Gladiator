@@ -235,7 +235,8 @@ namespace Gladiators {
                 if(c.comboIndex<c.route.Length&&ClipKey(m)==c.route[c.comboIndex])value*=1.38f;
                 if(m.defense==GuardKind.Shield&&o.attack!=null)value*=1.35f;
                 if(m.line==3&&o.mobilityLoss>.18f)value*=1.35f;
-                if(m.weapon&&o.fighter.unarmed)value*=1.75f;
+                if(m.weapon&&o.fighter.unarmed)value*=FreeFloor?1.45f:1.75f;
+                if(FreeFloor&&p.fighter.unarmed&&!o.fighter.unarmed&&(m.impact==ImpactKind.Disarm||m.impact==ImpactKind.Lock))value*=2.4f;
                 if(m.lower)value*=1-.6f*p.mobilityLoss;else value*=1-.62f*p.armLoss;
                 if(follow||counter||c.fatigue>.51f)value*=Clamp(15f/m.hit,.46f,1.6f);
                 if(o.guard<22||o.stun>0)value*=1+m.damage*.035f;
@@ -301,7 +302,8 @@ namespace Gladiators {
                 c.route+=key; // record what happened for pose blending only
             }
             if(c.comboIndex<c.route.Length)c.comboIndex++;
-            int hit=Math.Max(5,m.hit+Round(4*c.fatigue+3*(m.lower?p.mobilityLoss:p.armLoss))-(counter||follow?1:0));
+            int load=FreeFloor&&!follow&&!counter?Round((1-c.intent)*(m.ranged?2:1)):0;
+            int hit=Math.Max(5,m.hit+load+Round(4*c.fatigue+3*(m.lower?p.mobilityLoss:p.armLoss))-(counter||follow?1:0));
             p.attack=new Attack{move=Parameters(m),technique=m,key=key,passage=intent,line=m.line,linkBeat=beat,
                 step=m.step,range=m.range,hit=hit,total=hit+m.recovery+Round(c.fatigue*5),
                 path=c.comboIndex==0?"":c.route.Substring(0,c.comboIndex),origin=p.x,
@@ -338,7 +340,7 @@ namespace Gladiators {
                 // Retreat cannot outrun a projectile still well inside its
                 // range. Prefer a lateral step while the attacker is aiming.
                 if(FreeFloor&&threat.ranged&&gap<threat.range-45&&evade)
-                    weight*=g==GuardKind.Slip?3.4f:.28f;
+                    weight*=g==GuardKind.Slip?3.4f:.31f;
                 float score=(float)Math.Pow(random.NextDouble(),1/Math.Max(.1f,weight));
                 if(score>best){best=score;reply=m;}
             }

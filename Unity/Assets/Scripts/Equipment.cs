@@ -1576,6 +1576,15 @@ namespace Gladiators
                     Rod(0x32372f,V(s*.044f,-.102f,j*.05f),V(s*.044f,.014f,j*.05f),.0023f);
                     Rod(khaki,V(s*.048f,.013f,j*.052f),V(s*.048f,-.036f,j*.052f),.0008f);
                 }
+                // Folded lid binding, pull tab and box stitching. Bake these
+                // into the moving pouch so its draw count stays unchanged.
+                for(int edge=-1;edge<=1;edge+=2){
+                    float x=.036f*edge;
+                    Rod(khaki,V(x,.016f,.066f),V(x,-.039f,.066f),.0011f);
+                    Rod(web,V(.011f*edge,-.05f,.071f),V(.009f*edge,-.075f,.077f),.0031f);
+                    Rod(khaki,V(.012f*edge,-.01f,.067f),V(-.012f*edge,.011f,.067f),.0009f);
+                }
+                Rod(web,V(-.009f,-.075f,.077f),V(.009f,-.075f,.077f),.0031f);
                 var pouch=Bake("Belt pouch",battleBelt);
                 pouch.localPosition=V(.178f*s,1.008f,.041f);
                 if(s<0)utilityL=pouch;else utilityR=pouch;

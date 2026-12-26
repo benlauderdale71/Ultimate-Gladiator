@@ -344,6 +344,16 @@ namespace Gladiators
             pairedTarget=partner;pair=work;grasping=controls;
             if(work.load<=0){pairHip=pairSpine=Vector3.zero;pairElbow=0;return;}
             ReadPull(work,controls,out pairHip,out pairSpine,out pairElbow);
+            // Both halves keep the same clock and grip. A taller receiver
+            // bends into the pull, a heavier guard yields less at the waist.
+            if(partner!=null){
+                float reach=Mathf.Clamp((fighter.stature-partner.fighter.stature)*3,-1,1);
+                float resistance=Mathf.Clamp((fighter.stats.strength-partner.fighter.stats.strength)*.01f,-.5f,.5f);
+                float settle=work.load*Mathf.Sin(Mathf.PI*work.pullTime);
+                pairHip.y-=settle*(.008f*Mathf.Max(0,reach)+(controls&&work.trip?.007f:0));
+                pairSpine.x+=settle*(1.8f*reach-(controls?1:3)*resistance);
+                pairSpine.z*=1-.18f*resistance;
+            }
         }
         static void ReadPull(PairWork work,bool controls,out Vector3 hip,out Vector3 spine,out float elbow){
             float key=work.pullTime*16;
@@ -550,6 +560,89 @@ namespace Gladiators
                 }
                 return total;
             }
+            // Close the final sleeve gap along the actual arm, without stretching
+            // a bone or pulling an already clear forearm back through the guard.
+            internal Quaternion FollowSleeve(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight){
+                Quaternion total=Quaternion.identity;
+                if(weight<=.78f)return total;
+                var start=joints[arm];
+                var axis=joints[arm+1]-start;
+                var along=axis/Mathf.Max(.00001f,axis.sqrMagnitude);
+                float travel=.09f*Mathf.SmoothStep(0,1,(weight-.78f)/.22f);
+                for(int k=0;k<7&&travel>.00025f;k++){
+                    var pad=wrist+offset;
+                    var radial=pad-start-axis*Mathf.Clamp01(Vector3.Dot(pad-start,along));
+                    float gap=radial.magnitude-sleeve-.047f;
+                    if(gap<=.0005f)break;
+                    var goal=pad-radial.normalized*Mathf.Min(gap,travel);
+                    Resolve(ref goal,.046f);
+                    var best=Cost(pad);
+                    var e=elbow;var w=wrist;var q=Quaternion.identity;
+                    for(int pivot=0;pivot<2;pivot++){
+                        Vector3 joint=pivot==0?elbow:shoulder;
+                        var ray=pad-joint;
+                        var change=Vector3.Cross(ray,goal-pad)*(.50f/Mathf.Max(.001f,ray.sqrMagnitude));
+                        change=Vector3.ClampMagnitude(change,.052f);
+                        for(int j=0;j<3;j++,change*=.5f){
+                            var turn=new Quaternion(change.x,change.y,change.z,1).normalized;
+                            var site=joint+turn*ray;
+                            float cost=Cost(site);
+                            if(cost>=best-.00001f||Resolve(ref site,.043f))continue;
+                            var point=joint+turn*(wrist-joint);
+                            var upper=joint+turn*(elbow-joint);
+                            var mid=Vector3.Lerp(upper,point,.57f);var probe=point;
+                            if(Resolve(ref mid,.064f)||Resolve(ref probe,.051f))continue;
+                            e=upper;w=point;q=turn;best=cost;
+                        }
+                    }
+                    var distance=(w+q*offset-pad).magnitude;
+                    if(distance<.00005f)break;
+                    travel-=distance;
+                    elbow=e;wrist=w;offset=q*offset;total=q*total;
+                }
+                // Around a folded guard the normal may point directly along the
+                // forearm. Solve the remaining bend on the elbow circle.
+                Vector3 end=wrist+offset;
+                float cost0=Cost(end);
+                if(travel>.002f&&cost0>.005f){
+                    var back=end-start;
+                    float projection=Mathf.Clamp01(Vector3.Dot(back,along));
+                    var radial=(back-axis*projection).normalized;
+                    var outer=(elbow-shoulder).magnitude;
+                    var inner=(end-elbow).magnitude;
+                    float best=cost0;
+                    Vector3 bestE=elbow,bestW=wrist;Quaternion bestQ=Quaternion.identity;
+                    for(int j=0;j<7;j++){
+                        float shift=j==0?0:(j%2==1?1:-1)*((j+1)/2)*.09f;
+                        var site=start+axis*Mathf.Clamp01(projection+shift);
+                        var goal=site+radial*(sleeve+.047f);
+                        for(int pass=0;pass<3;pass++)if(!Resolve(ref goal,.046f))break;
+                        var ray=end+Vector3.ClampMagnitude(goal-end,travel)-shoulder;
+                        float d=Mathf.Clamp(ray.magnitude,Mathf.Abs(outer-inner)+.001f,outer+inner-.001f);
+                        var axisTo=ray.normalized;
+                        float t=(outer*outer-inner*inner+d*d)/(2*d);
+                        var circle=shoulder+axisTo*t;
+                        var pole=Vector3.ProjectOnPlane(elbow-circle,axisTo).normalized;
+                        if(pole.sqrMagnitude<.95f)continue;
+                        var e=circle+pole*Mathf.Sqrt(Mathf.Max(0,outer*outer-t*t));
+                        if((e-elbow).sqrMagnitude>.0081f)continue;
+                        var a=(end-elbow).normalized;
+                        var b=(shoulder+d*axisTo-e).normalized;
+                        float cosine=Vector3.Dot(a,b);
+                        if(cosine<.92f)continue;
+                        var cross=Vector3.Cross(a,b);
+                        var q=new Quaternion(cross.x,cross.y,cross.z,1+cosine).normalized;
+                        var w=e+q*(wrist-elbow);
+                        var test=w+q*offset;
+                        float score=Cost(test)+.017f*(w-wrist).magnitude;
+                        var middle=Vector3.Lerp(e,w,.57f);var probe=w;
+                        if(score>=best||Resolve(ref test,.043f)||Resolve(ref middle,.064f)||Resolve(ref probe,.051f))continue;
+                        best=score;bestQ=q;bestE=e;bestW=w;
+                    }
+                    wrist=bestW;elbow=bestE;total=bestQ*total;
+                }
+                return total;
+            }
             internal float Purchase(Vector3 pad)=>1-Mathf.SmoothStep(0,1,(Cost(pad)-.004f)/.012f);
             internal Vector3 Swivel(Vector3 pole,Vector3 axis,Vector3 pivot,float bend,Vector3 wrist,float weight){
                 // Gradient along the elbow circle. The pole stays perpendicular
@@ -675,8 +768,12 @@ namespace Gladiators
             skin.SetVector("_Eyes",eyes);
             skin.SetFloat("_OtherEye",otherEye);
             skin.SetFloat("_Fighter",fighter.Rig);BindLoom(skin);
+            // Establish opaque armor and shield depth before the expensive
+            // sculpt pass. Keep it ahead of scenery (2100) and cutout hair.
+            skin.renderQueue=skin.shader==detailShader?2001:-1;
             if(skin.shader==detailShader){
                 if(id==1)skin.EnableKeyword("SCULPT_MENPO");
+                else if(id==2)skin.EnableKeyword("SCULPT_OPERATOR");
                 else if(id==3)skin.EnableKeyword("SCULPT_NORSE");
             }
             int tile=portrait[id];

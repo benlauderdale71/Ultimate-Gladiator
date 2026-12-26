@@ -57,10 +57,11 @@ Shader "Gladiators/FilmLens" {
         // remaining taps grow continuously out of the inner disc. Keep
         // full depth rejection at silhouettes in both cases.
         float outer=smoothstep(3.4,5.6,pixels);
+        float scale=rsqrt(7+5*outer);
         [unroll]for(int j=0;j<12;j++){
          [branch] if(j>=7 && outer<=0)continue;
          float a=j*2.39996;
-         float2 tap=float2(cos(a),sin(a))*sqrt((j+.5)/(7+5*outer));
+         float2 tap=float2(cos(a),sin(a))*(sqrt(j+.5)*scale);
          float neighbor=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*tap,0,0)));
          float distance=abs(z-neighbor)/max(.23,min(z,neighbor));
          float keep=(1-smoothstep(.054,.26,distance))*(j<7?1:outer);

@@ -1,7 +1,7 @@
 param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
-    [switch]$CastOnly, [switch]$LegacyOnly,
+    [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
     [string]$ExpectedBuild='')
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
@@ -53,6 +53,11 @@ function Invoke-PlayerVerification([bool]$Cast) {
             throw "Stopped at $last after $([int]$timer.Elapsed.TotalSeconds) seconds. See $log"
         }
     }
+    if(!(Test-Path -LiteralPath $log)){
+        $last='Player exited before writing the verification log'
+        Write-VerificationProgress 'failed'
+        throw "$last ($log)"
+    }
     $lines=Get-Content -LiteralPath $log
     $lines | Select-String 'CAST_COMPLETE|GLADIATORS_VERIFY|Exception|failed:|Shader error'
     $marker=if($Cast){'^CAST_COMPLETE count=114 errors=0$'}else{'^GLADIATORS_VERIFY_COMPLETE errors=0$'}
@@ -63,13 +68,17 @@ function Invoke-PlayerVerification([bool]$Cast) {
     if($Cast){
         $ids=@($lines | ForEach-Object {if($_ -match '^CAST_OK (\d+) hits=[1-9]\d* winner=-?\d+$'){[int]$Matches[1]}})
         if($ids.Count -ne 114 -or (Compare-Object (1..114) ($ids|Sort-Object -Unique))){Write-VerificationProgress 'failed';throw "Missing publication IDs in $log"}
+        $folders=@("CastProof")
+        if($RequireFaces -or (Test-Path (Join-Path $dir 'FaceProof'))){$folders+="FaceProof"}
         foreach($id in $ids){
-            $proof=Join-Path $dir ('CastProof/{0:D3}.jpg' -f $id)
+          foreach($folder in $folders){
+            $proof=Join-Path $dir ("$folder/{0:D3}.jpg" -f $id)
             if(!(Test-Path -LiteralPath $proof) -or (Get-Item -LiteralPath $proof).Length -lt 1000){
                 $last="Missing render for fighter $id"
                 Write-VerificationProgress 'failed'
                 throw "Missing render $proof"
             }
+          }
         }
     }
     $last=if($Cast){'114 roster entries and images verified'}else{'20 reference fighters verified'}

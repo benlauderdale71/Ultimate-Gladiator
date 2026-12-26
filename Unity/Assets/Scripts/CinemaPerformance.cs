@@ -608,7 +608,12 @@ namespace Gladiators {
             bool heavy=d.form==Form.Wall||d.form==Form.Maul||d.form==Form.Clinch;
             float tempo=(tight?5.7f:heavy?3.1f:4.25f)*(1-.27f*filmWear);
             float cycle=stanceTime*tempo+.51f*fighter.number+.48f*breath;
-            float test=Mathf.Sin(cycle)*(1-caution)*(1-probe)*(1-retreat);
+            // Shift pressure over the front foot, then draw the shoulder
+            // back on a delayed beat. Keep these cues out of active blocks.
+            float free=(1-caution)*(1-probe)*(1-retreat);
+            float test=Mathf.Sin(cycle)*free;
+            float roll=Mathf.Sin(cycle-.58f)*free*(1-filmGuard);
+            float brace=Mathf.Max(0,roll)*(heavy?1:.45f);
             float slip=Mathf.Sign(d.turn)*retreat;
             var threat=filmOpponent.attack;
             bool threatenedLow=threat!=null&&(threat.line==3||threat.key=='s'&&Duel.LowSecondary(filmOpponent.fighter.Rig));
@@ -616,10 +621,10 @@ namespace Gladiators {
             float guardHeight=(threatenedLow?-9:threat!=null&&threat.line==1?10:3)*caution;
             goal+=weight*new Vector3(
                 d.lean+.059f*probe-.092f*retreat-.032f*caution+test*(heavy?.016f:.032f),
-                -d.depth-.051f*low-.029f*retreat-sink*caution+.005f*breath-.016f*pad-(tight?.021f:.012f)*test*test,
-                .038f*drift+.061f*slip+.012f*test);
+                -d.depth-.051f*low-.029f*retreat-sink*caution+.005f*breath-.016f*pad-.009f*brace-(tight?.021f:.012f)*test*test,
+                .038f*drift+.061f*slip+.012f*test+(tight?.018f:.008f)*roll);
             bend+=weight*(-6*low+7*retreat-3.6f*pad-2.1f*filmGuard-2.6f*test-3*caution);
-            turnGoal+=weight*(d.turn+6*drift+7*slip-5*test-d.turn*probe);
+            turnGoal+=weight*(d.turn+6*drift+7*slip-3*test-3*roll-d.turn*probe);
             arm+=weight*(d.guard+14*high-9*low-5*pad+guardHeight+.87f*breath-3*test);
             off+=weight*((6.3f*filmGuard+7*caution+6*retreat+7*probe+guardHeight+3*test)*cover-2.9f*pad);
         }
@@ -642,6 +647,15 @@ namespace Gladiators {
                 float press=Pulse(.52f,.95f,1.49f);
                 float side=((i+a.Chain)&1)==1?1:-1;
                 PlayPassage(ref m,a,t,side);
+                // Recover into the next guard only after the scored beat.
+                // A hook rolls under a reply. A point withdraws down its
+                // own line. A shield bearer covers the weapon shoulder.
+                float reset=Pulse(1.12f,1.52f,1.96f);
+                if(fighter.unarmed){
+                    if(d.form==Form.Clinch)m.Add(reset,.9f,-1.6f,0,2,0,-3,4);
+                    else if(a.line!=3)m.Add(reset,-.7f,-1.2f,1.4f*side,-2,-5*side,3,6);
+                }else if(CarriesShield)m.Add(reset,-.85f,-.48f,.4f,1,4*side,-3,8);
+                else if(a.line==2)m.Add(reset,-1.5f,0,0,2,-2*side,4,-2);
                 bool step=a.dashed||a.step>0;
                 if(a.riposte||a.answer)m.Add(load,-2.5f,-1,1.3f*side,2,5*side,-2,7);
                 if(step)m.Add(press,2.6f,-1.2f,0,-1,0,0);

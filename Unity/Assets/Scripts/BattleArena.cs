@@ -326,9 +326,9 @@ namespace Gladiators
             if(!verifying)
 #endif
             {
-                input.left|=padX<0||Input.GetKey(KeyCode.LeftArrow);
-                input.right|=padX>0||Input.GetKey(KeyCode.RightArrow);
-                input.guard|=padY<0||Input.GetKey(KeyCode.DownArrow);
+                input.left|=padX<0||DirectionHeld(KeyCode.LeftArrow);
+                input.right|=padX>0||DirectionHeld(KeyCode.RightArrow);
+                input.guard|=padY<0||DirectionHeld(KeyCode.DownArrow);
             }
             if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
             else if(watched!=null)duel.Spectate();
@@ -412,15 +412,18 @@ namespace Gladiators
             }
             if(armory){
                 Vector3 face=left.root.TransformPoint(left.FaceCenter);
-                float crest=Mathf.Max(0,left.CrownHeight-.19f);
-                halfH=zoom==0?1.43f:zoom==1?.81f:.385f+crest*.54f;
+                // A weapon toggle does not remove the helmet. Frame the
+                // displayed mesh, not the underlying animation donor.
+                float crest=zoom==2&&!left.ShowPortrait?
+                    Mathf.Clamp(left.PortraitHeadroom(face.y)-.216f,0,.64f):0;
+                halfH=zoom==0?1.43f:zoom==1?.81f:(GearConcealed?.317f:.385f)+crest*.55f;
                 if(left.ShowPortrait){
                     face=left.PortraitCenter;
                     halfH=zoom==0?1.235f:zoom==1?.61f:.263f;
                 }
                 halfH*=Mathf.Max(1,1.45f/aspect);
                 x=zoom==0?0:face.x*(zoom==1?.6f:1);
-                y=zoom==0?1f:face.y-(zoom==1?.39f:.058f-crest*.64f);
+                y=zoom==0?1f:face.y-(zoom==1?.39f:(GearConcealed?.039f:.058f)-crest*.50f);
                 if(left.ShowPortrait&&zoom!=0)y=face.y+(zoom==2?.014f:-.287f);
             }
             fx.film=inFilm;

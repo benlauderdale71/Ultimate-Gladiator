@@ -51,7 +51,7 @@
      w*=w;w*=w;w/=max(1e-6,w.x+w.y+w.z);
      float lod=log2(max(.99,f.pixel*(512.0/meters)));
      toneB=0.0;
-     if(lod>=5.15||amount<.001)return normal;
+     [branch] if(lod>=5.15||amount<.001)return normal;
      float3 a=p*float3(1.0,-1.0,1.0)/meters;
      // Each axis belongs to two projections. Calculate its wrapped interval
      // only once, with exactly the same guard width at fractional mip levels.
@@ -198,7 +198,16 @@
      return pow(x*(1.8*x+.46)/(x*(1.83*x+1.09)+.321),((float3)(.465)));
    }
 
-#if defined(GLADIATORS_FIELD_GRAIN)
+#if defined(SCULPT_LATTICE)
+   // The loom uses the same repeating linear sampler. Reuse it to stay
+   // within D3D's sampler budget even with shadows and the full cloth set.
+   Texture3D<float> _GladiatorsGrain;
+   float grain3(float3 p){
+     float3 f=frac(p);
+     float3 uv=(floor(p)+f*f*(3-2*f)+64.5)*(1.0/128.0);
+     return _GladiatorsGrain.SampleLevel(sampler_Loom,uv,0);
+   }
+#elif defined(GLADIATORS_FIELD_GRAIN)
    // Shared linear R8 lattice. Sample the eight corners with a
    // single hardware trilinear lookup in bind space. Hermite weights
    // and the half-texel centre keep the first derivative continuous.
@@ -209,8 +218,7 @@
      return tex3Dlod(_GladiatorsGrain,float4(uv,0)).r;
    }
 #else
-   // The tessellated and standard rigs must keep their procedural
-   // lattice. Adding the volume to those passes gave black bodies on D3D12.
+   // Reference fallback for platforms without shared sampling.
    float grainHash(float3 p){
      p+=dot(p,p.zyx+31.32);
      return frac((p.x+p.y)*p.z);
@@ -225,7 +233,7 @@
 #endif
    #include "UhdFinish.cginc"
    float3 wounds10(float3 vLocal,float4 stains,float3 color,float3 light,float3 n,Frame10 f,float amount,float face,float shade){
-     if(amount<.001)return color;
+     [branch] if(amount<.001)return color;
      float3 uvw=vLocal*(1.0+.51*face)+float3(13.7,2.8,.41)*stains.w;
      float tilt=.18*(stains.w-.5);
      uvw.x+=tilt*uvw.y;

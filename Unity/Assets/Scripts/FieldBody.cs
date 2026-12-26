@@ -33,6 +33,16 @@ namespace Gladiators {
 
         // Keep the established ground contacts and action clock. Each replacement
         // carries its own topology, skin weights, bone lengths and material maps.
+        internal float PortraitHeadroom(float eyeY){
+            var pose=root.localToWorldMatrix;
+            if(fieldBody!=null)return fieldBody.PortraitTop(pose)-eyeY;
+            float top=eyeY;
+            for(int i=0;i<points.Length;i++){
+                if(rest[i].y<eyePoint.y-.08f)continue;
+                top=Mathf.Max(top,pose.MultiplyPoint3x4(points[i]).y);
+            }
+            return Mathf.Max(top-eyeY,CrownHeight);
+        }
         sealed partial class FieldBody {
             readonly Vector3[] bind,source,normal,world,direction;
             readonly Matrix4x4[] transform;
@@ -367,7 +377,7 @@ namespace Gladiators {
                 tunic=identity>=103||identity>=6&&identity<=8||identity>=10&&identity<=12||identity==15||identity==16||
                       identity==18||identity==22||identity==24||identity==29||identity==30||identity==32||identity==33||
                       identity==35||identity==37||identity==65||identity==67||identity==69||identity==79||identity==95||identity==96||identity>=41&&identity<=44||identity>=46&&identity<=48||identity==49||identity==52||identity==53||identity==54||identity==56||identity==57;
-                material=new Material(Resources.Load<Shader>("FieldPortrait"));
+                material=new Material(Resources.Load<Shader>("FieldPortrait")){renderQueue=2001};
                 using(var r=ReadModel(view.fighter.number)){
                     if(r.ReadUInt32()!=0x31505247||r.ReadInt32()!=view.fighter.number)
                         throw new InvalidDataException("Roster asset mismatch");
@@ -1106,6 +1116,7 @@ namespace Gladiators {
                 // Release the fingers instead of closing on empty air when the partner escapes.
                 if(sleeveContact&&!shaft){
                     var correction=fit.Seat(shoulder,ref elbow,ref target,palm*pivotOffset);
+                    correction=fit.FollowSleeve(shoulder,ref elbow,ref target,correction*(palm*pivotOffset),purchase)*correction;
                     lowerQ=correction*lowerQ;
                     palm=correction*palm;
                     if(purchase>0)grip*=fit.Purchase(target+palm*pivotOffset);
@@ -1559,6 +1570,16 @@ namespace Gladiators {
                     if(local.y<.15f)p.y=Mathf.Max(skinFloor,p.y);
                     world[i]=p;direction[i]=n.normalized;
                 }
+            }
+            internal float PortraitTop(Matrix4x4 pose){
+                float top=float.NegativeInfinity;
+                for(int i=0;i<world.Length;i++){
+                    // Ignore raised fists. Only the upper head and its
+                    // attached helmet, crest or hair should drive the crop.
+                    if(source[i].y<bind[head].y-.06f)continue;
+                    top=Mathf.Max(top,pose.MultiplyPoint3x4(world[i]).y);
+                }
+                return top;
             }
             void DressMesh(FighterView v,Matrix4x4 body){
                 if(identity==4)SeatVisor();

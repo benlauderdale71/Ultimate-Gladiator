@@ -655,12 +655,18 @@ namespace Gladiators
             var seen=new System.Collections.Generic.HashSet<int>();
             var folder=Path.Combine(Path.GetDirectoryName(Application.consoleLogPath),"CastProof");
             Directory.CreateDirectory(folder);
+            var faces=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(folder),"FaceProof")).FullName;
             var image=new Texture2D(480,270,TextureFormat.RGB24,false);
             var target=RenderTexture.GetTemporary(480,270,24);
             high=true;
             for(int i=0;i<roster.fighters.Length;i++){
                 var f=roster.fighters[i];
                 Debug.Log("CAST_BEGIN "+f.number+" "+f.title);
+                if(f.number==95){
+                    foreach(string typed in new[]{"Jaegerkorpset","Jagerkorpset","J\u00e6gerkorpset"}){
+                        query=typed;RefreshFind();Check(MatchId==i,"Search alternate spelling "+typed);
+                    }
+                }
                 if(f.number==90){
                     foreach(string typed in new[]{"UDT/SEAL","UDT SEAL","UDT"}){
                         query=typed;RefreshFind();Check(MatchId==i,"Slash input "+typed);
@@ -698,7 +704,16 @@ namespace Gladiators
                     eye.targetTexture=target;eye.Render();RenderTexture.active=target;
                     image.ReadPixels(new Rect(0,0,480,270),0,0,false);
                     image.Apply(false);
-                    File.WriteAllBytes(Path.Combine(folder,f.number.ToString("D3")+".jpg"),image.EncodeToJPG(95));
+                    string file=f.number.ToString("D3")+".jpg";
+                    File.WriteAllBytes(Path.Combine(folder,file),image.EncodeToJPG(95));
+                    bool gear=headGearVisible;
+                    try{
+                        zoom=2;headGearVisible=false;angle=ReviewAngle;
+                        Present(Tick);eye.targetTexture=target;eye.Render();RenderTexture.active=target;
+                        image.ReadPixels(new Rect(0,0,480,270),0,0,false);
+                        image.Apply(false);
+                        File.WriteAllBytes(Path.Combine(faces,file),image.EncodeToJPG(95));
+                    }finally{zoom=0;headGearVisible=gear;Present(Tick);}
                 }finally{RenderTexture.active=active;eye.targetTexture=previous;}
                 var bout=MatchTrials.Open(f,roster.fighters[(i+1)%roster.fighters.Length],551+i);
                 int hits=0;

@@ -385,6 +385,8 @@ namespace Gladiators
             public int repeats, lastLine=-1, priorLine=-1;
             public bool closeNext;
             public int regather;
+            // Readiness varies by bout and affects commitment and reaction time.
+            public float intent;
             public float releaseStep;
             public Passage sequence;
             public int reactionTime, invitation, lastBait=-1;
@@ -403,7 +405,7 @@ namespace Gladiators
             public bool holding, push, fade, quick, point, gun, shield, heavy, grappler;
             public int reach, measure;
             public void ResetRoute(){route="";comboIndex=initiative=0;sequence=Passage.None;series=null;intercept=null;}
-            public void Prepare(Fighter f,Random rng){
+            public void Prepare(Fighter f,Random rng,bool live){
                 var m=f.normals;
                 reach=Math.Max(m.a.range,Math.Max(m.s.range,m.d.range));
                 holding=f.trait=="wall"||f.trait=="brace";
@@ -444,7 +446,8 @@ namespace Gladiators
                     -(holding?.075f:0)+(push?.08f:0),.74f,1.22f);
                 mobility=Clamp(.87f+.009f*(f.stats.agility-74)-.003f*(f.stats.armor-40)
                     +(quick?.16f:0)-(heavy?.11f:0),.42f,1.32f);
-                wait=Round((f.cpu.delay+12+rng.Next(18))/pace);
+                intent=live?(float)rng.NextDouble()*2-1:0;
+                wait=!live?Round((f.cpu.delay+12+rng.Next(18))/pace):Round((f.cpu.delay+12+rng.Next(13)-intent*5)/pace);
                 drift=32+rng.Next(64);
             }
         }
@@ -461,7 +464,7 @@ namespace Gladiators
             if(finished)return;
             if(filmTick==0){
                 regroupAt=2+random.Next(3);
-                first.Prepare(left.fighter,random);second.Prepare(right.fighter,random);
+                first.Prepare(left.fighter,random,FreeFloor);second.Prepare(right.fighter,random,FreeFloor);
                 if(!rehearsal){
                     first.shield=CombatBook.Get(left.fighter,0).defense==GuardKind.Shield;
                     second.shield=CombatBook.Get(right.fighter,0).defense==GuardKind.Shield;
@@ -660,7 +663,7 @@ namespace Gladiators
             // Read an aiming motion before release. This only affects the
             // decision to move. A projectile still intersects normally.
             bool alert=FreeFloor&&c.exchanges==0&&p.attack==null&&p.stun==0;
-            if(alert&&a.ranged)latency=Math.Max(3,latency-2);
+            if(FreeFloor)latency=Math.Max(3,latency-Round(c.intent*2)-(alert&&a.ranged?2:0));
             if(a.age<latency)return;
             bool familiar=c.read!=null&&c.read.key==a.key&&c.read.line==a.line;
             c.read=a;
@@ -670,9 +673,10 @@ namespace Gladiators
             bool danger=(p.fighter.unarmed||p.disarmed)&&a.technique?.weapon==true;
             double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding?.08:0)
                 +(familiar?.08:0)-c.fatigue*.23;
-            if(FreeFloor)chance=Clamp((float)chance+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
-            if(alert&&a.hit-a.age>=4)
-                chance=Math.Min(.95,chance+(a.ranged?.14:danger?.12:.055)*skill);
+            if(FreeFloor)chance=Clamp((float)chance+.27f*c.intent+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
+            if(FreeFloor&&danger&&a.hit-a.age>=4&&c.fatigue<.55f)chance=Math.Min(.95,chance+.22*skill);
+            if(alert&&a.hit-a.age>=3)
+                chance=Math.Min(.95,chance+(a.ranged?.19:danger?.16:.09)*skill);
             if(random.NextDouble()>chance)return;
             c.fakeTotal=0;c.invitation=0;c.ResetRoute();
             int side=a.line==2?-p.direction:a.line==3?p.direction:c.circle;
@@ -748,7 +752,7 @@ namespace Gladiators
             // A short-range opening starts both fighters inside the threat
             // envelope. Finish the initial sizing-up before a full entry.
             if(FreeFloor&&c.exchanges==0&&gap<c.reach+16&&filmTick>=15&&c.backStep==0&&c.retreat==0)
-                c.wait=Math.Min(c.wait,Math.Max(0,22-filmTick));
+                c.wait=Math.Min(c.wait,Math.Max(0,23-Round(c.intent*3)-filmTick));
             if(c.retreat>0&&gap<c.reach+137){
                 c.retreat--;
                 float leave=c.backStep>0?p.response==Response.Slip?1.09f:1.37f:f.back;
@@ -773,7 +777,7 @@ namespace Gladiators
             // weapons are an occasional opener or cover during a reset.
             bool shoot=!p.disarmed&&!f.unarmed&&c.Available('e')&&gap>c.reach+(c.gun&&c.exchanges==0?25:51)&&gap<f.distance.range
                 &&p.rangeCooldown==0&&p.shots.Count==0&&!follow&&
-                (c.gun?c.wait<16:c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
+                (c.gun?c.wait<(FreeFloor?14:16):c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
             int target=follow&&c.series!=null?Math.Min(c.reach,c.series.At(c.comboIndex).range-3):
                 follow&&FreeFloor?Math.Min(c.reach-4,c.measure):
                 follow?Math.Min(c.reach,f.normals.Get(c.route[c.comboIndex]).range+6):
@@ -788,6 +792,7 @@ namespace Gladiators
                 var rival=Side(o);
                 if(!c.point&&rival.point&&!o.disarmed)target=Math.Min(target,128);
                 if(c.point&&!rival.point)target=Math.Min(c.reach-4,target+7);
+                if(f.unarmed&&!o.fighter.unarmed&&!o.disarmed)target=Math.Min(115,target);
                 if(c.grappler&&gap<161)target=Math.Min(118,target);
             }
             if(!shoot&&gap>target+3){
@@ -798,13 +803,16 @@ namespace Gladiators
                         advance=Math.Max(advance,gap>target+65?1.34f:1.04f);
                     // Step inside the weapon's reach while its owner recovers.
                     if(FreeFloor&&f.unarmed&&!o.fighter.unarmed&&(exposed||c.counter>0)&&!o.Down)
-                        advance=Math.Max(advance,1.22f);
+                        advance=Math.Max(advance,1.3f);
                     if(c.push||counter||follow)advance*=1.22f;
                     Footwork(p,c,gait*advance);
                 }
                 return;
             }
-            if(c.wait>0&&(!counter||follow)){
+            // Let both fighters establish range before committing the opening strike.
+            // Movement, defensive reads and replies stay live throughout.
+            bool sizing=FreeFloor&&filmTick<22&&c.exchanges==0&&!counter;
+            if(sizing||c.wait>0&&(!counter||follow)){
                 // Manage distance while looking for an opening. A short weapon
                 // crowds a long one, while a point fighter keeps room to extend.
                 float adjust=shoot?0:Clamp((gap-target+(c.push||follow?19:3))*.033f,-.65f,.63f)*gait;
@@ -1041,7 +1049,7 @@ namespace Gladiators
             c.ResetRoute();
             int recovery=Round(((c.push?13:c.holding?23:18)+random.Next(19)+22*c.fatigue)/c.pace);
             if(FreeFloor&&a.connected&&!o.Down&&c.fatigue<.65f)
-                recovery=Round(recovery*(c.quick?.42:c.push?.53:.71));
+                recovery=Round(recovery*(c.quick?.54:c.push?.57:.65));
             c.wait=Math.Max(c.wait,recovery);
             bool breakAway=!a.connected||c.fatigue>.54f||c.fade&&random.NextDouble()<.63
                 ||c.point&&gap<c.measure-17||a.finisher!=null;
@@ -1049,9 +1057,9 @@ namespace Gladiators
                 c.retreat=(c.fade?22:13)+random.Next(12);
                 if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&gap>c.measure){
                     // A clean miss outside measure needs a fresh entry, not another long retreat.
-                    c.regather=26;
-                    c.retreat=Math.Min(c.retreat,3);
-                    c.wait=Math.Min(c.wait,10);
+                    c.regather=30;
+                    c.retreat=Math.Min(c.retreat,2);
+                    c.wait=Math.Min(c.wait,8);
                     c.closeNext=true;
                 }
                 c.wait=Math.Max(c.wait,c.retreat+4);
