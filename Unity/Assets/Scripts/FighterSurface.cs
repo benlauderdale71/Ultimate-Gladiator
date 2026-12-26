@@ -26,6 +26,7 @@ namespace Gladiators
         Edge[] straps;
         readonly List<int> shoulderDetail=new List<int>();
         readonly List<(int vertex,float weight)> beardBlend=new List<(int,float)>();
+        Vector3[] braidFrame;
         readonly List<(int a,int b,Vector3 axis)> braidEdges=new List<(int,int,Vector3)>();
         public float CrownHeight {get; private set;}
         readonly List<Vector2Int> seams=new List<Vector2Int>();
@@ -547,9 +548,12 @@ namespace Gladiators
                 // stronger corrections wherever neighbouring edges fold back.
                 var head=pose[headIndex];
                 if(dynamicPose)head=skull*head;
-                for(int pass=0;pass<4;pass++)foreach(var e in braidEdges){
+                if(braidFrame==null||braidFrame.Length!=braidEdges.Count)braidFrame=new Vector3[braidEdges.Count];
+                for(int i=0;i<braidFrame.Length;i++)braidFrame[i]=head.MultiplyVector(braidEdges[i].axis);
+                for(int pass=0;pass<4;pass++)for(int i=0;i<braidFrame.Length;i++){
+                    var e=braidEdges[i];
                     ref var a=ref points[e.a];ref var b=ref points[e.b];
-                    var axis=head.MultiplyVector(e.axis);
+                    var axis=braidFrame[i];
                     var delta=b-a;
                     float strength=Vector3.Dot(axis,delta)<.5f*axis.sqrMagnitude?.31f:.13f;
                     var stepAlong=Vector3.ClampMagnitude(axis-delta,.021f)*strength;

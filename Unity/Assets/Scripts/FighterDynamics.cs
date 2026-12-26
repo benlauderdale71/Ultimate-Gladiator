@@ -96,7 +96,11 @@ namespace Gladiators
             float level=threat==null?0:threat.line==3?-.86f:threat.line==1?.16f:-.29f;
             var aim=new Vector2(dx*(1-.83f*focusLoad)+.25f*focusLoad*filmPivot,
                 Mathf.Clamp(dy*(1-.74f*focusLoad)+lookHeight+level*focusLoad,-1.55f,1.55f));
-            gaze=Vector2.LerpUnclamped(gaze,aim,1-Mathf.Exp(-39*dt));
+            // Acquire the leading hand quickly, then settle as it withdraws.
+            // A fast glance should not pull the eyes down for all of recovery.
+            float tracking=threat==null?0:1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(threat.hit,threat.total,threat.age));
+            aim.y=Mathf.Clamp(aim.y-(1-tracking)*level*focusLoad,-1.55f,1.55f);
+            gaze=Vector2.LerpUnclamped(gaze,aim,1-Mathf.Exp(-(27+22*tracking)*dt));
             skin.SetVector("_ExpressionPulse",ExpressionPulse);
             skin.SetVector("_FocusOffset",new Vector4(gaze.x,gaze.y,0,0));
             skin.SetVector("_WearZones",wear*(blood>0?Mathf.Min(1,blood*4):0));
@@ -476,12 +480,25 @@ namespace Gladiators
                 normals[i]=PoseNormal(Vector3.Lerp(normals[i],m.MultiplyVector(normal[i]),fit),normal[i]);
             }
         }
+        Vector3 hipLeftOffset,hipRightOffset;
+        int bodyWorkers;
+        System.Action<int> bodyTask;
         void ApplyBody(){
             if(!dynamicPose)return;
             AlignSleeves();
-            var hip0=engaged?Pelvis(0):Vector3.zero;
-            var hip1=engaged?Pelvis(1):Vector3.zero;
-            for(int i=0;i<points.Length;i++){
+            hipLeftOffset=engaged?Pelvis(0):Vector3.zero;
+            hipRightOffset=engaged?Pelvis(1):Vector3.zero;
+            bodyWorkers=points.Length>=14000?meshWorkers:1;
+            if(bodyWorkers==1)ApplyBodyRange(0);
+            else System.Threading.Tasks.Parallel.For(0,bodyWorkers,bodyTask??(bodyTask=ApplyBodyRange));
+            FitWalkingLegs();
+        }
+        void ApplyBodyRange(int batch){
+            // Sleeves and plant transforms are frozen. Only the assigned
+            // vertex range is written until the walking-leg solve joins.
+            var hip0=hipLeftOffset;var hip1=hipRightOffset;
+            int end=(batch+1)*points.Length/bodyWorkers;
+            for(int i=batch*points.Length/bodyWorkers;i<end;i++){
                 Vector2 w=influence[i];
                 var limb=articulation[i];
                 var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w,rest[i].x<0?hip0:hip1):Vector3.zero;
@@ -525,7 +542,6 @@ namespace Gladiators
                 points[i]=Vector3.LerpUnclamped(p,a,w.x)+lower;
                 normals[i]=PoseNormal(Vector3.LerpUnclamped(n,b,w.x),n);
             }
-            FitWalkingLegs();
         }
     }
 }

@@ -54,7 +54,7 @@ namespace Gladiators
             Choose();demoStep=0;angle=ReviewAngle;still=1.6f;
             fx.Tone(318+roster.fighters[player].Rig*11);
         }
-        internal string buildStamp="Unity editor";
+        internal string buildStamp="Unity editor",buildTime="";
         internal bool compact;
         bool loadedPrefs;
         void ReadLayout(){
@@ -65,7 +65,10 @@ namespace Gladiators
                     "Preview / "+Application.version+" / "+Application.buildGUID.Substring(0,8);
                 // WindowsContent separates the UTC timestamp from the build ID with two spaces.
                 int stampEnd=buildStamp.IndexOf("  ",System.StringComparison.Ordinal);
-                if(stampEnd>0)buildStamp=buildStamp.Substring(0,stampEnd);
+                if(stampEnd>0){
+                    buildTime=buildStamp.Substring(stampEnd).Trim();
+                    buildStamp=buildStamp.Substring(0,stampEnd);
+                }
             }catch(System.Exception){buildStamp=Application.version;}
             compact=PlayerPrefs.GetInt("compactGuide",0)!=0;
             largeType=PlayerPrefs.GetInt("largeType",0)!=0;
@@ -123,7 +126,17 @@ namespace Gladiators
             int hx=Axis(x,padX),hy=Axis(y,padY);
             moveX=hx!=padX?hx:0;moveY=hy!=padY?hy:0;padX=hx;padY=hy;
         }
+        // Keep the number pad available alongside the arrow keys. While
+        // searching, leave its digits available for text entry.
+        bool DirectionHeld(KeyCode k)=>Input.GetKey(k)||Input.GetKey(
+            k==KeyCode.LeftArrow?KeyCode.Keypad4:k==KeyCode.RightArrow?KeyCode.Keypad6:KeyCode.Keypad2);
         bool Press(KeyCode k){
+            if(query==null&&bindingDraft==null&&(
+                k==KeyCode.LeftArrow&&Input.GetKeyDown(KeyCode.Keypad4)||
+                k==KeyCode.RightArrow&&Input.GetKeyDown(KeyCode.Keypad6)||
+                k==KeyCode.UpArrow&&Input.GetKeyDown(KeyCode.Keypad8)||
+                k==KeyCode.DownArrow&&Input.GetKeyDown(KeyCode.Keypad2)||
+                k==KeyCode.Space&&Input.GetKeyDown(KeyCode.Keypad0)))return true;
             if(click==k)return true;
             if(k==KeyCode.RightArrow&&moveX>0||k==KeyCode.LeftArrow&&moveX<0||
                k==KeyCode.DownArrow&&moveY<0||k==KeyCode.UpArrow&&moveY>0)return true;
@@ -360,7 +373,7 @@ namespace Gladiators
             var b=new System.Text.StringBuilder();
             foreach(char ch in (value??"").Normalize(System.Text.NormalizationForm.FormD))
                 if(char.IsLetterOrDigit(ch))b.Append(char.ToUpperInvariant(ch));
-            return b.ToString();
+            return b.ToString().Replace("\u00C6","AE").Replace("\u00D8","O").Replace("JAGER","JAEGER");
         }
         void RefreshFind(){
             results.Clear();matchCursor=0;
@@ -512,8 +525,8 @@ namespace Gladiators
             if(mask!=0)input.Capture(altKeys?null:Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
                 Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)||Input.GetKey(KeyCode.JoystickButton8));
             if(check||counter){
-                bool forward=input.right||padX>0||Input.GetKey(KeyCode.RightArrow);
-                bool back=input.left||padX<0||Input.GetKey(KeyCode.LeftArrow);
+                bool forward=input.right||padX>0||DirectionHeld(KeyCode.RightArrow);
+                bool back=input.left||padX<0||DirectionHeld(KeyCode.LeftArrow);
                 input.attackAxis=(forward?1:0)-(back?1:0);
             }
             input.dash|=Press(KeyCode.UpArrow);input.jump|=Press(KeyCode.Space);

@@ -10,6 +10,8 @@
       // the two heaviest principal actors. Other rigs use the uniform.
       #if defined(SCULPT_MENPO)
         #define _Fighter 1.0
+      #elif defined(SCULPT_OPERATOR)
+        #define _Fighter 2.0
       #elif defined(SCULPT_NORSE)
         #define _Fighter 3.0
       #endif

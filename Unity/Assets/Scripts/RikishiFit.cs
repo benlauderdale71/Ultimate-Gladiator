@@ -742,7 +742,10 @@ namespace Gladiators {
                               .58f*RoundPatch((lower-.853f)/.018f));
                 float gather=y-1.022f+.31f*(x-.2f)+.021f*Mathf.Sin(p.x*16+1);
                 float fan=flank*front*(RoundPatch(gather/.018f)-.69f*RoundPatch((gather-.024f)/.014f));
-                float ripple=(.0088f*tuck+.0087f*pull)*front+.0062f*slack+.0053f*fan;
+                // The back panel gathers toward the side seams under the belt.
+                float rearLine=y-.95f+.28f*x-.012f*Mathf.Sin(13*p.x);
+                float rear=(1-front)*width*(RoundPatch(rearLine/.029f)-.63f*RoundPatch((rearLine+.041f)/.024f));
+                float ripple=.0051f*rear+(.0088f*tuck+.0087f*pull)*front+.0062f*slack+.0053f*fan;
                 float chest=Ramp(.836f,1.27f,y);
                 float belly=Ramp(.77f,.934f,band)*Ramp(1.225f,1.016f,y)*(.22f+.78f*front)*width;
                 float collar=Ramp(1.306f,1.478f,y)*Ramp(.121f,.192f,x)*Ramp(.32f,.263f,x);

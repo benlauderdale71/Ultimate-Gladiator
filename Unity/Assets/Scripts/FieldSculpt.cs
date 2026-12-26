@@ -480,7 +480,12 @@ namespace Gladiators {
                 // Use the fitted head and build coefficients, never a rig-wide scale.
                 float clavicle=Zone((x-.132f)/.097f,(y+.012f+.17f*x)/.034f);
                 float blade=Zone((x-.143f)/.079f,(y+.089f)/.106f);
-                float relief=mask*(.0028f*clavicle+.0031f*blade)*Ramp(.027f,.127f,Mathf.Abs(z));
+                // Taper the lower ribs into the oblique. Broader builds get a
+                // deeper lateral plane without changing shoulder attachments.
+                float flank=Zone((x-.148f)/.062f,(y+.207f+.26f*(x-.148f))/.092f);
+                float sternum=Zone(x/.034f,(y+.113f)/.108f);
+                float ribsDepth=flank*(.0019f+.00032f*Mathf.Clamp(shape.build,-3,3))-.0017f*sternum;
+                float relief=mask*(.0028f*clavicle+.0031f*blade+ribsDepth)*Ramp(.027f,.127f,Mathf.Abs(z));
                 var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
                 return contour+gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));

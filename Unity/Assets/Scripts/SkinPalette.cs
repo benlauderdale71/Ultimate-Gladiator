@@ -28,8 +28,25 @@ namespace Gladiators {
                 groupVertices[groupStart[id]+(--count[id])]=i;
             }
         }
+        Vector3[] batchShape;
+        System.Action<int> paletteTask;
         void SkinGroups(Vector3[] shape,bool[] active=null){
-            for(int g=0;g<groupStart.Length-1;g++){
+            int count=groupStart.Length-1;
+            if(active!=null||shape.Length<16000||System.Environment.ProcessorCount<8){
+                SkinGroupsRange(shape,active,0,count);
+                return;
+            }
+            // Each vertex belongs to exactly one weight group. Use two
+            // ranges per actor, keeping sparse boot-only passes serial.
+            batchShape=shape;
+            System.Threading.Tasks.Parallel.For(0,2,paletteTask??(paletteTask=SkinBatch));
+        }
+        void SkinBatch(int i){
+            int count=groupStart.Length-1;
+            SkinGroupsRange(batchShape,null,i*count/2,(i+1)*count/2);
+        }
+        void SkinGroupsRange(Vector3[] shape,bool[] active,int from,int to){
+            for(int g=from;g<to;g++){
                 if(active!=null&&!active[g])continue;
                 int first=groupStart[g],end=groupStart[g+1],start=groupVertices[first]*4;
                 Matrix4x4 m=default;

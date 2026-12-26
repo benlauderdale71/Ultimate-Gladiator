@@ -121,6 +121,9 @@ namespace Gladiators {
             Check(selected==15,"Unreachable paired source");
             var a=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
             var b=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+            var actor=typeof(FighterView).GetField(nameof(FighterView.fighter));
+            actor.SetValue(a,new Fighter{stature=1.69f,stats=new Stats{strength=62}});
+            actor.SetValue(b,new Fighter{stature=1.92f,stats=new Stats{strength=89}});
             for(int take=0;take<4;take++){
                 Vector3 lastA=Vector3.zero,lastB=Vector3.zero;
                 float distanceA=0,distanceB=0;
@@ -252,6 +255,7 @@ namespace Gladiators {
                         {
                             var joint=wrist+toElbow;
                             offset=fit.Seat(shoulder,ref joint,ref wrist,offset)*offset;
+                            offset=fit.FollowSleeve(shoulder,ref joint,ref wrist,offset,weight)*offset;
                             Check(Mathf.Abs((joint-shoulder).magnitude-upper)<.0001f&&Mathf.Abs((joint-wrist).magnitude-lower)<.0001f,"Post-seat lengths");
                         }
                         bool escaped=fit.Purchase(wrist+offset)<.5f;
@@ -297,6 +301,7 @@ namespace Gladiators {
                 }
             }
             Console.WriteLine($"Largest half-degree sleeve shift {1000*maxStep:F3} mm.");
+            Check(liveGap<1300&&released<2400,"Paired grip reach regressed");
             Check(maxStep<.01f,"Sleeve anchor discontinuity");
         }
     }

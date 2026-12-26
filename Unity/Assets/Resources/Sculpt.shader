@@ -11,6 +11,9 @@ Shader "Gladiators/Sculpt" {
     Tags { "RenderType"="Opaque" }
     Cull Off
     CGINCLUDE
+      #if defined(SHADER_API_D3D11)
+        #define SCULPT_LATTICE 1
+      #endif
       #include "WarriorPass.cginc"
 
       struct Corner {
@@ -148,7 +151,7 @@ Shader "Gladiators/Sculpt" {
       #pragma hull refine
       #pragma domain evaluateSurface
       #pragma fragment shadeVisible
-      #pragma multi_compile_local_fragment __ SCULPT_MENPO SCULPT_NORSE
+      #pragma multi_compile_local_fragment __ SCULPT_MENPO SCULPT_NORSE SCULPT_OPERATOR
       #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
       // A late depth test would run the full material under other layers.
       // No depth/stencil writes in this pass, so the shoe clip is safe.

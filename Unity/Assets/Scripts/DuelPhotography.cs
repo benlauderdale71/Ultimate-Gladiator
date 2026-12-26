@@ -120,8 +120,13 @@ namespace Gladiators {
             }else if(take==6){
                 // A shallow three-quarter view separates shield, fist and target.
                 float guard=left.CarriesShield||right.CarriesShield?1:0;
+                // Open the sight line as the two bodies overlap. Approach
+                // side-on without changing sides or cutting on contact.
+                float crowded=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.85f,1.82f,gap));
                 yaw=-21-8*slide+guard*8;high=1.35f+.21f*slide+guard*.31f;
-                dist=4.42f-.28f*slide;fov=35;
+                yaw=Mathf.Lerp(yaw,-8,crowded);
+                high+=.21f*crowded;
+                dist=4.42f-.28f*slide+.18f*crowded;fov=35;
             }else if(take==7){
                 var winner=duel.winner>0?l:duel.winner<0?r:mid;
                 target=Vector3.Lerp(mid,winner,.28f)+Vector3.up*.81f;

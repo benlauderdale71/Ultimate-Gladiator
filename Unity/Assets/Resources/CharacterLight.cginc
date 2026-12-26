@@ -73,7 +73,7 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
     float3 slope=.0017*(du*frame.ux+dv*frame.uy);
     slope*=rsqrt(max(1,3.8*dot(slope,slope)));
     n=normalize(n-.73*strength*slope*span);
-    if(span<.002 || (skin==0 && metal==0 && cloth==0))return shadow;
+    [branch] if(span<.002 || (skin==0 && metal==0 && cloth==0))return shadow;
     float grain=grain3(local*float3(386,394,301)+_Fighter*1.41)-.5;
     float mottled=grain3(local*float3(51,31,47)+_Fighter*.62)-.5;
     float threads=0;
@@ -89,7 +89,7 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
     // Broken-up pigmentation at a larger scale than pores. Avoid applying a
     // painted stripe to a helmet or the eyes through the anatomical mask.
     float dermis=span*skin*(1-eye);
-    if(dermis==0)return shadow;
+    [branch] if(dermis==0)return shadow;
     float capillary=grain3(local*119+_Fighter*.167)-.5;
     dye*=1+dermis*(float3(.15,.32,.35)*mottled+float3(.095,-.05,-.13)*capillary+.11*grain);
     float x=abs(face.x),y=face.y,q=x-32;
