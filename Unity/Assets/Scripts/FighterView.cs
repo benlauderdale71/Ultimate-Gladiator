@@ -79,6 +79,7 @@ namespace Gladiators
         readonly Vector3[] rest, normal, points, normals;
         readonly byte[] joints, weights;
         readonly int bones;
+        internal bool CarriesShield=>gear.HasShield;
         readonly Equipment gear;
         int clip = -1;
         Task pendingSkin;
@@ -490,6 +491,65 @@ namespace Gladiators
                 var close=joints[arm]+line*Mathf.Clamp01(Vector3.Dot(pad-joints[arm],line)/Mathf.Max(.00001f,line.sqrMagnitude));
                 return 6*(p-pad).magnitude+Mathf.Max(0,(pad-close).magnitude-sleeve-.051f);
             }
+            // The last forearm rotation moves the palm after the wrist solve.
+            // Correct in angular space, so each segment retains its exact length.
+            internal Quaternion Seat(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset){
+                Quaternion total=Quaternion.identity;
+                for(int i=0;i<10;i++){
+                    var pad=wrist+offset;
+                    var goal=pad;
+                    bool blocked=Resolve(ref goal,.0445f);
+                    if(!blocked)break;
+                    var delta=Vector3.ClampMagnitude(goal-pad,.032f);
+                    // Split the displacement between both joints by the squared
+                    // leverage available perpendicular to the escape normal.
+                    var n=delta.normalized;
+                    var a=Vector3.Cross(pad-shoulder,n);
+                    var b=Vector3.Cross(pad-elbow,n);
+                    float gain=Mathf.Min(.31f,delta.magnitude/Mathf.Max(.001f,a.sqrMagnitude+b.sqrMagnitude));
+                    var spin=a*(.5f*gain);
+                    var q=new Quaternion(spin.x,spin.y,spin.z,1).normalized;
+                    spin=b*(.5f*gain);
+                    var lower=new Quaternion(spin.x,spin.y,spin.z,1).normalized;
+                    var fore=wrist-elbow;
+                    elbow=shoulder+q*(elbow-shoulder);
+                    var both=q*lower;
+                    wrist=elbow+both*fore;
+                    offset=both*offset;
+                    total=both*total;
+                }
+                // Opposing capsule normals can trap a hand in a folded guard.
+                // Sample a small circle around the shoulder, preferring the
+                // smallest valid escape and preserving the elbow angle.
+                var end=wrist+offset;
+                var probe=end;
+                if(Resolve(ref probe,.043f)){
+                    var ray=end-shoulder;
+                    var u=Vector3.Cross(ray,Vector3.up).normalized;
+                    if(u.sqrMagnitude<.1f)u=Vector3.right;
+                    var v=Vector3.Cross(ray,u).normalized;
+                    for(int ring=1;ring<=12;ring++){
+                        for(int k=0;k<12;k++){
+                            float angle=k*Mathf.PI/6;
+                            var axis=(u*Mathf.Cos(angle)+v*Mathf.Sin(angle))*(.016f*ring);
+                            var q=new Quaternion(axis.x,axis.y,axis.z,1).normalized;
+                            var trial=shoulder+q*ray;
+                            if(Resolve(ref trial,.044f)){
+                                // When the upper arm is already clear, unlock
+                                // the forearm alone around the flexed elbow.
+                                trial=elbow+q*(end-elbow);
+                                if(Resolve(ref trial,.044f))continue;
+                                wrist=elbow+q*(wrist-elbow);
+                                return q*total;
+                            }
+                            elbow=shoulder+q*(elbow-shoulder);
+                            wrist=shoulder+q*(wrist-shoulder);
+                            return q*total;
+                        }
+                    }
+                }
+                return total;
+            }
             internal float Purchase(Vector3 pad)=>1-Mathf.SmoothStep(0,1,(Cost(pad)-.004f)/.012f);
             internal Vector3 Swivel(Vector3 pole,Vector3 axis,Vector3 pivot,float bend,Vector3 wrist,float weight){
                 // Gradient along the elbow circle. The pole stays perpendicular
@@ -531,8 +591,26 @@ namespace Gladiators
             job.GetAwaiter().GetResult();
             Upload();
         }
+        bool[] bootSamples,bootGroups;
+        bool proxyPose;
         void SolveMesh(){
-            SkinGroups(sourcePose?rest:dressed);
+            // A cinematic field actor uses the donor skeleton and boot patches.
+            // The visible mesh rebuilds all other vertices from its own weights.
+            bool proxy=fieldBody!=null&&filmOpponent!=null&&!sourcePose&&bindPoints!=null;
+            if(proxy&&bootSamples==null){
+                bootSamples=new bool[rest.Length];
+                for(int side=0;side<2;side++){
+                    foreach(int i in soles[side])bootSamples[i]=true;
+                    foreach(int i in footwear[side].heel)bootSamples[i]=true;
+                    foreach(int i in footwear[side].ball)bootSamples[i]=true;
+                }
+                bootGroups=new bool[groupStart.Length-1];
+                for(int g=0;g<bootGroups.Length;g++)
+                    for(int k=groupStart[g];k<groupStart[g+1];k++)
+                        if(bootSamples[groupVertices[k]]){bootGroups[g]=true;break;}
+            }
+            proxyPose=proxy;
+            SkinGroups(sourcePose?rest:dressed,proxy?bootGroups:null);
             ShapeLimbs();
             if(engaged){
                 MeasureFeet();

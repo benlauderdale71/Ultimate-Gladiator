@@ -249,6 +249,11 @@ namespace Gladiators {
                         }
                     }
                     if(passes==6){
+                        {
+                            var joint=wrist+toElbow;
+                            offset=fit.Seat(shoulder,ref joint,ref wrist,offset)*offset;
+                            Check(Mathf.Abs((joint-shoulder).magnitude-upper)<.0001f&&Mathf.Abs((joint-wrist).magnitude-lower)<.0001f,"Post-seat lengths");
+                        }
                         bool escaped=fit.Purchase(wrist+offset)<.5f;
                         if(Inside(wrist+offset)>.002f)liveOverlap++;
                         if(weight>.99f&&escaped)released++;
@@ -266,8 +271,8 @@ namespace Gladiators {
             Console.WriteLine($"{tight} full purchases, {limited} capped wrists, post-cap overlaps >2mm {excessBefore} -> {excessAfter}.");
             Console.WriteLine($"Mean post-cap depth {1000*cappedBefore/tested:F3} -> {1000*cappedAfter/tested:F3} mm. Lower arm {1000*lowerBefore/tested:F3} -> {1000*lowerAfter/tested:F3} mm.");
             Console.WriteLine($"Original forearm {1000*lowerOriginal/tested:F3} mm. Full purchase targets >25mm away after solve {missed}.");
-            Console.WriteLine($"Six iterations: {liveOverlap} overlaps >2mm, {liveGap} targets >25mm away, {released} released, {heldGap} distant holds.");
-            Check(heldGap==0&&liveOverlap<314,"Grip release or capped penetration regression");
+            Console.WriteLine($"Six iterations and joint seating: {liveOverlap} overlaps >2mm, {liveGap} targets >25mm away, {released} released, {heldGap} distant holds.");
+            Check(heldGap==0&&liveOverlap==0,"Grip release or capped penetration regression");
             Check(cappedAfter<.2*cappedBefore&&excessAfter<.2*excessBefore,"Insufficient post-cap reduction");
             Check(lowerAfter<lowerBefore&&lowerAfter<lowerOriginal,"Swivel increased forearm intersections");
             Check(after<.2*before&&afterHits<.2*beforeHits,"Insufficient overlap reduction");

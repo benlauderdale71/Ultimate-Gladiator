@@ -87,7 +87,12 @@ namespace Gladiators
             var mapped=new HashSet<string>();
             for(int n=0;n<56;n++)Require(mapped.Add(arena.Code(n))&&arena.Code(n).Trim('J','K','L',';')=="","Alternate mapping");
             Require(arena.TranslateKeys("Down > In  +  A")=="Down > In  +  J","Direction letters");
-            Console.WriteLine("All 114 disarm substitutions and 56 alternate codes passed.");
+            Require(!ValidLayout("ASDFEA")&&!ValidLayout("ASDFE")&&!ValidLayout("ASD!EQ")&&ValidLayout("ZYX123"),"Custom key validation");
+            arena.personalKeys="ZYX123";
+            mapped.Clear();
+            for(int n=0;n<56;n++)Require(mapped.Add(arena.Code(n))&&arena.Code(n).Trim('Z','Y','X','1')=="","Custom move mapping");
+            Require(arena.Button(4)=="2"&&arena.Button(5)=="3","Custom specials");
+            Console.WriteLine("All 114 disarm substitutions and 56 alternate and custom codes passed.");
             Console.WriteLine("228 pages, 6,384 Armory commands, 6,384 practice commands, 114 profiles and live pause/restore checks passed.");
         }
         void CheckFighter(Fighter f){

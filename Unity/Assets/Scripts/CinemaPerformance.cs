@@ -269,6 +269,18 @@ namespace Gladiators {
             if(resistanceTime>=1||actor.Down||actor.hp<=0||actor.y>0){resistanceGain=0;return;}
             Vector3 shift=ResponseSample(resistanceTake,resistanceReceiver,resistanceTime,out var turn,out float elbow);
             float recoil=Mathf.Sin(resistanceTime*Mathf.PI);
+            // Couple the shoulder to the planted hip, stagger loading and
+            // recovery across the two actors without shifting the contact tick.
+            var bearing=Direction;
+            float load=Ramp(0,.21f,resistanceTime)*Ramp(.75f,.34f,resistanceTime);
+            float unwind=Ramp(.23f,.60f,resistanceTime)*Ramp(1,.60f,resistanceTime);
+            float impulse=(resistanceReceiver?-1f:1f)*(load-.43f*unwind);
+            shift.x+=impulse*(.008f+.38f*bearing.lean);
+            shift.y-=load*(.003f+.16f*bearing.depth);
+            shift.z+=impulse*bearing.turn*.00065f;
+            turn.y+=impulse*.22f*bearing.turn;
+            turn.x+=impulse*.14f*bearing.guard;
+            elbow+=impulse*(resistanceReceiver?-1.3f:1.6f);
             turn.z+=resistanceTwist*recoil*recoil;
             body.Add(resistanceGain,shift.x,shift.y,shift.z,turn.x,turn.z,elbow,0,0,turn.y);
         }

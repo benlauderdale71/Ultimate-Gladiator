@@ -217,6 +217,7 @@ namespace Gladiators {
                 for(int sample=0;sample<16;sample++){
                     float t=sample*Mathf.PI/8;
                     v.time=.5f*t;v.effort=.5f+.5f*Mathf.Sin(t);v.floorY=0;
+                    v.inhale=Mathf.Cos(t)*(.72f+.28f*v.effort)-.55f*v.effort;
                     falling=false;
                     trailing[0]=new Vector3(.024f*Mathf.Sin(t),.030f*Mathf.Cos(t),-.02f*Mathf.Sin(t));
                     trailing[1]=new Vector3(0,.03f*Mathf.Sin(t),0);

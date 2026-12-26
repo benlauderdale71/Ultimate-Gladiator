@@ -92,6 +92,14 @@ Shader "Gladiators/FieldPortrait" {
               float thread=1-smoothstep(.015,.051,abs(strap-.31));
               float stitch=thread*(.6+.4*cos(local.x*730+local.z*310));
               map.w+=projected*cloth*tactical*(.22*stitch-.053*smoothstep(.29,.39,strap));
+              // A pair of vertical load straps and a separate stitched edge
+              // on the chest and rear carrier. Gate the relief by garment and pixel footprint.
+              float vest=cloth*tactical*projected*smoothstep(.91,1.09,p.y)*(1-smoothstep(1.37,1.53,p.y));
+              float rail=abs(p.x)-(.112+.046*(p.y-1.15));
+              float panel=1-smoothstep(.018,.026,abs(rail));
+              float rim=1-smoothstep(.002,.006,abs(abs(rail)-.017));
+              map.w+=vest*(.115*panel-.15*rim+.058*panel*thread);
+              map.x+=vest*.098*sign(p.x*rail)*rim;
               map.w+=layer*(.099*tactical+.141*gi);
               map.xy+=strand*(.044*tactical+.091*gi)*projected*cloth;
               response+=.063*cloth*relief-.038*cloth*max(0,ridge);
@@ -525,9 +533,11 @@ Shader "Gladiators/FieldPortrait" {
           float mask=faceSkin*(1-smoothstep(.38,.49,edgeUV))*(1-smoothstep(2.35,4.1,headMip));
           float2 tile=.5*float2(fmod(_Uniform,2),fmod(floor(_Uniform*.5),2));
           float2 patchUV=tile+.5*clamp(headUV,.043,.957);
+          float4 scan=0;
+          [branch] if(mask>0){
           float4 detail=tex2Dlod(_PortraitMap,float4(patchUV,0,headMip));
           float4 broad=tex2Dlod(_PortraitMap,float4(patchUV,0,max(3.35,headMip)));
-          float4 scan=clamp(detail-broad,-.147,.147);
+          scan=clamp(detail-broad,-.147,.147);
           float2 pores=tex2Dlod(_ScanRelief,float4(saturate(headUV),0,headMip)).rg-.502;
           // The portrait atlas folds periodic scan lines into its RG normals.
           // Use it for pigmentation only. Recover slopes from the relief
@@ -537,6 +547,7 @@ Shader "Gladiators/FieldPortrait" {
           float2 slope=clamp(pores,-.136,.136)*(.97*landmarks);
           normal=normalize(normal+rotate10(headFrame,float3(slope,0))*mask);
           a*=1+mask*(scan.b*1.07+scan.a*float3(.16,-.09,-.13));
+          }
           // Compensate baked studio light only on the bright end of skin.
           // Keep dark complexions and the uniform trim at their authored values.
           float over=smoothstep(.195,.58,dot(a,levels))*exposed;

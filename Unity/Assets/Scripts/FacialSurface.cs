@@ -362,6 +362,8 @@ namespace Gladiators {
                 Debug.Log($"Head fit {identity} patches={full} added={spans.Length} expressions={expression.Length}");
 #endif
             }
+            float browDrive,cheekDrive,eyeDrive;
+            bool expressionReady;
             void UploadPortrait(FighterView v) {
                 var face=transform[head];
                 Array.Copy(world,portrait,world.Length);
@@ -375,6 +377,14 @@ namespace Gladiators {
                 float inhale=v.inhale+.64f*v.exhale+.19f*v.effort;
                 float strain=Mathf.Clamp01(v.effort*.78f+.52f*v.focusLoad+.29f*v.exhale);
                 float hit=Mathf.Clamp01(Mathf.Max(v.skinFlash*.12f,v.flinch)),aim=v.gaze.y*(1-v.eyelids);
+                if(v.filmOpponent!=null&&v.skinDelta>0){
+                    float dt=v.skinDelta;
+                    float Ease(float last,float next,float rate)=>!expressionReady||dt>.18f?next:Mathf.Lerp(last,next,1-Mathf.Exp(-rate*dt));
+                    strain=browDrive=Ease(browDrive,strain,strain>browDrive?24:9);
+                    hit=cheekDrive=Ease(cheekDrive,hit,hit>cheekDrive?59:13);
+                    aim=eyeDrive=Ease(eyeDrive,aim,32);
+                    expressionReady=true;
+                }else expressionReady=false;
                 for(int j=0;j<expression.Length;j++){
                     ref var e=ref expression[j];
                     portrait[e.i]+=face.MultiplyVector(e.Pose(strain,inhale,v.eyelids,hit,aim));

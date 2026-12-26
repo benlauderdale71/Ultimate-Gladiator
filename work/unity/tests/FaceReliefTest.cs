@@ -9,6 +9,8 @@ namespace Gladiators {
     internal sealed partial class FighterView {
         float time,effort,floorY,eyelids,inhale,exhale,focusLoad,flinch;
         Vector2 gaze;
+        float skinDelta;
+        object filmOpponent;
         int skinFlash;
         static float Ramp(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
         sealed partial class FieldBody {
@@ -192,6 +194,25 @@ namespace Gladiators {
                 before+=oldError;after+=newError;
                 Console.WriteLine($"{id}: {expression.Length} vertices, angular error reduction {(1-newError/oldError)*100:F1}%, reversed triangles {flips}");
                 if(flips>0 || !(newError<.2*oldError))failed++;
+                if(id!=51){
+                    // Exercise the live response, recovery and cut reset on the real expression mesh.
+                    direction=normal;
+                    Array.Copy(source,world,source.Length);
+                    var v=new FighterView { filmOpponent=new object(),skinDelta=1f/60 };
+                    UploadPortrait(v);
+                    v.effort=v.flinch=1;v.gaze=Vector2.up;
+                    UploadPortrait(v);
+                    float peakHit=cheekDrive;
+                    if(!(peakHit>0 && peakHit<1 && browDrive>0 && browDrive<.78f && eyeDrive>0 && eyeDrive<1))
+                        throw new InvalidDataException("Missing expression easing on "+id);
+                    v.effort=v.flinch=0;v.gaze=Vector2.zero;
+                    UploadPortrait(v);
+                    if(!(cheekDrive>0 && cheekDrive<peakHit))throw new InvalidDataException("Lost recovery "+id);
+                    v.skinDelta=.2f;UploadPortrait(v);
+                    if(cheekDrive!=0 || browDrive!=0 || eyeDrive!=0)throw new InvalidDataException("Carry after cut "+id);
+                    v.filmOpponent=null;UploadPortrait(v);
+                    if(expressionReady)throw new InvalidDataException("Carry outside film "+id);
+                }
             }
         }
     }

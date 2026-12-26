@@ -335,6 +335,10 @@ namespace Gladiators {
                     g==GuardKind.Slip&&threat.line==2?2.1f:
                     g==GuardKind.Retreat&&threat.line==3?2f:
                     g==GuardKind.Parry&&c.fade?1.9f:1);
+                // Retreat cannot outrun a projectile still well inside its
+                // range. Prefer a lateral step while the attacker is aiming.
+                if(FreeFloor&&threat.ranged&&gap<threat.range-45&&evade)
+                    weight*=g==GuardKind.Slip?3.4f:.28f;
                 float score=(float)Math.Pow(random.NextDouble(),1/Math.Max(.1f,weight));
                 if(score>best){best=score;reply=m;}
             }

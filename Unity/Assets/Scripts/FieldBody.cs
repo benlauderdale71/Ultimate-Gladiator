@@ -787,7 +787,9 @@ namespace Gladiators {
                     target=Vector3.Lerp(target,anchor,lockFoot);
                     float turnout=side==0?Mathf.Clamp(step.z*.53f,14,30):identity==51?16:6;
                     var toe=Quaternion.AngleAxis(-sign*turnout,up)*Vector3.right;
-                    var flat=Quaternion.AngleAxis(plan.roll,Vector3.Cross(toe,up))*Quaternion.FromToRotation(toeLine[side],toe);
+                    // Laced boots roll through the toe on lift. Do not flex a planted sole.
+                    float toeBend=identity>=61&&identity<=100?Ramp(.004f,.056f,plan.target.y)*3.6f:0;
+                    var flat=Quaternion.AngleAxis(plan.roll-toeBend,Vector3.Cross(toe,up))*Quaternion.FromToRotation(toeLine[side],toe);
                     facingFoot=Quaternion.Slerp(facingFoot,flat,lockFoot);
                 }
                 // The imported kick may lift the opposite leg from our authored
@@ -1011,7 +1013,8 @@ namespace Gladiators {
                 float purchase=bare&&v.grasping?v.pair.reach*(1-drop):0;
                 if(v.pair.trip&&!lead)purchase=0;
                 SleeveFit fit=default;
-                if(purchase>0){
+                bool sleeveContact=purchase>0;
+                if(sleeveContact){
                     fit=v.SleeveAnchor(side);
                     // Fade an impossible reach into a missed entry. The arm
                     // length bound still holds if the partner steps away.
@@ -1101,7 +1104,12 @@ namespace Gladiators {
                     }
                 }
                 // Release the fingers instead of closing on empty air when the partner escapes.
-                if(purchase>0)grip*=fit.Purchase(target+palm*pivotOffset);
+                if(sleeveContact&&!shaft){
+                    var correction=fit.Seat(shoulder,ref elbow,ref target,palm*pivotOffset);
+                    lowerQ=correction*lowerQ;
+                    palm=correction*palm;
+                    if(purchase>0)grip*=fit.Purchase(target+palm*pivotOffset);
+                }
                 // Keep the gripping hand and the rigid prop coincident, even
                 // through the short interval when the shaft aligns with the arm.
                 if(shaft){

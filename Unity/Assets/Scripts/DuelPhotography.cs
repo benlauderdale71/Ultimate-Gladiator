@@ -53,7 +53,7 @@ namespace Gladiators {
             float since=elapsed-impactTime;
             bool release=duel.left.attack==null&&duel.right.attack==null;
             if(duel.finished){
-                if(take==7||since<.19f)return;
+                if(take==7||since<(duel.FreeFloor?.42f:.19f))return;
                 take=7;cutTime=elapsed;return;
             }
             // Keep the hips, supporting leg and landing in the same shot.
@@ -118,7 +118,10 @@ namespace Gladiators {
                 yaw=13-26*slide;high=1.28f;dist=3.32f;fov=31;
                 target.y=height*1.28f;
             }else if(take==6){
-                yaw=-32-14*slide;high=1.15f+.24f*slide;dist=4.52f-.34f*slide;fov=34;
+                // A shallow three-quarter view separates shield, fist and target.
+                float guard=left.CarriesShield||right.CarriesShield?1:0;
+                yaw=-21-8*slide+guard*8;high=1.35f+.21f*slide+guard*.31f;
+                dist=4.42f-.28f*slide;fov=35;
             }else if(take==7){
                 var winner=duel.winner>0?l:duel.winner<0?r:mid;
                 target=Vector3.Lerp(mid,winner,.28f)+Vector3.up*.81f;
@@ -178,6 +181,10 @@ namespace Gladiators {
                     var actor=i==0?left:right;
                     Include(actor.Sole(0),.043f);Include(actor.Sole(1),.043f);
                     Include(actor.root.TransformPoint(actor.FaceCenter),.215f);
+                    if(duel.FreeFloor&&!actor.lostWeapon&&(i==0?duel.left:duel.right).attack!=null){
+                        var tip=actor.Tip;
+                        if((tip-actor.root.position).sqrMagnitude<12)Include(tip,.088f);
+                    }
                 }
                 float required=Mathf.Min(87,2*Mathf.Atan(fit)*Mathf.Rad2Deg);
                 coverage=cut?required:Mathf.Max(required,coverage-3.2f*dt);

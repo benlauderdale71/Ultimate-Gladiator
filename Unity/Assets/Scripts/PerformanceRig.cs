@@ -938,6 +938,7 @@ namespace Gladiators
             for(int index=0;index<legs.Length;index++){
                 ref readonly var l=ref legs[index];
                 int i=l.i,j=l.row+(l.side>=1?33:0);
+                if(proxyPose&&!bootSamples[i])continue;
                 var m=rows[j];
                 MixSection(ref m,rows[j+1],l.frac);
                 if(l.side>0&&l.side<1){
@@ -984,6 +985,7 @@ namespace Gladiators
                 upperLine[armIndex]=upper;cuffAxis[armIndex]=lower;cuffStart[armIndex]=elbow;
                 cuffFace[armIndex]=rows[8].MultiplyVector(Vector3.up);
                 armIndex++;
+                if(proxyPose)continue;
                 int twist=0;
                 for(int j=0;j<8;j++)if(CanCancel(rows[j],rows[j+1]))twist|=1<<j;
                 float bend=Ramp(.98f,.12f,Vector3.Dot(u,v));

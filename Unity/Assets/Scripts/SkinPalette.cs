@@ -28,8 +28,9 @@ namespace Gladiators {
                 groupVertices[groupStart[id]+(--count[id])]=i;
             }
         }
-        void SkinGroups(Vector3[] shape){
+        void SkinGroups(Vector3[] shape,bool[] active=null){
             for(int g=0;g<groupStart.Length-1;g++){
+                if(active!=null&&!active[g])continue;
                 int first=groupStart[g],end=groupStart[g+1],start=groupVertices[first]*4;
                 Matrix4x4 m=default;
                 bool rigid=false;

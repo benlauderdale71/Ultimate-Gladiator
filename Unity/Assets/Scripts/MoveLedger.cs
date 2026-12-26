@@ -5,14 +5,22 @@ namespace Gladiators
     public sealed partial class BattleArena
     {
         internal bool guideOpen,altKeys;
-        internal string Button(int slot)=>altKeys?"jkl;ui"[slot].ToString().ToUpperInvariant():"asdfeq"[slot].ToString().ToUpperInvariant();
+        internal string personalKeys="";
+        internal const string Bindable="ASDFEQJKL;UIYZNTVXW0123456789";
+        internal static bool ValidLayout(string keys){
+            if(keys==null||keys.Length!=6)return false;
+            for(int i=0;i<6;i++)if(Bindable.IndexOf(keys[i])<0||keys.IndexOf(keys[i])!=i)return false;
+            return true;
+        }
+        internal string ActiveKeys=>altKeys?(personalKeys.Length==6?personalKeys:"JKL;UI"):"ASDFEQ";
+        internal string Button(int slot)=>ActiveKeys[slot].ToString();
         internal string Code(int slot)=>TranslateKeys(StrokeBuffer.Code(slot));
         internal string TranslateKeys(string value){
             if(!altKeys)return value;
             var text=value.ToCharArray();
             for(int i=0;i<text.Length;i++){
                 int index="ASDF".IndexOf(text[i]);
-                if(index>=0&&(i+1==text.Length||!char.IsLower(text[i+1])))text[i]="JKL;"[index];
+                if(index>=0&&(i+1==text.Length||!char.IsLower(text[i+1])))text[i]=ActiveKeys[index];
             }
             return new string(text);
         }
@@ -138,7 +146,7 @@ namespace Gladiators
                 }
             }
             Paint(x+23,y+701,1494,1,Bronze);
-            Type("No Shift. Tap three keys in sequence. A block or miss breaks the link. Practice close in with guard off.",
+            Type("Release Shift. Land each hit to continue. A block or miss stops the chain. Use Enter in practice to try it.",
                 x+33,y+720,1482,46,20,Gold,serif,TextAnchor.MiddleLeft);
             Type(roster?"The armory shows the complete motion. In a fight, each strike must reach its target.":
                 practice?"Start within striking distance of your practice opponent.":"Reactions, spacing and fatigue affect the outcome.",
@@ -170,7 +178,7 @@ namespace Gladiators
                     Type(label,l+dx,y+top,w,37,size,tint,bold,left?TextAnchor.MiddleLeft:TextAnchor.MiddleCenter);
                 }
                 Cell("INPUT",10,152,120,Sand,true,15);
-                Cell("SHIFT",166,65,120,Gold,true,15);
+                Cell("SHIFT +",166,65,120,Gold,true,15);
                 Cell("TECHNIQUE",230,233,120,Sand,true,15);
                 Cell("INTENT",467,90,120,Sand,false,15);
                 Cell("DMG",562,53,120,Sand,false,15);
@@ -198,7 +206,7 @@ namespace Gladiators
             Type("SHIFT + "+ctx.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
             Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
-            Type("Hold SHIFT and tap three keys within 0.45 s of each other. In moves toward the opponent. Out moves away.",
+            Type("For one technique hold SHIFT and enter three keys, up to 0.45 s per gap. For three separate strikes release SHIFT and use TAB.",
                 x+32,y+755,1476,36,18,Sand,body,TextAnchor.MiddleLeft);
             Type("Signature   "+fighter.specialName+"     /     "+fighter.styleTip,
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
