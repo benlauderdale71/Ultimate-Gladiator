@@ -204,7 +204,9 @@ namespace Gladiators
 #endif
         System.Collections.IEnumerator PortraitProof(){
             Application.runInBackground=true;fx.muted=true;
-            grade=3;ApplyQuality();
+            bool study=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-courtStudy")>=0;
+            grade=3;ApplyQuality(study);
+            if(study)Screen.SetResolution(1280,720,false);
             for(int i=0;i<38;i++)yield return null;
             yield return new WaitForEndOfFrame();
             var texture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
@@ -217,6 +219,30 @@ namespace Gladiators
             System.IO.Directory.CreateDirectory(folder);
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"FighterSelect.png"),texture.EncodeToPNG());
             Debug.Log("COURT "+texture.width+"x"+texture.height);
+            if(study){
+                void Save(string file){
+                    texture.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);texture.Apply();
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,file+".png"),texture.EncodeToPNG());
+                    Debug.Log("COURT_STUDY "+file+" "+Screen.width+"x"+Screen.height);
+                }
+                string[] pages={"Swap","NoMatches","Controls","Comparison","Techniques","Links","Armory","Guard","Compact"};
+                foreach(string page in pages){
+                    switch(page){
+                        case "Swap":query=roster.fighters[cpu].title;RefreshFind();break;
+                        case "NoMatches":query="zzzzz";RefreshFind();break;
+                        case "Controls":query=null;bindingDraft="ZX";break;
+                        case "Comparison":bindingDraft=null;compare=true;break;
+                        case "Techniques":compare=false;guideOpen=true;break;
+                        case "Links":showCombinations=true;break;
+                        case "Armory":guideOpen=showCombinations=false;armory=true;zoom=2;headGearVisible=false;angle=ReviewAngle;break;
+                        case "Guard":zoom=0;angle=ReviewAngle;break;
+                        case "Compact":compact=largeType=true;StartMatch(true);intro=0;guideSlot=5;break;
+                    }
+                    for(int i=0;i<8;i++)yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Save(page);
+                }
+            }
             Destroy(texture);Application.Quit(0);
         }
         int verifyFighter=-1;

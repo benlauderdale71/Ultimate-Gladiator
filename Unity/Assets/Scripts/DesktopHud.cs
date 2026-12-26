@@ -133,7 +133,7 @@ namespace Gladiators
             Chip(cx-494,height-62,117,"<    PREV",KeyCode.LeftArrow);
             Chip(cx-369,height-62,117,"NEXT    >",KeyCode.RightArrow);
             Chip(cx-245,height-62,207,"L    SPEED   "+ctx.SpeedLabel,KeyCode.L);
-            Chip(right+19,top+507,286,ctx.hideGear?"W    SHOW WEAPONS":"W    HIDE WEAPONS",KeyCode.W,ctx.hideGear);
+            Chip(right+19,top+507,286,ctx.GearConcealed?"W    SHOW WEAPONS":"W    HIDE WEAPONS",KeyCode.W,ctx.GearConcealed);
             if(ctx.demoSlot>=0&&ctx.Previewing){
                 Paint(cx-342,height-139,684,42,Black);
                 string label=ctx.demoSeries==null?StrokeBuffer.Label(ctx.demoSlot):
@@ -184,9 +184,13 @@ namespace Gladiators
             float x=width*.5f-780,y=height-105;
             if(ctx.compact){
                 var pinned=CombatBook.Get(p.fighter,ctx.guideSlot);
-                Paint(x,height-44,1560,44,RGB(10,10,13,231));
-                Type(ctx.Layout+"   /   F1  MOVES   /   P  PAUSE   /   `  EXPAND",x+12,height-42,680,40,19,Parchment);
-                Type(ctx.practice?"SHIFT + "+ctx.Code(ctx.guideSlot)+"   "+pinned.name+"   /   "+ctx.Readout:p.attack?.technique?.name??"Ready",x+704,height-42,840,40,20,Gold);
+                Paint(x,height-54,1560,54,RGB(10,10,13,234));
+                Type(ctx.Layout+"    /    F1   MOVES    /    P   PAUSE",x+10,height-52,510,48,19,Parchment);
+                var live=p.attack?.technique??pinned;
+                string hint=ctx.practice?"SHIFT + "+ctx.Code(ctx.guideSlot)+"    "+pinned.name:live.name;
+                Type(hint,x+533,height-52,505,48,21,Gold);
+                Type(ctx.practice&&!string.IsNullOrEmpty(ctx.Readout)?ctx.Readout:
+                    "DEFENSE   "+live.defense+"    /    "+live.damage+" DMG    /    `   MORE",x+1055,height-52,492,48,18,Steel);
                 return;
             }
             Paint(0,y,width,105,RGB(10,10,13,233));

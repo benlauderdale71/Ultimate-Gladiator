@@ -97,6 +97,8 @@ namespace Gladiators {
                     if(phase>0&&margin<dt*1.5f)remaining=0;
                     float advance=dt<=0?0:remaining<=dt?1-phase:(1-phase)*dt/remaining;
                     phase=Mathf.Min(1,phase+Mathf.Min(phase==0?.55f:1,advance));
+                    // Commit the landing once the arch reaches the contact band.
+                    if(phase>.97f)phase=1;
                     ref var foot=ref (moving==0?ref rear:ref lead);
                     var home=moving==0?back:front;
                     // Revise only during early swing. The boot settles onto
@@ -120,7 +122,13 @@ namespace Gladiators {
                     // A knockback or sudden reversal can outpace the free leg.
                     // Bound reach rather than stretch a shin across the arena.
                     var constrained=home+Vector3.ClampMagnitude(local-home,.328f);
-                    constrained.x=s==0?Mathf.Clamp(constrained.x,-.523f,-.055f):Mathf.Clamp(constrained.x,.055f,.523f);
+                    // A planted boot can pass under the hip as the trunk advances.
+                    // Preserve stance length against the opposite boot instead of
+                    // dragging each anchor with a moving centre line.
+                    float sign=s==0?-1:1;
+                    var other=frame.MultiplyPoint3x4(Foot(1-s).anchor);
+                    float limit=s==moving?Mathf.Max(.055f,.111f+sign*other.x):-.052f;
+                    constrained.x=sign*Mathf.Clamp(sign*constrained.x,limit,.523f);
                     constrained.z=s==0?Mathf.Clamp(constrained.z,-.282f,-.018f):Mathf.Clamp(constrained.z,.018f,.282f);
                     if((local-constrained).sqrMagnitude>.000001f)
                         foot.anchor=Floor(stage.MultiplyPoint3x4(constrained));

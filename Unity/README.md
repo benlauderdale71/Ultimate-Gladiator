@@ -1,4 +1,13 @@
 # Gladiators: Bloodlines of War for Unity
+### Windows controls and verification
+
+Run `Builds/QualityPreview/Gladiators.exe` from the Unity folder. Check the QualityPreview ID above the right portrait against `Builds/QualityPreview/build.txt`. The file includes the UTC build time. Older preview folders are separate builds.
+
+- At selection, press Home and enter six distinct keys for the two upper attacks, two lower attacks, distance and special. Press Enter to save, Backspace to correct, Esc to cancel or Delete to reset. Choose from ASDFEQJKL, semicolon, UIYZNTVXW and digits 0–9. Backslash switches between standard and alternate or saved keys.
+- At the selector, use N for a similar opponent and Q for unrestricted cycling. If no equivalent kit exists, the header flags the closest alternative. Weapon and armor rules stay active. Tab changes sides. Selecting the other side’s current fighter swaps the two assignments.
+- With a controller, use the stick for selection or movement. Button 0 starts a fight, 4 switches sides, and 6 returns. During combat, buttons 0–5 are the six attacks in order, 7 pauses, 8 is the command modifier, 9 jumps, stick up dashes and down guards. Button numbering follows Unity’s joystick mapping. Hardware layouts vary.
+- In Armory, Z cycles views. The head view starts with equipment hidden. W restores it independently. In practice, F1 opens single moves and Tab switches to linked attacks. Backquote toggles the compact footer. Equals changes text size.
+- From the repo root run `./work/unity/tests/VerifyPlayer.ps1 -ExpectedBuild <short-commit>`. Each verification folder in Unity/Logs contains progress.json and player.log. Run the player with `-courtStill -courtStudy -screen-fullscreen 0` to capture selector, guide, gear and practice screens at 1280 × 720 under Checks.
 
 ## Windows beta
 

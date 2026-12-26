@@ -326,9 +326,9 @@ namespace Gladiators
             if(!verifying)
 #endif
             {
-                input.left|=Input.GetKey(KeyCode.LeftArrow);
-                input.right|=Input.GetKey(KeyCode.RightArrow);
-                input.guard|=Input.GetKey(KeyCode.DownArrow);
+                input.left|=padX<0||Input.GetKey(KeyCode.LeftArrow);
+                input.right|=padX>0||Input.GetKey(KeyCode.RightArrow);
+                input.guard|=padY<0||Input.GetKey(KeyCode.DownArrow);
             }
             if(practice)duel.Step(input,new InputFrame{guard=dummyGuard});
             else if(watched!=null)duel.Spectate();
@@ -598,7 +598,7 @@ namespace Gladiators
             view.capture=inFilm||capture;view.classic=!inFilm&&classic[view.fighter.id];view.illustrated=!inFilm&&illustrated&&!armory&&view.fighter.id<20&&view.fighter.id!=4&&view.fighter.id!=17;
             view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;
             view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
-            view.gearHidden=armory&&hideGear;
+            view.gearHidden=armory&&GearConcealed;
             view.integrity=actor==null?1:actor.armor*.01f;
             view.blood=actor==null||gore==0?0:actor.bloodMark*(gore==1?.62f:1);
             view.velocity=actor==null?0:actor.vx*side*.16f;

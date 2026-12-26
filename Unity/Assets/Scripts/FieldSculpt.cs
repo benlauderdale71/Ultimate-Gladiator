@@ -476,7 +476,13 @@ namespace Gladiators {
                 shoulder*=1f+.035f*shape.jaw;
                 ribs*=1f+.045f*shape.cheek;
                 neck*=1f+.04f*shape.length;
-                return gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
+                // Ease from the neck into the clavicle and blade of the scapula.
+                // Use the fitted head and build coefficients, never a rig-wide scale.
+                float clavicle=Zone((x-.132f)/.097f,(y+.012f+.17f*x)/.034f);
+                float blade=Zone((x-.143f)/.079f,(y+.089f)/.106f);
+                float relief=mask*(.0028f*clavicle+.0031f*blade)*Ramp(.027f,.127f,Mathf.Abs(z));
+                var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
+                return contour+gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));
             }
 

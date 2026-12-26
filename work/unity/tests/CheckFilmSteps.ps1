@@ -79,10 +79,8 @@ $program=$code.Substring(0,$code.IndexOf('        FencingSteps steps;'))+@'
                         }
                     }
                 }
-                // Sudden full-speed reversals can require a reach correction.
-                // Hold those corrections to fewer than 3% of planted samples,
-                // and check both direction and amplitude of every first step.
-                if(stops<samples/3||flights<samples/8||bad!=0||peak<.025f||peak>.096f||slip>.03f*stops)
+                // A held plant must stay within two millimetres, including variable cadence.
+                if(stops<samples/3||flights<samples/8||bad!=0||peak<.025f||peak>.096f||maxSlip>=.002f)
                     throw new System.Exception($"Gait regression at {fps} fps, {speed} m/s: {bad} wrong leads, {slip}/{stops} sliding");
                 System.Console.WriteLine($"{fps} fps, {speed:F2} m/s: step samples {flights}/{samples}, max height {peak:F3}, planted travel >1mm {slip}/{stops}, max {maxSlip:F3}, incorrect lead {bad}/16");
             }

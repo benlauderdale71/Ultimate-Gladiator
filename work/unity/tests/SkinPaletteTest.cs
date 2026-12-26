@@ -41,6 +41,19 @@ namespace Gladiators {
                     }
                     v.SolveMesh();
                     var positions=(Vector3[])v.points.Clone();var normals=(Vector3[])v.normals.Clone();
+                    var active=new bool[v.groupStart.Length-1];
+                    for(int g=0;g<active.Length;g++)active[g]=(g+test)%3==0;
+                    Array.Clear(v.points,0,n);Array.Clear(v.normals,0,n);
+                    v.SkinGroups(v.rest,active);
+                    for(int g=0;g<active.Length;g++){
+                        for(int k=v.groupStart[g];k<v.groupStart[g+1];k++){
+                            int j=v.groupVertices[k];
+                            var expected=active[g]?positions[j]:Vector3.zero;
+                            var direction=active[g]?normals[j]:Vector3.zero;
+                            if(!((expected-v.points[j]).magnitude<1e-6f && (direction-v.normals[j]).magnitude<1e-6f))
+                                throw new InvalidDataException($"Masked skin regression {rig}/{g}/{j}");
+                        }
+                    }
                     v.SkinGroups(v.rest);
                     for(int j=0;j<n;j++){
                         float error=Math.Max((v.points[j]-positions[j]).magnitude,(v.normals[j]-normals[j]).magnitude);

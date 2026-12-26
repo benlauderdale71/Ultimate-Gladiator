@@ -384,6 +384,7 @@ namespace Gladiators
             public char previous;
             public int repeats, lastLine=-1, priorLine=-1;
             public bool closeNext;
+            public int regather;
             public float releaseStep;
             public Passage sequence;
             public int reactionTime, invitation, lastBait=-1;
@@ -656,6 +657,10 @@ namespace Gladiators
             float skill=f.stats.skill*.01f;
             float readCost=FreeFloor?Math.Abs(c.turnLag)*.19f-((a.line==c.seenLine)?Math.Min(2,c.readCount):0):0;
             int latency=Math.Max(3,Round(f.cpu.delay*.54-2*skill+4*c.fatigue+readCost));
+            // Read an aiming motion before release. This only affects the
+            // decision to move. A projectile still intersects normally.
+            bool alert=FreeFloor&&c.exchanges==0&&p.attack==null&&p.stun==0;
+            if(alert&&a.ranged)latency=Math.Max(3,latency-2);
             if(a.age<latency)return;
             bool familiar=c.read!=null&&c.read.key==a.key&&c.read.line==a.line;
             c.read=a;
@@ -666,6 +671,8 @@ namespace Gladiators
             double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding?.08:0)
                 +(familiar?.08:0)-c.fatigue*.23;
             if(FreeFloor)chance=Clamp((float)chance+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
+            if(alert&&a.hit-a.age>=4)
+                chance=Math.Min(.95,chance+(a.ranged?.14:danger?.12:.055)*skill);
             if(random.NextDouble()>chance)return;
             c.fakeTotal=0;c.invitation=0;c.ResetRoute();
             int side=a.line==2?-p.direction:a.line==3?p.direction:c.circle;
@@ -737,6 +744,11 @@ namespace Gladiators
             }
             p.blocking=false;p.guardAge=0;
             if(c.wait>0)c.wait--;
+            if(c.regather>0)c.regather--;
+            // A short-range opening starts both fighters inside the threat
+            // envelope. Finish the initial sizing-up before a full entry.
+            if(FreeFloor&&c.exchanges==0&&gap<c.reach+16&&filmTick>=15&&c.backStep==0&&c.retreat==0)
+                c.wait=Math.Min(c.wait,Math.Max(0,22-filmTick));
             if(c.retreat>0&&gap<c.reach+137){
                 c.retreat--;
                 float leave=c.backStep>0?p.response==Response.Slip?1.09f:1.37f:f.back;
@@ -782,6 +794,11 @@ namespace Gladiators
                 if(filmTick>9){
                     float advance=gap>target+67?1.20f:gap>target+20?.92f:.53f;
                     if(c.holding&&c.wait>0)advance*=.55f;
+                    if(FreeFloor&&c.regather>0&&c.fatigue<.48f&&o.attack==null&&gap>target+12)
+                        advance=Math.Max(advance,gap>target+65?1.34f:1.04f);
+                    // Step inside the weapon's reach while its owner recovers.
+                    if(FreeFloor&&f.unarmed&&!o.fighter.unarmed&&(exposed||c.counter>0)&&!o.Down)
+                        advance=Math.Max(advance,1.22f);
                     if(c.push||counter||follow)advance*=1.22f;
                     Footwork(p,c,gait*advance);
                 }
@@ -793,7 +810,7 @@ namespace Gladiators
                 float adjust=shoot?0:Clamp((gap-target+(c.push||follow?19:3))*.033f,-.65f,.63f)*gait;
                 Footwork(p,c,adjust);return;
             }
-            if(!follow&&!shoot&&!open&&c.fakeRest==0){
+            if(!follow&&!shoot&&!open&&c.fakeRest==0&&c.regather==0){
                 double deception=c.fade?.42:c.quick?.35:c.push?.14:.25;
                 if(random.NextDouble()<deception){
                     c.fakeTotal=Round((18+random.Next(12))/c.pace);
@@ -1032,8 +1049,9 @@ namespace Gladiators
                 c.retreat=(c.fade?22:13)+random.Next(12);
                 if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&gap>c.measure){
                     // A clean miss outside measure needs a fresh entry, not another long retreat.
-                    c.retreat=Math.Min(c.retreat,6);
-                    c.wait=Math.Min(c.wait,13);
+                    c.regather=26;
+                    c.retreat=Math.Min(c.retreat,3);
+                    c.wait=Math.Min(c.wait,10);
                     c.closeNext=true;
                 }
                 c.wait=Math.Max(c.wait,c.retreat+4);

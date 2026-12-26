@@ -724,7 +724,10 @@ namespace Gladiators {
                 float lip=RoundPatch((band-.651f)/.011f)+RoundPatch((band-.778f)/.012f);
                 float turns=Mathf.Cos((band-.65f+.002f*Mathf.Sin(p.x*11))*184.8f);
                 float trim=waist*(.0047f+.00375f*lip+.00165f*turns)*width;
-                trim+=.0049f*apron;
+                // A bound edge and the recessed join between successive wraps.
+                float seam=band-.706f+.014f*Mathf.Sin(9*p.x+.6f);
+                trim+=.0049f*apron+width*waist*(.0024f*RoundPatch((seam-.013f)/.014f)
+                    -.0017f*RoundPatch((seam+.006f)/.012f));
                 // Knit binding at the neck and the rolled arm openings.
                 // Gather along diagonal lines from the loaded armpit, and
                 // spread into broader folds over the waist.
@@ -821,7 +824,9 @@ namespace Gladiators {
                     // The raised thigh gathers the band locally, opening a
                     // crease above the hem. The other side stays supported.
                     float compression=Mathf.LerpUnclamped(leftLift,rightLift,cut.seat);
-                    relief+=compression*cut.pleat;
+                    float gather=Mathf.Clamp01(compression);
+                    relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
+                    relief+=.0018f*cut.belly*breath*(1-gather);
                     // Compress the shirt underneath a tucked elbow instead
                     // of letting the torso bulge through the upper arm.
                     if(cut.underarm>0&&!falling){

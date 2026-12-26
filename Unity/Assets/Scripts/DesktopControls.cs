@@ -11,7 +11,8 @@ namespace Gladiators
         internal int Venue=>arena;
         internal bool Original=>classic[player];
         internal bool Previewing=>demoAge>=0;
-        internal bool hideGear;
+        internal bool hideGear,headGearVisible;
+        internal bool GearConcealed=>zoom==2?!headGearVisible:hideGear;
         internal int demoStep;
         internal float demoSpeed=.58f;
         internal bool ComboPreview=>Previewing&&demoClip>=12;
@@ -44,6 +45,7 @@ namespace Gladiators
             }
         }
         internal void Select(int id,bool opponent){
+            if(bindingDraft!=null)return;
             query=null;
             if(duel!=null)return;
             if((uint)id>=(uint)roster.fighters.Length)return;
@@ -68,19 +70,73 @@ namespace Gladiators
             compact=PlayerPrefs.GetInt("compactGuide",0)!=0;
             largeType=PlayerPrefs.GetInt("largeType",0)!=0;
             altKeys=PlayerPrefs.GetInt("altKeys",0)!=0;
+            string saved=PlayerPrefs.GetString("personalKeys","");
+            personalKeys=ValidLayout(saved)?saved:"";
             loadedPrefs=true;
         }
         internal bool largeType;
         // Alternate layout is shared with MoveLedger.
-        internal string Layout=>altKeys?"J K L ;   U I":"A S D F   E Q";
-        static readonly KeyCode[] alternates={KeyCode.J,KeyCode.K,KeyCode.L,KeyCode.Semicolon,KeyCode.U,KeyCode.I};
+        internal string Layout=>string.Join(" ",Button(0),Button(1),Button(2),Button(3),Button(4),Button(5));
         static readonly KeyCode[] standard={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.F,KeyCode.E,KeyCode.Q};
+        internal string bindingDraft,bindNotice;
+        static readonly string[] bindingLabels={"LIGHT UPPER","HEAVY UPPER","LIGHT LOWER","HEAVY LOWER","DISTANCE","SPECIAL"};
+        internal string BindingPrompt=>bindingDraft==null?"":bindingDraft.Length==6?
+            "ENTER   SAVE   /   "+bindingDraft+"   /   BACKSPACE   EDIT   /   ESC   CANCEL":
+            (bindingDraft.Length+1)+"/6   "+bindingLabels[bindingDraft.Length]+"     "+bindingDraft+"    /    "+(bindNotice??"TYPE A KEY    ESC   CANCEL");
+        static KeyCode BindingKey(char c)=>c==';'?KeyCode.Semicolon:(KeyCode)char.ToLowerInvariant(c);
+        bool BindControls(){
+            if(bindingDraft==null){
+                if(duel!=null||armory||guideOpen||history>=0||query!=null||!Press(KeyCode.Home))return false;
+                bindingDraft="";bindNotice=null;return true;
+            }
+            if(Press(KeyCode.Escape)){bindingDraft=null;return true;}
+            if(Press(KeyCode.Backspace)){
+                if(bindingDraft.Length>0)bindingDraft=bindingDraft.Substring(0,bindingDraft.Length-1);
+                bindNotice=null;return true;
+            }
+            if(Press(KeyCode.Delete)){
+                personalKeys="";altKeys=false;PlayerPrefs.DeleteKey("personalKeys");
+                PlayerPrefs.SetInt("altKeys",0);bindingDraft=null;return true;
+            }
+            if(Press(KeyCode.Return)&&ValidLayout(bindingDraft)){
+                personalKeys=bindingDraft;altKeys=true;bindingDraft=null;
+                PlayerPrefs.SetString("personalKeys",personalKeys);PlayerPrefs.SetInt("altKeys",1);PlayerPrefs.Save();
+                return true;
+            }
+            if(bindingDraft.Length<6&&Input.anyKeyDown){
+                bindNotice="USE "+Bindable;
+                foreach(char c in Bindable)if(Input.GetKeyDown(BindingKey(c))){
+                    if(bindingDraft.IndexOf(c)>=0)bindNotice="ALREADY USED";
+                    else {bindingDraft+=c;bindNotice=null;}
+                    break;
+                }
+            }
+            return true;
+        }
+        int padX,padY,moveX,moveY;
+        void PollStick(){
+            // The stock Unity axes also map WASD. Exclude those keys so a
+            // keyboard attack can never become a stick command.
+            float x=Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.D)?0:Input.GetAxisRaw("Horizontal");
+            float y=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.W)?0:Input.GetAxisRaw("Vertical");
+            int Axis(float value,int previous)=>Mathf.Abs(value)>(previous==0?.56f:.35f)?(value>0?1:-1):0;
+            int hx=Axis(x,padX),hy=Axis(y,padY);
+            moveX=hx!=padX?hx:0;moveY=hy!=padY?hy:0;padX=hx;padY=hy;
+        }
         bool Press(KeyCode k){
             if(click==k)return true;
-            if(altKeys&&duel!=null&&!paused&&!guideOpen&&!duel.simulation&&watched==null){
+            if(k==KeyCode.RightArrow&&moveX>0||k==KeyCode.LeftArrow&&moveX<0||
+               k==KeyCode.DownArrow&&moveY<0||k==KeyCode.UpArrow&&moveY>0)return true;
+            if(k==KeyCode.Escape&&Input.GetKeyDown(KeyCode.JoystickButton6))return true;
+            if(k==KeyCode.Return&&(duel==null||Ended||guideOpen)&&Input.GetKeyDown(KeyCode.JoystickButton0))return true;
+            if(k==KeyCode.Tab&&(duel==null||guideOpen)&&Input.GetKeyDown(KeyCode.JoystickButton4))return true;
+            if(k==KeyCode.P&&duel!=null&&Input.GetKeyDown(KeyCode.JoystickButton7))return true;
+            if(duel!=null&&!paused&&!guideOpen&&!duel.simulation&&watched==null){
                 int n=System.Array.IndexOf(standard,k);
-                if(n>=0)return Input.GetKeyDown(alternates[n]);
-                if(k==KeyCode.J||k==KeyCode.I||k==KeyCode.L)return false;
+                if(n>=0)return Input.GetKeyDown(BindingKey(ActiveKeys[n]))||
+                    Input.GetKeyDown((KeyCode)((int)KeyCode.JoystickButton0+n));
+                if(altKeys&&(k==KeyCode.J||k==KeyCode.I||k==KeyCode.L)&&ActiveKeys.IndexOf(char.ToUpperInvariant((char)k))>=0)return false;
+                if(k==KeyCode.Space&&Input.GetKeyDown(KeyCode.JoystickButton9))return true;
             }
             return Input.GetKeyDown(k);
         }
@@ -220,7 +276,10 @@ namespace Gladiators
             else{demoAge=-1;wait=.6f;}
         }
         void Preview(float dt){
-            if(Press(KeyCode.W))hideGear=!hideGear;
+            if(Press(KeyCode.W)){
+                if(zoom==2)headGearVisible=!headGearVisible;
+                else hideGear=!hideGear;
+            }
             if(Press(KeyCode.L))demoSpeed=demoSpeed==1?.58f:demoSpeed<.4f?1:.25f;
             if(Press(KeyCode.Y))PreviewCommand(5);
             if(Press(KeyCode.B))PreviewCommand(21);
@@ -228,6 +287,7 @@ namespace Gladiators
             if(Press(KeyCode.K)){pose=(pose+1)%3;repeat=false;demoAge=-1;}
             if(Press(KeyCode.N))studio=(studio+1)%3;
             if(Press(KeyCode.Z)||Input.mouseScrollDelta.y!=0){
+                headGearVisible=false;
                 zoom=(zoom+(Input.mouseScrollDelta.y<0?2:1))%3;
                 angle=ReviewAngle;still=2.84f;
             }
@@ -338,14 +398,19 @@ namespace Gladiators
         internal float peerUntil;
         int Peer(int from){
             var a=roster.fighters[player];
-            for(int step=1;step<roster.fighters.Length;step++){
-                int i=Relative(from,step);var b=roster.fighters[i];
-                if(i!=player&&CombatBook.Comparable(a,b))return i;
+            int best=int.MaxValue,choice=from;
+            for(int step=1;step<=roster.fighters.Length;step++){
+                int i=Relative(from,step);
+                if(i==player)continue;
+                int score=CombatBook.KitDistance(a,roster.fighters[i]);
+                if(score<best){choice=i;best=score;}
+                if(best==0)break;
             }
-            return from;
+            return choice;
         }
         void Controls(float dt){
-            ReadLayout();
+            ReadLayout();PollStick();
+            if(BindControls())return;
             if(GuideControls()||FindFighter()||Browse())return;
             if(Press(KeyCode.BackQuote)){compact=!compact;PlayerPrefs.SetInt("compactGuide",compact?1:0);}
             if(Press(KeyCode.Equals)){largeType=!largeType;PlayerPrefs.SetInt("largeType",largeType?1:0);}
@@ -407,7 +472,7 @@ namespace Gladiators
                     int peer=Peer(cpu);
                     if(peer!=cpu)Select(peer,true);
                     peerMessage=CombatBook.Comparable(roster.fighters[player],roster.fighters[cpu])?
-                        "MATCHED EQUIPMENT    /    Q   ANY OPPONENT":"NO MATCHING KIT    /    Q   ANY OPPONENT";
+                        "MATCHED EQUIPMENT    /    Q   ANY OPPONENT":"NEAREST KIT    /    EQUIPMENT DIFFERS    /    Q   ANY";
                     peerUntil=Time.unscaledTime+2.6f;
                 }
                 if(!armory&&Press(KeyCode.B))filmDistance=(filmDistance+1)%3;
@@ -445,10 +510,10 @@ namespace Gladiators
             int mask=(check?1:0)|(counter?2:0)|(Press(KeyCode.D)?4:0)|(Press(KeyCode.F)?8:0)|
                 (Press(KeyCode.E)?16:0)|(Press(KeyCode.Q)?32:0);
             if(mask!=0)input.Capture(altKeys?null:Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
-                Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift));
+                Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)||Input.GetKey(KeyCode.JoystickButton8));
             if(check||counter){
-                bool forward=input.right||Input.GetKey(KeyCode.RightArrow);
-                bool back=input.left||Input.GetKey(KeyCode.LeftArrow);
+                bool forward=input.right||padX>0||Input.GetKey(KeyCode.RightArrow);
+                bool back=input.left||padX<0||Input.GetKey(KeyCode.LeftArrow);
                 input.attackAxis=(forward?1:0)-(back?1:0);
             }
             input.dash|=Press(KeyCode.UpArrow);input.jump|=Press(KeyCode.Space);
@@ -480,10 +545,22 @@ namespace Gladiators
                     1f;
                 if(inFilm&&duel.FreeFloor&&!duel.finished&&intro==0){
                     // Stretch only presentation time. Keep deterministic combat ticks.
-                    var opening=duel.left.attack??duel.right.attack;
-                    if(elapsed<3.1f&&opening!=null)
-                        tempo=Mathf.Lerp(.54f,1f,Mathf.SmoothStep(0,1,Mathf.Abs(opening.hit-opening.age)/15f));
-                    if(elapsed-impactTime<.16f)tempo=Mathf.Min(tempo,.72f);
+                    // Follow the earliest threat, including a counter from
+                    // the right. Stay in the opening until combat time advances.
+                    var opening=duel.left.attack;
+                    var other=duel.right.attack;
+                    if(other!=null&&(opening==null||Mathf.Abs(other.hit-other.age)<Mathf.Abs(opening.hit-opening.age)))opening=other;
+                    float early=1-Mathf.SmoothStep(0,1,(duel.FilmFrame-42f)/58f);
+                    tempo=1-.24f*early;
+                    if(opening!=null){
+                        float beat=1-Mathf.SmoothStep(0,1,Mathf.Abs(opening.hit-opening.age)/15f);
+                        tempo=Mathf.Lerp(tempo,.81f-.47f*early,beat);
+                    }
+                    float settle=Mathf.SmoothStep(0,1,(elapsed-impactTime)/.24f);
+                    tempo=Mathf.Min(tempo,Mathf.Lerp(.68f-.16f*impactWeight,1,settle));
+                }
+                else if(inFilm&&duel.FreeFloor&&duel.finished&&duel.FilmFrame<100){
+                    tempo=Mathf.Min(tempo,Mathf.Lerp(.38f,1f,Mathf.SmoothStep(0,1,(elapsed-impactTime)/.64f)));
                 }
                 else if(!duel.FreeFloor&&!duel.finished&&inFilm)tempo*=BeatTempo();
                 if(!duel.FreeFloor&&!duel.finished&&Mathf.Min(duel.left.hp,duel.right.hp)<19){

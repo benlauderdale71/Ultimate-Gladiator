@@ -44,6 +44,16 @@ namespace Gladiators
         }
         internal static bool Comparable(Fighter a,Fighter b)=>styles[Number(a)-1].kit==styles[Number(b)-1].kit&&
             (a.unarmed&&b.unarmed||a.distance.kind==b.distance.kind);
+        // For a unique loadout, find the closest available weapon and range.
+        // Never mix a bare-handed fighter with an armed one in the suggested pool.
+        internal static int KitDistance(Fighter a,Fighter b){
+            if(Comparable(a,b))return 0;
+            if(a.unarmed!=b.unarmed)return int.MaxValue;
+            var x=styles[Number(a)-1];var y=styles[Number(b)-1];
+            return 1+(x.kit==y.kit?0:120)+(a.distance.kind==b.distance.kind?0:180)
+                +(x.cover.Length==0 ^ y.cover.Length==0?50:0)
+                +Math.Abs(x.length-y.length)+Math.Abs(x.reach-y.reach)/12;
+        }
         public static CombatMove Get(Fighter f,int slot)=>Get(Number(f),slot);
         public static CombatMove Get(int number,int slot)=>Read(number,slot,false);
         public static CombatMove Disarmed(Fighter f,int slot)=>Read(Number(f),slot,true);
@@ -501,6 +511,15 @@ namespace Gladiators
                 case 29:return style.drive;
                 case 44:return style.close;
             }
+            // Carry the fighter's own entry, engagement and exit through
+            // different footwork. The stroke selects the actual motion, guard,
+            // damage type and contact line as well as the displayed name.
+            switch(slot){
+                case 9:return style.counter;
+                case 13: case 37:return style.rising;
+                case 25:return style.drive;
+                case 33:return style.counter;
+            }
             if(slot%4==1)return blade[slot/4];
             if(style.cover.Length!=0){
                 switch(slot){
@@ -607,6 +626,19 @@ namespace Gladiators
                 case Habit.Spring:
                     if(path==1||path==7||m.leg!=0){weight+=2;wind--;}
                     pitch+=2;lean++;delay++;break;
+            }
+            if(m.weapon&&slot%4==1&&path>=2&&path<=9){
+                // Off-hand side and loaded shoulder determine the short path.
+                // A cut across the guard takes more commitment than the return.
+                int turn=Math.Sign(s.roll)*Math.Sign(yaw);
+                int extension=Limit(s.shift/5,-3,3);
+                bool entry=a.step>0;
+                wind+=turn;
+                delay+=entry?turn:-turn;
+                reach+=entry?extension:-extension;
+                lean+=turn; pitch+=extension;
+                yaw+=s.roll/4;
+                impulse+=entry?2*turn:-turn;
             }
             if(m.weapon&&!board)weight+=2;
             if(m.finish)weight-=2;
