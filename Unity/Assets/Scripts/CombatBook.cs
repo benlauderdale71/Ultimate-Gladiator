@@ -673,6 +673,10 @@ namespace Gladiators
             // how far the point travels. Crossing the lead costs time on
             // entry. A loaded return recovers that time on the way out.
             if((s.kit==Kit.Knife||s.kit==Kit.Dagger)&&slot>=4){
+                // A short blade gives up reach in return for a shorter
+                // recovery path. A light-footed fighter can change line sooner.
+                if(s.length<156&&s.agility>=90){delay-=3;wind--;}
+                if(s.habit==Habit.Spring&&a.step>0)wind--;
                 int hand=(slot&1)==0?1:-1;
                 int cross=hand*Math.Sign(s.shift);
                 int roll=Limit(s.roll*hand,-9,9);
@@ -709,6 +713,34 @@ namespace Gladiators
                 if(n==51&&m.leg==0&&!grapple){impulse+=18;weight+=2;}
             }
             if((n==50||n==55||n==56||n==60)&&m.leg!=0)weight+=2;
+            // Describe and animate the foot placement of side entries. Preserve
+            // the name of the actual strike and its damage and active window.
+            if(path>0&&path<13&&s.kit!=Kit.Bare&&!grapple){
+                int lateral=Limit((s.shift*2+a.shift+s.roll)/5,-6,6);
+                side+=lateral;
+                yaw+=Limit(lateral/2,-3,3);
+                lean+=Math.Abs(lateral)>=4?1:0;
+                // The leading side and turn depth qualify the original footwork
+                // cue, including the deliberate reverse on a withdrawal.
+                int separator=label.LastIndexOf(" / ",StringComparison.Ordinal);
+                if(separator>0){
+                    // Alternate between a shoulder-led turn and a step led by
+                    // the hips. The direction follows the side actually loaded.
+                    bool shoulder=(slot&1)==0;
+                    int turn=shoulder?s.roll:s.shift;
+                    int angle=Limit(turn/3,-4,4);
+                    yaw+=angle;
+                    pitch+=shoulder?Math.Abs(angle):-Math.Abs(angle);
+                    string lead=Math.Abs(turn)<3?"Square":Math.Abs(turn)<7?
+                        (turn<0?"Left":"Right"):(turn<0?"Wide left":"Wide right");
+                    string cue=label.Substring(0,separator);
+                    // Retain the prior entry and pivot distinctions. Compact
+                    // direction cues prevent long descriptions hiding the strike.
+                    if(cue.Contains(" left")||cue.Contains(" right"))
+                        lead=shoulder?"Shoulder":"Hip";
+                    label=lead+" "+cue.ToLowerInvariant()+label.Substring(separator);
+                }
+            }
             if(n==58&&m.leg!=0){weight-=3;power=Math.Min(4,power);}
             if(n>=61&&n<=100&&guard==GuardKind.Check)weight++;
             int pose=m.leg!=0?5:board?4:m.weapon||(!grapple&&m.kind==ImpactKind.Blunt&&m.power>=10)?6:4;
@@ -726,6 +758,9 @@ namespace Gladiators
         {
             int i=slot-52;
             bool firearm=s.impact==ImpactKind.Shot;
+            // A sidearm can clear the guard sooner than a shouldered long arm.
+            // Leave reload cooldowns, range and projectile damage unchanged.
+            bool compact=firearm&&s.projectile.IndexOf("pistol",StringComparison.OrdinalIgnoreCase)>=0;
             bool heavy=i==1;
             int step=i==2?-1:i==3?1:0;
             int wind=i==0?-3:i==1?5:i==2?1:3;
@@ -734,7 +769,7 @@ namespace Gladiators
             string intent=i==0?"Quick":i==1?"Set high":i==2?"Falling back":"Advancing";
             return new CombatMove(slot,intent+" / "+s.projectile,s.impact,i==2?GuardKind.Retreat:GuardKind.None,
                 line,step,Math.Max(4,s.force+force),s.reach*(i==0?78:i==1?100:i==2?82:91)/100,
-                Math.Max(8,s.wind+wind),s.delay+(heavy?4:i==2?2:0),18+s.force+force,13+(heavy?4:0),6,
+                Math.Max(8,s.wind+wind-(compact?7:0)),s.delay+(heavy?4:i==2?2:0)-(compact?5:0),18+s.force+force,13+(heavy?4:0),6,
                 s.roll/2+(i==1?-5:i==2?6:i==3?-3:1),i==1?7:i==2?-6:firearm?0:4,
                 step*3+(heavy?1:0),s.shift+step*8,Limit(4+(s.habit==Habit.Exit&&i==2?3:0)+
                 (s.habit==Habit.Press&&i==3?3:0)+(s.habit==Habit.Brace&&heavy?3:0),1,10),

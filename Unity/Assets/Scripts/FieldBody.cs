@@ -1116,9 +1116,9 @@ namespace Gladiators {
                 // Release the fingers instead of closing on empty air when the partner escapes.
                 if(sleeveContact&&!shaft){
                     var correction=fit.Seat(shoulder,ref elbow,ref target,palm*pivotOffset);
-                    correction=fit.FollowSleeve(shoulder,ref elbow,ref target,correction*(palm*pivotOffset),purchase)*correction;
-                    lowerQ=correction*lowerQ;
-                    palm=correction*palm;
+                    var handTurn=fit.FollowSleeve(shoulder,ref elbow,ref target,correction*(palm*pivotOffset),purchase,out var armTurn);
+                    lowerQ=armTurn*correction*lowerQ;
+                    palm=handTurn*correction*palm;
                     if(purchase>0)grip*=fit.Purchase(target+palm*pivotOffset);
                 }
                 // Keep the gripping hand and the rigid prop coincident, even

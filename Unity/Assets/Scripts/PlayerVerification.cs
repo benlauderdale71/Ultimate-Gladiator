@@ -287,6 +287,10 @@ namespace Gladiators
             Tap(KeyCode.Escape);
             Assert(ValidMotion("10429")&&ValidMotion("WZNYT")&&!ValidMotion("WP123")&&!ValidMotion("11111")&&!ValidMotion("A9362"),"movement validation");
             Tap(KeyCode.Slash);query="?!";RefreshFind();Assert(MatchId==-1,"punctuation");
+            Assert(SearchKey("Łódź")==SearchKey("Lodz")&&SearchKey("Œ")==SearchKey("OE"),"accent search");
+            Assert(SearchKey("A\uD800B")=="AB","partial character");
+            query="seal navy";RefreshFind();
+            Assert(MatchId>=0&&roster.fighters[MatchId].number==71,"reordered fighter name");
             Tap(KeyCode.Escape);
             for(int i=0;i<roster.fighters.Length;i++){
                 var f=roster.fighters[i];
@@ -309,9 +313,10 @@ namespace Gladiators
         void Start(){
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
             bool controls=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-auditControls")>=0;
-            if(controls||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-contactProof")>=0){
+            bool complete=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-completeContacts")>=0;
+            if(controls||complete||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-contactProof")>=0){
                 verifying=true;Application.runInBackground=true;fx.muted=true;
-                StartCoroutine(controls?AuditControls():StudyFights(true));return;
+                StartCoroutine(controls?AuditControls():StudyFights(true,complete));return;
             }
 #endif
 #if UNITY_EDITOR
@@ -743,6 +748,7 @@ namespace Gladiators
                 query=f.title;RefreshFind();Check(MatchId==i,"Exact search "+f.title);
                 foreach(bool opponent in new[]{false,true}){
                     int first=(i+1)%roster.fighters.Length,second=(i+2)%roster.fighters.Length;
+                    Check(PointerSide(opponent,0)==opponent&&PointerSide(opponent,1)!=opponent,"Mouse side "+f.title);
                     int kept=opponent?first:second;
                     AssignSide(ref first,ref second,MatchId,opponent);
                     Check((opponent?second:first)==i&&(opponent?first:second)==kept,"Cursor "+f.title);

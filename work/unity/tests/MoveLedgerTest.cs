@@ -19,7 +19,7 @@ namespace Gladiators
         static readonly Color Gold,Parchment,Sand,Steel,Bronze;
         static readonly object bold=null,serif=null,body=null;
         static BattleArena ctx;
-        static readonly HashSet<string> text=new HashSet<string>();
+        static readonly List<string> text=new List<string>();
         static readonly HashSet<int> rows=new HashSet<int>();
         static Color RGB(params int[] rgba)=>default;
         static bool Hot(params float[] rect)=>false;
@@ -37,7 +37,21 @@ namespace Gladiators
             for(int i=0;i<3;i++){
                 var line=CombatBook.Combination(f,i);
                 if(!rows.Contains(CombatBook.Count+i)||!text.Contains(line.input))throw new Exception("Missing series input");
-                for(int j=0;j<3;j++)if(!text.Contains(line.At(j).name))throw new Exception("Missing series stroke");
+                int cursor=text.IndexOf(line.input)+1;
+                for(int j=0;j<3;j++){
+                    string name=line.At(j).name;
+                    int divider=name.LastIndexOf(" / ",StringComparison.Ordinal);
+                    int start=text.IndexOf(name,cursor);
+                    if(divider>0&&name.Length>24){
+                        start=text.IndexOf(name.Substring(0,divider),cursor);
+                        if(start<0||start+1>=text.Count||text[start+1]!=name.Substring(divider+3))
+                            throw new Exception("Missing or reordered split stroke "+name);
+                        cursor=start+2;
+                    }else{
+                        if(start<0)throw new Exception("Missing series stroke "+name);
+                        cursor=start+1;
+                    }
+                }
             }
         }
         internal static void CheckPage(BattleArena menu,Fighter f,int page){

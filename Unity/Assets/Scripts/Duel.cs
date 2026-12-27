@@ -384,7 +384,7 @@ namespace Gladiators
             public char previous;
             public int repeats, lastLine=-1, priorLine=-1;
             public bool closeNext;
-            public int regather;
+            public int regather, missedTraces;
             // Readiness varies by bout and affects commitment and reaction time.
             public float intent,readiness;
             public float releaseStep;
@@ -753,7 +753,7 @@ namespace Gladiators
             // spacing loop until a second attack arrives.
             bool answerOpening=FreeFloor&&p.hp<100&&c.exchanges==0&&p.stun==0&&
                 (o.attack==null||o.attack.age>o.attack.hit+2);
-            if(answerOpening){c.retreat=c.wait=c.fakeTotal=c.defend=0;c.counter=Math.Max(3,c.counter);}
+            if(answerOpening){c.retreat=c.wait=c.fakeTotal=c.defend=c.backStep=0;c.counter=Math.Max(3,c.counter);}
             Observe(p,o,c,gap);
             if(c.defend>0){
                 c.defend--;p.blocking=true;p.guardAge++;
@@ -811,10 +811,19 @@ namespace Gladiators
                 if(f.unarmed&&!o.fighter.unarmed&&!o.disarmed)target=Math.Min(115,target);
                 if(c.grappler&&gap<161)target=Math.Min(118,target);
             }
+            // A grappler can initiate a reaching entry from the range of
+            // their own lead move. The contact test still uses its true reach.
+            if(FreeFloor&&c.exchanges==0&&f.unarmed&&p.hp<100&&p.rangeCooldown==0&&c.fatigue<.65f)
+                target=Math.Max(target,Math.Min(c.reach,146));
             if(!shoot&&gap>target+3){
                 if(filmTick>9){
                     float advance=gap>target+67?1.20f:gap>target+20?.92f:.53f;
+                    // A fighter hit before committing should step into an opening
+                    // as the opponent winds up instead of waiting for another hit.
+                    if(FreeFloor&&c.exchanges==0&&p.hp<85&&c.fatigue<.60f)
+                        advance=Math.Max(advance,gap>target+25?1.85f:1.28f);
                     if(c.holding&&c.wait>0)advance*=.55f;
+                    if(answerOpening)advance=Math.Max(advance,gap>target+25?1.73f:1.12f);
                     // Re-enter once the other weapon has passed the strike window.
                     if(FreeFloor&&c.regather>0&&c.fatigue<.48f&&(o.attack==null||deferContact&&o.attack.age>o.attack.hit+2)&&gap>target+12)
                         advance=Math.Max(advance,gap>target+65?1.34f:1.04f);
@@ -835,7 +844,7 @@ namespace Gladiators
                 float adjust=shoot?0:Clamp((gap-target+(c.push||follow?19:3))*.033f,-.65f,.63f)*gait;
                 Footwork(p,c,adjust);return;
             }
-            if(!follow&&!shoot&&!open&&c.fakeRest==0&&c.regather==0){
+            if(!follow&&!shoot&&!open&&c.fakeRest==0&&c.regather==0&&(!FreeFloor||c.exchanges>0||p.hp>=100)){
                 double deception=c.fade?.42:c.quick?.35:c.push?.14:.25;
                 if(random.NextDouble()<deception){
                     c.fakeTotal=Round((18+random.Next(12))/c.pace);
@@ -1068,6 +1077,8 @@ namespace Gladiators
             if(FreeFloor&&a.connected&&!o.Down&&c.fatigue<.65f)
                 recovery=Round(recovery*(c.quick?.54:c.push?.57:.65));
             c.wait=Math.Max(c.wait,recovery);
+            if(FreeFloor&&deferContact&&!a.ranged)
+                c.missedTraces=a.connected?0:Math.Min(3,c.missedTraces+1);
             bool breakAway=!a.connected||c.fatigue>.54f||c.fade&&random.NextDouble()<.63
                 ||c.point&&gap<c.measure-17||a.finisher!=null;
             if(breakAway&&o.hp>0){
@@ -1081,6 +1092,13 @@ namespace Gladiators
                     c.retreat=Math.Min(c.retreat,2);
                     c.wait=Math.Min(c.wait,deferContact?6:8);
                     c.closeNext=true;
+                }
+                // Three consecutive misses call for a measured re-entry.
+                // Keep the guard, injury, stamina and contact rules intact.
+                if(c.missedTraces>=3){
+                    c.regather=50;
+                    c.wait=Math.Min(6,c.wait);
+                    c.retreat=Math.Min(2,c.retreat);
                 }
                 c.wait=Math.Max(c.wait,c.retreat+4);
                 c.drift=4;
@@ -1118,6 +1136,7 @@ namespace Gladiators
             bool disarm=false, wound=false;
             if(!guard&&a.technique!=null)
                 damage=Injury(hit,impact,damage,out wound,out disarm);
+            src.missedTraces=def.missedTraces=0;
             a.connected=!guard;o.hp=Math.Max(0,o.hp-damage);
             o.Wear(impact.zone,impact.wear,true);
             if(wound)o.MarkWound(damage);
@@ -1140,13 +1159,16 @@ namespace Gladiators
                 // Interrupt uncommitted windups. Blows already on their final
                 // approach can still trade, and a simultaneous contact stands.
                 if(o.attack==null||o.attack.age>o.attack.hit||o.attack.age<o.attack.hit-2||damage>=12){
+                    // A windup cancelled on its first tick never reached the
+                    // renderer. It cannot consume the opening reply.
+                    if(FreeFloor&&o.attack!=null&&o.attack.age==0&&def.exchanges>0)def.exchanges--;
                     o.attack=null;def.ResetRoute();
                     int stun=Math.Min(25,6+damage);
                     if(a.technique!=null)stun=Math.Max(stun,disarm?22:
                         a.technique.impact==ImpactKind.Throw?29:Math.Min(19,a.technique.stun-3));
                     // Keep a fresh defender on their feet after a glancing opener.
                     // Heavy blows and grapples still get their full stun.
-                    if(FreeFloor&&def.exchanges==0&&damage<24&&o.clinch==0)
+                    if(FreeFloor&&def.exchanges==0&&damage<32&&o.clinch==0&&a.technique?.impact!=ImpactKind.Throw)
                         stun=Math.Min(stun,7+damage/5);
                     o.initialStun=o.stun=stun;def.defend=0;
                 }

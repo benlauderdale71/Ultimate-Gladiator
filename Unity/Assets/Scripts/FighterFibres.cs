@@ -1,4 +1,5 @@
 using System.IO;
+using UnityEngine.Rendering;
 using UnityEngine;
 using Object=UnityEngine.Object;
 
@@ -68,6 +69,7 @@ namespace Gladiators
             if(tex.Length!=10*n||attr.Length!=15*n)throw new InvalidDataException("Hair guides");
             locks=new Vector3[7*n];directions=new Vector3[7*n];
             clumpIndex=new byte[n];
+            strandWeight=new float[n];
             strandScatter=new Vector2[n];strandPhase=new Vector2[n];strandCurl=new Vector2[n];
             for(int i=0;i<n;i++){
                 float angle=anchors[i*11+8];
@@ -88,6 +90,9 @@ namespace Gladiators
                         anchors[11*i+9]=.00014f;
                     }
                 }
+                // Once the style overrides above have run, strand length and type are fixed.
+                float kind=anchors[i*11+10];
+                strandWeight[i]=(kind>.5f?.16f:kind==-3?.93f:.54f)*Ramp(.011f,.096f,anchors[i*11+6]);
                 int col=Mathf.Clamp((int)((p.x+.114f)*52),0,11);
                 int row=Mathf.Clamp((int)((p.y+.25f)*16),0,5);
                 clumpIndex[i]=(byte)(row*12+col);
@@ -109,8 +114,20 @@ namespace Gladiators
             for(int i=0;i<indices.Length;i++)indices[i]=i/15*7+strip[i%15];
             strands=new Mesh{name="Groom"};
             if(locks.Length>65535)strands.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
-            strands.MarkDynamic();strands.vertices=locks;strands.uv=lookup;
-            strands.SetUVs(1,arc);strands.triangles=indices;
+            // Static dye and taper data never change during the duel. Keep them
+            // in their own streams so advancing the hair only uploads the two
+            // animated attributes, with no interleaving or UV repacking.
+            strands.MarkDynamic();
+            strands.SetVertexBufferParams(locks.Length,
+                new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3,0),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,1),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.Float32,3,2),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,3,3));
+            strands.SetVertexBufferData(locks,0,0,locks.Length,0);
+            strands.SetVertexBufferData(lookup,0,0,lookup.Length,1);
+            strands.SetVertexBufferData(arc,0,0,arc.Length,2);
+            strands.SetVertexBufferData(directions,0,0,directions.Length,3);
+            strands.triangles=indices;
             strands.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             strandMaterial=new Material(Resources.Load<Shader>("Fibres"));
             var child=new GameObject("Hair and fur");
@@ -182,6 +199,7 @@ namespace Gladiators
         // parallelism and always join a phase before its arrays are consumed.
         readonly int meshWorkers=System.Environment.ProcessorCount>=12?4:System.Environment.ProcessorCount>=8?2:1;
         Vector2[] strandScatter,strandPhase,strandCurl;
+        float[] strandWeight;
         Matrix4x4 combHead;
         float combWind;
         int combWorkers;
@@ -246,17 +264,16 @@ namespace Gladiators
                         nn=PoseNormal(Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f),nn);
                     }
                     Vector3 rootOffset=nn*.00034f;
-                    Vector3 pointing=(side*tilt-vertical*(brow?.13f:1)).normalized;
-                    span=(brow?vertical:side)*p[i+9];
+                    Vector3 pointing;
                     var start=pos+rootOffset;
-                    mid=start+len*(.48f*pointing+nn*(longHair?.59f:curled?.51f:.24f));
-                    if(curled)mid+=side*(.0022f*phase.y);
                     if(cropped||swept){
-                        float rx=rest[a].x;
-                        float part=fighter.Rig==18?.012f:0;
-                        float outwards=Mathf.Clamp((rx-part)*62,-1,1);
-                        var strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.Rig==13?.8f:-.76f);
+                        Vector3 strand;
                         if(cropped)strand=side*phase.x+vertical*phase.y;
+                        else{
+                            float part=fighter.Rig==18?.012f:0;
+                            float outwards=Mathf.Clamp((rest[a].x-part)*62,-1,1);
+                            strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.Rig==13?.8f:-.76f);
+                        }
                         var tangent=Vector3.ProjectOnPlane(strand,nn);
                         // On the curved scalp a groom direction can align with
                         // its normal. Choose a valid head-relative tangent
@@ -273,13 +290,17 @@ namespace Gladiators
                         locks[j+2]=mid-.57f*span;locks[j+3]=mid+.57f*span;
                         locks[j+4]=start+len*(pointing+nn*(cropped?.26f:.052f));
                     }else{
+                        pointing=(side*tilt-vertical*(brow?.13f:1)).normalized;
+                        span=(brow?vertical:side)*p[i+9];
+                        mid=start+len*(.48f*pointing+nn*(longHair?.59f:curled?.51f:.24f));
+                        if(curled)mid+=side*(.0022f*phase.y);
                         locks[j]=start-span;locks[j+1]=start+span;
                         locks[j+2]=mid-.59f*span;locks[j+3]=mid+.59f*span;
                         locks[j+4]=start+len*(pointing+nn*(longHair?.72f:curled?.28f:.19f));
                     }
                 }
                 Vector3 tip=locks[j+4];
-                float loose=(fur?.16f:p[i+10]==-3?.93f:.54f)*Ramp(.011f,.096f,len);
+                float loose=strandWeight[i/11];
                 var guide=tuft[clumpIndex[i/11]];
                 var trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
                 var scatter=strandScatter[i/11];
@@ -307,8 +328,9 @@ namespace Gladiators
         void UploadGroom(){
             if(!solveHair)return;
             if(strandMaterial.mainTexture!=skin.mainTexture)strandMaterial.mainTexture=skin.mainTexture;
-            strands.SetVertices(locks,0,locks.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
-            strands.SetUVs(2,directions);
+            const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;
+            strands.SetVertexBufferData(locks,0,0,locks.Length,0,flags);
+            strands.SetVertexBufferData(directions,0,0,directions.Length,3,flags);
         }
         void ReleaseFibres(){
             if(strands)Object.Destroy(strands);

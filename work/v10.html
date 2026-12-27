@@ -22,6 +22,12 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
  #touchDeck :focus-visible{outline:3px solid #ffdf91;outline-offset:-3px}
  #touchDeck button[data-move]::after{content:attr(data-move);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4dde9;font-size:clamp(10px,2vw,13px);font-weight:500;line-height:1.15}
  #touchDeck button[data-move].active::after{color:#36210d}
+ #touchDeck button[data-charge]{background-image:linear-gradient(to right,#e6ac45,#e6ac45);background-position:left bottom;background-repeat:no-repeat;background-size:var(--charge,0%) 4px}
+ #touchDeck button[data-charge].active{background-image:none}
+ #touchVitals{display:none}
+ @media(orientation:portrait) and (min-height:650px){
+   #touchVitals:not([hidden]){display:flex;justify-content:space-between;gap:8px;color:#f4d5a0;font:600 13px/1.4 system-ui;font-variant-numeric:tabular-nums}
+ }
  #touchDeck button[data-ready="yes"]{border:2px solid #ffd988;color:#ffd988;background:#553719}
  #touchDeck button[data-ready="yes"].active{color:#20130c;background:#ffd58b}
  #touchDeck [hidden],#touchBrief{display:none}
@@ -115,7 +121,7 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
 /*GAME*/
 </script>
 <section id="touchDeck" aria-label="Touch controls">
- <div id="touchBrief"><strong></strong><span></span></div>
+ <div id="touchBrief"><strong></strong><span></span><div id="touchVitals" hidden><b></b><b></b><b></b></div></div>
  <output id="touchStatus" aria-live="polite"></output>
  <select aria-label="Your fighter"></select><select aria-label="Opponent"></select>
 </section>
@@ -135,6 +141,14 @@ if(typeof window.matchMedia==='function'&&document.getElementById('touchDeck')){
  function reset(){for(const id of [...held.keys()])release(id)}
  for(const event of ['blur','pagehide'])window.addEventListener(event,reset)
  document.addEventListener('visibilitychange',reset)
+ // A rotation moves the deck out from under an active finger. Release
+ // captured inputs and allow the player to resume from the new layout.
+ const aspect=window.matchMedia('(orientation:portrait)')
+ aspect.addEventListener?.('change',()=>{
+   const interrupted=held.size>0
+   reset()
+   if(interrupted&&(mode==='fight'||mode==='intro')&&!pause){send('p',true);send('p',false)}
+ })
  const controls=[
   ['ArrowLeft','Left','all'],['ArrowDown','Guard','play'],['ArrowRight','Right','all'],
   ['ArrowUp','Dash','play'],[' ','Jump','play'],['p','Pause','play'],
@@ -165,14 +179,24 @@ if(typeof window.matchMedia==='function'&&document.getElementById('touchDeck')){
    if(!media.matches){previous='';reset();return}
    const view=mode==='select'?(modelView?'model':'pick'):mode==='end'?'end':'play'
    const power=view==='play'&&typeof players!=='undefined'&&players?.[0]?.energy>=100
-   const state=[view,pick,rival,pause,power,practice,arenaIndex].join('/')
+   const live=view==='play'&&players?.length===2
+   const life=live?players.map(p=>Math.ceil(p.hp)):null
+   const charge=live?Math.max(0,Math.min(100,Math.floor(players[0].energy))):0
+   const state=[view,pick,rival,pause,power,practice,arenaIndex,charge,life,mode].join('/')
    if(previous===state)return
    previous=state
    if(deck.dataset.view!==view){reset();deck.dataset.view=view}
    const kit=styles[pick]
    const brief=document.getElementById('touchBrief')
    brief.firstElementChild.textContent=portraitNames9[pick]
-   brief.lastElementChild.textContent=view==='pick'?kit.style+'  ·  '+kit.distance.name:
+   const vitals=document.getElementById('touchVitals')
+   vitals.hidden=!live
+   if(live){
+     vitals.children[0].textContent='P1  '+life[0]+' HP'
+     vitals.children[1].textContent='Special  '+charge+'%'
+     vitals.children[2].textContent='CPU  '+life[1]+' HP'
+   }
+   brief.querySelector('span').textContent=view==='pick'?kit.style+'  ·  '+kit.distance.name:
      view==='end'?'Against '+portraitNames9[rival]:
      'Combos  '+kit.combos.map(c=>c.keys.toUpperCase().split('').join(' ')).join('   or   ')
    for(const b of buttons){
@@ -187,6 +211,10 @@ if(typeof window.matchMedia==='function'&&document.getElementById('touchDeck')){
      }
      if(b.dataset.key==='f'){
        b.dataset.ready=power?'yes':'no'
+       if(live){
+         b.dataset.charge=String(charge)
+         b.style.setProperty('--charge',charge+'%')
+       }else delete b.dataset.charge
        b.setAttribute('aria-description',power?'Special ready':'Build a full meter to use your special')
      }
      if(b.dataset.key==='e')b.setAttribute('aria-description',kit.distance.name)
@@ -194,7 +222,7 @@ if(typeof window.matchMedia==='function'&&document.getElementById('touchDeck')){
    }
    selectors.forEach((el,i)=>{el.hidden=view!=='pick';const value=String(i?rival:pick);if(el.value!==value)el.value=value})
    const status=document.getElementById('touchStatus')
-   const msg=view==='pick'?'Choose fighters. Arena · '+venues[arenaIndex]:view==='model'?'Drag the fighter to rotate. Tap an attack to preview.':view==='end'?'Match complete':pause?'Paused':power?'Special ready. Tap Special.':practice?'Practice · Hold a direction and tap an attack.':'Hold a direction and tap an attack.'
+   const msg=view==='pick'?'Choose fighters. Arena · '+venues[arenaIndex]:view==='model'?'Drag the fighter to rotate. Tap an attack to preview.':view==='end'?'Match complete':mode==='result'?'Round complete':pause?'Paused':power?'Special ready. Tap Special.':practice?'Practice · Hold a direction and tap an attack.':'Hold a direction and tap an attack.'
    if(status.textContent!==msg)status.textContent=msg
  }
  sync();setInterval(sync,165)

@@ -148,10 +148,9 @@ namespace Gladiators
             Hairline(cx,seam,width-36,Bronze);
             float margin=cx-770;
             Paint(margin,seam+1,1540,46,RGB(24,24,26),metal);
-            Type("LEFT CLICK    /    PLAYER",margin+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
-            Type("OPPONENT    /    RIGHT CLICK",width-margin-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
-            // The arrows and search results follow this explicit cursor. The mouse
-            // always keeps left for the player and right for the opponent.
+            Type(ctx.opponentCursor?"RIGHT CLICK    /    PLAYER":"LEFT CLICK    /    PLAYER",margin+16,seam+1,245,46,16,Amber,bold,TextAnchor.MiddleLeft);
+            Type(ctx.opponentCursor?"OPPONENT    /    LEFT CLICK":"OPPONENT    /    RIGHT CLICK",width-margin-261,seam+1,245,46,16,Azure,bold,TextAnchor.MiddleRight);
+            // Left click follows the same cursor as search and arrows.
             string side=ctx.opponentCursor?"CPU":"P1";
             Color mark=ctx.opponentCursor?Azure:Amber;
             float tag=ctx.opponentCursor?width-margin-360:margin+278;
@@ -180,11 +179,11 @@ namespace Gladiators
             string label=hover<0?(ctx.opponentCursor?"CHOOSE OPPONENT     /     ":"CHOOSE YOUR FIGHTER     /     ")+count+" WARRIORS":roster.fighters[hover].title+"     /     "+ctx.Homeland(roster.fighters[hover]);
             float bar=baseY+25;
             bool occupied=hover==player||hover==cpu;
-            if(occupied)label=hover==player?
+            if(occupied)label=(hover==player)!=ctx.opponentCursor?
                 "RIGHT CLICK SWAPS    /    P1   "+roster.fighters[cpu].title+"    CPU   "+roster.fighters[player].title:
                 "LEFT CLICK SWAPS    /    P1   "+roster.fighters[cpu].title+"    CPU   "+roster.fighters[player].title;
-            if(hover>=0&&!occupied)label=roster.fighters[hover].title+"     /     LEFT P1     RIGHT CPU     TAB FOR KEYS";
-            if(hover<0)label="Y   CLOSE TRIAL    /    N   KIT    /    "+(roster.fighters[player].unarmed!=roster.fighters[cpu].unarmed?"WEAPON ADVANTAGE    /    B   FILM RANGE":"TAB   KEYBOARD SIDE    /    SPACE   HELP");
+            if(hover>=0&&!occupied)label=roster.fighters[hover].title+(ctx.opponentCursor?"     /     LEFT CPU     RIGHT P1     TAB TO SWITCH":"     /     LEFT P1     RIGHT CPU     TAB TO SWITCH");
+            if(hover<0)label="Y   CLOSE TRIAL    /    N   KIT    /    "+(roster.fighters[player].unarmed!=roster.fighters[cpu].unarmed?"WEAPON ADVANTAGE    /    B   FILM RANGE":"TAB   SWITCH SIDE    /    SPACE   HELP");
             if(hover<0&&Time.unscaledTime<ctx.peerUntil)label=ctx.peerMessage;
             if(Hot(cx-344,bar,137,38))label="SERIES    /    FIRST TO TWO CINEMATIC WINS    /    B   RANGE";
             if(Hot(cx+350,bar,138,38))label="TRIAL    /    64 ARCADE MATCHES AND ONE REPLAY    /    FIXED START";

@@ -205,7 +205,7 @@ namespace Gladiators {
                         float largestGap=0;
                         void Count(Duel.ContactReport hit){
                             var f=hit.source==current.left?left:right;
-                            if(!f.hasStrikePoint||!(f.contactGap<=.049f))unmeasured++;
+                            if(!f.hasStrikePoint||!(f.contactGap<=.005f))unmeasured++;
                             else largestGap=Mathf.Max(largestGap,f.contactGap);
                             if(hit.blocked)blocks++;else landed++;
                         }
@@ -276,7 +276,7 @@ namespace Gladiators {
         }
 #endif
 #endif
-        IEnumerator StudyFights(bool quick=false){
+        IEnumerator StudyFights(bool quick=false,bool complete=false){
             int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5},{book.slots[89],book.slots[76]},{book.slots[49],book.slots[55]}};
             const int w=480,h=270;
             string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
@@ -339,8 +339,8 @@ namespace Gladiators {
                     int views=0;
                     // Reproduce the opening clash at several weapon lengths, and
                     // run the default pairing to the last contact.
-                    bool full=pair==0&&!quick;
-                    while(!duel.finished&&tick<(quick?300:full?5400:440)){
+                    bool full=complete||(pair==0&&!quick);
+                    while(!duel.finished&&tick<(full?5400:quick?300:440)){
                         int skip=0;
                         do{
                             TickDuel();skip++;tick++;
@@ -360,7 +360,7 @@ namespace Gladiators {
                         sheet.Apply(false);
                         File.WriteAllBytes(Path.Combine(folder,"Exchange"+pair+".jpg"),sheet.EncodeToJPG(93));
                     }
-                    if((full&&(!duel.finished||landed==0))||other!=0||largestGap>.049f||deep>samples*.02f)errors++;
+                    if((full&&(!duel.finished||landed==0))||other!=0||!(largestGap<=.005f)||deep>samples*.02f)errors++;
                     sample?.Flush();
                     endings?.WriteLine($"{pair},{tick},{(duel.finished?1:0)},{samples},{landed}");
                     endings?.Flush();

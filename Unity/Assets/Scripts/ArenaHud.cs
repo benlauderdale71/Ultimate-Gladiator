@@ -153,14 +153,14 @@ namespace Gladiators
 
         public static void Draw(BattleArena game, Roster roster, int player, int cpu, Duel match, int arena, bool paused, bool practice)
         {
-            if (Event.current.type==EventType.MouseDown){
+            if (Event.current.type==EventType.MouseDown&&Event.current.button<=1){
                 var e=Event.current;
                 for(int i=zones.Count-1;i>=0;i--){
                     var item=zones[i];
                     if(!item.bounds.Contains(e.mousePosition))continue;
                     if(item.fighter<=-100)game.SelectTechnique(-100-item.fighter);
                     else if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
-                    else if(item.fighter>=0)game.Select(item.fighter,e.button==1);
+                    else if(item.fighter>=0)game.Select(item.fighter,BattleArena.PointerSide(!game.armory&&game.opponentCursor,e.button));
                     else game.Action(item.key);
                     e.Use();break;
                 }

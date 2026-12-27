@@ -332,7 +332,10 @@ namespace Gladiators {
                         // Legacy scripted rehearsal has no technique metadata.
                         ResolveExchange(hit);continue;
                     }
-                    float limit=disarm?.025f:blade?.048f:.032f;
+                    // The swept surface already includes weapon and limb radii. A second
+                    // reach allowance made visible air score as a hit. Leave only a small
+                    // tolerance for the separation between the proxy and the dressed mesh.
+                    const float limit=.005f;
                     if(!(touch.gap<=limit)){
                         hit.attack.struck=hit.beat-1;
                         // An exhausted window is an honest miss. Adjust the

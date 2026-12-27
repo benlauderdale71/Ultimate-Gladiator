@@ -392,6 +392,7 @@ namespace Gladiators
         }
         internal string query;
         internal bool opponentCursor;
+        internal static bool PointerSide(bool cursor,int button)=>cursor^(button==1);
         readonly System.Collections.Generic.List<int> results=new System.Collections.Generic.List<int>();
         int matchCursor;
         internal int MatchId=>query==null||results.Count==0?-1:results[matchCursor];
@@ -399,20 +400,31 @@ namespace Gladiators
         internal bool Matches(Fighter f)=>results.Contains(f.id);
         static string SearchKey(string value){
             var b=new System.Text.StringBuilder();
-            foreach(char ch in (value??"").Normalize(System.Text.NormalizationForm.FormD))
+            // The Windows input queue can split a supplementary character
+            // across frames. Normalize only complete, searchable text.
+            value=value??"";
+            if(System.Array.Exists(value.ToCharArray(),char.IsSurrogate))
+                value=System.Text.RegularExpressions.Regex.Replace(value,@"[\uD800-\uDFFF]","");
+            foreach(char ch in value.Normalize(System.Text.NormalizationForm.FormD))
                 if(char.IsLetterOrDigit(ch))b.Append(char.ToUpperInvariant(ch));
-            return b.ToString().Replace("\u00C6","AE").Replace("\u00D8","O").Replace("JAGER","JAEGER");
+            return b.ToString().Replace("\u00C6","AE").Replace("\u00D8","O").Replace("JAGER","JAEGER").Replace("Ł","L").Replace("ß","SS").Replace("Œ","OE");
         }
         void RefreshFind(){
             results.Clear();matchCursor=0;
             string key=SearchKey(query);
             if(query.Length>0&&key.Length==0)return;
-            var buckets=new System.Collections.Generic.List<int>[4];
-            for(int k=0;k<4;k++)buckets[k]=new System.Collections.Generic.List<int>();
+            // Exact names retain priority, then partial names, reordered
+            // words and finally the fighter's region.
+            var words=(query??"").Split(new[]{' ','-','/'},System.StringSplitOptions.RemoveEmptyEntries);
+            var tokens=System.Array.ConvertAll(words,SearchKey);
+            var buckets=new System.Collections.Generic.List<int>[5];
+            for(int k=0;k<buckets.Length;k++)buckets[k]=new System.Collections.Generic.List<int>();
             for(int i=0;i<roster.fighters.Length;i++){
                 int id=GridSlot(i);var f=roster.fighters[id];string name=SearchKey(f.title);
                 int rank=name==key?0:name.StartsWith(key,System.StringComparison.Ordinal)?1:
-                    name.Contains(key)?2:SearchKey(Homeland(f)).Contains(key)?3:-1;
+                    name.Contains(key)?2:
+                    tokens.Length>1&&System.Array.TrueForAll(tokens,t=>t.Length>0&&name.Contains(t))?3:
+                    SearchKey(Homeland(f)).Contains(key)?4:-1;
                 if(rank>=0)buckets[rank].Add(id);
             }
             foreach(var row in buckets)results.AddRange(row);
@@ -431,7 +443,9 @@ namespace Gladiators
             if(query!=before)RefreshFind();
             if(results.Count>0){
                 int step=Press(KeyCode.UpArrow)||Press(KeyCode.LeftArrow)?-1:Press(KeyCode.DownArrow)||Press(KeyCode.RightArrow)?1:0;
-                matchCursor=(matchCursor+step+results.Count)%results.Count;
+                if(Press(KeyCode.PageDown))step=8;
+                if(Press(KeyCode.PageUp))step=-8;
+                matchCursor=(matchCursor+step%results.Count+results.Count)%results.Count;
                 if((Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))&&SearchKey(query).Length>0)Select(MatchId,opponentCursor);
             }
             return true;
@@ -456,14 +470,14 @@ namespace Gladiators
             12,35,11,29,113,35,5,29,33,38,10,33,18,31,17,33,21,36,44,31,
             41,32,106,37,113,34,10,28,18,29,107,29,43,28,46,29,106,29,31,32,
             8,30,37,27,8,30,35,36,34,28,110,36,32,37,14,33,48,35,16,29,
-            20,37,30,34,47,30,20,33,112,32,26,28,48,37,39,29,58,34,52,32,
+            20,37,30,34,47,30,20,33,63,31,26,28,48,37,39,29,58,34,52,32,
             59,37,49,30,50,39,57,34,56,33,55,31,60,34,56,34,51,27,54,27,
-            64,28,67,27,45,33,66,34,63,28,69,32,62,37,61,27,68,31,95,34,
-            76,36,82,37,92,32,87,32,85,32,99,37,91,35,94,32,75,30,96,31,
-            89,32,72,27,73,27,100,36,98,34,90,35,74,32,71,33,81,32,97,27,
-            84,37,83,30,79,35,78,32,97,33,86,37,88,31,93,27,76,27,90,28,
-            5,29,23,31,110,36,12,28,109,37,29,35,26,35,27,28,112,29,103,28,
-            107,29,45,32,23,30,103,35
+            64,28,45,31,69,36,66,34,93,33,67,31,61,34,64,27,74,34,95,34,
+            76,36,82,37,92,32,87,32,85,32,71,28,91,35,94,32,75,30,96,31,
+            89,32,72,27,73,27,100,36,99,27,90,35,83,29,97,32,81,32,86,29,
+            84,37,98,33,79,35,78,32,88,35,80,33,112,32,62,37,85,37,90,28,
+            5,29,23,31,110,36,12,28,112,27,29,35,26,35,27,28,63,33,103,28,
+            107,29,109,37,23,30,103,35
         };
         void Controls(float dt){
             ReadLayout();PollStick();

@@ -465,7 +465,10 @@ namespace Gladiators {
                 damage=Math.Max(2,normal/2);
             }else if(m.impact==ImpactKind.Throw||m.impact==ImpactKind.Lock){
                 damage=Round(normal*(clinched?1.75:1.14));p.clinch=68;
-                if(m.finish&&clinched&&gap<148&&random.NextDouble()<.68+.2*def.fatigue)damage=100;
+                // A fresh opponent can contest the first transition from a
+                // tie. Keep the throw damage and let an established hold finish.
+                bool established=!FreeFloor||def.exchanges>0||o.hp<65;
+                if(m.finish&&clinched&&established&&gap<148&&random.NextDouble()<.68+.2*def.fatigue)damage=100;
                 def.hurtLeg=Math.Min(1,def.hurtLeg+.18f);
             }else if(m.impact==ImpactKind.Sweep){
                 def.hurtLeg=Math.Min(1,def.hurtLeg+.26f);

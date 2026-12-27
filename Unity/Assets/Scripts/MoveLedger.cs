@@ -147,7 +147,12 @@ namespace Gladiators
                     var m=row.At(beat);
                     float l=x+319+beat*398;
                     Paint(l-18,top+20,1,111,Bronze);
-                    Type(m.name,l,top+9,362,52,21,Parchment,bold,TextAnchor.MiddleLeft);
+                    // Preserve the strike name when the footwork cue is long.
+                    int split=m.name.LastIndexOf(" / ",System.StringComparison.Ordinal);
+                    if(split>0&&m.name.Length>24){
+                        Type(m.name.Substring(0,split),l,top+6,362,25,17,Sand,body,TextAnchor.MiddleLeft);
+                        Type(m.name.Substring(split+3),l,top+31,362,30,21,Parchment,bold,TextAnchor.MiddleLeft);
+                    }else Type(m.name,l,top+9,362,52,21,Parchment,bold,TextAnchor.MiddleLeft);
                     string target=m.line==1?"Head":m.line==3?"Legs":"Body";
                     Type(m.impact+"    /    "+target,l,top+60,356,37,18,Sand,body,TextAnchor.MiddleLeft);
                     Type(m.damage+" base damage     /     "+m.hit+"f to contact",l,top+95,367,40,16,Steel,body,TextAnchor.MiddleLeft);

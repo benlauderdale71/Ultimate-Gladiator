@@ -123,9 +123,9 @@ namespace Gladiators {
                 // Open the sight line as the two bodies overlap. Approach
                 // side-on without changing sides or cutting on contact.
                 // Begin the correction before bodies enter striking distance.
-                float crowded=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.38f,2.62f,gap));
+                float crowded=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.78f,2.78f,gap));
                 yaw=-21-8*slide+guard*8;high=1.35f+.21f*slide+guard*.31f;
-                yaw=Mathf.Lerp(yaw,-6,crowded);
+                yaw=Mathf.Lerp(yaw,-3,crowded);
                 high+=.21f*crowded;
                 dist=4.42f-.28f*slide+.18f*crowded;fov=35;
             }else if(take==7){
@@ -136,10 +136,12 @@ namespace Gladiators {
             // Open the line of sight continuously as the fighters step into
             // clinch range. Retain the side of the established camera.
             if(take!=7&&take!=6){
-                float close=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.38f,2.62f,gap));
-                float turn=Mathf.Clamp(yaw,-10f,10f);
+                float close=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.78f,2.62f,gap));
+                // At contact a steep angle projects the point across the
+                // defender. Preserve the camera side while showing the gap.
+                float turn=Mathf.Clamp(yaw,-3f,3f);
                 yaw=Mathf.Lerp(yaw,turn,close);
-                high=Mathf.Lerp(high,1.56f+(left.CarriesShield||right.CarriesShield?.23f:0),close);
+                high=Mathf.Lerp(high,1.61f+(left.CarriesShield||right.CarriesShield?.27f:0),close);
                 target=Vector3.Lerp(target,mid+Vector3.up*1.17f,close);
                 dist=Mathf.Lerp(dist,Mathf.Max(dist,4.23f),close);
                 fov=Mathf.Lerp(fov,36f,close);

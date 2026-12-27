@@ -71,8 +71,8 @@ namespace Gladiators
                 Type(key,x+56,top,310,56,21,Gold,bold,TextAnchor.MiddleLeft);
                 Type(desc,x+377,top,870,56,21,Parchment,body,TextAnchor.MiddleLeft);
             }
-            Line(0,"LEFT / RIGHT CLICK","Pick your fighter with left click and your opponent with right click.");
-            Line(1,"TAB     /     ARROWS","Tab switches the keyboard side. Use / to search and Enter to assign.");
+            Line(0,"LEFT / RIGHT CLICK","Left click picks for the active side. Right click picks for the other.");
+            Line(1,"TAB     /     ARROWS","Tab switches sides for arrows and clicks. Use / to search and Enter to assign.");
             Line(2,"Y     /     N","Y suggests a close trial. W runs 64 matches. N compares gear.");
             Line(3,"T     /     ENTER","T opens practice. Enter starts Arcade. P pauses. Esc returns.");
             Line(4,"LEFT   RIGHT   DOWN","Move left or right. Hold Down to guard. Up dashes. Space jumps.");

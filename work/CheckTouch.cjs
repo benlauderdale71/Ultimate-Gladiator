@@ -93,6 +93,9 @@ async function verify(browser, file) {
   await page.setViewportSize({width:390,height:844})
   await tap('Practice')
   await page.waitForFunction(() => mode === 'fight' && practice)
+  await page.waitForFunction(() => !document.querySelector('#touchVitals').hidden &&
+    document.querySelector('#touchVitals').innerText.includes('HP') &&
+    document.querySelector('#touchDeck [data-key="f"]').dataset.charge===String(Math.floor(players[0].energy)))
   await checkLayout(page,'play')
   assert(await page.evaluate(() => styles[pick].combos.every(c =>
     document.querySelector('#touchBrief span').textContent.includes(c.keys.toUpperCase().split('').join(' ')))))
@@ -120,6 +123,21 @@ async function verify(browser, file) {
   await input('touchCancel',[])
   await page.waitForFunction(() => !document.querySelector('#touchDeck .active'))
   assert.deepEqual(await held(),[false,false,0])
+  await input('touchStart',[right,strike])
+  await page.waitForFunction(() => keys.arrowright && keys.d)
+  await page.setViewportSize({width:390,height:844})
+  await input('touchCancel',[])
+  await page.waitForFunction(() => !keys.arrowright && !keys.d)
+  if (!(await page.evaluate(() => pause))) {
+    // Chromium may cancel all pointers before delivering the orientation
+    // event. An explicit interruption must always release and pause play.
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  }
+  await page.waitForFunction(() => pause)
+  assert.deepEqual(await held(),[false,false,0])
+  await tap('Resume')
+  await page.waitForFunction(() => !pause)
+  console.log('PASS health and special meter, rotation release and interrupted play')
   for (const name of ['Left','Guard','Dash','Jump','A','S','D','Special','Range']) await tap(name)
   await tap('Pause')
   await page.waitForFunction(() => pause)

@@ -148,9 +148,9 @@ namespace Gladiators {
                 if(late>lateBudget)throw new Exception($"Seed group {start} had {late} returns over 60 ticks (budget {lateBudget}).");
                 Console.WriteLine($"{baseCast.Length*blocks} miss-recovery trials from {start}, {attempts} empty contact ticks, slowest reacquisition {slowest} ticks, {late} over 60.");
             }
-            Sweep(1300,1,46,0);
-            Sweep(21000,20,112,17);
-            Sweep(41000,40,177,39);
+            Sweep(1300,1,38,0);
+            Sweep(21000,20,107,3);
+            Sweep(41000,40,161,6);
         }
     }
 }

@@ -6,7 +6,15 @@ const html=fs.readFileSync('work/unity/FieldGuide.html','utf8');
 async function exportBook(){
  if(roster.length!==114||trials.length!==6441||trials.some(s=>!/^[abd]{64}$/.test(s)))throw Error('Incomplete data');
  const scene=await sharp('Unity/Assets/Resources/Arenas/0.bytes').resize(1550).jpeg({quality:88}).toBuffer();
- const captures=process.argv[3];
+ const captures=process.argv[3],cast=process.argv[4];
+ const seen=new Set();
+ if(cast){
+   if(!captures)throw Error("Supply the menu capture directory before the cast proof directory");
+   const log=fs.readFileSync(require('path').join(cast,'player.log'),'utf8');
+   if(!/^CAST_COMPLETE count=114 errors=0$/m.test(log))throw Error('Unverified cast');
+   for(const [,n] of log.matchAll(/^CAST_OK (\d+) /gm))seen.add(Number(n));
+   if(seen.size!==114)throw Error('Incomplete cast');
+ }
  const book=require('../../Unity/Assets/Resources/Bloodlines.json').entries;
  for(const [idx,f] of roster.entries()){
    if(captures){
@@ -21,6 +29,15 @@ async function exportBook(){
      const image=await im.extract({left,top,width,height}).resize(525,544,{fit:"cover"}).jpeg({quality:90}).toBuffer();
      f.cover=image.toString("base64");
      f.frames=[];
+     if(cast){
+       if(!seen.has(entry.number))throw Error('Unverified fighter '+entry.number);
+       for(const [dir,label] of [['FaceProof','Face'],['CastProof','Full stance']]){
+         const file=require('path').join(cast,dir,String(entry.number).padStart(3,'0')+'.jpg');
+         const jpg=fs.readFileSync(file);
+         await sharp(jpg,{failOn:'warning'}).stats();
+         f.frames.push({label,src:jpg.toString('base64'),view:dir});
+       }
+     }
      if(entry.bespoke){
        const motions=entry.strikes?[[5,entry.strikes[1]]]:[[6,'Close attack'],[7,'Distance attack']];
        for(const [clip,label] of motions){

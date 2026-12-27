@@ -627,12 +627,48 @@ namespace Gladiators
             // Close the final sleeve gap along the actual arm, without stretching
             // a bone or pulling an already clear forearm back through the guard.
             internal Quaternion FollowSleeve(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight){
+                return FollowSleeve(shoulder,ref elbow,ref wrist,offset,weight,out _);
+            }
+            internal Quaternion FollowSleeve(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight,out Quaternion armTurn){
+                armTurn=SeatArm(shoulder,ref elbow,ref wrist,offset,weight);
+                // The wrist can flex independently of the forearm. Search a
+                // cone about the current palm ray without moving either joint.
+                if(weight<=.78f)return armTurn;
+                var ray=armTurn*offset;
+                float length=ray.magnitude;
+                if(length<.01f)return armTurn;
+                float best=Cost(wrist+ray);
+                if(best<.004f)return armTurn;
+                var axis=ray/length;
+                var across=Vector3.Cross(axis,Vector3.up);
+                if(across.sqrMagnitude<.01f)across=Vector3.Cross(axis,Vector3.forward);
+                across=across.normalized;
+                var around=Vector3.Cross(axis,across);
+                var turn=Quaternion.identity;
+                float limit=.84f*Mathf.SmoothStep(0,1,(weight-.78f)/.22f);
+                for(int ring=1;ring<=9&&best>.001f;ring++){
+                    float tilt=limit*ring/9;
+                    float sin=Mathf.Sin(tilt),cos=Mathf.Cos(tilt);
+                    for(int k=0;k<24;k++){
+                        float angle=k*(Mathf.PI/12);
+                        var dir=axis*cos+(across*Mathf.Cos(angle)+around*Mathf.Sin(angle))*sin;
+                        var site=wrist+dir*length;
+                        float cost=Cost(site)+.001f*tilt;
+                        if(cost>=best||Resolve(ref site,.043f))continue;
+                        var spin=Vector3.Cross(axis,dir);
+                        turn=new Quaternion(spin.x,spin.y,spin.z,1+cos).normalized;
+                        best=cost;
+                    }
+                }
+                return turn*armTurn;
+            }
+            Quaternion SeatArm(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight){
                 Quaternion total=Quaternion.identity;
                 if(weight<=.78f)return total;
                 var start=joints[arm];
                 var axis=joints[arm+1]-start;
                 var along=axis/Mathf.Max(.00001f,axis.sqrMagnitude);
-                float travel=.207f*Mathf.SmoothStep(0,1,(weight-.78f)/.22f);
+                float travel=.245f*Mathf.SmoothStep(0,1,(weight-.78f)/.22f);
                 for(int k=0;k<7&&travel>.00025f;k++){
                     var pad=wrist+offset;
                     var radial=pad-start-axis*Mathf.Clamp01(Vector3.Dot(pad-start,along));
@@ -682,8 +718,8 @@ namespace Gladiators
                     var facing=Vector3.ProjectOnPlane(shoulder-start,axis).normalized;
                     // If the regular rays cannot reach the sleeve, sample the
                     // remaining surface around the bend and both hemispheres.
-                    // Radial offsets keep the original bone lengths, elbow
-                    // travel and wrist angle limits. Skip this on a good fit.
+                    // Radial offsets preserve both bone lengths. Bound the
+                    // elbow displacement and rotation. Skip this on a good fit.
                     var direction=axis.normalized;
                     var lateral=Vector3.Cross(direction,facing);
                     var lowerDirection=(end-elbow).normalized;
@@ -724,11 +760,11 @@ namespace Gladiators
                         for(int attempt=0;attempt<(j>=121?9:5);attempt++){
                             float slope=attempt==0?0:(attempt%2==1?1:-1)*(attempt<3?.24f:attempt<5?.52f:attempt<7?.82f:1.32f);
                             var e=circle+(pole+slope*tangent).normalized*bend;
-                            if((e-elbow).sqrMagnitude>.0324f)continue;
+                            if((e-elbow).sqrMagnitude>.0529f)continue;
                             var a=lowerDirection;
                             var b=(shoulder+d*axisTo-e).normalized;
                             float cosine=Vector3.Dot(a,b);
-                            if(cosine<.72f)continue;
+                            if(cosine<.58f)continue;
                             var cross=Vector3.Cross(a,b);
                             var q=new Quaternion(cross.x,cross.y,cross.z,1+cosine).normalized;
                             var w=e+q*(wrist-elbow);

@@ -24,7 +24,7 @@ Use **Gladiators > Build quality preview** and launch `Builds/QualityPreview/Gla
 | F5 | One free-floor duel |
 | K | Free-floor series, first to two |
 
-B changes the opening range for F5 and K. N cycles opponents with a matching weapon family and distance attack type, where available. It keeps the normal damage and armor rules. Use Q for unrestricted opponent cycling. Tab changes the active side for arrows, groups and numbers. Use Shift+F5 for the fifth group. Choosing the other side's fighter exchanges roles. Slash opens search, arrows cycle results and Escape cancels. Mouse buttons always choose player and opponent respectively.
+B changes the opening range for F5 and K. N cycles opponents with a matching weapon family and distance attack type, where available. It keeps the normal damage and armor rules. Use Q for unrestricted opponent cycling. Tab changes the active side for arrows, groups, numbers, search and left click. Use Shift+F5 for the fifth group. Choosing the other side's fighter exchanges roles. Slash opens search. Search by region or enter a fighter’s name in any word order. Accents are optional. Arrows cycle results, Page Up and Page Down move eight results, and Escape cancels. Left click always picks for the active side. Right click picks for the other side. The labels above the grid change when you press Tab.
 
 Equals enlarges small text where space permits. Backquote toggles the compact footer and pins the selected move in practice. Backslash changes the six live combat keys from A S D F E Q to J K L semicolon U I. Roster shortcuts keep their standard keys. With alternate keys use Minus for slow practice and pause before using J or I. Use the selected attack layout for Shift codes too. Each key must follow within 27 simulation ticks.
 
@@ -103,7 +103,7 @@ The Windows `-courtStill` check needs a windowed player. It captures the final i
 
 Select **Gladiators > Build expanded roster** to write **Builds/RosterPreview/Gladiators.exe**. The roster includes the 112 main entries and keeps the Nubian Spearman and Onna-bugeisha in Bonus. The English Billman occupies the former longbow slot. Internal publication numbers keep the roster order stable. The selection screen displays all 114 portraits in six rows. Hover to see a full name and region. Gold marks the player, blue marks the opponent. Choosing the other side’s current fighter exchanges the two.
 
-Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offline. Choose **Nations** to filter the list to these 15 fighters. Select **Read full profile** for continuous reading or browse one chapter at a time. Select a fighter and choose **View poses** to see guard and attack images captured in the Windows game. The original 20 entries have **View fighter** for the standing view. Select **Match trials** to compare the results of repeated simulations. **Arenas** shows the 18 venues from the Windows run. Each uses a side-view backdrop with lights, ground treatment and atmospheric effects.
+Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offline. Choose **Nations** to filter the list to these 15 fighters. Select **Read full profile** for continuous reading or browse one chapter at a time. **Larger text** keeps the selected reading size when switching chapters. Enter name words in any order and press Enter to open the first result. Escape clears both filters in the search field. Select a fighter and choose **View poses** to see guard and attack images captured in the Windows game. The original 20 entries have **View fighter** for the standing view. Select **Match trials** to compare the results of repeated simulations. **Arenas** shows the 18 venues from the Windows run. Each uses a side-view backdrop with lights, ground treatment and atmospheric effects.
 
 | On the selection screen | Action |
 | --- | --- |
@@ -113,7 +113,7 @@ Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offli
 | F1 through F10 (Shift+F5 for Martial Arts), or Page Up and Page Down | Jump to the first fighter of a group |
 | L or X | Show moves or compare attributes |
 | F12 | Toggle the 3840 × 2160 render target |
-| Left click or right click | Select the player or the opponent |
+| Left click or right click | Choose for the active side or the other side. Tab switches them. |
 | P | Read the selected fighter's profile |
 | V | Open the Armory and preview individual attacks |
 | J or comma | Next or previous arena. You can also click the arrows on the arena name. |
@@ -142,6 +142,7 @@ Run the following from the repository root. The PowerShell tests use the .NET SD
 - **node work/unity/tests/CheckProfileCoverage.cjs** uses the full roster run and profile export to write **ProfileCoverage.csv**. The review columns distinguish editorial follow-up from keyword checks. A matching term cannot establish historical accuracy.
 - **Gladiators > Check anatomy** renders a targeted sample of guard poses. Use the full Windows **-testRoster** for the complete set of guards, arena captures and motion checks. The tests can detect a reflected rig and extreme joint values. Examine the frames for finger contact, clothing intersections and awkward transitions.
 - **node work/unity/tests/NationsContactSheet.cjs Unity/Builds/RosterPreview** assembles the 15 Windows guard captures and equipment labels into **Nations.jpg** after the full player test.
+- Supply the verified cast folder after the menu capture folder to add face and full stance views. For example, run `node work/unity/FieldGuide.cjs Unity/Builds/QualityPreview/FieldGuide.html Unity/Builds/QualityPreview/Checks Unity/Logs/QualityPreviewCast-YYYYMMDD-HHMMSSfff` with your current run folder.
 - **node work/unity/tests/CheckFieldGuide.cjs** checks the Windows field guide data, chapter navigation, portrait uniqueness, stills, filtering and matchup controls using a minimal DOM.
 - **Gladiators > Test replacement models** renders the independent additions in the editor. The game still checks the complete profile and matchup tables.
 - **Gladiators > Test expanded roster** runs the Unity rendering checks. Review **Logs/Expansion** for contact, motion and garment issues before shipping.
@@ -228,8 +229,9 @@ For the attack and wardrobe refit, compare against the immediate pre-refit log w
 
 | Screen | Input | Action |
 | --- | --- | --- |
-| Roster | Arrows, Page Up/Down, left click | Select a fighter. Page keys switch groups. |
-| Roster | Q, right click | Pick the opponent. |
+| Roster | Arrows, Page Up/Down, left click | Select for the active side. Page keys switch groups. |
+| Roster | Q | Cycle opponents. |
+| Roster | Tab, right click | Tab switches sides. Right click assigns the side opposite the active one. |
 | Roster | X, V | Compare attributes and range, inspect the selected fighter. |
 | Roster or Armory | Enter, T | Start a first-to-two CPU match or practice. |
 | Armory | Drag, Z or mouse wheel, N | Rotate, change zoom, cycle lighting. |

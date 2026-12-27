@@ -45,7 +45,7 @@ namespace Gladiators {
             story.period=r.period;
             story.reference=r.reading;
             story.additional=r.additional;
-            string evidence="Sources     /     "+r.source;
+            string evidence="Group history. Individual tactics are reconstructed.   /   "+r.source;
             Chapter History(string title,string body)=>new Chapter{title=title,body=body,section=region,notes=evidence};
             var a=f.cpu;
             var light=CombatBook.Get(f,0);

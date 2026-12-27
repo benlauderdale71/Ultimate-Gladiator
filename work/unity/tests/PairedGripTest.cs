@@ -275,7 +275,11 @@ namespace Gladiators {
                         {
                             var joint=wrist+toElbow;
                             offset=fit.Seat(shoulder,ref joint,ref wrist,offset)*offset;
-                            offset=fit.FollowSleeve(shoulder,ref joint,ref wrist,offset,weight)*offset;
+                            var palmTurn=fit.FollowSleeve(shoulder,ref joint,ref wrist,offset,weight,out var forearmTurn);
+                            var u=(palmTurn*offset).normalized;
+                            var v=(forearmTurn*offset).normalized;
+                            Check(Vector3.Dot(u,v)>=Mathf.Cos(.841f),"Wrist exceeded flex limit");
+                            offset=palmTurn*offset;
                             Check(Mathf.Abs((joint-shoulder).magnitude-upper)<.0001f&&Mathf.Abs((joint-wrist).magnitude-lower)<.0001f,"Post-seat lengths");
                         }
                         bool escaped=fit.Purchase(wrist+offset)<.5f;
@@ -321,7 +325,7 @@ namespace Gladiators {
                 }
             }
             Console.WriteLine($"Largest half-degree sleeve shift {1000*maxStep:F3} mm.");
-            Check(liveGap<=174&&released<=235,"Paired grip reach regressed");
+            Check(liveGap<=29&&released<=40,"Paired grip reach regressed");
             Check(maxStep<.01f,"Sleeve anchor discontinuity");
         }
     }

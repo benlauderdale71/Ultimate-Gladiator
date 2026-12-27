@@ -10,6 +10,7 @@ class Element {
     appendChild(child){this.children.push(child);}
     showModal(){this.open=true;}
     close(){this.open=false;}
+    focus(){this.focused=true;}
 }
 const nodes=new Map();
 const document={
@@ -23,6 +24,7 @@ document.getElementById('group').value='-1';
 const {roster,trials,el,see}=new Function('document',src+'\nreturn {roster,trials,el,see};')(document);
 assert.equal(roster.length,114);assert.equal(trials.length,6441);
 const images=new Set(),titles=new Set();let poses=0,chapters=0;
+const castImages={FaceProof:new Set(),CastProof:new Set()};
 for(let [i,f] of roster.entries()){
     see(i);
     assert(el('banner').innerHTML.includes('class="still"'));
@@ -52,11 +54,20 @@ for(let [i,f] of roster.entries()){
     for(let [k,image] of f.frames.entries()){
         const b=el('shot-choices').children[k+1];b.onclick();
         assert.equal(b['aria-pressed'],'true');
-        assert(el('shot').src.endsWith(image.src)&&image.src.length>1000);poses++;
+        assert(el('shot').src.endsWith(image.src)&&image.src.length>1000);
+        if(image.view){
+            assert(castImages[image.view]);
+            castImages[image.view].add(crypto.createHash('sha256').update(image.src).digest('hex'));
+        }else poses++;
     }
     el('close-shot').onclick();assert.equal(el('inspection').open,false);
 }
 assert.equal(images.size,114);assert.equal(titles.size,114);
+if(roster.some(f=>f.frames.some(img=>img.view))){
+    for(const f of roster)assert.deepEqual(f.frames.filter(img=>img.view).map(img=>img.view),['FaceProof','CastProof']);
+    for(const group of Object.values(castImages))assert.equal(group.size,114);
+    console.log('Verified face and full stance for all 114 fighters');
+}
 assert.equal(poses,176);assert.equal(chapters,1540);
 el('nation-list').onclick();
 assert.equal(el('total').textContent,'15 / 114');
@@ -68,6 +79,23 @@ for(const query of ['Nimiipuu','Sioux','Blackfoot Confederacy','Apsaalooke','Aps
 el('group').value='-1';el('group').onchange();
 el('search').value='SPARTAN';el('search').oninput();assert.equal(el('total').textContent,'1 / 114');
 el('search').value='';el('search').oninput();assert.equal(el('total').textContent,'114 / 114');
+for(const [i,f] of roster.entries()){
+    el('search').value=f.story.title.split(' ').reverse().join(' ');el('search').oninput();
+    assert(el('list').innerHTML.includes('data-i="'+i+'"'),f.story.title);
+    see(i);
+    assert.equal(el('scope').textContent.includes('service records'),i>=60&&i<100);
+}
+el('search').value='???';el('search').oninput();
+assert.equal(el('total').textContent,'0 / 114');
+el('search').onkeydown({key:'Escape',preventDefault(){}});
+assert.equal(el('total').textContent,'114 / 114');
+assert(el('search').focused);
+el('search').value='seal navy';el('search').oninput();
+el('search').onkeydown({key:'Enter',preventDefault(){}});
+assert(el('banner').innerHTML.includes('NAVY SEAL'));
+el('larger').onclick();assert.equal(el('reading').className,'large');
+el('next').onclick();assert.equal(el('reading').className,'large');
+el('larger').onclick();assert.equal(el('reading').className,'');
 el('vs').onclick();assert.equal(el('study').hidden,false);
 el('swap').onclick();el('bio').onclick();assert.equal(el('profile').hidden,false);
 el('arenas').onclick();

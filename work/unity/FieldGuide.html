@@ -52,12 +52,26 @@ footer{color:#9b9189;font-size:12px;margin:27px 0;max-width:95ch}
 #reading h3{margin-bottom:12px}
 #reading .refs{margin-top:12px;display:flex;gap:14px;flex-wrap:wrap}
 @media(min-width:781px){aside{position:sticky;top:10px;align-self:start}#list{min-height:160px;max-height:calc(100vh - 225px)}}
+button,input,select{min-height:44px}
+:focus-visible{outline:3px solid #ffe0ac;outline-offset:2px}
+#scope{line-height:1.55;margin:0 0 18px;color:#d7c6b5;font-size:15px}
+#reset-index{display:block;color:var(--accent);padding:6px 2px}
+#reset-index[hidden]{display:none}
+#list button,.row span,.hero h2,.prose,.note{overflow-wrap:anywhere}
+#list button{min-height:54px}
+#list{scroll-padding:6px}
+#reading.large .prose{font-size:24px;line-height:1.65}
+#reading.large .note{font-size:18px}
+.paging,nav,.tally{flex-wrap:wrap}
+#larger{font-size:15px}
+#larger[aria-pressed=true]{background:#604327;color:#fff}
+@media(max-width:540px){nav{display:grid;grid-template-columns:1fr 1fr}.hero>div,main{min-width:0}.row{grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr)}#result{padding:12px}.numbers div{padding:10px}.numbers span{display:block}.counts button{min-width:44px;padding:6px}.duo div{min-width:0}.paging{gap:5px}.paging .over{width:100%}input,select{font-size:16px}#list button{font-size:13px}.pair{gap:8px}}
 </style></head>
 <body><header><div><p>Bloodlines of War</p><h1>GLADIATORS</h1><span>Field guide &amp; match trials</span></div></header>
-<div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><div id="list" aria-label="Fighters"></div></aside>
+<div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total" aria-live="polite"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><button id="reset-index" hidden>Clear search and group</button><div id="list" aria-label="Fighters"></div></aside>
 <main><nav><button id="bio" class="on">Fighter profile</button><button id="nation-list">Nations</button><button id="vs">Match trials</button><button id="arenas">Arenas</button></nav>
-<section id="profile"><div id="banner" class="hero"></div><div id="scores" class="numbers"></div>
-<div class="paging"><span class="over" id="place"></span><button id="all-pages" aria-pressed="false">Read full profile</button></div><div class="chapter" id="page-nav"><button id="back" aria-label="Previous chapter">‹</button><select aria-label="Chapter" id="chapters"></select><button id="next" aria-label="Next chapter">›</button></div><article id="reading" aria-live="polite"></article></section>
+<section id="profile"><div id="banner" class="hero"></div><p id="scope"></p><div id="scores" class="numbers"></div>
+<div class="paging"><span class="over" id="place"></span><button id="larger" aria-pressed="false">Larger text</button><button id="all-pages" aria-pressed="false">Read full profile</button></div><div class="chapter" id="page-nav"><button id="back" aria-label="Previous chapter">‹</button><select aria-label="Chapter" id="chapters"></select><button id="next" aria-label="Next chapter">›</button></div><article id="reading" aria-live="polite"></article></section>
 <section hidden id="study"><div class="over">Computer versus computer</div><h2>Match trials</h2><p class="muted">Choose a pairing to explore the results of the game’s first-to-two-wins matches. The sample size selects a subset of the recorded trials.</p>
 <div class="pair"><label><small>First fighter</small><select id="left"></select></label><label><small style="color:#a6c5cc">Second fighter</small><select id="right"></select></label></div>
 <div class="counts"><span class="muted">Matches</span><span id="counts"></span><button class="swap" id="swap">Swap sides</button></div><div id="result" aria-live="polite"></div><div class="table" id="table"></div><p class="note">These trials measure the game’s rules, equipment settings and computer decisions. They cannot establish who would win in history. Each pair of trials repeats a random seed with the fighters on opposite sides. The arenas omit formations, terrain, mission objectives and many forms of grappling.</p></section>
@@ -81,14 +95,19 @@ const aliases={
  'OSAGE WARRIOR':'Wahzhazhe',
  'NEZ PERCE WARRIOR':'Nimiipuu'
 };
-const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f’'꞉:]/g,'').trim().toLowerCase();
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f’'꞉:]/g,'').trim().toLowerCase().replace(/æ/g,'ae').replace(/ø/g,'o').replace(/ß/g,'ss').replace(/ł/g,'l').replace(/jager/g,'jaeger');
 const searchIndex=roster.map((f,i)=>fold([names[i],f.origin,f.weapon,aliases[names[i]]].join(' ')));
+const matches=(i,needle)=>needle?(/[a-z0-9]/i.test(needle)&&
+ needle.replace(/[-/]+/g,' ').trim().split(/\s+/).every(word=>searchIndex[i].includes(word))):!el('search').value.trim();
+let visible=[];
 function index(){
+ visible=[];
+ el('reset-index').hidden=!el('search').value&&el('group').value==='-1';
  const needle=fold(el('search').value),group=el('group').value;
  let total=0;
  el('list').innerHTML=roster.map((f,i)=>{
-  if((group!='-1'&&group!=f.group)||!searchIndex[i].includes(needle))return '';
-  total++;
+  if((group!='-1'&&group!=f.group)||!matches(i,needle))return '';
+  visible.push(i);total++;
   return '<button data-i="'+i+'" class="'+(first===i?'on':'')+'">'+clean(names[i])+'<span>'+clean(f.origin)+'</span></button>';
  }).join('')||'<p>No fighter matches. Try another group or name.</p>';
  el('total').textContent=total+' / '+roster.length;
@@ -105,7 +124,7 @@ function read(){
  el('all-pages').textContent=full?'Read by chapter':'Read full profile';
  el('all-pages').setAttribute('aria-pressed',String(full));
  el('place').textContent=full?n+' chapters':'Chapter '+(chapter+1)+' of '+n;
- const links=[f.reference,f.additional].filter(v=>/^https:\/\//.test(v)).map((l,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+clean(l)+'">'+(i===0?'Primary reading':'Further reading')+' &nbsp; / &nbsp; '+clean(new URL(l).hostname)+'</a>');
+ const links=[f.reference,f.additional].filter(v=>/^https:\/\//.test(v)).map((l,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+clean(l)+'">'+(i===0?'Source link':'Further reading')+' &nbsp; / &nbsp; '+clean(new URL(l).hostname)+'</a>');
  const rows=full?f.chapters:[f.chapters[chapter]];
  el('reading').innerHTML=rows.map((r,i)=>{
   const pos=full?i:chapter;
@@ -161,7 +180,7 @@ function compare(){
  const tally=(i,k)=>'<div><small>'+clean(names[i])+'</small><strong>'+(k*100/count).toFixed(1)+'%</strong></div>';
  el('left').value=first;el('right').value=second;
  for(const key of ['left','right'])for(const op of el(key).options)op.disabled=+op.value===(key==='left'?second:first);
- el('counts').innerHTML=[8,16,32,64].map(n=>'<button data-n="'+n+'" class="'+(count===n?'on':'')+'">'+n+'</button>').join('');
+ el('counts').innerHTML=[8,16,32,64].map(n=>'<button aria-pressed="'+(count===n)+'" data-n="'+n+'" class="'+(count===n?'on':'')+'">'+n+'</button>').join('');
  el('result').innerHTML='<div class="duo">'+tally(first,l)+tally(second,r)+'</div><div class="bar"><i style="width:'+l*100/count+'%"></i><i style="width:'+r*100/count+'%"></i></div><div class="tally"><span>'+l+' wins</span><span>'+(count-l-r)+' draws</span><span>'+r+' wins</span></div><div class="blocks">'+runs.map((k,j)=>'<i class="'+k+'" title="Match '+(j+1)+' · '+clean(k==='d'?'Draw':names[k==='a'?first:second])+'"></i>').join('')+'</div><div class="muted">Each tile represents one match. Gold favors the first fighter, blue the second. Gray indicates a draw.</div>';
  const x=roster[first],y=roster[second];
  const row=(k,a,b)=>'<div class="row"><span>'+clean(a)+'</span><span>'+k+'</span><span>'+clean(b)+'</span></div>';
@@ -172,15 +191,31 @@ function refresh(){
  el('bio').className=isTrial?'':'on';el('vs').className=isTrial?'on':'';
  if(isTrial){compare();return}
  const f=roster[first],s=f.story;
+ el('scope').textContent=(first>=60&&first<100?
+ 'This fighter represents a unit or role. Individual service records and combat experience are unknown. ':
+ 'This fighter represents a historical role. ')+
+ 'Ratings, techniques and trial results describe the game.';
  el('banner').innerHTML='<div><div class="over">'+clean(f.group)+' &nbsp; / &nbsp; '+clean(f.origin)+'</div><h2>'+clean(s.title)+'</h2><p>'+clean(s.period)+'</p></div>'+(f.cover?'<button type="button" class="still" id="inspect" aria-label="View '+clean(s.title)+' in game"><img src="data:image/jpeg;base64,'+f.cover+'" alt="">'+(f.frames?.length?'View poses':'View fighter')+'</button>':'');
  if(f.cover)el('inspect').onclick=()=>inspectFighter(f);
  el('scores').innerHTML=['Strength','Agility','Skill','Armor'].map(k=>'<div><b>'+f.stats[k.toLowerCase()]+'</b><span>'+k+'</span></div>').join('');
  el('chapters').innerHTML=s.chapters.map((c,i)=>option(i,c.title)).join('');read()
 }
 el('search').oninput=index;
+el('reset-index').onclick=()=>{el('search').value='';el('group').value='-1';index();el('search').focus()};
+el('search').onkeydown=e=>{
+ if(e.isComposing)return;
+ if(e.key==='Enter'&&visible.length){e.preventDefault();see(visible[0]);}
+ if(e.key==='Escape'){e.preventDefault();el('reset-index').onclick()}
+};
+el('larger').onclick=()=>{
+ const large=el('reading').className!=='large';
+ el('reading').className=large?'large':'';
+ el('larger').setAttribute('aria-pressed',String(large));
+ el('larger').textContent=large?'Standard text':'Larger text';
+};
 el('group').onchange=()=>{
  const g=el('group').value,t=fold(el('search').value);
- const pick=roster.findIndex((f,i)=>(g==='-1'||f.group===g)&&searchIndex[i].includes(t));
+ const pick=roster.findIndex((f,i)=>(g==='-1'||f.group===g)&&matches(i,t));
  if(pick>=0&&g!=='-1')see(pick);else index();
 };
 el('nation-list').onclick=()=>{
