@@ -913,7 +913,11 @@ namespace Gladiators {
                 bool lead=side==1;
                 // Losing a weapon releases both hands on a two-handed grip.
                 // Keep the shield's straps and socket on the off arm.
-                bool bare=v.fighter.unarmed||v.lostWeapon&&!(lead&&v.gear.HasShield);
+                // In a resting inspection there is no longer a handle to
+                // constrain the wrist. Lower both hands before the elbow solve.
+                // Leave move previews and live combat on their authored arcs.
+                bool atRest=v.gearHidden&&(v.clip==0||v.clip==14)&&v.currentMove==null;
+                bool bare=atRest||v.fighter.unarmed||v.lostWeapon&&!(lead&&v.gear.HasShield);
                 var reach=Guard(identity,lead,v.stanceTime*(identity==55?3.65f:1.62f+.07f*(identity-49))+.73f*side);
                 // A command already owns both hands, including the checking
                 // arm. A second generic extension in the donor's timing can
@@ -955,6 +959,7 @@ namespace Gladiators {
                     }
                 }
                 if(v.currentMove!=null&&bare&&v.clip!=11)CommandHand(v,side,shoulder,upper+lower-.005f,ref reach);
+                if(atRest)reach=new Vector3(.152f,-.79f*(upper+lower),.105f*sign);
                 reach=Vector3.Lerp(reach,q*new Vector3(.143f*sign,-.365f,-.14f),drop);
                 if(!warm||dt>.28f)wrist[side]=reach;
                 else wrist[side]=Vector3.Lerp(wrist[side],reach,1-Mathf.Exp(-dt*46));
@@ -1170,6 +1175,7 @@ namespace Gladiators {
                     if(v.currentMove!=null&&v.HandTie(v.currentMove))
                         closing=Mathf.Lerp(closing,.055f+.73f*grip,v.moveLoad);
                 }
+                if(atRest)closing=.14f;
                 closure[side]=!warm||dt>.28f?closing:Mathf.Lerp(closure[side],closing,1-Mathf.Exp(-dt*36));
                 for(int finger=hand+1;finger+2<fingerEnd[side];finger+=3){
                     var parent=transform[hand];

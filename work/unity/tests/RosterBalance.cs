@@ -10,6 +10,26 @@ namespace Gladiators {
             var roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             var book=Bloodlines.Load(roster);
             if(book.slots.Length!=114)throw new Exception("Incomplete roster");
+            // Hold these reproductions outside the sampled pool. A censored
+            // first tick or a knockout before either windup fails the run.
+            var cases=new (int a,int b,int range,int seed)[]{
+                (56,54,2,244675),(52,59,0,1045233),(54,56,1,1106861),
+                (54,56,2,1106861),(58,54,0,3292038),(58,54,1,3292038),
+                (79,109,2,5161295),(30,6,2,9376470),(31,30,0,9420348),(114,110,0,9619693)
+            };
+            foreach(var test in cases){
+                var x=roster.fighters[book.slots[test.a-1]];
+                var y=roster.fighters[book.slots[test.b-1]];
+                var film=new Duel(x,y,test.seed){simulation=true};
+                film.SetFilmDistance(test.range);
+                bool left=false,right=false;
+                for(int t=0;t<36000&&!film.finished;t++){
+                    film.Watch();
+                    left|=film.left.attack!=null;
+                    right|=film.right.attack!=null;
+                }
+                if(!film.finished||!left||!right)throw new Exception($"Opening regression {test}");
+            }
             var dir=Directory.CreateDirectory(args[0]).FullName;
             int seedBase=int.Parse(args[1]);
             using var log=new StreamWriter(Path.Combine(dir,"matches.csv"));

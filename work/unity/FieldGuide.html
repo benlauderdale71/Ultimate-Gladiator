@@ -66,11 +66,35 @@ button,input,select{min-height:44px}
 #larger{font-size:15px}
 #larger[aria-pressed=true]{background:#604327;color:#fff}
 @media(max-width:540px){nav{display:grid;grid-template-columns:1fr 1fr}.hero>div,main{min-width:0}.row{grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr)}#result{padding:12px}.numbers div{padding:10px}.numbers span{display:block}.counts button{min-width:44px;padding:6px}.duo div{min-width:0}.paging{gap:5px}.paging .over{width:100%}input,select{font-size:16px}#list button{font-size:13px}.pair{gap:8px}}
+
+#lessons{border-block:1px solid #756041;padding:16px 0;margin:1.2rem 0}
+#lessons[hidden]{display:none}
+#lessons summary{cursor:pointer;color:#ffda99;font-weight:700;font-size:1.08em}
+#lessons .practice{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 10px}
+#lessons label{display:grid;gap:6px;color:#e1c699;min-width:0;font-size:.93em}
+#lessons select,#lessons input{min-width:0;width:100%;font-size:1em}
+#lessons .wide{grid-column:1/-1}
+#lessons kbd{display:inline-block;min-width:1.8em;padding:.24em .42em;text-align:center;border:1px solid #ae8954;background:#2b2924;color:#ffe4b5;border-radius:5px;font-weight:bold}
+#lessons h3{margin:.5em 0;line-height:1.2}
+#lessons p{margin:.5em 0;line-height:1.55;overflow-wrap:anywhere}
+#lesson{padding:16px;border-left:3px solid #d3b16e;background:#131e27;overflow-wrap:anywhere}
+#lesson li{margin:.6em 0}
+#lesson ol{padding-left:1.5em}
+@media(max-width:560px){#lessons .practice{grid-template-columns:1fr}}
 </style></head>
 <body><header><div><p>Bloodlines of War</p><h1>GLADIATORS</h1><span>Field guide &amp; match trials</span></div></header>
 <div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total" aria-live="polite"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><button id="reset-index" hidden>Clear search and group</button><div id="list" aria-label="Fighters"></div></aside>
 <main><nav><button id="bio" class="on">Fighter profile</button><button id="nation-list">Nations</button><button id="vs">Match trials</button><button id="arenas">Arenas</button></nav>
 <section id="profile"><div id="banner" class="hero"></div><p id="scope"></p><div id="scores" class="numbers"></div>
+<details id="lessons" hidden><summary>Practice a move or link three attacks</summary>
+<p>In the Windows game, press T to practice. Press F1 for the move list. Tab switches between moves and chains.</p>
+<div class="practice">
+<label>Practice<select id="type"><option value="single">One move with Shift</option><option value="chain">Three attacks in sequence</option></select></label>
+<label>Attack keys in game order<input id="bindings" maxlength="6" value="ASDFEQ" spellcheck="false" autocomplete="off" aria-describedby="mapping"></label>
+<label class="wide">Technique<select id="technique"></select></label>
+</div>
+<p id="mapping">Use the six keys shown in the game. This guide changes its instructions only. Home edits the in-game layout.</p>
+<div id="lesson" aria-live="polite"></div></details>
 <div class="paging"><span class="over" id="place"></span><button id="larger" aria-pressed="false">Larger text</button><button id="all-pages" aria-pressed="false">Read full profile</button></div><div class="chapter" id="page-nav"><button id="back" aria-label="Previous chapter">‹</button><select aria-label="Chapter" id="chapters"></select><button id="next" aria-label="Next chapter">›</button></div><article id="reading" aria-live="polite"></article></section>
 <section hidden id="study"><div class="over">Computer versus computer</div><h2>Match trials</h2><p class="muted">Choose a pairing to explore the results of the game’s first-to-two-wins matches. The sample size selects a subset of the recorded trials.</p>
 <div class="pair"><label><small>First fighter</small><select id="left"></select></label><label><small style="color:#a6c5cc">Second fighter</small><select id="right"></select></label></div>
@@ -117,6 +141,25 @@ function see(i){
  first=i;chapter=0;refresh()
 }
 let full=false;
+// Use the chapter type, never the fighter's slot. In particular, an
+// initial or possessive inside a historical passage is not a key binding.
+function chapterScope(r){
+ if(['Simulation assumptions','From history to the arena','Fighting style','Decisions under pressure','Effort and recovery','Moves and timing','Combat ratings'].includes(r.title))return 'Game mechanics';
+ if(['Awareness and experience','Judgment under pressure','Experience and stamina','Awareness and timing','Success and setbacks'].includes(r.title)||/^(Reconstruction|Assessment |Historical interpretation|An inference)/i.test(r.notes))return 'Interpretation';
+ return 'Historical context and reconstruction';
+}
+function lessonKeys(){
+ const keys=el('bindings').value.toUpperCase()||'ASDFEQ';
+ return keys.length===6&&new Set(keys).size===6&&/^[ASDFEQJKL;UIYZNTVXW0-9]+$/.test(keys)?keys:null;
+}
+function chapterKeys(text,scope){
+ if(scope!=='Game mechanics'||!roster[first].commands)return text;
+ const keys=lessonKeys();
+ // Only match command columns and the prompts used in combat notes.
+ // Replace once so swapped bindings never remap a second time.
+ return text.replace(/(^|\/ +|\+ +)([ASDFEQ])(?= {3,})|\b([SE])(?= (?:uses|throws|sends|closes|and concede)\b)|((?:Use |and |on |\. ))([ASDFEQ])(?= and [SF] | for (?:upper|lower)| reaches |\. The game| uses a full meter)/gm,
+  (_,prefix,col,verb,lead,word)=>(prefix||lead||'')+(keys?keys['ASDFEQ'.indexOf(col||verb||word)]:'[key?]'));
+}
 function read(){
  const f=roster[first].story,n=f.chapters.length;
  el('chapters').value=chapter;
@@ -127,12 +170,12 @@ function read(){
  const links=[f.reference,f.additional].filter(v=>/^https:\/\//.test(v)).map((l,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+clean(l)+'">'+(i===0?'Source link':'Further reading')+' &nbsp; / &nbsp; '+clean(new URL(l).hostname)+'</a>');
  const rows=full?f.chapters:[f.chapters[chapter]];
  el('reading').innerHTML=rows.map((r,i)=>{
-  const pos=full?i:chapter;
   const note=r.notes.replace(/   \/     Use the source button.*$/,'');
   const repeat=full&&i>0&&note===rows[i-1].notes.replace(/   \/     Use the source button.*$/,'');
-  const cite=(!full||i===0)&&pos<n-5&&links.length?'<div class="refs">'+links.join('')+'</div>':'';
-  const info=repeat?'':'<div class="note">'+clean(note)+cite+'</div>';
-  return '<section><div class="over">'+clean(r.section)+'</div><h3>'+clean(r.title)+'</h3><div class="prose">'+clean(r.body)+'</div>'+info+'</section>';
+  const scope=chapterScope(r);
+  const cite=(!full||i===0)&&scope!=='Game mechanics'&&links.length?'<div class="refs">'+links.join('')+'</div>':'';
+  const info=repeat?'':'<div class="note">'+clean(chapterKeys(note,scope))+cite+'</div>';
+  return '<section><div class="over">'+clean(scope)+' · '+clean(r.section)+'</div><h3>'+clean(r.title)+'</h3><div class="prose">'+clean(chapterKeys(r.body,scope))+'</div>'+info+'</section>';
  }).join('');
 }
 el('all-pages').onclick=()=>{full=!full;read()};
@@ -186,11 +229,46 @@ function compare(){
  const row=(k,a,b)=>'<div class="row"><span>'+clean(a)+'</span><span>'+k+'</span><span>'+clean(b)+'</span></div>';
  el('table').innerHTML=row('Style',x.style,y.style)+row('Weapon',x.weapon,y.weapon)+['Strength','Agility','Skill','Armor'].map(k=>row(k,x.stats[k.toLowerCase()],y.stats[k.toLowerCase()])).join('')+row('Special',x.skill,y.skill);
 }
+function updateLesson(reset){
+ const kit=roster[first].commands;
+ el('lessons').hidden=!kit;
+ if(!kit)return;
+ const chain=el('type').value==='chain',list=chain?kit.chains:kit.moves;
+ if(reset){
+   el('technique').innerHTML=list.map((m,i)=>option(i,chain?kit.moves[m.slots[2]].name:m.name)).join('');
+   el('technique').value='0';
+ }
+ const keys=lessonKeys();
+ if(!keys){
+   el('lesson').textContent='Enter six different attack keys. Use letters from ASDFEQ, JKL;UI, YZNTVXW or digits 0 to 9.';
+   return;
+ }
+ const code=s=>s.replace(/[ASDFEQ]/g,c=>keys['ASDFEQ'.indexOf(c)]);
+ const buttons=s=>code(s).split('').map(k=>'<kbd>'+clean(k)+'</kbd>').join(' ');
+ const m=list[Number(el('technique').value)];
+ if(chain){
+   const strokes=m.input.split(' > ');
+   el('lesson').innerHTML='<div class="over">Linked attacks</div><h3>'+clean(m.intent)+'</h3>'+
+   '<p>Release Shift. Start the first attack, then time the next two presses with the previous strikes.</p><ol>'+
+   m.slots.map((n,i)=>'<li>'+buttons(strokes[i])+' &nbsp; '+clean(kit.moves[n].name)+'</li>').join('')+'</ol>';
+ }else{
+   const cover=m.defense==='None'?'No automatic cover.':'Cover during the move is '+clean(m.defense.toLowerCase())+'.';
+   el('lesson').innerHTML='<div class="over">One technique</div><h3>'+clean(m.name)+'</h3>'+
+     '<p>Hold <kbd>Shift</kbd> and type '+buttons(m.code)+'. Release Shift.</p>'+
+     '<p>Allow at most 0.45 seconds between presses. The three keys call one move.</p>'+
+     '<p>'+clean(m.target)+' target · '+m.damage+' base damage · '+m.hit+' ticks to hit · '+m.recovery+' ticks to recover.</p>'+
+     '<p>'+cover+' A counter takes a separate action.</p>';
+ }
+}
+el('type').onchange=()=>updateLesson(true);
+el('technique').onchange=()=>updateLesson(false);
+el('bindings').oninput=()=>{updateLesson(false);read()};
 function refresh(){
  index();el('study').hidden=!isTrial;el('profile').hidden=isTrial;
  el('bio').className=isTrial?'':'on';el('vs').className=isTrial?'on':'';
  if(isTrial){compare();return}
  const f=roster[first],s=f.story;
+ updateLesson(true);
  el('scope').textContent=(first>=60&&first<100?
  'This fighter represents a unit or role. Individual service records and combat experience are unknown. ':
  'This fighter represents a historical role. ')+

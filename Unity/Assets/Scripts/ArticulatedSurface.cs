@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Gladiators
 {
@@ -236,6 +237,24 @@ namespace Gladiators
         }
         // Subdivide from the validated source buffers. The base Unity mesh
         // keeps its own copies, so refinement can expand these arrays in place.
+        // Match Unity's attribute order within stream 2. Keep all source
+        // precision and the exact bind data for the sculpt and depth passes.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct SurfaceBind {
+            public Color32 color;
+            public Vector2 uv;
+            public Vector3 position,normal;
+            public Vector4 field;
+        }
+        static readonly VertexAttributeDescriptor[] SurfaceLayout={
+            new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3,0),
+            new VertexAttributeDescriptor(VertexAttribute.Normal,VertexAttributeFormat.Float32,3,1),
+            new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.Float32,3,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,3,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3,VertexAttributeFormat.Float32,4,2)
+        };
         void RefineMesh(int[] index,Vector2[] uv,Color32[] colors,Vector4[] field){
             int n=rest.Length;
             var welded=new int[n];
@@ -339,9 +358,13 @@ namespace Gladiators
             refined=new Mesh{name=fighter.title+" articulated surface"};
             if(count>65535)refined.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             refined.MarkDynamic();
-            refined.vertices=surfacePoints;refined.normals=surfaceNormals;
-            refined.uv=uv;refined.colors32=colors;
-            refined.SetUVs(1,surfacePoints);refined.SetUVs(2,surfaceNormals);refined.SetUVs(3,field);
+            var attributes=new SurfaceBind[count];
+            for(int i=0;i<count;i++)attributes[i]=new SurfaceBind{
+                color=colors[i],uv=uv[i],position=surfacePoints[i],normal=surfaceNormals[i],field=field[i]};
+            refined.SetVertexBufferParams(count,SurfaceLayout);
+            refined.SetVertexBufferData(surfacePoints,0,0,count,0);
+            refined.SetVertexBufferData(surfaceNormals,0,0,count,1);
+            refined.SetVertexBufferData(attributes,0,0,count,2);
             refined.SetTriangles(faces,0,false);
             refined.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
         }

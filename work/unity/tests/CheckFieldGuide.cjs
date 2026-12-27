@@ -30,8 +30,50 @@ for(let [i,f] of roster.entries()){
     assert(el('banner').innerHTML.includes('class="still"'));
     assert(el('banner').innerHTML.includes(f.cover));
     assert.equal(el('chapters').value,0);
+    if(process.argv.includes('--practice'))assert.ok(f.commands,'Missing practice lesson '+i);
+    if(f.commands){
+        const set=el('type'),field=el('bindings'),picker=el('technique');
+        const keys='ZYX123';
+        field.value=keys;
+        for(const kind of ['single','chain']){
+            set.value=kind;set.onchange();
+            const items=kind==='chain'?f.commands.chains:f.commands.moves;
+            assert.equal(items.length,kind==='chain'?3:56);
+            for(let j=0;j<items.length;j++){
+                picker.value=String(j);picker.onchange();
+                const html=el('lesson').innerHTML;
+                const printed=[...html.matchAll(/<kbd>(.)<\/kbd>/g)].map(a=>a[1]).join('');
+                const actual=kind==='single'?items[j].code:items[j].input.replace(/[^ASDF]/g,'');
+                assert.equal(printed,actual.replace(/[ASDF]/g,k=>keys['ASDF'.indexOf(k)]));
+                assert.equal(html.includes('0.45'),kind==='single');
+                if(kind==='chain')assert.equal((html.match(/<li>/g)||[]).length,3);
+            }
+        }
+        field.value='AAAAAA';field.oninput();
+        assert.match(el('lesson').textContent,/six different/);
+        field.value='';field.oninput();set.value='single';set.onchange();
+    }
     for(let c of f.story.chapters){
         assert(el('reading').innerHTML.length>=c.body.length);
+        if(f.commands){
+            const original=el('reading').innerHTML;
+            const keys=el('bindings');
+            keys.value='ZYX123';keys.oninput();
+            const changed=el('reading').innerHTML;
+            if(['Moves and timing','From history to the arena'].includes(c.title)){
+                assert.match(changed,/Game mechanics/);
+                for(const key of keys.value)assert.ok(changed.includes(key+'   '),f.story.title+' missing '+key);
+                assert.ok(!changed.includes(' +  S     '));
+                if(c.title==='Moves and timing')assert.ok(!changed.includes('Q uses a full meter'));
+            }
+            if(c.title==='Fighting style'){
+                assert.match(changed,/Use Z and Y for upper-body attacks. Use X and 1 for lower-body attacks/);
+                if(c.body.includes('reach of S'))assert.match(changed,/reach of Y and concede/);
+            }
+            if(c.title==='Decisions under pressure')assert.ok(!changed.includes(' on S reaches '));
+            if(!original.includes('Game mechanics'))assert.equal(changed,original);
+            keys.value='';keys.oninput();assert.equal(el('reading').innerHTML,original);
+        }
         el('next').onclick();chapters++;
     }
     assert.equal(el('chapters').value,0);

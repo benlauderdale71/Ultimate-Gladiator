@@ -187,14 +187,22 @@ namespace Gladiators {
             // A wide shot has to fit the nearer boot, not just the line between
             // the two roots. Leave space inside the letterbox. Hold the lens
             // through brief changes in stance, opening immediately if necessary.
-            if(!shoulder&&take!=5){
+            // An over-shoulder angle which has swung side-on to avoid
+            // occlusion now shows both bodies. Reserve the same foot room.
+            if(!shoulder||Mathf.Abs(yaw)<22){
                 var view=Quaternion.Inverse(orientation);
                 float fit=Mathf.Tan(.5f*Mathf.Deg2Rad*fov);
+                // Retain room for the toes and the contact shadow beneath the
+                // nearer heel. Sole() is a centre, not the projected toe.
+                float previousFit=fit;
                 void Include(Vector3 point,float padding){
                     var p=view*(point-cam);
                     float x=(Mathf.Abs(p.x)+padding)/(.91f*eye.aspect);
-                    float y=(Mathf.Abs(p.y)+padding)/.86f;
-                    fit=Mathf.Max(fit,Mathf.Max(x,y)/Mathf.Max(.7f,p.z));
+                    float depth=Mathf.Max(.7f,p.z);
+                    float y=Mathf.Abs(p.y)+padding;
+                    previousFit=Mathf.Max(previousFit,Mathf.Max(x,y/.86f)/depth);
+                    float limit=p.y<0?.748f:.824f;
+                    fit=Mathf.Max(fit,Mathf.Max(x,y/limit)/depth);
                 }
                 for(int i=0;i<2;i++){
                     var actor=i==0?left:right;
@@ -208,6 +216,7 @@ namespace Gladiators {
                 float required=Mathf.Min(87,2*Mathf.Atan(fit)*Mathf.Rad2Deg);
                 coverage=cut?required:Mathf.Max(required,coverage-3.2f*dt);
                 fov=coverage;
+                if(timing)RecordFraming(cam,view,previousFit,Mathf.Tan(.5f*Mathf.Deg2Rad*fov),cut,dt);
             }
             eye.fieldOfView=fov;
             eye.transform.SetPositionAndRotation(cam,orientation);

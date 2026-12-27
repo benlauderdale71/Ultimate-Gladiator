@@ -62,7 +62,7 @@ namespace Gladiators
             var file=System.IO.Path.Combine(Application.dataPath,"../build.txt");
             try{
                 buildStamp=System.IO.File.Exists(file)?System.IO.File.ReadAllText(file).Trim():
-                    "Preview / "+Application.version+" / "+Application.buildGUID.Substring(0,8);
+                    Application.isEditor?"Editor / "+Application.version:"Preview / "+Application.version+" / "+Application.buildGUID.Substring(0,8);
                 // WindowsContent separates the UTC timestamp from the build ID with two spaces.
                 int stampEnd=buildStamp.IndexOf("  ",System.StringComparison.Ordinal);
                 if(stampEnd>0){
@@ -124,7 +124,7 @@ namespace Gladiators
             if(Press(KeyCode.Delete)){
                 if(editMotion){motionKeys="";PlayerPrefs.DeleteKey("motionKeys");bindingDraft=null;PlayerPrefs.Save();return true;}
                 personalKeys="";altKeys=false;PlayerPrefs.DeleteKey("personalKeys");
-                PlayerPrefs.SetInt("altKeys",0);bindingDraft=null;return true;
+                PlayerPrefs.SetInt("altKeys",0);PlayerPrefs.Save();bindingDraft=null;return true;
             }
             if(Press(KeyCode.Return)&&editMotion&&ValidMotion(bindingDraft)){
                 motionKeys=bindingDraft;bindingDraft=null;
@@ -148,10 +148,13 @@ namespace Gladiators
             return true;
         }
         int padX,padY,moveX,moveY;
+        static int StickAxis(float value,int previous){
+            int sign=value>0?1:-1;
+            return Mathf.Abs(value)>(previous==sign?.35f:.56f)?sign:0;
+        }
         void PollStick(){
-            float x=Input.GetAxisRaw("Horizontal"),y=Input.GetAxisRaw("Vertical");
-            int Axis(float value,int previous)=>Mathf.Abs(value)>(previous==0?.56f:.35f)?(value>0?1:-1):0;
-            int hx=Axis(x,padX),hy=Axis(y,padY);
+            float x=Input.GetAxisRaw("StickHorizontal"),y=Input.GetAxisRaw("StickVertical");
+            int hx=StickAxis(x,padX),hy=StickAxis(y,padY);
             moveX=hx!=padX?hx:0;moveY=hy!=padY?hy:0;padX=hx;padY=hy;
         }
         // Keep the number pad available alongside the arrow keys. While
@@ -397,6 +400,12 @@ namespace Gladiators
         int matchCursor;
         internal int MatchId=>query==null||results.Count==0?-1:results[matchCursor];
         internal int MatchNumber=>matchCursor+1;
+        internal const int MatchPageSize=8;
+        internal int MatchPage=>matchCursor/MatchPageSize;
+        internal int MatchAt(int row){
+            int i=MatchPage*MatchPageSize+row;
+            return (uint)row<MatchPageSize&&i<results.Count?results[i]:-1;
+        }
         internal bool Matches(Fighter f)=>results.Contains(f.id);
         static string SearchKey(string value){
             var b=new System.Text.StringBuilder();
@@ -434,7 +443,7 @@ namespace Gladiators
             if(Press(KeyCode.Tab)){opponentCursor=!opponentCursor;sheet=Bloodlines.Page(roster.fighters[opponentCursor?cpu:player].number);return true;}
             if(query==null){if(!Press(KeyCode.Slash))return false;query="";RefreshFind();return true;}
             if(click==KeyCode.Slash||Press(KeyCode.Escape)){query=null;return true;}
-            if(click!=KeyCode.None&&click!=KeyCode.Return){query=null;return false;}
+            if(click!=KeyCode.None&&click!=KeyCode.Return&&click!=KeyCode.PageUp&&click!=KeyCode.PageDown){query=null;return false;}
             string before=query;
             foreach(char ch in Input.inputString){
                 if(ch=='\b'){if(query.Length>0)query=query.Substring(0,query.Length-1);}
@@ -443,9 +452,12 @@ namespace Gladiators
             if(query!=before)RefreshFind();
             if(results.Count>0){
                 int step=Press(KeyCode.UpArrow)||Press(KeyCode.LeftArrow)?-1:Press(KeyCode.DownArrow)||Press(KeyCode.RightArrow)?1:0;
-                if(Press(KeyCode.PageDown))step=8;
-                if(Press(KeyCode.PageUp))step=-8;
-                matchCursor=(matchCursor+step%results.Count+results.Count)%results.Count;
+                int turn=Press(KeyCode.PageDown)?1:Press(KeyCode.PageUp)?-1:0;
+                if(turn!=0){
+                    int pages=(results.Count+MatchPageSize-1)/MatchPageSize;
+                    int next=(MatchPage+turn+pages)%pages;
+                    matchCursor=Mathf.Min(results.Count-1,next*MatchPageSize+matchCursor%MatchPageSize);
+                }else matchCursor=(matchCursor+step+results.Count)%results.Count;
                 if((Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))&&SearchKey(query).Length>0)Select(MatchId,opponentCursor);
             }
             return true;

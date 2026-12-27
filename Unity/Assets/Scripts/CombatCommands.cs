@@ -428,7 +428,10 @@ namespace Gladiators {
                     float commitment=hit.attack.riposte||clinched||o.stun>0?1.13f:1;
                     // A fresh defender can turn away from the first contact. A
                     // committed counter or a controlled hold still gets full force.
-                    bool fresh=o.hp>=99&&o.injuries==0&&o.stun==0&&!clinched;
+                    // An unanswered graze does not commit the defender to
+                    // the next thrust. A counter, tie or heavy wound still can.
+                    bool guarded=FreeFloor&&def.exchanges==0&&o.hp>=80&&!clinched&&o.attack==null;
+                    bool fresh=guarded||o.hp>=99&&o.injuries==0&&o.stun==0&&!clinched;
                     bool sizingUp=o.hp>=99&&o.injuries==0&&p.hp>=99&&p.injuries==0&&!clinched;
                     float turn=fresh&&!hit.attack.riposte?(o.attack==null?.68f:.84f):1;
                     float force=load*alignment*extension*commitment*turn;

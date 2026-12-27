@@ -279,6 +279,12 @@ namespace Gladiators
             yield return null;
             void Tap(KeyCode key){click=key;try{Controls(0);}finally{click=KeyCode.None;}}
             void Assert(bool ok,string label){if(!ok){Debug.LogError("CONTROL_FAILED "+label);faults++;}}
+            foreach(int sign in new[]{1,-1}){
+                Assert(StickAxis(sign*.55f,0)==0&&StickAxis(sign*.57f,0)==sign,"stick threshold");
+                Assert(StickAxis(sign*.36f,sign)==sign&&StickAxis(sign*.34f,sign)==0,"stick release");
+                Assert(StickAxis(-sign*.46f,sign)==0,"stick reversal");
+            }
+            PollStick();
             Tap(KeyCode.Space);Assert(helpOpen,"open help");
             Tap(KeyCode.Escape);Assert(!helpOpen,"close help");
             Tap(KeyCode.Insert);Assert(editMotion&&bindingDraft=="","movement editor");
@@ -289,6 +295,21 @@ namespace Gladiators
             Tap(KeyCode.Slash);query="?!";RefreshFind();Assert(MatchId==-1,"punctuation");
             Assert(SearchKey("Łódź")==SearchKey("Lodz")&&SearchKey("Œ")==SearchKey("OE"),"accent search");
             Assert(SearchKey("A\uD800B")=="AB","partial character");
+            query="";RefreshFind();
+            var listed=new System.Collections.Generic.HashSet<int>();
+            do{
+                for(int row=0;row<MatchPageSize;row++){
+                    int ix=MatchAt(row);
+                    if(ix>=0)Assert(listed.Add(ix),"repeated result "+ix);
+                }
+                int page=MatchPage;
+                Tap(KeyCode.PageDown);
+                Assert(query!=null,"paging closed search");
+                if(page>=roster.fighters.Length/MatchPageSize)break;
+            }while(MatchPage!=0);
+            Assert(listed.Count==roster.fighters.Length&&MatchPage==0,"entire search list");
+            Tap(KeyCode.PageUp);Assert(MatchPage==14&&MatchAt(2)==-1,"last page");
+            Tap(KeyCode.PageDown);Assert(MatchPage==0,"wrap");
             query="seal navy";RefreshFind();
             Assert(MatchId>=0&&roster.fighters[MatchId].number==71,"reordered fighter name");
             Tap(KeyCode.Escape);

@@ -49,6 +49,12 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
  }
  @media (orientation:portrait){
    canvas{width:100vw}
+   @media(max-height:649px){
+     #touchBrief:has(#touchVitals:not([hidden])){display:grid;grid-column:1/-1;text-align:center;font:600 14px/1.25 system-ui}
+     #touchBrief strong,#touchBrief span{display:none}
+     #touchVitals:not([hidden]){display:flex;justify-content:space-around;color:#f4d5a0;font-variant-numeric:tabular-nums}
+     #touchDeck button[data-move]::after{font-size:12px}
+   }
    #touchDeck{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
    #touchDeck button,#touchDeck select{min-height:49px}
    @media(min-height:650px){
@@ -109,6 +115,7 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
  setTimeout(()=>{if(!failed&&document.getElementById('loading'))hint.textContent='Still loading local artwork. Keep this tab open.'},15000)
 })()
 </script>
+<div hidden role="status" id="packNotice" style="position:fixed;top:5%;z-index:4;max-width:90vw;background:#151b24;color:#ffe7ba;padding:12px;font:16px system-ui;pointer-events:none"></div>
 <canvas width="1920" height="1080" id="stage" tabindex="0" aria-label="Gladiators: Bloodlines of War. Select any of 20 fighters using arrows or click a portrait. Q changes opponents. Enter starts a match. T starts practice. V opens the 3D Armory. Z changes the view. C toggles motion capture. N changes portrait lighting. E fires a distance attack. J changes arena. X compares fighters. H cycles gore, blood only, and clean combat.">
   Gladiators: Bloodlines of War. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
   Adapted CMU human motion recordings, with game-specific timing and weapon constraints.

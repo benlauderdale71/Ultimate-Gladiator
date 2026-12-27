@@ -99,6 +99,33 @@ namespace Gladiators
                 Stud(x+w-4,y+4,9,Parchment);
             }
         }
+        // Wide screens have room beside the grid for a readable, clickable
+        // list. Keep the same order as the keyboard and never cover a medal.
+        static void ResultList(Roster roster,float gutter,float top,float h,int count){
+            if(gutter<224||h<270||count==0)return;
+            float w=Mathf.Min(305,gutter-24),x=width-gutter+10;
+            int size=BattleArena.MatchPageSize,pages=(count+size-1)/size;
+            float rh=(h-42)/size;
+            Type("RESULTS    "+(ctx.MatchPage+1)+" / "+pages,x+43,top,w-86,38,18,Sand);
+            if(pages>1){
+                for(int k=0;k<2;k++){
+                    float a=k==0?x:x+w-41;
+                    Plate(a,top,41,37,Hot(a,top,41,37)?Bronze:Ink,Gold);
+                    Type(k==0?"<":">",a,top,41,37,23,Parchment);
+                    Zone(a,top,41,37,k==0?KeyCode.PageUp:KeyCode.PageDown);
+                }
+            }
+            for(int i=0;i<size;i++){
+                int id=ctx.MatchAt(i);if(id<0)break;
+                float y=top+42+i*rh;
+                bool focus=id==ctx.MatchId,hot=Hot(x,y,w,rh);
+                var accent=ctx.opponentCursor?Azure:Amber;
+                Paint(x,y,w,rh-2,hot?RGB(65,53,41):focus?RGB(45,41,37):RGB(23,25,31));
+                if(focus)Paint(x,y,5,rh-2,accent);
+                Type(roster.fighters[id].title,x+11,y,w-18,rh-2,19,focus?accent:Parchment,bold,TextAnchor.MiddleLeft);
+                Zone(x,y,w,rh,KeyCode.None,id);
+            }
+        }
         static void Selection(Roster roster,int player,int cpu,int arena){
             CourtArt();
             float cx=width*.5f,t=Time.unscaledTime;
@@ -191,6 +218,7 @@ namespace Gladiators
             if(ctx.stats&&hover<0)label="ARROWS OR NUMPAD 4 / 6 MOVE     2 GUARD     8 DASH     0 JUMP";
             if(ctx.bindingDraft!=null)label=ctx.BindingPrompt;
             if(ctx.query!=null){
+                ResultList(roster,start,top,baseY-top,found);
                 int id=ctx.MatchId;
                 string typed=ctx.query.Length>22?"…"+ctx.query.Substring(ctx.query.Length-21):ctx.query;
                 bool swap=id==(ctx.opponentCursor?player:cpu);
@@ -198,7 +226,7 @@ namespace Gladiators
                 Type(typed.Length==0?"TYPE NAME OR REGION":typed,cx-376,seam+1,248,44,17,Sand);
                 Type(result,cx-122,seam+1,493,23,18,Gold);
                 string action=swap?"ENTER SWAPS    P1  "+roster.fighters[cpu].title+"    CPU "+roster.fighters[player].title:"ENTER   "+side+"    /    ARROWS   CYCLE    /    ESC   CLOSE";
-                Type(id<0?"ESC   CLOSE":ctx.query.Length==0?"TYPE TO ASSIGN    /    ESC   CLOSE":action,cx-122,seam+23,493,22,16,Parchment);
+                Type(id<0?"ESC   CLOSE":ctx.query.Length==0?"TYPE OR CLICK A NAME    /    ESC   CLOSE":action,cx-122,seam+23,493,22,16,Parchment);
             }else Type(label,cx-380,seam+1,760,46,18,ctx.query!=null||hover>=0?Gold:Parchment,bold,TextAnchor.MiddleCenter,true);
             Stud(cx-393,seam+24,9,Bronze);Stud(cx+393,seam+24,9,Bronze);
             Hairline(cx,baseY+8,width-48,Bronze);
@@ -217,7 +245,12 @@ namespace Gladiators
             bool fight=Hot(cx-190,bar-16,380,70);
             Paint(cx-241,bar-33,482,107,RGB(230,131,39,(byte)(fight?182:82)),halo);
             Paint(cx-190,bar-16,380,70,fight?Color.white:RGB(239,223,203),challenge);
-            Type("FIGHT",cx-107,bar-6,128,47,32,Ink,serif);
+            bool search=ctx.query!=null;
+            if(search&&(ctx.MatchId<0||ctx.query.Length==0)){
+                Type(ctx.MatchId<0?"NO MATCH":"TYPE A NAME",cx-130,bar-6,260,47,23,Ink,serif);
+                return;
+            }
+            Type(search?"PICK "+side:"FIGHT",cx-107,bar-6,128,47,search?23:32,Ink,serif);
             Paint(cx+27,bar+5,1,29,RGB(95,52,24));
             Type("ENTER",cx+32,bar-3,81,43,17,Ink);
             Zone(cx-190,bar-16,380,70,KeyCode.Return);

@@ -465,7 +465,7 @@ namespace Gladiators {
                 internal int index,frame;
                 internal Vector3 upright, slope;
                 internal float rest, breathing, chest, belly, tension, crease, underarm;
-                internal float seat,pleat,gather;
+                internal float seat,pleat,gather,roll,ridge;
             }
             KnitEdge[] knitEdges;
             KnitPoint[] knitPoints;
@@ -723,6 +723,13 @@ namespace Gladiators {
                 // as the indigo wrap in the material.
                 float lip=RoundPatch((band-.651f)/.011f)+RoundPatch((band-.778f)/.012f);
                 float turns=Mathf.Cos((band-.65f+.002f*Mathf.Sin(p.x*11))*184.8f);
+                // Tension spreads out from an offset tuck. Precompute the
+                // run of the warp and its gradient in the same bind space
+                // as the turns so highlights follow each compressed edge.
+                float tuckLine=band-.713f+.061f*p.x+.005f*Mathf.Sin(22*p.x);
+                float panel=front*waist*width;
+                float roll=panel*Mathf.Sin(tuckLine*122f);
+                float ridge=panel*Mathf.Cos(tuckLine*122f)*.183f;
                 float trim=waist*(.0047f+.00375f*lip+.00165f*turns)*width;
                 // A bound edge and the recessed join between successive wraps.
                 float seam=band-.706f+.014f*Mathf.Sin(9*p.x+.6f);
@@ -760,7 +767,7 @@ namespace Gladiators {
                     -.0031f*RoundPatch((wrapLine-.004f)/.012f)+.0028f*RoundPatch((wrapLine-.032f)/.018f));
                 return new KnitPoint{
                     upright=radial.normalized, chest=chest,
-                    seat=Ramp(-.19f,.19f,p.x),
+                    seat=Ramp(-.19f,.19f,p.x),roll=roll,ridge=ridge,
                     gather=press*RoundPatch((band-.695f)/.123f),
                     pleat=press*(.0092f*RoundPatch((foldY-.021f)/.035f)-.0038f*RoundPatch((foldY+.022f)/.024f)),
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
@@ -801,7 +808,9 @@ namespace Gladiators {
                 ref readonly var belt=ref transform[hips];
                 ref readonly var torso=ref transform[chest];
                 float leftLift=falling?0:HipLoad(leg[0]), rightLift=falling?0:HipLoad(leg[1]);
-                var beltLift=belt.MultiplyVector(Vector3.up)*.014f;
+                var beltUp=belt.MultiplyVector(Vector3.up);
+                var beltLift=beltUp*.014f;
+                float brace=falling?0:Mathf.Clamp01(.45f*effort+.23f*breath+lag.y*18f+.24f);
                 for(int k=0;k<knitPoints.Length;k++){
                     ref readonly var cut=ref knitPoints[k];
                     int i=cut.index;
@@ -836,6 +845,8 @@ namespace Gladiators {
                     float gather=Mathf.Clamp01(compression);
                     relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
                     relief+=.0018f*cut.belly*breath*(1-gather);
+                    float tension=Mathf.Min(1,brace+.60f*gather);
+                    relief+=.0015f*cut.roll*tension;
                     // Compress the shirt underneath a tucked elbow instead
                     // of letting the torso bulge through the upper arm.
                     if(cut.underarm>0&&!falling){
@@ -843,7 +854,7 @@ namespace Gladiators {
                         if(d2<.041f)relief-=.048f*cut.underarm*Ramp(.201f,.086f,Mathf.Sqrt(d2));
                     }
                     portrait[i]+=axis*relief+lag*cut.belly+beltLift*(compression*cut.gather);
-                    shading[i]=(shading[i]-slope*(1+.12f*breath+.11f*pull)).normalized;
+                    shading[i]=(shading[i]-slope*(1+.12f*breath+.11f*pull)-beltUp*(cut.ridge*tension)).normalized;
                     if(falling)portrait[i].y=Mathf.Max(.004f-v.floorY,portrait[i].y);
                 }
             }

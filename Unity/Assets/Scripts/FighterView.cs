@@ -960,11 +960,17 @@ namespace Gladiators
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
             Mesh target=FullSurface?refined:mesh;
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
-            var vertices=FullSurface?surfacePoints:points;
-            target.SetVertices(vertices,0,vertices.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
-            var shading=FullSurface?surfaceNormals:normals;
-            target.SetNormals(shading,0,shading.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
-            target.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
+            const UnityEngine.Rendering.MeshUpdateFlags flags=UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds;
+            if(target==refined){
+                // Only positions and normals change during a pose. Upload
+                // contiguous arrays and leave the static attributes on the GPU.
+                refined.SetVertexBufferData(surfacePoints,0,0,surfacePoints.Length,0,flags);
+                refined.SetVertexBufferData(surfaceNormals,0,0,surfaceNormals.Length,1,flags);
+            }else{
+                target.SetVertices(points,0,points.Length,flags);
+                target.SetNormals(normals,0,normals.Length,flags);
+                target.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
+            }
             skin.SetFloat("_Impact",Mathf.Clamp01(skinFlash*.22f));
         }
         public void Dispose()

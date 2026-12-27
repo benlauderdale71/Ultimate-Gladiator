@@ -8,6 +8,9 @@ async function exportBook(){
  const scene=await sharp('Unity/Assets/Resources/Arenas/0.bytes').resize(1550).jpeg({quality:88}).toBuffer();
  const captures=process.argv[3],cast=process.argv[4];
  const seen=new Set();
+ // Pass the command export from CheckLive.ps1 --guide for a practice edition.
+ const commands=process.argv[5]?JSON.parse(fs.readFileSync(process.argv[5],'utf8')):null;
+ if(commands&&commands.length!==114)throw Error('Missing command profiles');
  if(cast){
    if(!captures)throw Error("Supply the menu capture directory before the cast proof directory");
    const log=fs.readFileSync(require('path').join(cast,'player.log'),'utf8');
@@ -17,6 +20,14 @@ async function exportBook(){
  }
  const book=require('../../Unity/Assets/Resources/Bloodlines.json').entries;
  for(const [idx,f] of roster.entries()){
+   if(commands){
+     const c=commands[idx];
+     if(c.number!==idx+1||c.title.toUpperCase()!==f.story.title.toUpperCase()
+        ||c.moves.length!==56||new Set(c.moves.map(m=>m.code)).size!==56
+        ||c.combinations.length!==3||c.combinations.some(r=>r.slots.length!==3||r.slots.some(i=>!c.moves[i])))
+       throw Error('Command order or content mismatch '+(idx+1));
+     f.commands={moves:c.moves,chains:c.combinations};
+   }
    if(captures){
      const entry=book[idx];
      if(entry.number!==idx+1||entry.label&&entry.label.toUpperCase()!==f.story.title.toUpperCase())

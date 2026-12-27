@@ -10,6 +10,23 @@ namespace Gladiators {
         // Standalone tests include offscreen draw, resolve and queue stalls,
         // with the operating system's display wait and menu excluded.
         internal static bool timing;
+        float referenceFrameFit;
+        int fullShots,priorTight,nowTight;
+        // Reconstruct the previous framing from the same camera and pose.
+        // Measure both fighters against the 5.3% matte plus a 4% safety strip.
+        void RecordFraming(Vector3 camera,Quaternion view,float legacyFit,float current,bool cut,float dt){
+            float req=Mathf.Min(87,2*Mathf.Atan(legacyFit)*Mathf.Rad2Deg);
+            referenceFrameFit=cut?req:Mathf.Max(req,referenceFrameFit-3.2f*dt);
+            float previous=Mathf.Tan(.5f*referenceFrameFit*Mathf.Deg2Rad);
+            float worst=0;
+            for(int k=0;k<4;k++){
+                var p=view*((k<2?left:right).Sole(k%2)-camera);
+                worst=Mathf.Max(worst,-p.y/Mathf.Max(.001f,p.z));
+            }
+            fullShots++;
+            if(worst>previous*.814f)priorTight++;
+            if(worst>current*.814f)nowTight++;
+        }
         internal static long startSample,modelTime,contactTime;
         static long Now()=>Timer.GetTimestamp();
         static double Ms(long n)=>n*1000d/Timer.Frequency;
@@ -99,10 +116,10 @@ namespace Gladiators {
                     intro=0;clock=fighterClock=0;
                     long totalCPU=0,last=0,draw=0;int contacts=0;
                     modelTime=contactTime=0;
-                    timing=true;
+                    timing=true;referenceFrameFit=0;
                     duel.OnContact+=hit=>contacts++;
                     for(int frame=-24;frame<samples;frame++){
-                        if(frame==0){modelTime=contactTime=0;last=Now();}
+                        if(frame==0){fullShots=priorTight=nowTight=0;modelTime=contactTime=0;last=Now();}
                         long begin=Now();
                         if(!film){
                             var p=duel.left;
@@ -121,6 +138,7 @@ namespace Gladiators {
                         var end=Now();values[frame]=Ms(end-last);last=end;
                     }
                     timing=false;
+                    if(film)Debug.Log($"FRAMING shots={fullShots} before={priorTight} now={nowTight}");
                     int renderSamples=eye.targetTexture?eye.targetTexture.antiAliasing:Mathf.Max(1,QualitySettings.antiAliasing);
                     if(offscreen&&(renderSamples!=4||!ReadProof(i)))passed=false;
                     Array.Sort(values);double total=0;int late=0;

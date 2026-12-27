@@ -475,6 +475,14 @@ namespace Gladiators
                         // read leaves the same guard more exposed.
                         first.readiness=first.intent*2.35f;
                         second.readiness=second.intent*2.35f;
+                        // With both weapons already aimed, or a large weight
+                        // difference in the same weapon family, both opponents
+                        // can read the first commitment. Keep individual timing
+                        // around a common ready position and react to intent.
+                        if((first.gun&&second.gun)||first.heavy!=second.heavy){
+                            first.wait=Round((first.wait+42)/3f-6*first.intent);
+                            second.wait=Round((second.wait+42)/3f-6*second.intent);
+                        }
                     }
                     first.shield=CombatBook.Get(left.fighter,0).defense==GuardKind.Shield;
                     second.shield=CombatBook.Get(right.fighter,0).defense==GuardKind.Shield;
@@ -681,7 +689,9 @@ namespace Gladiators
             c.seenLine=a.line;
             if(a.age>a.hit||gap>a.range+29||p.guard<12)return;
             bool danger=(p.fighter.unarmed||p.disarmed)&&a.technique?.weapon==true;
-            double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding?.08:0)
+            // On the open floor a holding stance already affects retreat
+            // and measure. Let the actual guard and timing decide the catch.
+            double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding&&!FreeFloor?.08:0)
                 +(familiar?.08:0)-c.fatigue*.23;
             if(FreeFloor)chance=Clamp((float)chance+.27f*c.intent+.19f*c.readiness+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
             if(FreeFloor&&danger&&a.hit-a.age>=4&&c.fatigue<.55f)chance=Math.Min(.95,chance+.22*skill);
@@ -1166,9 +1176,9 @@ namespace Gladiators
                     int stun=Math.Min(25,6+damage);
                     if(a.technique!=null)stun=Math.Max(stun,disarm?22:
                         a.technique.impact==ImpactKind.Throw?29:Math.Min(19,a.technique.stun-3));
-                    // Keep a fresh defender on their feet after a glancing opener.
-                    // Heavy blows and grapples still get their full stun.
-                    if(FreeFloor&&def.exchanges==0&&damage<32&&o.clinch==0&&a.technique?.impact!=ImpactKind.Throw)
+                    // A fresh opponent can roll out of an opening throw.
+                    // KnockDown below still controls falls and stand-up time.
+                    if(FreeFloor&&def.exchanges==0&&damage<48&&o.clinch==0)
                         stun=Math.Min(stun,7+damage/5);
                     o.initialStun=o.stun=stun;def.defend=0;
                 }

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
 const editions = ['Gladiators-Classic.html', 'Gladiators-Bloodlines-of-War-v0.10.html']
+if (process.argv.includes('--folder')) editions.push('Gladiators-Folder/index.html')
 const screens = [[320,568], [390,844], [430,932], [360,650], [600,800], [768,1024], [568,320], [844,390], [1024,768]]
 
 async function checkLayout(page, view) {

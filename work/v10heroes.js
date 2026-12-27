@@ -151,7 +151,9 @@ function makeHero9(T,r,data,images){
 // Only materialize the selected fighters' large maps. Inactive characters
 // stay compressed in the standalone file, which also works over file://.
 const imageShelf9=new Map()
+/* FIGHTER_PACKS */
 function heroMaps9(id){
+ if(!heritage9[id]&&typeof requestFighter10==='function')requestFighter10(id)
  if(!heritage9[id]||typeof document==='undefined')return null
  if(imageShelf9.has(id)){
   const item=imageShelf9.get(id);imageShelf9.delete(id);imageShelf9.set(id,item);return item
@@ -168,10 +170,11 @@ function heroMaps9(id){
   if(imageShelf9.size>3)imageShelf9.delete(imageShelf9.keys().next().value)
   return images
  }
- const tag=document.getElementById('asset9-'+id+'a')
+ const packed=typeof packMaps10!=='undefined'&&packMaps10[id]
+ const tag=packed||document.getElementById('asset9-'+id+'a')
  if(!tag)return ['a','n','r'].map(k=>document.getElementById('hero'+id+k))
  const maps=['a','n','r'].map((k,i)=>{
-  const img=new Image(),src=(i?document.getElementById('asset9-'+id+k):tag).textContent
+  const img=new Image(),src=packed?packed[i]:(i?document.getElementById('asset9-'+id+k):tag).textContent
   img.decoding='async'
   if(Uint8Array.fromBase64){
     const url=URL.createObjectURL(new Blob([Uint8Array.fromBase64(src)],{type:'image/webp'}))
@@ -197,6 +200,7 @@ function warmPair9(){
 function updateHero9(H,r,p){
  r.visibleRig=true
  const src=heritage9[r.id]
+ if(!src&&typeof requestFighter10==='function')requestFighter10(r.id)
  if(!src||r.skipHero9)return
  try{
   if(!r.hero9){

@@ -125,16 +125,20 @@ namespace Gladiators {
             if(!File.Exists(request))return;
             var game=FindAnyObjectByType<BattleArena>();
             if(!game||!game.enabled||game.fx==null||game.roster==null||game.duel!=null||game.verifying)return;
+            string mode=File.ReadAllText(request).Trim();
             File.Delete(request);
-            game.StartCoroutine(game.ReviewContacts());
+            game.StartCoroutine(game.ReviewContacts(mode));
         }
-        IEnumerator ReviewContacts(){
+        IEnumerator ReviewContacts(string mode){
             var background=Application.runInBackground;
             var muted=fx.muted;
             var old=(player,cpu,clock,fighterClock,wins,losses,round);
             verifying=reviewing=true;fx.muted=true;Application.runInBackground=true;
             try{
-                yield return StudyFights(true);
+                // Editor-only diagnostics. An empty request keeps the five
+                // short replays. A single-pair trace is never a full run.
+                int focus=mode.StartsWith("pair ")&&int.TryParse(mode.Substring(5),out int n)&&n>=0&&n<5?n:-1;
+                yield return StudyFights(true,mode=="full"||focus>=0,focus);
             }finally{
                 (player,cpu,clock,fighterClock,wins,losses,round)=old;
                 Application.runInBackground=background;
@@ -276,7 +280,7 @@ namespace Gladiators {
         }
 #endif
 #endif
-        IEnumerator StudyFights(bool quick=false,bool complete=false){
+        IEnumerator StudyFights(bool quick=false,bool complete=false,int focus=-1){
             int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5},{book.slots[89],book.slots[76]},{book.slots[49],book.slots[55]}};
             const int w=480,h=270;
             string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
@@ -297,6 +301,7 @@ namespace Gladiators {
             Application.logMessageReceived+=Fault;
             try{
                 for(int pair=0;pair<(quick?5:pairs.GetLength(0));pair++){
+                    if(focus>=0&&pair!=focus)continue;
                     player=pairs[pair,0];cpu=pairs[pair,1];Choose();
                     StartMatch(false,true,false,true,23341+pair);
                     intro=8;
@@ -318,9 +323,14 @@ namespace Gladiators {
                             var b=enemy.surface;
                             var guard=b.Trace(a.hilt,a.mid,a.tip,a.axe,false);
                             var steel=b.Trace(a.hilt,a.mid,a.tip,a.axe,true);
+                            float gap=Mathf.Min(t.gap,Mathf.Min(steel.gap,guard.gap));
+                            if(!(gap>=-.005f)){
+                                deep++;
+                                if(deep<=3)Debug.Log($"FILM_OVERLAP pair={pair} tick={tick} source={f.fighter.title} gap={gap:F6}");
+                            }
                             sample.WriteLine(System.FormattableString.Invariant($"{pair},{tick},{f.fighter.number},{t.gap*1000:F3},{(guard.kind==FilmSurface.Kind.Shield?guard.gap*1000:0):F3},{(steel.kind==FilmSurface.Kind.Steel?steel.gap*1000:0):F3},{(b.AcrossGuard(a.hilt,a.mid,a.tip)?1:0)}"));
                         }
-                        if(t.gap<-.055f)deep++;
+                        if(!quick&&t.gap<-.055f)deep++;
                         if(enemy.surface.AcrossGuard(a.hilt,a.mid,a.tip)){
                             pierced++;
                             if(pierced<=3)Debug.Log($"FILM_BOARD pair={pair} tick={tick} source={f.fighter.title} gap={enemy.surface.Trace(a.hilt,a.mid,a.tip,a.axe,false).gap:F3}");
@@ -360,7 +370,7 @@ namespace Gladiators {
                         sheet.Apply(false);
                         File.WriteAllBytes(Path.Combine(folder,"Exchange"+pair+".jpg"),sheet.EncodeToJPG(93));
                     }
-                    if((full&&(!duel.finished||landed==0))||other!=0||!(largestGap<=.005f)||deep>samples*.02f)errors++;
+                    if((full&&(!duel.finished||landed==0))||other!=0||!(largestGap<=.005f)||(quick?deep>0||pierced>0:deep>samples*.02f))errors++;
                     sample?.Flush();
                     endings?.WriteLine($"{pair},{tick},{(duel.finished?1:0)},{samples},{landed}");
                     endings?.Flush();

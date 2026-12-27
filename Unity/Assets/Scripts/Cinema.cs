@@ -139,7 +139,7 @@ namespace Gladiators {
         // Costumes and fitted gloves can displace a weapon a final few
         // centimetres after the grip solve. Search the floor plane for the
         // smallest useful separation, then carry it into the next foot plant.
-        void RelieveOverlap(bool fitted=false){
+        void RelieveOverlap(bool fitted=false,bool residual=false){
             var l=left.surface;var r=right.surface;
             if(!fitted&&(duel.finished||(!l.weapon&&!r.weapon)))return;
             // Reject a trial step as soon as one surface fails its required
@@ -170,7 +170,9 @@ namespace Gladiators {
             float best=Clearance(Vector3.zero);
             float trigger=fitted?.0002f:-.009f, settle=fitted?.001f:-.005f;
             if(best>trigger)return;
-            float limit=fitted?.29f:.104f;
+            // Reserve 16 mm per foot only for a trapped grip after the
+            // final wrist pass. The fit still searches for the shortest step.
+            float limit=fitted?(residual?.306f:.29f):.104f;
             Vector3 shift=Vector3.zero;
             for(int i=0;i<7&&best<settle;i++){
                 var next=shift;
@@ -281,12 +283,24 @@ namespace Gladiators {
                 // A glove pinned between the board and a crossing edge can
                 // have no clear solution at the original grip position.
                 // Retry the wrist in its new frame only for unresolved
-                // contacts, never a second jump of the planted feet.
+                // contacts. Avoid disturbing open exchanges.
                 if(!duel.finished){
                     bool Pinned(FilmSurface a,FilmSurface b)=>a.weapon&&
                         b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.0002f;
-                    if(Pinned(left.surface,right.surface))left.ClearDressedGuard(right,true,true);
-                    if(Pinned(right.surface,left.surface))right.ClearDressedGuard(left,true,true);
+                    bool retryLeft=Pinned(left.surface,right.surface);
+                    if(retryLeft)left.ClearDressedGuard(right,true,true);
+                    bool retryRight=Pinned(right.surface,left.surface);
+                    if(retryRight)right.ClearDressedGuard(left,true,true);
+                    // Refitting the second glove also carries its board. A
+                    // previously clear shaft can now be trapped behind that
+                    // rim. Read back the realized poses before presenting them.
+                    // Only the residual uses the remaining clearance allowance.
+                    if(retryLeft||retryRight||left.surface.shield||right.surface.shield){
+                        bool Trapped(FilmSurface a,FilmSurface b)=>a.weapon&&
+                            b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.001f;
+                        if(Trapped(left.surface,right.surface)||Trapped(right.surface,left.surface))
+                            RelieveOverlap(true,true);
+                    }
                 }
             }
             left.hasStrikePoint=right.hasStrikePoint=false;

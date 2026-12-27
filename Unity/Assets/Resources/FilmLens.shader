@@ -12,6 +12,14 @@ Shader "Gladiators/FilmLens" {
  UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
  float4 _MainTex_TexelSize;
  float4 _Lens, _Grade;
+ // Only depth ratios enter the rejection filter. In reciprocal eye
+ // depth, |z-z2|/min(z,z2) has the same value. No second inversion
+ // is needed per sample. Keep the original 23 cm near-plane floor.
+ float lensKeep(float raw,float reciprocal,float z){
+   float other=raw*_ZBufferParams.z+_ZBufferParams.w;
+   float separation=abs(other-reciprocal)/max(min(other,reciprocal),(.23*reciprocal)*other);
+   return 1-smoothstep(.054,.26,separation);
+ }
  half4 grade(v2f_img i):SV_Target {
    float2 uv=i.uv,d=uv;
    // In live cinema the letterbox is fully opaque. Offline full-height
@@ -21,7 +29,8 @@ Shader "Gladiators/FilmLens" {
    #if UNITY_UV_STARTS_AT_TOP
    if(_MainTex_TexelSize.y<0)d.y=1-d.y;
    #endif
-   float z=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,d));
+   float reciprocal=SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,d)*_ZBufferParams.z+_ZBufferParams.w;
+   float z=rcp(reciprocal);
    float radius=saturate((abs(z-_Lens.x)-_Lens.y)/max(z,.35))*_Lens.z;
    float farSide=smoothstep(5,12,z);
    // Size the aperture at 2160 lines. A close foreground weapon cannot
@@ -43,8 +52,8 @@ Shader "Gladiators/FilmLens" {
          float smallWeight=.45;
          [unroll]for(int q=0;q<4;q++){
             float2 dir=float2((q&1)?1:-1,(q&2)?1:-1)*.472;
-            float other=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*dir,0,0)));
-            float keep=1-smoothstep(.054,.26,abs(z-other)/max(.23,min(z,other)));
+            float other=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*dir,0,0));
+            float keep=lensKeep(other,reciprocal,z);
             small+=keep*tex2Dlod(_MainTex,float4(uv+delta*dir,0,0)).rgb;
             smallWeight+=keep;
          }
@@ -62,9 +71,8 @@ Shader "Gladiators/FilmLens" {
          [branch] if(j>=5 && outer<=0)continue;
          float a=j*2.39996;
          float2 tap=float2(cos(a),sin(a))*(sqrt(j+.5)*scale);
-         float neighbor=LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*tap,0,0)));
-         float distance=abs(z-neighbor)/max(.23,min(z,neighbor));
-         float keep=(1-smoothstep(.054,.26,distance))*(j<5?1:outer);
+         float neighbor=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*tap,0,0));
+         float keep=lensKeep(neighbor,reciprocal,z)*(j<5?1:outer);
          disc+=keep*tex2Dlod(_MainTex,float4(uv+delta*tap,0,0)).rgb;
          discWeight+=keep;
         }

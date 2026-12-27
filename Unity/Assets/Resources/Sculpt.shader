@@ -24,10 +24,14 @@ Shader "Gladiators/Sculpt" {
         float3 bind:TEXCOORD2;
         float4 data:COLOR;
         float4 visibility:TEXCOORD3;
+        float2 projected:TEXCOORD4;
       };
       Corner controlPoint(appdata_full v){
         Corner o;
         o.p=v.vertex;o.n=v.normal;o.uv=v.texcoord.xy;
+        // Project each control point once. Adjacent patches share its position.
+        float4 clipPos=UnityObjectToClipPos(v.vertex);
+        o.projected=clipPos.xy/max(clipPos.w,.001);
         o.rest=v.texcoord1.xyz;o.bind=v.texcoord2.xyz;o.data=v.color;o.visibility=v.texcoord3;
         return o;
       }
@@ -40,9 +44,7 @@ Shader "Gladiators/Sculpt" {
         // A perspective lens has no orthographic height. Measure the
         // projected edge, so a distant subpixel seam isn't subdivided as
         // heavily as the silhouette of a face in close-up.
-        float4 start=UnityObjectToClipPos(a.p);
-        float4 end=UnityObjectToClipPos(b.p);
-        float2 uv=start.xy/max(start.w,.001)-end.xy/max(end.w,.001);
+        float2 uv=a.projected-b.projected;
         float pixels=length(uv*(.5*_ScreenParams.xy));
         float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
         float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
@@ -75,8 +77,12 @@ Shader "Gladiators/Sculpt" {
         Corner a=patch[0],b=patch[1],c=patch[2];
         appdata_full v;
         UNITY_INITIALIZE_OUTPUT(appdata_full,v);
+        // The overwhelmingly common non-subdivided patch emits only the
+        // original vertices. Their projection term is exactly zero.
         float3 p=w.x*a.p.xyz+w.y*b.p.xyz+w.z*c.p.xyz;
-        float3 offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
+        float3 offset=0;
+        [branch] if(max(w.x,max(w.y,w.z))<1)
+            offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
         // Bounded Phong projection leaves original control vertices fixed.
         v.vertex=float4(p+.74*offset,1);
         v.normal=w.x*a.n+w.y*b.n+w.z*c.n;

@@ -11,10 +11,12 @@ const baseFile = process.env.BASE9 || local('base9.html')
 const textures = process.env.TEXTURE9 || local('ten/maps')
 const desktop=process.env.PC10==='1'
 const compact = process.argv[2]==='classic'
-const outFile = process.argv[3] || (compact?local('../outputs/Gladiators-Classic.html'):null) || (desktop?local('ten/Game/index.html'):version(10))
+const folder = process.argv[2]==='folder'
+if(folder&&desktop)throw Error('Choose either PC10 or the offline folder build')
+const outFile = process.argv[3] || (folder?local('../outputs/Gladiators-Folder/index.html'):null) || (compact?local('../outputs/Gladiators-Classic.html'):null) || (desktop?local('ten/Game/index.html'):version(10))
 const arg = process.argv[2]?.trim() || 'all'
 const roster = Array.from({length: 20}, (_, i) => String(i))
-const ids = new Set(compact?[]:arg === 'all' ? roster : arg.split(',').map(s => s.trim()))
+const ids = new Set(compact?[]:arg === 'all' || folder ? roster : arg.split(',').map(s => s.trim()))
 for (const id of ids) {
   if (!roster.includes(id)) throw Error('Expected fighter ID 0 to 19, got ' + JSON.stringify(id))
 }
@@ -79,7 +81,29 @@ const game = dress+'const gaitStyles10='+JSON.stringify(motionStyles)+';\nconst 
   .replace('LION_PACKED_BYTES', () => fs.readFileSync(local('arena8/lion.bin'), 'base64'))
   .replace('LION_VIS_BYTES', () => fs.readFileSync(local('arena8/casts.bin'), 'base64'))
   .replace('/* MATERIAL_DETAIL_9 */', () => read('v10material.glsl'))
-const [codeBefore, codeAfter] = splitOnce(game, '/* HERITAGE9 */')
+// Local script packs work under file:// without a server, cross-origin
+// image textures or relaxed browser security. Publish the index last.
+const packs=[]
+if(folder){
+  const dir=path.join(path.dirname(outFile),'fighters')
+  fs.mkdirSync(dir,{recursive:true})
+  for(const id of roster){
+    const rig=JSON.parse(fs.readFileSync(rigFile(id),'utf8'))
+    if(!rig?.joints?.length)throw Error('Invalid rig '+id)
+    const bytes=maps.map(m=>fs.readFileSync(mapFile(id,m),'base64'))
+    const data='window.installFighter10('+id+','+JSON.stringify(rig)+','+JSON.stringify(bytes)+')'
+    const name=id+'-'+crypto.createHash('sha256').update(data).digest('hex').slice(0,16)+'.js'
+    const file=path.join(dir,name)
+    if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==data){
+      const scratch=file+'.'+process.pid+'.tmp'
+      fs.writeFileSync(scratch,data,{flag:'wx'})
+      fs.renameSync(scratch,file)
+    }
+    packs.push('fighters/'+name)
+  }
+}
+const [codeBefore, codeAfter] = splitOnce(game.replace('/* FIGHTER_PACKS */',folder?
+  'const packNames10='+JSON.stringify(packs)+';\n'+read('v10packs.js'):''), '/* HERITAGE9 */')
 new Function(codeBefore + '[]' + codeAfter)
 const [head, rest] = splitOnce(read('v10.html'), '<!--ART-->')
 const [middle, tail] = splitOnce(rest, '/*GAME*/')
@@ -106,7 +130,7 @@ function emit() {
   write('<img hidden id="material9" alt="" src="data:image/webp;base64,')
   write(fs.readFileSync(local('matter9/atlas.webp'), 'base64'))
   write('">\n')
-  if(!desktop)for (const id of roster) if (ids.has(id)) {
+  if(!desktop&&!folder)for (const id of roster) if (ids.has(id)) {
     for (const map of maps) {
       write('<script type="application/octet-stream" id="asset9-' + id + map + '">')
       write(fs.readFileSync(mapFile(id, map), 'base64'))
@@ -119,7 +143,7 @@ function emit() {
   write('[')
   for (const id of roster) {
     if (id !== '0') write(',')
-    if (!ids.has(id)) {
+    if (folder||!ids.has(id)) {
       write('null')
       continue
     }
@@ -138,4 +162,4 @@ try {
   fs.rmSync(tmp, {force: true})
   throw error
 }
-console.log(outFile, size, 'bytes, 42 images,', desktop?0:ids.size * maps.length, 'lazy maps, SHA256', hash.digest('hex'))
+console.log(outFile, size, 'bytes, 42 images,', folder||desktop?0:ids.size * maps.length, 'lazy maps, SHA256', hash.digest('hex'))
