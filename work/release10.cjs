@@ -75,7 +75,7 @@ for(let y=0;y<256*6;y++)for(let x=0;x<256;x++)for(let c=0;c<4;c++){
  for(let j=0;j<4;j++)for(let i=0;i<4;i++)value+=bolts[((4*y+j)*1024+4*x+i)*4+c]
  webBolt[(y*256+x)*4+c]=Math.round(value/16)
 }
-const dress='const patterns10='+JSON.stringify(cuts)+',suitData10='+JSON.stringify(outfits)+',loomData10="'+webBolt.toString('base64')+'";\n'
+const dress=folder?'const patterns10='+JSON.stringify(cuts)+',suitData10=Array(20).fill(null);let loomData10=null;\n':'const patterns10='+JSON.stringify(cuts)+',suitData10='+JSON.stringify(outfits)+',loomData10="'+webBolt.toString('base64')+'";\n'
 const game = dress+'const gaitStyles10='+JSON.stringify(motionStyles)+';\nconst desktopAssets10='+desktop+';\n'+order.split(' ').map(name => read('v10' + name + '.js')).join('\n\n')
   .replace('/* STRIKE_LIBRARY */',()=> 'Object.assign(motionTakes,'+JSON.stringify(require('./unity/WebStrikes.cjs')(actions))+');')
   .replace('LION_PACKED_BYTES', () => fs.readFileSync(local('arena8/lion.bin'), 'base64'))
@@ -83,27 +83,33 @@ const game = dress+'const gaitStyles10='+JSON.stringify(motionStyles)+';\nconst 
   .replace('/* MATERIAL_DETAIL_9 */', () => read('v10material.glsl'))
 // Local script packs work under file:// without a server, cross-origin
 // image textures or relaxed browser security. Publish the index last.
-const packs=[]
+const packs=[],kits=[]
+let loom
 if(folder){
   const dir=path.join(path.dirname(outFile),'fighters')
   fs.mkdirSync(dir,{recursive:true})
-  for(const id of roster){
-    const rig=JSON.parse(fs.readFileSync(rigFile(id),'utf8'))
-    if(!rig?.joints?.length)throw Error('Invalid rig '+id)
-    const bytes=maps.map(m=>fs.readFileSync(mapFile(id,m),'base64'))
-    const data='window.installFighter10('+id+','+JSON.stringify(rig)+','+JSON.stringify(bytes)+')'
-    const name=id+'-'+crypto.createHash('sha256').update(data).digest('hex').slice(0,16)+'.js'
+  function publish(prefix,data){
+    const name=prefix+'-'+crypto.createHash('sha256').update(data).digest('hex').slice(0,16)+'.js'
     const file=path.join(dir,name)
     if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==data){
       const scratch=file+'.'+process.pid+'.tmp'
       fs.writeFileSync(scratch,data,{flag:'wx'})
       fs.renameSync(scratch,file)
     }
-    packs.push('fighters/'+name)
+    return 'fighters/'+name
+  }
+  loom=publish('loom','window.installWeave10("'+webBolt.toString('base64')+'")')
+  for(const id of roster){
+    kits.push(publish('kit-'+id,'window.installKit10('+id+',"'+outfits[id]+'")'))
+    const rig=JSON.parse(fs.readFileSync(rigFile(id),'utf8'))
+    if(!rig?.joints?.length)throw Error('Invalid rig '+id)
+    const bytes=maps.map(m=>fs.readFileSync(mapFile(id,m),'base64'))
+    const data='window.installFighter10('+id+','+JSON.stringify(rig)+','+JSON.stringify(bytes)+')'
+    packs.push(publish(id,data))
   }
 }
 const [codeBefore, codeAfter] = splitOnce(game.replace('/* FIGHTER_PACKS */',folder?
-  'const packNames10='+JSON.stringify(packs)+';\n'+read('v10packs.js'):''), '/* HERITAGE9 */')
+  'const packNames10='+JSON.stringify(packs)+',kitNames10='+JSON.stringify(kits)+',loomName10='+JSON.stringify(loom)+',kitLengths10='+JSON.stringify(outfits.map(s=>s.length))+';\n'+read('v10packs.js'):''), '/* HERITAGE9 */')
 new Function(codeBefore + '[]' + codeAfter)
 const [head, rest] = splitOnce(read('v10.html'), '<!--ART-->')
 const [middle, tail] = splitOnce(rest, '/*GAME*/')

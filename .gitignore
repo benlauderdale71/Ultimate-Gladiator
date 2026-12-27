@@ -34,3 +34,7 @@ Thumbs.db
 /Unity/Packages/packages-lock.json.tmp
 /work/unity/tests/reference.txt
 /Unity/Warrior-HD-Review.html
+
+# Unity recovery scenes are private editor backups.
+/Unity/Assets/_Recovery/
+/Unity/Assets/_Recovery.meta

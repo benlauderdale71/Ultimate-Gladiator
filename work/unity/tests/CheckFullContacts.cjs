@@ -62,6 +62,12 @@ function verify(logPath) {
 if(require.main===module){
     const runs=verify(process.argv[2]);
     console.log(JSON.stringify(runs,null,2));
-    assert(runs.every(r=>r.crossed===0 && r.over5===0),'Review crossings or depth over 5 mm');
+    // Guard catches under 1 mm used to pass this suite, including a
+    // 0.245 mm clip in Samurai / Viking at tick 1988. Require all five
+    // seeded fixtures to remain clear down to the recorded precision.
+    for(const r of runs){
+        assert.equal(r.crossed,0,r.pair+' crossed a shield');
+        assert.equal(r.overlap,0,r.pair+' had '+r.overlap+' negative gaps, peak '+r.peak+' mm');
+    }
 }
 module.exports=verify;

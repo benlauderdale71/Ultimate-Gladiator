@@ -57,3 +57,26 @@ for(const [w,h] of [[3840,2160],[1280,720],[1024,768]]){
 }
 assert.ok(fast>0&&film>fast);
 console.log('Perspective shadow rays',film,'inside feather-safe bounds',fast);
+
+// Check the unrolled perspective path using float32 arithmetic near the
+// transition. An offset ramp must match the guarded path inside the screen.
+for(const part of ['[branch] if(safe){','start+slope*(r/max(.001,expected))',
+ 'smoothstep(0,.005+.13*r,gap-bias)','[loop]for(int k=0;k<12;k++)'])assert.ok(source.includes(part));
+{
+ const F=Math.fround;
+ let n=0,peak=0;
+ for(let k=0;k<12;k++)for(const pitch of [0,.00007,.0003,.0008,.0015,.0028,.01,.023]){
+   const r=F(.003+.0039*k+.00012*k*k);
+   assert.ok(r<=.061);
+   const bias=F(.002+.95*pitch+.035*r);
+   const span=F(.005+.13*r),end=F(F(bias+.005)+F(.13*r));
+   for(let i=-16;i<=1040;i++){
+     const gap=F(bias+(i/1024)*span);
+     const original=s(0,1,F(F(gap-bias)/F(end-bias)));
+     const fastPath=s(0,1,F(F(gap-bias)/span));
+     peak=Math.max(peak,Math.abs(original-fastPath));n++;
+   }
+ }
+ assert.ok(peak<.000002,'Interior transition exceeds precision budget');
+ console.log('Perspective float32 transition cases',n,'maximum difference',peak);
+}

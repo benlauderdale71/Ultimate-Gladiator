@@ -32,9 +32,19 @@ Run the PowerShell checks under `work/unity/tests` from the repository root. The
 
 ## Frame timing
 
-Run `./work/unity/tests/MeasurePlayer.ps1` in PowerShell. It tests two matchups in the installed preview. It saves logs, timing data and six rendered frames under `Unity/Logs/FrameTest-*`. The optional `-Require60` check fails if any sampled interval exceeds 16.67 ms. The optional `-Api D3D11` and `-Api D3D12` arguments allow controlled comparisons.
+Run these commands separately from the repository root in PowerShell. The default four matchups produce three modes and 12 proof frames in `Unity/Logs/FrameTest-*`. The default Arcade size is 1920 × 1080. Supply `-ArcadeUhd` for the 3840 × 2160 Arcade pass. `-MotionUhd` selects the Shift+F10 setting for fixed 4K passes. The display-size reference stays at 4×.
 
-Each result uses 240 timed frames after loading full textures and warming up the camera. The input tape advances one combat tick per render. The standalone test forces the camera to render and resolve into a texture even when the window is hidden, then reads a proof image outside the timing interval. The test disables display synchronization. It measures rendered throughput without monitor presentation or interactive UI load. Full-screen play, longer fights, more complex sets and other software using the GPU can change the result. A 60 fps average can include frames that take longer than 16.67 ms.
+```powershell
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreview -Api D3D12 -ArcadeUhd -MotionUhd
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreview -Api D3D12 -ArcadeUhd
+./work/unity/tests/MeasureRoster.ps1 -Samples 96
+./work/unity/tests/MeasureRoster.ps1 -Samples 96 -Simulation
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreview -Api D3D12 -MotionUhd -Pairs Viking -DurationSeconds 600
+```
+
+`MeasureRoster.ps1` runs 57 adjacent publication-number pairings and checks dimensions, full maps, antialiasing, API and per-pair images. Proofs are reduced after timing. `-FromPair` resumes from a zero-based index in a new folder. Keep partial traces separate. Use `-Require60` to flag samples slower than 16.67 ms after writing the evidence. Folder names begin with `Unity/Logs/RosterFrames-`. A slow pair needs a second test with a common opponent before attributing the cost to one character.
+
+The default MeasurePlayer run uses 240 timed frames per result after loading full textures and warming up the camera. The input tape advances one combat tick per render. The standalone test forces the camera to render and resolve into a texture even when the window is hidden, then reads a proof image outside the timing interval. The test disables display synchronization. It measures rendered throughput without monitor presentation or interactive UI load. Full-screen play, longer fights, more complex sets and other software using the GPU can change the result. A 60 fps average can include frames that take longer than 16.67 ms.
 
 ### Packaged player sample, 23 December 2026
 

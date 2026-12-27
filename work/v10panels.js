@@ -13,7 +13,7 @@ function drawLoadout(s,p){
   if(j<4)line(50,y+39,312,y+39,gradient(50,0,312,0,'#e0c89966','#c8c5b300'))
   cap(ch.toUpperCase(),x,y+9,31,active||hover,ch==='e'?aqua:gold)
   const range=j===3||s.ranged&&j>=2
-  word([s.moves[0],s.moves[1],s.prop,s.distance.name,s.specialName][j],x+28,y,j===4?16:18,j===4?gold:j===3?aqua:white,'left',650,.32,false,230)
+  word([s.moves[0],s.moves[1],s.moves[2],s.distance.name,s.specialName][j],x+28,y,j===4?16:18,j===4?gold:j===3?aqua:white,'left',650,.32,false,230)
   const def=j===4?s.special:j===3?s.distance:s.normals[ch]
   const startup=j===4?def.beats[0]:def.hit,amount=j===4?def.damage.reduce((a,b)=>a+b,0):def.damage
   word(startup+' frames to '+(range?'release':'hit')+'   /   '+amount+' base damage',x+28,y+21,13,muted,'left',510,0,false,233)
@@ -160,8 +160,8 @@ function footer(){
   diamond(x,609,6,ink);diamond(x,609,5.5,gold,false);diamond(x,609,2.2,gold)
  }
  const labels=['Move','Dash','Guard','Jump',...kit.moves,'Special',kit.distance.name]
- const codes=['← →','↑','↓','SPACE','A','S','D','F','E']
- const xs=[47,158,251,368,491,616,735,862,996],ws=[55,31,31,64,30,30,30,30,30]
+ const codes=['← →','↑','↓','SPACE','A','S','D','F / Q','E']
+ const xs=[47,158,251,368,491,616,735,864,996],ws=[55,31,31,64,30,30,30,49,30]
  const states=[p.move,p.dash,p.block,p.y<0,...'asdfe'.split('').map(k=>p.atk?.kind===k)]
  for(let j=0;j<9;j++){
   const w=ws[j],x=xs[j]
@@ -190,7 +190,7 @@ function combatMeters(p){
  rect(982,653,155*(1-cool/def.cooldown),3,cool?'#efb463':aqua)
  if(cool)word((cool/60).toFixed(1),1144,619,12.5,gold,'right',640)
  if(practice||pause){
-  const y=pause?406:179
+  const y=pause&&practice&&mode==='fight'?225:pause?406:179
   c.save();c.shadowColor='#02070a';c.shadowBlur=5
   word('J   '+venues[arenaIndex].toUpperCase()+(practice?'      /      GAP  '+Math.round(abs(players[0].x-players[1].x)):''),640,y,12.5,white,'center',680,1.29)
   c.restore()

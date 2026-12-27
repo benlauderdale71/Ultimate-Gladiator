@@ -29,22 +29,35 @@ namespace Gladiators {
             }
             return left==2?1:right==2?-1:0;
         }
-        public MatchTrials(Fighter first,Fighter second){
-            const int half=Samples/2;
-            var sequence=new char[Samples];
-            var duration=new int[half];
-            for(int i=0;i<half;i++){
-                int seed=Seed(first.number,second.number,i);
-                for(int side=0;side<2;side++){
-                    int elapsed,count;
-                    int win=side==0?Play(first,second,seed,out elapsed,out count):-Play(second,first,seed,out elapsed,out count);
-                    rounds+=count;
-                    if(side==0)duration[i]=elapsed;
-                    sequence[i*2+side]=win==1?'a':win==-1?'b':'d';
-                    if(win==1)wins++;else if(win==-1)losses++;else draws++;
-                }
+        // Deterministic slices, using the exact same seed/order as the offline table.
+        // One slice is a single match, cancellation just discards the partial set.
+        internal sealed class Batch {
+            internal readonly Fighter first,second;
+            internal readonly char[] sequence=new char[Samples];
+            internal readonly int[] duration=new int[Samples/2];
+            internal int done,wins,losses,draws,rounds;
+            internal Batch(Fighter a,Fighter b){first=a;second=b;}
+            internal bool Advance(){
+                if(done>=Samples)return true;
+                int pair=done/2,seed=Seed(first.number,second.number,pair);
+                bool reverse=(done&1)!=0;
+                int win=Play(reverse?second:first,reverse?first:second,seed,out int elapsed,out int count);
+                if(reverse)win=-win;else duration[pair]=elapsed;
+                rounds+=count;
+                sequence[done++]=win==1?'a':win==-1?'b':'d';
+                if(win==1)wins++;else if(win==-1)losses++;else draws++;
+                return done==Samples;
             }
-            results=new string(sequence);
+            internal Batch Run(){while(!Advance()){}return this;}
+        }
+        public MatchTrials(Fighter first,Fighter second):this(new Batch(first,second).Run()){}
+        internal MatchTrials(Batch batch){
+            if(batch.done!=Samples)throw new InvalidOperationException("Incomplete trial");
+            var first=batch.first;var second=batch.second;
+            const int half=Samples/2;
+            var duration=batch.duration;
+            results=new string(batch.sequence);
+            wins=batch.wins;losses=batch.losses;draws=batch.draws;rounds=batch.rounds;
             // Show one median-duration match in the selected orientation.
             // Replay selection must never depend on who won.
             var sorted=(int[])duration.Clone();Array.Sort(sorted);

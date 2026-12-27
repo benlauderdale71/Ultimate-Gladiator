@@ -62,9 +62,19 @@ float material13(float4 field, Frame10 frame,float3 bind,float3 key,float3 face,
         // Shade the undercoat in rest space, leaving the lips and collar clear.
         float lock=smoothstep(.157,.195,local.z)*smoothstep(1.32,1.416,local.y)
                   *(1-smoothstep(1.502,1.538,local.y))*(1-smoothstep(.043,.084,abs(local.x)));
-        float strand=grain3(local*float3(524,39,335));
-        dye=lerp(dye,float3(.109,.063,.035)*(.38+.97*strand),lock*.91);
-        rough=lerp(rough,.79,lock);
+        // Follow the two chin plaits. Groups cross at centimetre scale,
+        // while the much finer grooves fade over the pixel footprint.
+        float2 arc=float2(abs(local.x),1.53-local.y);
+        float turn=arc.y*206+1.3*sin(41*arc.x);
+        float path=arc.x+.0049*sin(turn)+.018*arc.y;
+        float group=sin(path*538+1.55*cos(turn));
+        float fine=1-smoothstep(.0006,.0029,frame.pixel);
+        float strand=lerp(.5,grain3(float3(path*524,local.y*39,local.z*335)),fine);
+        float relief=group*(1-smoothstep(.002,.006,frame.pixel));
+        float3 stroke=rotate10(frame,float3(.115*sign(local.x),-.041,0));
+        n=normalize(n+lock*stroke*relief);
+        dye=lerp(dye,float3(.109,.063,.035)*(.38+.97*strand+.143*relief),lock*.91);
+        rough=lerp(rough,.705-.089*relief,lock);
         shade*=1-.43*lock;
     }
     float span=1-smoothstep(.002,.008,frame.pixel);

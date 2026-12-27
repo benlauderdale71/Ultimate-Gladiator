@@ -16,6 +16,7 @@ namespace Gladiators {
             Matrix4x4[] transform;
             int hips,chest,spine,spine1,head;
             int[] leg,arm;
+            readonly Vector3[] holdPoint={new Vector3(-.093f,-.028f,-.013f),new Vector3(.091f,-.024f,-.012f)};
             byte[] weights,joints;
             bool falling;
             static Vector3 Read(BinaryReader r)=>new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
@@ -158,14 +159,50 @@ namespace Gladiators {
                 Check(guides.Length>=200&&guides.Length<=512,"Knot silhouette density");
                 Console.WriteLine($"{guides.Length} distinct strand roots, {guides.Length*3} ribbon triangles, max guide lift {1000*tallest:F2} mm.");
                 var studio=(Vector3[])source.Clone();
+                var jointsBefore=(Vector3[])bind.Clone();
+                var palmBefore=(Vector3[])holdPoint.Clone();
                 FitProportions(triangles);
+                for(int side=0;side<2;side++){
+                    int hand=arm[side]+2,foot=leg[side]+2;
+                    Check(bind[hand].Equals(jointsBefore[hand])&&bind[foot].Equals(jointsBefore[foot]),"Wrist or ankle drift");
+                    Check((holdPoint[side]-palmBefore[side]*.868f).sqrMagnitude<1e-12f,"Contact position mismatch");
+                    for(int j=1;j<=15;j++){
+                        var expected=bind[hand]+(jointsBefore[hand+j]-bind[hand])*.868f;
+                        Check((expected-bind[hand+j]).sqrMagnitude<1e-11f,"Finger joint drift");
+                    }
+                    Vector3 axis=Vector3.ProjectOnPlane(jointsBefore[foot+1]-bind[foot],Vector3.up).normalized;
+                    var toe=bind[foot+1]-bind[foot];
+                    Check(Mathf.Abs(Vector3.Dot(axis,toe)-.161f)<.002f&&bind[foot+1].y==jointsBefore[foot+1].y,"Toe contact drift");
+                    var digitAxis=Vector3.ProjectOnPlane(jointsBefore[hand+3]-bind[hand],Vector3.up).normalized;
+                    float min=1,max=-1,tip=0,oldMin=1,oldMax=-1,oldTip=0;
+                    for(int i=0;i<count;i++){
+                        var p=studio[i];if((p.x<0)!=(side==0))continue;
+                        if(p.y<.073f){
+                            Check(source[i].y==p.y,"Sole height drift");
+                            float previousQ=Vector3.Dot(p-bind[foot],axis);
+                            oldMin=Mathf.Min(oldMin,previousQ);oldMax=Mathf.Max(oldMax,previousQ);
+                            float q=Vector3.Dot(source[i]-bind[foot],axis);
+                            min=Mathf.Min(min,q);max=Mathf.Max(max,q);
+                        }
+                        if(Mathf.Abs(p.x)>.739f){
+                            oldTip=Mathf.Max(oldTip,Vector3.Dot(p-bind[hand],digitAxis));
+                            tip=Mathf.Max(tip,Vector3.Dot(source[i]-bind[hand],digitAxis));
+                        }
+                    }
+                    Console.WriteLine($"Side {side} sole {(oldMax-oldMin)*1000:F1} to {(max-min)*1000:F1} mm, wrist to fingertip {oldTip*1000:F1} to {tip*1000:F1} mm");
+                    Check(max-min>.306f&&max-min<.324f&&tip>.203f&&tip<.221f,"Distal dimensions");
+                }
                 float span=(Proportions(new Vector3(.051f,1.538f,-.199f))-
                             Proportions(new Vector3(-.047f,1.538f,-.199f))).magnitude;
                 int changedArms=0,changedCalves=0,flipped=0;
                 for(int i=0;i<count;i++){
                     Vector3 p=studio[i];
                     float distance=(p-source[i]).magnitude;
-                    if(p.y<.073f||Mathf.Abs(p.x)>.739f)Check(distance<1e-6f,"Contact surface displaced");
+                    if(p.y<.073f||Mathf.Abs(p.x)>.739f){
+                        Vector3 delta=p-bind[(p.y<.073f?leg:arm)[p.x<0?0:1]+2];
+                        if(p.y<.073f)delta.y=0;
+                        Check((source[i]-(p-delta*(p.y<.073f?.201f:.132f))).sqrMagnitude<1e-11f,"Distal skin left its anchor");
+                    }
                     if(distance>.001f&&p.y<.46f)changedCalves++;
                     if(distance>.001f&&Mathf.Abs(p.x)>.339f&&p.y>1.19f)changedArms++;
                     Check(normal[i].sqrMagnitude>.5f&&normal[i].sqrMagnitude<1.1f,"Invalid transported normal");
@@ -242,6 +279,7 @@ namespace Gladiators {
                             inversions++;
                             if(sample==0 || inversions<3)Console.WriteLine($"Cloth fold {flat[a]:F4} {flat[b]:F4} {flat[c]:F4}");
                         }
+                        if(area<=.24f&&minArea>area)Console.WriteLine($"Problem area {area:F5} at {flat[a]:F4} {flat[b]:F4} {flat[c]:F4}");
                         minArea=Mathf.Min(area,minArea);maxArea=Mathf.Max(area,maxArea);
                     }
                 }
@@ -251,6 +289,58 @@ namespace Gladiators {
                 Check(motion>.001f && motion<.010f && seam<.00001f && inversions==0 &&
                       minArea>.24f && maxArea<2f,"Motion, orientation or seam regression");
 
+                // The top edge of the wrap must still lift off the outer hip
+                // after baking. A smooth tube can pass the seam checks alone.
+                float lowest=1,highest=-1;
+                int wrapSamples=0;
+                foreach(var cut in knitPoints){
+                    Vector3 p=flat[cut.index];
+                    float band=p.y-.106f*Mathf.Abs(p.x)+.015f*Mathf.Cos(10*p.x);
+                    if(p.z>-.07f||band<.708f||band>.781f||cut.binding<.98f)continue;
+                    lowest=Mathf.Min(lowest,cut.rest);highest=Mathf.Max(highest,cut.rest);wrapSamples++;
+                }
+                Console.WriteLine($"{wrapSamples} outer wrap samples, relief {lowest*1000:F2}..{highest*1000:F2} mm.");
+                Check(wrapSamples>120&&highest>.013f&&highest<.025f&&highest-lowest>.010f,"Wrap relief lost");
+                // Roll the forefoot around the unchanged ankle. Test exactly
+                // the skinned vertices and weights used by the two foot bones.
+                int bootFaces=0,turnedOver=0;
+                float bootGap=0;
+                var oldPose=new Vector3[count];var newPose=new Vector3[count];
+                foreach(float degrees in new[]{-24f,-12f,0f,12f,24f}){
+                    float angle=degrees*Mathf.Deg2Rad;
+                    for(int side=0;side<2;side++){
+                        int boot=leg[side]+2;
+                        var r=Matrix4x4.identity;
+                        r.m11=r.m22=Mathf.Cos(angle);r.m21=Mathf.Sin(angle);r.m12=-r.m21;
+                        var offset=bind[boot]-r.MultiplyVector(bind[boot]);
+                        r.m03=offset.x;r.m13=offset.y;r.m23=offset.z;
+                        transform[boot]=transform[boot+1]=r;
+                    }
+                    for(int i=0;i<count;i++){
+                        if(flat[i].y>.35f)continue;
+                        oldPose[i]=newPose[i]=Vector3.zero;
+                        for(int k=4*i;k<4*i+4;k++){
+                            oldPose[i]+=transform[joints[k]].MultiplyPoint3x4(studio[i])*(weights[k]/255f);
+                            newPose[i]+=transform[joints[k]].MultiplyPoint3x4(flat[i])*(weights[k]/255f);
+                        }
+                    }
+                    foreach(var pair in pairs){
+                        int a=pair.Item1,b=pair.Item2;
+                        if(a>=count||b>=count||flat[a].y>.18f)continue;
+                        bootGap=Mathf.Max(bootGap,(newPose[a]-newPose[b]).magnitude-(oldPose[a]-oldPose[b]).magnitude);
+                    }
+                    for(int i=0;i<triangles.Length;i+=3){
+                        int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+                        if(Mathf.Max(flat[a].y,Mathf.Max(flat[b].y,flat[c].y))>.205f)continue;
+                        var pre=Vector3.Cross(oldPose[b]-oldPose[a],oldPose[c]-oldPose[a]);
+                        if(pre.sqrMagnitude<1e-11f)continue;
+                        var post=Vector3.Cross(newPose[b]-newPose[a],newPose[c]-newPose[a]);
+                        bootFaces++;if(Vector3.Dot(pre,post)<=0)turnedOver++;
+                    }
+                }
+                for(int s=0;s<2;s++)transform[leg[s]+2]=transform[leg[s]+3]=Matrix4x4.identity;
+                Console.WriteLine($"Five pitched poses, {bootFaces} foot triangles, added seam gap {bootGap*1000:F4} mm, reversed {turnedOver}.");
+                Check(bootFaces>8000&&turnedOver==0&&bootGap<.00001f,"Foot roll regression");
                 // Isolate the corrective deformation at identical breath and
                 // lag. Keep the input mesh fixed and bend one side's joints.
                 for(int side=0;side<2;side++){

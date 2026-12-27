@@ -31,6 +31,59 @@ namespace Gladiators
         static GUIStyle serif, body, bold;
         static Texture2D metal, shade, diamond;
         static float width, height, scale;
+        static GUIStyle reading;
+        static string readLabel,priorLabel;
+        static Rect readBox,priorBox;
+        static float readSince;
+        static bool readAllowed;
+        // Record an index instead of caching GUI text after a page change.
+        static int readerIndex,readerLabels,readerFound;
+        static bool readingKeys;
+        internal static int FocusIndex(int current,int move,int count){
+            if(count<=0)return 0;
+            return ((current+move)%count+count)%count;
+        }
+        internal static void InspectText(int direction){
+            readerIndex=FocusIndex(readerIndex,direction,readerLabels);
+        }
+        static void FocusOutline(Rect r){
+            GUI.color=Gold;
+            var t=Texture2D.whiteTexture;
+            GUI.DrawTexture(new Rect(r.x-2,r.y-2,r.width+4,2),t);
+            GUI.DrawTexture(new Rect(r.x-2,r.yMax,r.width+4,2),t);
+            GUI.DrawTexture(new Rect(r.x-2,r.y,2,r.height),t);
+            GUI.DrawTexture(new Rect(r.xMax,r.y,2,r.height),t);
+        }
+        // Keep dense labels available at a legible size without changing
+        // pointer targets. Only show the callout after a deliberate hover.
+        static void ReadHover(){
+            if(readingKeys){
+                readerLabels=readerFound;
+                if(readerIndex>=readerLabels)readerIndex=0;
+            }else readerIndex=0;
+            if(string.IsNullOrEmpty(readLabel)){priorLabel=null;return;}
+            if(!readingKeys&&(readLabel!=priorLabel||readBox!=priorBox)){
+                priorLabel=readLabel;priorBox=readBox;readSince=Time.unscaledTime;return;
+            }
+            if(readingKeys){
+                FocusOutline(readBox);
+                priorLabel=null;
+            }else if(Time.unscaledTime-readSince<.35f)return;
+            if(reading==null)reading=new GUIStyle(body){wordWrap=true,alignment=TextAnchor.MiddleLeft};
+            reading.fontSize=Mathf.Max(18,Mathf.RoundToInt(23*scale));
+            reading.normal.textColor=Parchment;
+            Content.text=readingKeys?(readerIndex+1)+" / "+readerLabels+"    "+readLabel:readLabel;
+            float sw=width*scale,sh=height*scale,pad=Mathf.Max(9,12*scale);
+            float w=Mathf.Min(sw-12,Mathf.Min(Mathf.Max(370,610*scale),reading.CalcSize(Content).x+2*pad+2));
+            if(w<=pad*2)return;
+            float h=Mathf.Min(sh-12,reading.CalcHeight(Content,w-2*pad)+2*pad);
+            float x=Mathf.Clamp(readBox.center.x-w*.5f,6,sw-w-6),y=readBox.yMax+8;
+            if(y+h>sh-6)y=Mathf.Max(6,readBox.yMin-h-8);
+            GUI.color=Gold;GUI.DrawTexture(new Rect(x,y,w,h),Texture2D.whiteTexture);
+            GUI.color=Ink;GUI.DrawTexture(new Rect(x+2,y+2,w-4,h-4),Texture2D.whiteTexture);
+            GUI.color=Color.white;
+            GUI.Label(new Rect(x+pad,y+pad,w-pad*2,h-pad*2),Content,reading);
+        }
 
         static Color RGB(byte r, byte g, byte b, byte a = 255) => new Color32(r, g, b, a);
         static string[] MakeCounts()
@@ -114,6 +167,12 @@ namespace Gladiators
             var measured = style.wordWrap ? new Vector2(bounds.width,style.CalcHeight(Content,bounds.width)) : style.CalcSize(Content);
             float fit = Mathf.Min(bounds.width / Mathf.Max(1, measured.x), bounds.height / Mathf.Max(1, measured.y));
             if (fit < 1) style.fontSize = Mathf.Max(ctx!=null&&ctx.largeType?Mathf.Min(px,10):6, Mathf.FloorToInt(px * fit));
+            if(readAllowed&&text.Length>1){
+                if(readingKeys){
+                    if(readerFound++==readerIndex){readLabel=text;readBox=bounds;}
+                }else if(style.fontSize<Mathf.Max(18,Mathf.RoundToInt(22*scale))&&
+                         bounds.Contains(Event.current.mousePosition)){readLabel=text;readBox=bounds;}
+            }
             if (shadow)
             {
                 style.normal.textColor = Color.black;
@@ -158,15 +217,18 @@ namespace Gladiators
                 for(int i=zones.Count-1;i>=0;i--){
                     var item=zones[i];
                     if(!item.bounds.Contains(e.mousePosition))continue;
+                    if(game.TrialRunning&&item.key!=KeyCode.Escape)break;
                     if(item.fighter<=-100)game.SelectTechnique(-100-item.fighter);
                     else if(item.fighter<=-2)game.ReadPage(-2-item.fighter);
-                    else if(item.fighter>=0)game.Select(item.fighter,BattleArena.PointerSide(!game.armory&&game.opponentCursor,e.button));
+                    else if(item.fighter>=0)game.PickPortrait(item.fighter,e.button);
                     else game.Action(item.key);
                     e.Use();break;
                 }
             }
             if (Event.current.type != EventType.Repaint || roster == null || roster.fighters == null) return;
-            zones.Clear();ctx=game;
+            zones.Clear();ctx=game;readLabel=null;
+            readingKeys=game.InspectingText;readerFound=0;
+            readAllowed=readingKeys||game.largeType&&(match==null||paused||game.guideOpen||game.Ended);
             int sw=Screen.width,sh=Screen.height;
 #if UNITY_EDITOR && !JADE_HDRP
             var oldMatrix=GUI.matrix;
@@ -201,17 +263,21 @@ namespace Gladiators
                         Type(game.cinematicSeries?"FIRST TO TWO     /     ROUND "+game.round+"     /     "+game.wins+"  -  "+game.losses:Stages[arena],width*.5f-410,height*.72f,820,42,23,ink,serif,TextAnchor.MiddleCenter,true);
                         Type(roster.fighters[player].title+"    /    "+roster.fighters[cpu].title,width*.5f-745,height*.72f+38,1490,64,39,ink,serif,TextAnchor.MiddleCenter,true);
                     }
+                    if(game.PlayingRecord&&!paused&&!(game.Ended&&game.result==0)){
+                        Type("REPLAY    /    "+game.round,24,18,158,34,17,Gold,bold,TextAnchor.MiddleLeft,true);
+                    }
                     if(match.simulation&&game.cinematicSeries&&game.result>0&&!game.Ended){
                         string review=match.winner==0?"DRAW":"ROUND "+game.round+"    /    "+roster.fighters[match.winner>0?player:cpu].title;
                         Type(review+"      "+game.wins+"  -  "+game.losses,width*.5f-580,height*.76f,1160,52,30,Gold,serif,TextAnchor.MiddleCenter,true);
                     }
-                    if (paused || game.Ended && game.result==0) Overlay(roster, player, cpu, match, practice);
+                    if (!game.StepView && (paused || game.Ended && game.result==0)) Overlay(roster, player, cpu, match, practice);
                 }
-                if(match==null||!match.simulation||paused)Tools(match==null||paused);
+                if(match==null||!match.simulation||paused||game.stats)Tools(match==null||paused);
                 if(match==null)Chip(width-358,66,336,"P     "+(player>=20?"FIGHTER PROFILE":roster.fighters[player].title+" PROFILE"),KeyCode.P,true);
             }
             finally
             {
+                ReadHover();
                 GUI.color = previous;
                 GUI.contentColor = contentColor;
 #if UNITY_EDITOR && !JADE_HDRP
@@ -236,7 +302,7 @@ namespace Gladiators
             float x = width / 2 + (right ? 90 : -90 - w);
             var align = right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             Color accent = right ? Steel : Gold;
-            Type(right ? "CPU" : "YOU", x + (right ? w - 52 : 0), 12, 52, 30, 20, accent, bold, align, true);
+            Type(right ? "CPU" : ctx.watched!=null?"CPU":"YOU", x + (right ? w - 52 : 0), 12, 52, 30, 20, accent, bold, align, true);
             Type(name, x + 62, 9, w - 124, 35, 24, Parchment, serif, align, true);
             Type(Counts[Mathf.Clamp(Mathf.CeilToInt(f.hp), 0, 100)], x + (right ? 0 : w - 55), 11, 55, 33,
                 23, Parchment, bold, right ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, true);
@@ -248,7 +314,7 @@ namespace Gladiators
             bool ready = f.energy >= 100 && f.projectile == null;
             Type("ARMOR", armorX + (right ? span - 73 : 0), 74, 73, 24, 15, Steel, bold, align, true);
             Gauge(armorX + (right ? 0 : 77), 80, span - 77, 13, f.armor, right, Steel);
-            Type(ready ? "Q  READY" : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
+            Type(ready ? (right||ctx.watched!=null?"READY":ctx.Button(5)+"  READY") : "SPECIAL", specialX + (right ? span - 85 : 0), 74, 85, 24, 15, Gold, bold, align, true);
             Gauge(specialX + (right ? 0 : 88), 80, span - 88, 13, f.energy, right, ready ? Parchment : Gold);
             {
                 Type(f.guardLock>0?"BROKEN":f.blocking?"BLOCK":"GUARD", armorX + (right ? span - 73 : 0), 99, 73, 24, 15, Sand, bold, align, true);
@@ -261,8 +327,8 @@ namespace Gladiators
                 Type(message.Trim(), x, 127, w, 38, 22, accent, bold, align, true);
             }
             if (practice && !right)
-                Type(f.rangeCooldown > 0 ? "E   " + (f.rangeCooldown / 60f).ToString("0.0") + "s"
-                    : f.projectile == null ? "E   READY" : "E   IN FLIGHT",
+                Type(f.rangeCooldown > 0 ? ctx.Button(4)+"   " + (f.rangeCooldown / 60f).ToString("0.0") + "s"
+                    : ctx.Button(4)+(f.projectile == null ? "   READY" : "   IN FLIGHT"),
                     specialX, 99, span, 24, 15, Sand, bold, align, true);
         }
 
@@ -289,7 +355,7 @@ namespace Gladiators
         static void Overlay(Roster roster, int player, int cpu, Duel duel, bool practice)
         {
             bool done = duel.finished;
-            float cx = width * .5f, h = done ? 270 : 398, y = (height - h) / 2;
+            float cx = width * .5f, h = done ? (duel.simulation?401:270) : 398, y = (height - h) / 2;
             Paint(0, 0, width, height, Haze);
             Plate(cx - 345, y, 690, h, RGB(31, 27, 26), Bronze);
             Stud(cx, y, 22, Gold);
@@ -301,28 +367,42 @@ namespace Gladiators
             {
                 string result = duel.winner == 0 ? "The duel ends in a draw" :
                     roster.fighters[duel.winner > 0 ? player : cpu].title + "   WINS";
+                if(duel.simulation){
+                    Type(ctx.FightSummary,cx-320,y+171,640,33,19,Parchment);
+                    Type(string.IsNullOrEmpty(ctx.lastExchange)?"":("Last hit    "+ctx.lastExchange),cx-320,y+207,640,35,18,Sand);
+                    if(ctx.CanReplay)Chip(cx-316,y+259,302,"F7   WATCH REPLAY",KeyCode.F7,true);
+                    Chip(ctx.CanReplay?cx+8:cx-153,y+259,306,"F8   RESTART SEED",KeyCode.F8);
+                }
                 if(duel.simulation)Type(ctx.cinematicSeries?"END OF SERIES     /     "+ctx.wins+"  -  "+ctx.losses:"END OF DUEL",cx-320,y+138,640,30,15,Sand);
                 Type(duel.simulation?(duel.winner==0?"Mutual defeat":result):result+"     "+ctx.wins+"  -  "+ctx.losses, cx - 310, y + 94, 620, 42, 24, Parchment, serif);
             }
             else
             {
                 if(duel.simulation){
-                    Type(ctx.cinematicSeries?"SIMULATION    /    First to two":"SIMULATION    /    One life each",cx-300,y+120,600,46,25,Gold);
-                    Type("Start   "+ctx.FilmRange+"      /      F10   Request 4K on desktop",cx-300,y+180,600,42,19,Sand);
+                    Type(ctx.PlayingRecord?"REPLAY    /    Round "+ctx.round:ctx.cinematicSeries?"SIMULATION    /    First to two":"SIMULATION    /    One life each",cx-300,y+93,600,36,23,Gold);
+                    Type("Range   "+ctx.FilmRange+"     /     F10   Request 4K",cx-300,y+131,600,33,18,Sand);
+                    Type(ctx.FightSummary,cx-315,y+163,630,34,19,Parchment);
+                    Chip(cx-309,y+213,296,ctx.steadyView?"F9    STEADY VIEW":"F9    DIRECTED VIEW",KeyCode.F9);
+                    Chip(cx+14,y+213,296,"F8    RESTART SEED",KeyCode.F8);
                 }else{
                 var f = roster.fighters[player];
-                Type("LEFT / RIGHT   Move      UP   Dash      DOWN   Guard      SPACE   Jump",
+                string keys=ctx.motionKeys;
+                Type(keys.Length==5?keys[0]+" / "+keys[1]+"   Move      "+keys[3]+"   Dash      "+keys[2]+"   Guard      "+keys[4]+"   Jump":
+                    "LEFT / RIGHT   Move      UP   Dash      DOWN   Guard      SPACE   Jump",
                     cx - 313, y + 94, 626, 35, 18, Sand);
-                Type("A   " + CombatBook.Get(f,0).name + "       S   " + CombatBook.Get(f,1).name,
+                Type(ctx.Button(0)+"   " + CombatBook.Get(f,0).name + "       "+ctx.Button(1)+"   " + CombatBook.Get(f,1).name,
                     cx - 313, y + 139, 626, 31, 21, Parchment);
-                Type("D   " + CombatBook.Get(f,2).name + "       F   " + CombatBook.Get(f,3).name,
+                Type(ctx.Button(2)+"   " + CombatBook.Get(f,2).name + "       "+ctx.Button(3)+"   " + CombatBook.Get(f,3).name,
                     cx - 313, y + 178, 626, 31, 20, Gold);
-                Type("E   " + f.distance.name + "       Q   " + f.specialName,
+                Type(ctx.Button(4)+"   " + f.distance.name + "       "+ctx.Button(5)+"   " + f.specialName,
                     cx - 313, y + 207, 626, 26, 17, Parchment, body);
-                Type(practice ? "B   CPU guard        L   Half speed        J   Arena" : "Fill the special meter before pressing Q",
+                Type(practice ? "B  Dummy block     -  Speed     .  Step     J  Arena" : "Fill the special meter before pressing "+ctx.Button(5),
                     cx - 313, y + 237, 626, 30, 18, Sand, body);
                 }
-                Chip(cx-146,y+272,292,"F1    ALL 56 TECHNIQUES",KeyCode.F1);
+                if(practice){
+                    Chip(cx-296,y+272,286,"F1    ALL 56 TECHNIQUES",KeyCode.F1);
+                    Chip(cx+10,y+272,286,".     STEP ONE TICK",KeyCode.Period,true);
+                }else Chip(cx-146,y+272,292,"F1    ALL 56 TECHNIQUES",KeyCode.F1);
             }
             Paint(cx - 298, y + h - 83, 596, 1, Bronze);
             if (!done) Hint("P", "Resume", cx - 260, y + h - 55, 34, 145);

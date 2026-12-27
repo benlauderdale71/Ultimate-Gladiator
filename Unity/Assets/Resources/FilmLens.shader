@@ -15,7 +15,7 @@ Shader "Gladiators/FilmLens" {
  // Only depth ratios enter the rejection filter. In reciprocal eye
  // depth, |z-z2|/min(z,z2) has the same value. No second inversion
  // is needed per sample. Keep the original 23 cm near-plane floor.
- float lensKeep(float raw,float reciprocal,float z){
+ float lensKeep(float raw,float reciprocal){
    float other=raw*_ZBufferParams.z+_ZBufferParams.w;
    float separation=abs(other-reciprocal)/max(min(other,reciprocal),(.23*reciprocal)*other);
    return 1-smoothstep(.054,.26,separation);
@@ -53,7 +53,7 @@ Shader "Gladiators/FilmLens" {
          [unroll]for(int q=0;q<4;q++){
             float2 dir=float2((q&1)?1:-1,(q&2)?1:-1)*.472;
             float other=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*dir,0,0));
-            float keep=lensKeep(other,reciprocal,z);
+            float keep=lensKeep(other,reciprocal);
             small+=keep*tex2Dlod(_MainTex,float4(uv+delta*dir,0,0)).rgb;
             smallWeight+=keep;
          }
@@ -67,14 +67,26 @@ Shader "Gladiators/FilmLens" {
         // full depth rejection at silhouettes in both cases.
         float outer=smoothstep(3.4,5.6,pixels);
         float scale=rsqrt(5+4*outer);
-        [unroll]for(int j=0;j<9;j++){
-         [branch] if(j>=5 && outer<=0)continue;
-         float a=j*2.39996;
-         float2 tap=float2(cos(a),sin(a))*(sqrt(j+.5)*scale);
-         float neighbor=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthStep*tap,0,0));
-         float keep=lensKeep(neighbor,reciprocal,z)*(j<5?1:outer);
-         disc+=keep*tex2Dlod(_MainTex,float4(uv+delta*tap,0,0)).rgb;
-         discWeight+=keep;
+        // Scale the two axes only once. All golden-angle offsets are now
+        // constant after unrolling and the outer ring takes one branch.
+        float2 colorSpan=delta*scale,depthSpan=depthStep*scale;
+        [unroll]for(int j=0;j<5;j++){
+          float a=j*2.39996;
+          float2 tap=float2(cos(a),sin(a))*sqrt(j+.5);
+          float neighbor=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthSpan*tap,0,0));
+          float keep=lensKeep(neighbor,reciprocal);
+          disc+=keep*tex2Dlod(_MainTex,float4(uv+colorSpan*tap,0,0)).rgb;
+          discWeight+=keep;
+        }
+        [branch] if(outer>0){
+          [unroll]for(int k=5;k<9;k++){
+            float a=k*2.39996;
+            float2 tap=float2(cos(a),sin(a))*sqrt(k+.5);
+            float neighbor=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(d+depthSpan*tap,0,0));
+            float keep=lensKeep(neighbor,reciprocal)*outer;
+            disc+=keep*tex2Dlod(_MainTex,float4(uv+colorSpan*tap,0,0)).rgb;
+            discWeight+=keep;
+          }
         }
         sum=lerp(sum,disc/discWeight,smoothstep(1.23,1.45,pixels));
       }

@@ -283,10 +283,23 @@ namespace Gladiators {
                     Vector3 fore=grasp.localRotation*SleeveAxis(s);
                     if(fore.sqrMagnitude>.000001f){
                         var axis=grasp.localRotation*Vector3.up;
-                        if(id==1&&s==1)axis=sockets[1].localRotation*Vector3.up;
+                        // A two-hand grip must use one axis, including after
+                        // a late guard or weapon correction. A released hand
+                        // can rotate independently with its own forearm.
+                        var handle=gear.Contact(s,grasp.localPosition);
+                        if(handle.active&&!gear.RifleActive){
+                            axis=handle.axis;
+                            if(id!=1&&Vector3.Dot(axis,grasp.localRotation*Vector3.up)<0)axis=-axis;
+                        }
                         bool free=s==1&&single&&!gear.HasShield;
                         if(free)axis=Quaternion.FromToRotation(Vector3.right,-fore.normalized)*Vector3.up;
                         var outward=Vector3.ProjectOnPlane(fore,axis);
+                        if(handle.active&&!gear.RifleActive&&outward.sqrMagnitude<=.000001f){
+                            // A nearly end-on grip cannot determine wrist roll
+                            // from the elbow alone. Carry the preceding frame.
+                            gear.HoldGrip(s);
+                            continue;
+                        }
                         if(outward.sqrMagnitude>.000001f){
                             // The back of the glove follows its own elbow. A
                             // signed quadrant matters here, especially on the

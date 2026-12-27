@@ -157,6 +157,21 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         web*=smoothstep(.96,1.086,b.y)*(1-smoothstep(1.337,1.46,b.y))*nearView;
         c=lerp(c,(.53+.12*weather-.13*web)*lerp(c,lumo*float3(.96,1.002,1.061),.66),cover);
         rough=lerp(rough,.686+.071*web-.154*metal,cover*.8);
+        // The reference operator uses a different skeleton from the
+        // expansion uniforms. Limit the webbing to the front plate
+        // carrier, with a curled upper lip and recessed bar tacks.
+        [branch] if(b.z>.103 && abs(b.x)<.16 && b.y>1.036 && b.y<1.362){
+            float carrier=smoothstep(.103,.145,b.z)*(1-smoothstep(.127,.16,abs(b.x)))*
+                 smoothstep(1.036,1.074,b.y)*(1-smoothstep(1.337,1.362,b.y))*cover*(1-metal)*nearView;
+            float row=(frac((b.y+.07*b.x*b.x)/.0508+.5)-.5)*50.8;
+            float tack=(frac(b.x/.038+.5)-.5)*38;
+            float band=stampLine(row,12.7,px);
+            float sew=stampLine(tack,1.4,px)*band;
+            float curl=stampLine(row-11,2.3,px)-stampLine(row+13,3,px);
+            c*=1+carrier*(.105*band-.29*sew+.238*curl);
+            slope.y+=.135*carrier*curl;
+            rough=lerp(rough,.762+.065*weather,.59*carrier*band);
+        }
         float tendon=stampLine(x-43-.27*(y+130),6,px);
         float3 throat=float3(.215,.097,.059)*clamp(.64+1.22*lumo+.12*tendon-.21*recess,.44,1.18);
         c=lerp(c,throat,neck);
@@ -171,7 +186,9 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         float3 shade=rig==9?float3(.52,.631,.84):float3(1.39,.988,.693);
         c=lerp(c,shade*lumo*(.81+.39*stamp),mantle*(rig==9?.84*cool:.72));
     }
-    [branch] if(y< -225 || y>355 || x>235 || z< -314 || z>170){
+    // Shoulder, belt and weapon materials are finished above. Include
+    // only the projected extent of the longer hanging Norse locks.
+    [branch] if(y<(rig==3?-305:-225) || y>355 || x>235 || z< -314 || z>170){
         baseColor=max(.0013,c);return;
     }
     float warm=smoothstep(.24,.64,warmth);
@@ -214,11 +231,15 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
         }
     }
     if(rig==3||rig==5||rig==9||rig==12||rig==8){
+        // Fold the fine loops back into their mean at distance. Long
+        // chin locks continue below the original facial color projection.
         float root=-y+.28*x;
         float beard=smoothstep(48,69,root)*(1-smoothstep(63,98,x))*smoothstep(-30,4,z)
-            *smoothstep(rig==3?-210:-184,rig==3?-158:-131,y)*(1-metal)*(1-eyes);
+            *smoothstep(rig==3?-305:-184,rig==3?-181:-131,y)*(1-metal)*(1-eyes);
+        if(rig==3)beard*=lerp(1,smoothstep(.163,.197,b.z),smoothstep(158,222,-y));
         float whisker=smoothstep(40,52,root)*(1-smoothstep(52,69,root))*(1-smoothstep(37,58,x));
         beard=max(beard,whisker*cast*(1-skin)*.84);
+        [branch] if(beard>0){
         float group=p.x+.059*y+.55*sin(.062*y)+1.76*sin(.152*p.x+.026*y)+.173*z;
         float wave=sin(.487*group+.77*sin(.084*y+2.52*group));
         float lock=sin(.21*group+.68*cos(y*.028+.05*p.x));
@@ -227,9 +248,19 @@ void regaliaFinish(float rig,float3 b,float3 p,float span,float skin,float eyes,
             float3(.015,.011,.01);
         float val=clamp(.385+(rig==5?2.37:rig==3?5.47:7.35)*lumo,.36,2.06);
         float clump=1+.168*lock+nearView*(.22*wave+.25*strand*fibre);
+        [branch] if(rig==3 && beard>.002){
+            float ends=smoothstep(99,214,-y);
+            float trace=sin(.802*group+.063*y+.57*wave);
+            // Break up broad dark strips without making new moving
+            // highlights on top of the individually simulated fibres.
+            val=lerp(val,clamp(.54+.69*val,.56,1.77),ends*.74);
+            clump+=ends*nearView*(.114*trace-.103*lock);
+            slope.x+=.055*ends*beard*nearView*trace;
+        }
         c=lerp(c,hair*val*clump*patina,beard*(rig==3||rig==9?.82:.62));
         rough=lerp(rough,.66+.068*wave*nearView,beard);
         slope.x+=beard*nearView*(.094*wave+.061*strand*fibre);
+        }
     }
     if(rig==8||rig==9||rig==12||rig==15||rig==16){
         float textile=cap*(1-metal);

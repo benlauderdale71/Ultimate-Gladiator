@@ -270,6 +270,65 @@ namespace Gladiators {
 
     public sealed partial class Duel {
         internal bool PendingFilmHit=>deferContact&&contacts.Count!=0;
+        // A seed alone does not describe the fitted poses sampled by a live
+        // camera. A completed recording keeps those measurements, including
+        // misses. Playback still runs the original AI, hit windows and damage.
+        internal sealed class FilmRecord {
+            struct Sample {
+                internal int tick,slot,beat,owner;
+                internal char key;
+                internal bool shot;
+                internal FilmSurface.Touch touch;
+            }
+            struct End {
+                internal int tick,winner,consumed;
+                internal float hpL,hpR;
+            }
+            readonly System.Collections.Generic.List<Sample> samples=new System.Collections.Generic.List<Sample>(256);
+            readonly System.Collections.Generic.List<End> ends=new System.Collections.Generic.List<End>(3);
+            int next,round;
+            internal int Count=>samples.Count;
+            internal bool playing,complete,failed;
+            internal void Begin(bool play){
+                if(!play){samples.Clear();ends.Clear();complete=false;}
+                next=round=0;playing=play;failed=play&&!complete;
+            }
+            internal FilmSurface.Touch Measure(int tick,int owner,int slot,int beat,char key,bool shot,FilmSurface.Touch seen){
+                if(failed)return seen;
+                if(!playing){
+                    // Limit pathological sessions without disrupting live play.
+                    if(samples.Count>=32768){failed=true;return seen;}
+                    samples.Add(new Sample{tick=tick,owner=owner,slot=slot,beat=beat,key=key,shot=shot,touch=seen});
+                    return seen;
+                }
+                if(next>=samples.Count){failed=true;return seen;}
+                var saved=samples[next++];
+                if(saved.tick!=tick||saved.owner!=owner||saved.slot!=slot||saved.beat!=beat||
+                   saved.key!=key||saved.shot!=shot){failed=true;return seen;}
+                return saved.touch;
+            }
+            internal void CloseRound(Duel duel,bool last){
+                if(failed)return;
+                if(!playing){
+                    if(ends.Count>=16){failed=true;return;}
+                    ends.Add(new End{tick=duel.FilmFrame,winner=duel.winner,consumed=samples.Count,
+                        hpL=duel.left.hp,hpR=duel.right.hp});
+                    complete=last;
+                    return;
+                }
+                if(round>=ends.Count){failed=true;return;}
+                var expected=ends[round++];
+                failed=expected.tick!=duel.FilmFrame||expected.winner!=duel.winner||
+                    expected.hpL!=duel.left.hp||expected.hpR!=duel.right.hp||
+                    expected.consumed!=next||(round==ends.Count)!=last;
+            }
+        }
+        internal FilmRecord recording;
+        FilmSurface.Touch RecordTouch(Contact hit,FilmSurface.Touch seen){
+            if(recording==null)return seen;
+            return recording.Measure(filmTick,hit.attacker==left?0:1,hit.attack.technique?.slot??-1,
+                                     hit.beat,hit.attack.key,hit.shot!=null,seen);
+        }
         // Freeze the line once, on release. A moving target can intercept the
         // path or clear it. Neither camera motion nor later shoulder movement
         // may steer an in-flight projectile. Resolve every segment, even when
@@ -310,13 +369,17 @@ namespace Gladiators {
         // In the live film a range check only opens the hit window. Give
         // both blows a chance to land before either reaction cancels a move.
         internal void SettleFilmHits(FighterView l,FighterView r){
-            foreach(var hit in contacts){
+            // Compact in place. Both sweeps see the same posed bodies and
+            // equipment, even on a simultaneous parry, throw or disarm.
+            int accepted=0;
+            for(int i=0;i<contacts.Count;i++){
+                var hit=contacts[i];
                 var source=hit.attacker==left?l:r;
                 var target=source==l?r:l;
                 var m=hit.attack.technique;
                 FilmSurface.Touch touch;
                 if(hit.shot!=null){
-                    touch=Flight(hit.shot,source,target);
+                    touch=RecordTouch(hit,Flight(hit.shot,source,target));
                     if(touch.gap>0||hit.target.Down)continue;
                     hit.attacker.shots.Remove(hit.shot);
                 }else{
@@ -330,8 +393,9 @@ namespace Gladiators {
                     else if(blade)touch=target.surface.BladeContact(source.surface,hit.target.blocking);
                     else {
                         // Legacy scripted rehearsal has no technique metadata.
-                        ResolveExchange(hit);continue;
+                        contacts[accepted++]=hit;continue;
                     }
+                    touch=RecordTouch(hit,touch);
                     // The swept surface already includes weapon and limb radii. A second
                     // reach allowance made visible air score as a hit. Leave only a small
                     // tolerance for the separation between the proxy and the dressed mesh.
@@ -349,18 +413,12 @@ namespace Gladiators {
                     }
                 }
                 source.strikePoint=touch.point;source.hasStrikePoint=true;source.contactGap=touch.gap;
-                bool held=hit.target.blocking;
-                int guardAge=hit.target.guardAge;
                 var actual=hit;
                 actual.caught=touch.kind!=FilmSurface.Kind.Body;
-                if(actual.caught&&!held&&hit.target.guard>8){
-                    hit.target.blocking=true;
-                    hit.target.guardAge=7; // incidental catch, no perfect parry
-                }
                 if(!actual.caught)actual.contactZone=ContactZone(touch.part);
-                ResolveExchange(actual);
-                if(!held){hit.target.blocking=false;hit.target.guardAge=guardAge;}
+                contacts[accepted++]=actual;
             }
+            ResolveContacts(accepted,true,false);
             contacts.Clear();
             if(left.hp>0&&right.hp>0)return;
             finished=true;winner=System.Math.Sign(left.hp-right.hp);

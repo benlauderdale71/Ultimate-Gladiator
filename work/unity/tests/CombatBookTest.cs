@@ -18,11 +18,24 @@ namespace Gladiators
         static string Mechanism(CombatMove m)=>string.Join(",",m.line,m.step,m.damage,m.range,
             m.hit,m.recovery,m.push,m.stun,m.pose,m.yaw,m.pitch,m.lean,m.side,m.leg,m.weapon,
             m.ranged,m.finish,m.impact,m.defense);
+        // Match the published guide. A different name, input or incidental
+        // pose parameter alone should not count as a mechanical distinction.
+        static int SameGuideSlots(int a,int b){
+            int count=0;
+            for(int i=0;i<CombatBook.Count;i++){
+                var x=CombatBook.Get(a,i);var y=CombatBook.Get(b,i);
+                if(x.damage==y.damage&&x.hit==y.hit&&x.recovery==y.recovery&&x.range==y.range&&
+                   x.defense==y.defense&&x.impact==y.impact&&x.lower==y.lower&&x.weapon==y.weapon&&
+                   x.finish==y.finish&&x.ranged==y.ranged&&(x.line==1)==(y.line==1)&&(x.line==3)==(y.line==3))count++;
+            }
+            return count;
+        }
         public static int Main()
         {
             var roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             var originals=roster.fighters;
-            var slots=Bloodlines.Load(roster).slots;
+            var book=Bloodlines.Load(roster);
+            var slots=book.slots;
             var sets=new HashSet<string>();
             var shieldUsers=new HashSet<int>{1,2,3,4,6,8,9,11,12,13,19,21,22,30,31,32,33,36,37,41,101,103,104,110,111,114};
             int cards=0,defenses=0,legCount=0,grapples=0,releases=0,decisive=0;
@@ -31,6 +44,10 @@ namespace Gladiators
             Require(CombatBook.Count>=54,"Expected four basics and at least fifty commands");
             for(int n=1;n<=114;n++){
                 var f=roster.fighters[slots[n-1]];
+                if(f.id>=20){
+                    var fit=book.entries[n-1];
+                    Require(f.stature==fit.heightScale&&f.build==fit.buildScale,"Dimensions changed for "+n);
+                }
                 Require(f.number==n,"Mismatched number "+n);
                 if(f.id<20)Require(CombatBook.Get(new Fighter{id=f.id},0)==CombatBook.Get(n,0),"Legacy slot "+n);
                 var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -87,6 +104,10 @@ namespace Gladiators
                 Require(usable.Contains(ImpactKind.Disarm),n+" missing disarm");
                 Require(sets.Add(string.Join("|",style)),n+" reused roster");
             }
+            int peak=0;
+            for(int a=1;a<=114;a++)for(int b=1;b<a;b++)peak=Math.Max(peak,SameGuideSlots(a,b));
+            Require(peak<CombatBook.Count/2,"Half of the guide overlaps another fighter");
+            Console.WriteLine($"Same guide slots out of {CombatBook.Count}: SAS/SOG {SameGuideSlots(77,97)}, Pankration/Lethwei {SameGuideSlots(57,60)}, peak {peak}.");
             Console.WriteLine($"{sets.Count} rosters, {cards} actions ({cards-456} commands), {legCount} leg actions, {releases} releases");
             Console.WriteLine($"{defenses} defense options, {grapples} grapples, {decisive} decisive holds or throws. {issues} errors.");
             return issues==0?0:1;

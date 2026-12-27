@@ -27,6 +27,8 @@ const images=new Set(),titles=new Set();let poses=0,chapters=0;
 const castImages={FaceProof:new Set(),CastProof:new Set()};
 for(let [i,f] of roster.entries()){
     see(i);
+    assert.ok(f.evidence?.docs?.length && !el('evidence').hidden, 'Missing evidence '+f.title);
+    for(const doc of f.evidence.docs)assert.ok(doc.name && /^https?:$/.test(new URL(doc.url).protocol) && el('evidence-body').innerHTML.includes(new URL(doc.url).hostname), 'Source link '+f.title);
     assert(el('banner').innerHTML.includes('class="still"'));
     assert(el('banner').innerHTML.includes(f.cover));
     assert.equal(el('chapters').value,0);
@@ -139,6 +141,36 @@ el('larger').onclick();assert.equal(el('reading').className,'large');
 el('next').onclick();assert.equal(el('reading').className,'large');
 el('larger').onclick();assert.equal(el('reading').className,'');
 el('vs').onclick();assert.equal(el('study').hidden,false);
+if(src.includes('function simulationCard()')){
+    let tracked=0;
+    for(let i=0;i<114;i++){
+        see(i);
+        if(el('sim-panel').hidden)continue;
+        tracked++;
+        el('sim-find').onclick();
+        assert.notEqual(+el('right').value,i);
+        assert(el('sim-result').textContent.includes('of 360 duels'));
+        assert(el('sim-find').hidden);
+        const before=el('sim-result').textContent;
+        el('counts').onclick({target:{dataset:{n:'8'}}});
+        assert.equal(el('sim-result').textContent,before);
+    }
+    see(85);
+    el('right').onchange({target:{value:'108'}});
+    assert(el('sim-result').textContent.includes('KSK won 273 of 360'));
+    assert(el('sim-special').textContent.includes('1,698'));
+    assert(el('sim-special').textContent.includes('73.7% at close range'));
+    el('swap').onclick();
+    assert(el('sim-result').textContent.includes('SEMINOLE WARRIOR won 87 of 360'));
+    assert(!el('sim-special').hidden);
+    el('sim-find').onclick();
+    assert.equal(+el('right').value,111);
+    assert(el('sim-special').hidden&&el('sim-result').textContent.includes('181 of 360'));
+    see(85);el('sim-find').onclick();
+    assert.equal(+el('right').value,71);
+    assert(el('sim-result').textContent.includes('177 of 360'));
+    console.log('Simulation guide coverage',tracked,'fighters. Swaps, separate sample sizes, nearest stable matches and opening damage verified.');
+}
 if(process.argv.includes('--practice')){
     for(let i=0;i<roster.length;i++){
         see(i);el('even').onclick();

@@ -90,6 +90,17 @@ button,input,select{min-height:44px}
 <div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total" aria-live="polite"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><button id="reset-index" hidden>Clear search and group</button><div id="list" aria-label="Fighters"></div></aside>
 <main><nav><button id="bio" class="on">Fighter profile</button><button id="nation-list">Nations</button><button id="vs">Match trials</button><button id="arenas">Arenas</button></nav>
 <section id="profile"><div id="banner" class="hero"></div><p id="scope"></p><div id="scores" class="numbers"></div>
+<details style="border-block:1px solid #756041;margin:16px 0;padding:15px 0;line-height:1.6">
+<summary style="color:#ffda99;cursor:pointer;font-weight:bold">Start a duel, inspect a hit or repeat a simulation</summary>
+<p>Pick a fighter. Press <b>Tab</b> to choose an opponent, then <b>Enter</b> to fight. Press <b>Space</b> on the roster for a short lesson. In combat, the left and right arrows move, Down guards, Up dashes and Space jumps.</p>
+<p>Press <b>T</b> for practice. Use <b>F1</b> to see techniques and <b>Tab</b> for chains. Press <b>Minus</b> to slow the action or pause with <b>P</b> and tap <b>Period</b> to advance one tick. After the first step both fighters stay visible. Change the opponent’s guard with <b>B</b> or resume with <b>P</b>.</p>
+<p>Press <b>W</b> to run 64 Arcade trials. Press <b>Esc</b> while the counter advances to cancel. The replay is a median-duration example. These estimates describe the Arcade computer players.</p>
+<p>Press <b>F5</b> for one cinematic duel or <b>K</b> for a first-to-two series. During a simulation, press <b>F9</b> for a stable wide camera. <b>P</b> shows hit counts and the starting seed. <b>F7</b> on the result screen replays the completed fight or series from recorded contact decisions. Leaving or restarting clears the recording. <b>F8</b> repeats the starting conditions. <b>R</b> starts fresh.</p>
+<p>Auto 60 adjusts lighting, shadows and antialiasing during sustained slowdowns. Use <b>O</b> to change quality or <b>F12</b> for a fixed 4K target. In Arcade or Simulation, <b>F10</b> requests 4K with 4× antialiasing. <b>Shift + F10</b> requests the same resolution with 2× antialiasing and a 3072-pixel shadow map to reduce GPU load. For the tested Direct3D 12 path launch <b>Play-Gladiators.cmd --dx12</b>. Press <b>I</b> to see the frame rate. In a menu, guide or pause panel, use <b>Ctrl + arrows</b> to magnify labels.</p>
+</details>
+<details id="evidence" style="border-bottom:1px solid #756041;padding:0 0 13px;margin:12px 0;line-height:1.55;overflow-wrap:anywhere">
+<summary style="font-weight:bold;color:#ffda99;cursor:pointer">Read the stance notes and sources</summary><div id="evidence-body"></div>
+</details>
 <details id="lessons" hidden><summary>Practice a move or link three attacks</summary>
 <p>At fighter selection, press T to enter practice. During practice, press F1 for moves and Tab for chains. Hold Shift to enter a technique. Release it to link attacks. The first two strikes must land.</p>
 <details><summary>Change the Windows controls</summary>
@@ -108,10 +119,51 @@ button,input,select{min-height:44px}
 <div class="pair"><label><small>First fighter</small><select id="left"></select></label><label><small style="color:#a6c5cc">Second fighter</small><select id="right"></select></label></div>
 <div class="counts"><span class="muted">Matches</span><span id="counts"></span><button class="swap" id="swap">Swap sides</button></div><div id="result" aria-live="polite"></div><button type="button" id="even">Find an even matchup</button>
 <div id="balance" class="muted" aria-live="polite"></div>
+<section id="sim-panel" style="margin-top:20px;padding:14px;border:1px solid #766342;border-radius:6px;overflow-wrap:anywhere">
+<div class="over">Simulation · separate from Arcade</div>
+<p id="sim-result" aria-live="polite"></p>
+<p id="sim-special" hidden></p>
+<button id="sim-find" type="button"></button>
+<p class="note">Reference sample from Q10c. Each measured pairing uses two sets of 180 simulated duels, including both sides at three distances. The suggestion favors matching primary weapons and small win gaps in both sets. The Arcade sample selector does not change these figures.</p>
+</section>
 <div id="choices"></div><div class="table" id="table"></div><p class="note">These trials measure the game’s rules, equipment settings and computer decisions. They cannot establish who would win in history. Each pair of trials repeats a random seed with the fighters on opposite sides. The arenas omit formations, terrain, mission objectives and many forms of grappling.</p></section>
 <footer>Gladiators · Bloodlines of War &nbsp; / &nbsp; Windows roster study<br>Ratings are game values. The historical entries describe roles and traditions, with further reading where available. The trials were computed offline using the combat code. No account or network is required to read this guide.</footer>
 </main></div><dialog id="inspection" aria-labelledby="shot-title"><div class="bar"><strong id="shot-title"></strong><button id="close-shot" aria-label="Close image viewer">Close</button></div><img id="shot" alt=""><div hidden class="chapter" id="stage-nav"><button id="earlier" aria-label="Previous arena">&lsaquo;</button><select id="stage-picker" aria-label="Choose arena"></select><button id="later" aria-label="Next arena">&rsaquo;</button></div><div class="choices" id="shot-choices"></div></dialog><script>
-const {roster,trials,venues}=@DATA@;
+const {roster,trials,venues,simulation}=@DATA@;
+const simPeers=roster.map(()=>[]);
+for(const [a,b,w,l,x,y] of simulation.matches){
+ simPeers[a-1].push({j:b-1,w:w+x,l:l+y,gap:Math.max(Math.abs(w-l),Math.abs(x-y))});
+ simPeers[b-1].push({j:a-1,w:l+y,l:w+x,gap:Math.max(Math.abs(w-l),Math.abs(x-y))});
+}
+function simulationCard(){
+ const rivals=simPeers[first],current=rivals.find(item=>item.j===second);
+ const panel=el('sim-panel');
+ panel.hidden=!rivals.length;
+ if(panel.hidden)return;
+ const description=el('sim-result');
+ description.textContent=current?
+  names[first]+' won '+current.w+' of 360 duels. '+names[second]+' won '+current.l+'. Draws accounted for '+(360-current.w-current.l)+'.':
+  'This pair has no comparable equipment sample. The Arcade results above still apply.';
+ const extra=el('sim-special');
+ extra.hidden=!((first===85&&second===108)||(first===108&&second===85));
+ extra.textContent='';
+ if(!extra.hidden){
+  const {overall:s,ranges}=simulation.special;
+  extra.textContent='In a separate 3,000-duel check, the Seminole Warrior dealt the first damage '+s.first[1].toLocaleString('en-US')+' times and won '+s.converted[1]+' of those fights. KSK won '+s.converted[0].toLocaleString('en-US')+' of its '+s.first[0].toLocaleString('en-US')+' openings. KSK averaged '+s.melee[0]+' melee damage against '+s.melee[1]+'. Ranged damage was closer at '+s.ranged[0]+' against '+s.ranged[1]+'. Use B on the roster to compare starts. KSK won '+ranges.map((r,i)=>(r.wins[0]/10).toFixed(1)+'% at '+['open','middle','close'][i]+' range').join(', ')+'.';
+ }
+ // Only prefer identical primary weapons among reasonably close rivals.
+ // If no such set exists, still expose the closest result and its sample.
+ function cost(r){
+  const same=roster[first].weapon===roster[r.j].weapon;
+  return (same&&r.gap<=36?0:1000000)+r.gap*1000+Math.abs(r.w-r.l);
+ }
+ let best;
+ for(const r of rivals)if(!best||cost(r)<cost(best))best=r;
+ const button=el('sim-find');
+ button.hidden=!best||best.j===second;
+ button.textContent='Compare with '+names[best.j]+' · '+best.w+' wins for '+names[first]+' in 360';
+ button.onclick=()=>{second=best.j;compare()};
+}
 const el=id=>document.getElementById(id);
 const clean=x=>String(x||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const option=(i,s)=>'<option value="'+i+'">'+clean(s)+'</option>';
@@ -287,6 +339,7 @@ function compare(){
  const difference=Math.abs(l-r);
  el('balance').textContent=names[first]+' vs '+names[second]+' · '+difference+' win'+(difference===1?'':'s')+' apart across '+count+' games. The suggested opponent uses all 64 Arcade trials. Human results may differ.';
  matchupCards(x,y);
+ simulationCard();
  const row=(k,a,b)=>'<div class="row"><span>'+clean(a)+'</span><span>'+k+'</span><span>'+clean(b)+'</span></div>';
  el('table').innerHTML=row('Style',x.style,y.style)+row('Weapon',x.weapon,y.weapon)+['Strength','Agility','Skill','Armor'].map(k=>row(k,x.stats[k.toLowerCase()],y.stats[k.toLowerCase()])).join('')+row('Special',x.skill,y.skill);
 }
@@ -329,6 +382,16 @@ function refresh(){
  el('bio').className=isTrial?'':'on';el('vs').className=isTrial?'on':'';
  if(isTrial){compare();return}
  const f=roster[first],s=f.story;
+ const proof=f.evidence;
+ el('evidence').hidden=!proof;
+ if(proof){
+   const scope={Analogy:'A related role or practice informed this reconstruction.',Depiction:'An image or written account records a particular moment.',Manual:'Instructions describe a specific practice and setting.',Equipment:'The object informs the kit. Movement is inferred.'};
+   el('evidence-body').innerHTML='<div class="over" style="margin-top:15px">'+clean(proof.type)+' &nbsp; / &nbsp; '+clean(s.title)+'</div>'+
+     '<p>'+clean(scope[proof.type])+'</p><p>'+clean(proof.context)+'</p>'+
+     '<div class="over">How the game interprets it</div><p>'+clean(proof.animation)+'</p>'+
+     '<p class="note">The first source informs the stance. The chapter notes identify the historical context. The timing, damage and matchup estimates are game values.</p>'+
+     '<ol>'+proof.docs.map(d=>'<li><a target="_blank" rel="noopener noreferrer" href="'+clean(d.url)+'">'+clean(d.name)+' · '+clean(new URL(d.url).hostname)+'</a></li>').join('')+'</ol>';
+ }
  updateLesson(true);
  el('scope').textContent=(first>=60&&first<100?
  'This fighter represents a unit or role. Individual service records and combat experience are unknown. ':

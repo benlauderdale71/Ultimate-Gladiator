@@ -20,6 +20,13 @@ function Confirm-Failure([string]$message){
  }
  throw "Missed $message"
 }
+# A body hidden during a side swap used to pass file, hash and renderer checks.
+foreach($group in 'CastProof','FaceProof'){
+    $dark=[Drawing.Bitmap]::new(480,270)
+    try{$dark.Save("$proofs/$group/017.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)}finally{$dark.Dispose()}
+    Confirm-Failure "Empty or incorrectly sized $group render for fighter 17"
+    Copy-Item "$cast/$group/017.jpg" "$proofs/$group/017.jpg" -Force
+}
 Rename-Item -LiteralPath "$proofs/FaceProof/038.jpg" -NewName '038.held'
 Confirm-Failure 'fighter 38'
 Rename-Item -LiteralPath "$proofs/FaceProof/038.held" -NewName '038.jpg'

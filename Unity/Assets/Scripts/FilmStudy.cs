@@ -280,8 +280,15 @@ namespace Gladiators {
         }
 #endif
 #endif
-        IEnumerator StudyFights(bool quick=false,bool complete=false,int focus=-1){
+        IEnumerator StudyFights(bool quick=false,bool complete=false,int focus=-1,bool pilot=false){
             int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5},{book.slots[89],book.slots[76]},{book.slots[49],book.slots[55]}};
+            if(pilot){
+                // Publication IDs rather than storage indices. Keep the original
+                // five benchmark fights separate for unchanged comparisons.
+                int[,] rosterPairs={{13,17},{17,13},{51,49},{49,51},{71,74},{74,71},{49,17},{17,49}};
+                pairs=new int[rosterPairs.GetLength(0),2];
+                for(int i=0;i<pairs.GetLength(0);i++)for(int j=0;j<2;j++)pairs[i,j]=book.slots[rosterPairs[i,j]-1];
+            }
             const int w=480,h=270;
             string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
             if(quick){
@@ -300,11 +307,11 @@ namespace Gladiators {
             int errors=0;
             Application.logMessageReceived+=Fault;
             try{
-                for(int pair=0;pair<(quick?5:pairs.GetLength(0));pair++){
+                for(int pair=0;pair<(quick&&!pilot?5:pairs.GetLength(0));pair++){
                     if(focus>=0&&pair!=focus)continue;
                     player=pairs[pair,0];cpu=pairs[pair,1];Choose();
-                    StartMatch(false,true,false,true,23341+pair);
-                    intro=8;
+                    StartMatch(false,true,false,true,pilot?7139:23341+pair);
+                    intro=pilot?0:8;
                     int swings=0,landed=0,blocks=0,deep=0,pierced=0,samples=0,stills=0,tick=0,other=0;
                     float worst=0,largestGap=0;
                     void Count(Duel.ContactReport hit){
@@ -350,16 +357,26 @@ namespace Gladiators {
                     // Reproduce the opening clash at several weapon lengths, and
                     // run the default pairing to the last contact.
                     bool full=complete||(pair==0&&!quick);
-                    while(!duel.finished&&tick<(full?5400:quick?300:440)){
+                    while(!duel.finished&&tick<(full?5400:pilot?420:quick?300:440)){
                         int skip=0;
                         do{
                             TickDuel();skip++;tick++;
                             if(duel.left.attack?.age==1&&left.BladeAttack(duel.left.attack))swings++;
                             if(duel.right.attack?.age==1&&right.BladeAttack(duel.right.attack))swings++;
-                        }while(skip<2&&!duel.PendingFilmHit&&!duel.finished);
+                        }while(!pilot&&skip<2&&!duel.PendingFilmHit&&!duel.finished);
                         accumulator=Tick*.999f;
                         clock+=Tick*skip;Present(Tick*skip);
                         Measure(left,right);Measure(right,left);
+                        if(pilot){
+                            // Include empty hands and unarmed bodies. A zero weapon count is
+                            // expected for two unarmed participants. Check both sides each tick.
+                            for(int j=0;j<2;j++){
+                                var v=j==0?left:right;
+                                if(!(v.Sole(0).sqrMagnitude<144&&v.Sole(1).sqrMagnitude<144&&
+                                     v.root.TransformPoint(v.FaceCenter).sqrMagnitude<144))
+                                    throw new System.InvalidOperationException("Invalid pilot pose "+pair+"/"+tick);
+                            }
+                        }
                         var a=duel.left.attack??duel.right.attack;
                         if(stills<9&&a!=null&&(a.age==a.hit||a.age==a.hit-5||a.age==a.hit+5||
                             left.hasStrikePoint||right.hasStrikePoint))Still();
@@ -371,6 +388,10 @@ namespace Gladiators {
                         File.WriteAllBytes(Path.Combine(folder,"Exchange"+pair+".jpg"),sheet.EncodeToJPG(93));
                     }
                     if((full&&(!duel.finished||landed==0))||other!=0||!(largestGap<=.005f)||(quick?deep>0||pierced>0:deep>samples*.02f))errors++;
+                    if(pilot){
+                        if(tick<420&&!duel.finished||landed+blocks==0)errors++;
+                        Debug.Log($"PILOT pair={pair} poses={tick*2} strikePoints={landed+blocks} weaponSamples={samples}");
+                    }
                     sample?.Flush();
                     endings?.WriteLine($"{pair},{tick},{(duel.finished?1:0)},{samples},{landed}");
                     endings?.Flush();

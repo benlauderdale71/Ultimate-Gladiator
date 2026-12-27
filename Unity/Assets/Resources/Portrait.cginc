@@ -31,7 +31,16 @@ float3 lidTransmission(float2 p,float2 gaze,float top,float pixel,float visible)
     float collarette=exp2(-6.7*ring*ring)*(1-smoothstep(.22,.84,pixel));
     float film=exp2(-1.33*(abs(p.x)-9.1)*(abs(p.x)-9.1))*outer;
     float redness=film*(1-smoothstep(.57,1.54,pixel));
+    // Along the curved edge of the cornea the iris darkens before the
+    // sclera. Integrate over the pixel width so the edge does not crawl.
+    float limbus=radius-5.18;
+    float blur=1+pixel*pixel*1.12;
+    float ringShade=exp2(-5.3*limbus*limbus/blur)*rsqrt(blur);
+    // A wet lower iris receives reflected light from the cheek. Keep
+    // this diffuse return separate from the moving window highlights.
+    float lower=iris*smoothstep(.25,4.65,-q.y)*(1-cast);
     return 1+visible*(thin*(iris*filaments*.15-rim*.16)
+          -.17*ringShade*thin+lower*float3(.051,.044,.031)
           +collarette*float3(.114,.086,.051)-redness*float3(.019,.11,.13)
           +sunlitIris*float3(.114,.095,.066)-.129*pupil
           -outer*float3(.061,.081,.09)-corner*float3(.061,.177,.154)
@@ -150,7 +159,7 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
 // highlight. Replacing stacked highlights avoids a waxy additive veil.
 float3 skinReturn(float3 c,float3 baseN,float3 fineN,float3 lamp,float rough,
                   float weight,float ao,float shade,float effort,float thin){
-    if(weight<.003)return 0;
+    [branch] if(weight<.003)return 0;
     float diffuse=dot(baseN,lamp);
     float nv=saturate(dot(baseN,view10));
     float back=saturate(.19-diffuse);
@@ -178,6 +187,10 @@ float3 skinReturn(float3 c,float3 baseN,float3 fineN,float3 lamp,float rough,
     float horizon=saturate(1-abs(diffuse)*1.56);
     float3 transmitted=root*float3(.061,.014,.008)*thin*horizon*edge;
     float3 bleeding=scatter*(.34+.58*shade)+fill+transmitted;
+    // Broad tissue diffusion should follow the underlying body rather than
+    // a pore's changing normal. Constrain the warm return to thin edges.
+    float edgeBlood=saturate(thin)*edge*edge*smoothstep(-.16,.72,-diffuse);
+    bleeding+=root*edgeBlood*float3(.081,.021,.011)*(.71+.29*saturate(effort));
     film*=.68+.22*oily;
     return weight*(ao*film*shade+sqrt(saturate(ao))*bleeding);
 }
@@ -202,7 +215,9 @@ float windowReflection(float2 p,float2 gaze,float2 dx,float2 dy){
     float2 offset=baseP-halfRay.xy*5.7;
     float glint=corneaGlint(offset,float2(1.16,1.77),dx,dy);
     float span=corneaGlint(offset+float2(0,.43),float2(.54,1.39),dx,dy);
-    float2 secondary=baseP+float2(3.25*sign(light.x),-1.16);
+    // Avoid teleporting the reflected fill by 6.5 mm when the key
+    // crosses the centre line in a camera move.
+    float2 secondary=baseP+float2(3.25*clamp(4*light.x,-1,1),-1.16);
     float bounce=corneaGlint(secondary,float2(1.64,1.93),dx,dy);
     return .85*glint+.15*span+.22*bounce;
 }
@@ -272,6 +287,10 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     // the nose before moving into the forehead under exertion.
     float film=saturate(stipple*.84+blotch*.47+.26);
     float damp=nearDetail*flesh*exertion*film*(.58*cheek+.86*forehead+.75*bridge);
+    // Break up the broad forehead highlight with the already filtered
+    // local pore field. Keep shading stable as detail fades to zero.
+    float sebaceous=flesh*(.56*bridge+.32*forehead);
+    roughness+=sebaceous*nearDetail*(.056*stipple-.022*blotch-.013);
     color*=1-.079*damp;
     roughness-=.12*damp;
     // Creases follow the lower orbital arc and gather toward the brow in effort.

@@ -113,6 +113,8 @@ namespace Gladiators
                     var f = r.GetComponent<MeshFilter>();
                     if (!f || !f.sharedMesh) continue;
                     if (actor.FieldModel && (r.transform==actor.root || r.forceRenderingOff))continue;
+                    // The visor is already an HDRP transparent material, owned by FieldBody.
+                    if(actor.fighter.number==80 && f.sharedMesh.name=="GIGN curved face shield")continue;
                     var originals = r.sharedMaterials;
                     slots.Add(r, originals);
                     if (actor.fighter.number == 13 && f.sharedMesh.name == "Shield")

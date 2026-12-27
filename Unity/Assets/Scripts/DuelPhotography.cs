@@ -92,7 +92,7 @@ namespace Gladiators {
         void Direct(float dt){
             Vector3 l=left.root.position,r=right.root.position,mid=(l+r)*.5f;
             float gap=Vector3.Distance(l,r);
-            NextAngle(gap);
+            if(!steadyView)NextAngle(gap);
             float t=elapsed-cutTime;
             float slide=1-Mathf.Exp(-.73f*t);
             float height=Mathf.Max(left.fighter.stature,right.fighter.stature);
@@ -146,6 +146,16 @@ namespace Gladiators {
                 dist=Mathf.Lerp(dist,Mathf.Max(dist,4.23f),close);
                 fov=Mathf.Lerp(fov,36f,close);
             }
+            // Keep the defender's face and the striking hand readable
+            // through the approach. Ease a mixed weapon/unarmed exchange
+            // higher before the blade reaches an open palm.
+            if(take!=7&&left.fighter.unarmed!=right.fighter.unarmed){
+                float danger=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.4f,2.52f,gap));
+                high+=.33f*danger;
+                dist+=.17f*danger;
+                float offsetAngle=left.fighter.unarmed?-23f:23f;
+                yaw=Mathf.Lerp(yaw,offsetAngle,danger);
+            }
             float release=LooseWeaponCue;
             if(release>0){
                 target=Vector3.Lerp(target,mid+Vector3.up*.92f,.86f*release);
@@ -156,6 +166,11 @@ namespace Gladiators {
             if(!shoulder){
                 dist=Mathf.Max(dist,(gap*.5f+.86f)/Mathf.Max(.2f,tan*eye.aspect)+.32f);
                 if(take!=5&&take!=4)dist=Mathf.Max(dist,height*1.15f/tan+.34f*gap);
+            }
+            if(steadyView){
+                shoulder=false;
+                target=mid+Vector3.up*height;
+                dist=Mathf.Clamp(4.5f+gap*.19f,4.5f,5.9f);high=1.44f;fov=34;yaw=0;
             }
             bool cut=t<dt*1.1f||elapsed<.05f;
             // Soften changes of direction, let the operator catch up to a turn,
@@ -173,7 +188,7 @@ namespace Gladiators {
             }
             dist=Mathf.Max(dolly,dist-.21f);
             float since=elapsed-impactTime;
-            float pulse=since<.32f?Mathf.Exp(-since*14)*Mathf.Sin(54*since)*impactWeight:0;
+            float pulse=!steadyView&&since<.32f?Mathf.Exp(-since*14)*Mathf.Sin(54*since)*impactWeight:0;
             var offset=Quaternion.Euler(0,yaw+trackAngle,0)*Vector3.back*dist;
             Vector3 cam=aim+offset;cam.y=high+pulse*.008f;
             // Stay inside the dressed set even on a tall window.

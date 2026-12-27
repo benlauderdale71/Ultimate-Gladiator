@@ -1,6 +1,8 @@
 param(
     [ValidateRange(0,2000000000)][int]$SeedBase=111111,
-    [string]$EditorData='C:/Program Files/Unity/Hub/Editor/6000.5.7f1/Editor/Data'
+    [string]$EditorData='C:/Program Files/Unity/Hub/Editor/6000.5.7f1/Editor/Data',
+    [ValidateRange(1,114)][int[]]$StudyPair,
+    [ValidateRange(1,2000)][int]$Repetitions=300
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath (Join-Path $PSScriptRoot '../../..')
@@ -20,6 +22,11 @@ try {
     '{"runtimeOptions":{"tfm":"net8.0","framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}' |
         Set-Content -Encoding ASCII "$dir/Balance.runtimeconfig.json"
     Write-Output "Seed base $SeedBase. Output in $dir"
-    & "$sdk/dotnet.exe" "$dir/Balance.dll" $dir $SeedBase
+    if($PSBoundParameters.ContainsKey('StudyPair')){
+        if($StudyPair.Count -ne 2 -or $StudyPair[0] -eq $StudyPair[1]){throw 'Specify two different publication IDs'}
+        & "$sdk/dotnet.exe" "$dir/Balance.dll" $dir $SeedBase $StudyPair[0] $StudyPair[1] $Repetitions
+    }else{
+        & "$sdk/dotnet.exe" "$dir/Balance.dll" $dir $SeedBase
+    }
     if($LASTEXITCODE){throw "See $dir for balance regression details"}
 } finally { Pop-Location }

@@ -742,6 +742,21 @@ namespace Gladiators
                 }
             }
             if(n==58&&m.leg!=0){weight-=3;power=Math.Min(4,power);}
+            // Distinct weight transfers on the two closest pairs of kits.
+            // Keep the basic attack timings and authored combination inputs.
+            if(slot>=4&&s.kit!=Kit.Bare&&n==97){
+                // Committed diagonal entry. The return takes another beat
+                // after a long step, while a withdrawal gives up reach.
+                int sign=a.step<0?-1:1;
+                side+=sign*6;yaw+=sign*3;lean+=sign*2;
+                reach+=sign*3;delay+=sign;wind+=a.step>0?1:0;
+            }
+            if(slot>=4&&s.kit==Kit.Bare&&n==60&&!grapple){
+                // Short close-range entries, with more rotation on the
+                // planted side and a longer reset after a knee or kick.
+                if(m.leg==0){reach-=3;lean+=2;wind--;yaw+=Math.Sign(yaw)*2;}
+                else {side+=5;pitch+=2;delay+=2;lean--;}
+            }
             if(n>=61&&n<=100&&guard==GuardKind.Check)weight++;
             int pose=m.leg!=0?5:board?4:m.weapon||(!grapple&&m.kind==ImpactKind.Blunt&&m.power>=10)?6:4;
             int damage=Limit(power,3,22);

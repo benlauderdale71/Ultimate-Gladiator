@@ -237,24 +237,6 @@ namespace Gladiators
         }
         // Subdivide from the validated source buffers. The base Unity mesh
         // keeps its own copies, so refinement can expand these arrays in place.
-        // Match Unity's attribute order within stream 2. Keep all source
-        // precision and the exact bind data for the sculpt and depth passes.
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct SurfaceBind {
-            public Color32 color;
-            public Vector2 uv;
-            public Vector3 position,normal;
-            public Vector4 field;
-        }
-        static readonly VertexAttributeDescriptor[] SurfaceLayout={
-            new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3,0),
-            new VertexAttributeDescriptor(VertexAttribute.Normal,VertexAttributeFormat.Float32,3,1),
-            new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4,2),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,2),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.Float32,3,2),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,3,2),
-            new VertexAttributeDescriptor(VertexAttribute.TexCoord3,VertexAttributeFormat.Float32,4,2)
-        };
         void RefineMesh(int[] index,Vector2[] uv,Color32[] colors,Vector4[] field){
             int n=rest.Length;
             var welded=new int[n];
@@ -425,7 +407,7 @@ namespace Gladiators
             }
             surfaceWorkers=splits.Length>=20000?meshWorkers:1;
             if(surfaceWorkers==1)ResolveRange(0);
-            else System.Threading.Tasks.Parallel.For(0,surfaceWorkers,surfaceTask??(surfaceTask=ResolveRange));
+            else meshTeam.For(surfaceWorkers,surfaceTask??(surfaceTask=ResolveRange));
             // Each split interpolates two original vertices. The sole cross-range
             // dependency is the shared position of a duplicated UV edge.
             foreach(int j in linkedSplits){

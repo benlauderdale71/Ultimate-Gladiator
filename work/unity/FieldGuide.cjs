@@ -1,6 +1,7 @@
 // Export the verified roster and the results of the game's computer trials.
 const fs=require('fs'),sharp=require('sharp');
 const roster=JSON.parse(fs.readFileSync('Unity/Logs/RosterGuide.json','utf8'));
+require('./ProfileEvidence.cjs')(roster);
 const trials=JSON.parse(fs.readFileSync('Unity/Logs/FieldTrials.json','utf8'));
 const html=fs.readFileSync('work/unity/FieldGuide.html','utf8');
 async function exportBook(){
@@ -69,7 +70,10 @@ async function exportBook(){
    const shot=await sharp(require('path').join(captures,'Arena-'+i+'.jpg'),{failOn:'error'}).resize(1280,720,{fit:'contain'}).jpeg({quality:91}).toBuffer();
    venues.push({label,src:shot.toString('base64')});
  }
- const data=JSON.stringify({roster,trials,venues}).replace(/</g,'\\u003c');
+ // The checked-in reference sample keeps the offline guide usable without local benchmark logs.
+ const simulation=require('./SimulationSamples.json');
+ if(simulation.matches.length!==935||simulation.special.overall.n!==3000)throw Error('Incomplete simulation sample');
+ const data=JSON.stringify({roster,trials,venues,simulation}).replace(/</g,'\\u003c');
  const output=html.replace('@SCENE@',scene.toString('base64')).replace('@DATA@',()=>data);
  new Function(output.split('<script>')[1].split('</script>')[0]);
  const file=process.argv[2]||'outputs/Gladiators-Field-Guide.html';

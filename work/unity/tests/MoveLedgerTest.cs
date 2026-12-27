@@ -67,6 +67,7 @@ namespace Gladiators
     }
     public sealed partial class BattleArena
     {
+        internal string GuardKey=>"DOWN";
         sealed class Preview { public Fighter fighter; }
         readonly Preview left=new Preview();
         Duel duel;

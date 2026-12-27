@@ -1,7 +1,19 @@
 # Gladiators: Bloodlines of War for Unity
 ### Windows controls and verification
 
+#### Quality preview controls
+
+- **W** runs 64 matched Arcade trials over several frames. **Esc** cancels while the count is moving. Repeating the same ordered pair uses the last result for this session. The replay is chosen by duration.
+- **F5** runs one cinematic duel and **K** starts a first-to-two series. **F7** replays a completed simulation or series from its result screen using recorded contact decisions. The recording stays in memory until you leave or restart. Camera framing can vary. **F8** restarts with the same starting seed. **R** draws a fresh one. Reusing a seed recreates the opening conditions. Timing and contact on rendered bodies can still change outcomes.
+- **F9** toggles a steady wide view during a simulation. It removes impact shake and automatic camera cuts. **P** opens the pause panel with the seed, per-fighter hit counts and total guards for the current round.
+- In practice, pause with **P** and tap **Period** or click **Step one tick**. The panel collapses so both fighters remain visible. **B** changes the guard and **Minus** switches between normal and half speed, even while paused. **P** resumes. **F1** opens techniques. **Tab** changes the guide section.
+- Use **=** for larger text. In the menus, guides and pause panels, hover over small labels for a magnified reading. Volume mute, blood level, selected roster quality and the steady-view preference survive normal exits. Check **I** for the active display mode and one-second frame statistics in a fight.
+- Run work/unity/tests/VerifySession.ps1 -Complete after building. This checks countdown input at 30, 60, 120 and 144 simulated updates per second, pauses, key order, trial slicing, cancellation, result reuse, and rendered contact sequences. Use a separate hardware session for input delay and visibility.
+
+
 For four sequential ten-minute 4K runs, run `work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreview -Api D3D12 -DurationSeconds 600` from the repository root in PowerShell. Use `-Pairs Viking` to isolate the first matchup. The player creates fresh fights after each finish. Each log records minute markers and restart counts. Check timings.csv and the captured frames in Unity/Logs/FrameTest-*. Omit the duration for the standard three-mode comparison. Add `-Require60` to reject any late frames.
+
+With Node available, the test now samples host CPU use for one second immediately before it launches each player. The timing CSV retains the original frame data and adds the preflight load and timer duration. A busy flag means at least 80% CPU usage or a one-second timer delayed beyond 1.25 seconds. Keep flagged runs as stress evidence. Repeat on a quiet PC before attributing slowdowns to a game change. Without counters the timing run still works and records the sample as unavailable.
 
 
 Run `Builds/QualityPreview/Gladiators.exe` from the Unity folder. Check the QualityPreview ID above the right portrait against `Builds/QualityPreview/build.txt`. The file includes the UTC build time. Older preview folders are separate builds.
@@ -74,9 +86,9 @@ Select both fighters, then choose a mode.
 
 When testing melee against a distance fighter, start with **Close** and compare against **Open**. Each new film uses a fresh seed. Trials and films use different rules and neither gives a historical win probability.
 
-P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+P pauses, R starts a fresh simulation and Esc returns to selection. During Arcade or Simulation, F10 requests 3840 × 2160 with 4× multisampling and a 4096-pixel shadow map. Shift+F10 requests the same resolution with 2× multisampling and a 3072-pixel shadow map. Both retain full character maps. At selection, F10 still opens the Nations group. Actual output depends on the display and hardware. O cycles the normal quality presets.
 
-F5 starts a perspective sequence. With Auto selected, Simulation renders at the window resolution with UHD materials, a 4096 shadow map and 4× MSAA. F12 switches between that setting and an internal 3840 × 2160 image. Select 4K UHD before starting the fight to use that target from the opening shot. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
+F5 starts a perspective sequence. Auto 60 starts Simulation at window resolution with UHD materials and 4x MSAA. After two slow seconds it reduces shadows, lights, contact shading and multisampling, retaining full body maps. It restores the higher tier after sustained recovery. Explicit UHD and the timed verification runs have fixed quality. F12 switches between that setting and an internal 3840 × 2160 image. Select 4K UHD before starting the fight to use that target from the opening shot. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
 
 F5 and K use independent positions on a circular floor. Circling changes measured range, turning and the space left for a retreat. The visible poses and equipment determine whether a possible hit connects. The fighter's training, reach, agility, preferred guard, and the other fighter's movement influence which technique is attempted. A fighter can continue a successful attack while an opening lasts. Each follow-up is chosen at the next opportunity, with no preset arcade chain or damage bonus. W retains the Arcade rules for comparison.
 

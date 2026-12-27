@@ -59,7 +59,9 @@ namespace Gladiators
         }
         LastPose priorL,priorR;
         bool distant;
-        float Alpha=>duel!=null&&duel.PendingFilmHit?1:Mathf.Clamp01(accumulator/Tick);
+        bool practiceStepped, advancePose;
+        internal bool StepView=>paused&&practice&&practiceStepped;
+        float Alpha=>practiceStepped||duel!=null&&duel.PendingFilmHit?1:Mathf.Clamp01(accumulator/Tick);
         float VisualX(LastPose p)=>Mathf.Lerp(p.oldShown,p.shown,Alpha);
         float PositionX(float x)=>ScreenX(x,VisualX(priorL),VisualX(priorR),illustrated);
 
@@ -168,6 +170,8 @@ namespace Gladiators
             floorPass=eye.gameObject.AddComponent<WetFloor>();
             StudioArt.Bind();
             fx=new ArenaEffects(transform,eye);
+            AudioSettings.OnAudioConfigurationChanged+=RestoreSound;
+            ReadLayout();
             ApplyQuality();
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor=new Color(.52f,.54f,.59f);
@@ -225,9 +229,19 @@ namespace Gladiators
         void Choose()
         {
             ClearInjuries();
-            ExitFilm();watched=null;cinematicSeries=false;duel=null; paused=practice=dummyGuard=slow=false;
+            practiceStepped=false;CancelStudy();
+            ExitFilm();
+            if(reduced)ApplyQuality(true);watched=null;cinematicSeries=false;duel=null; paused=practice=dummyGuard=slow=false;
             fx.Reset();demoAge=-1;intro=result=0;Readout="";
             input=default(InputFrame); accumulator=0;
+            // Changing sides on the roster should not decode and upload two
+            // complete characters. BeginRound below resets the combat state.
+            if(left!=null&&right!=null&&left.fighter.id==cpu&&right.fighter.id==player){
+                var swap=left;left=right;right=swap;
+                // The Armory hides the opponent. When that same view becomes
+                // the featured fighter it can still be inactive from the last frame.
+                left.root.gameObject.SetActive(true);
+            }
             if(left==null || left.fighter.id!=player) {
                 left?.Dispose(); left=new FighterView(roster.fighters[player],transform);
             }
@@ -241,30 +255,67 @@ namespace Gladiators
         }
 
         internal MatchTrials watched;
+        MatchTrials.Batch trialBatch;
+        MatchTrials lastTrial;
+        int trialA=-1,trialB=-1;
+        internal bool TrialRunning=>trialBatch!=null;
+        internal int TrialProgress=>trialBatch?.done??0;
+        void CancelStudy(){trialBatch=null;}
         internal void WatchMatch(){
-            watched=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
-            StartMatch(false,true,true);
+            if(lastTrial!=null&&trialA==player&&trialB==cpu){
+                watched=lastTrial;
+                StartMatch(false,true,true);
+                return;
+            }
+            trialBatch=new MatchTrials.Batch(roster.fighters[player],roster.fighters[cpu]);
+        }
+        void ContinueStudy(){
+            if(Press(KeyCode.Escape)||trialBatch.first!=roster.fighters[player]||
+                trialBatch.second!=roster.fighters[cpu]){CancelStudy();return;}
+            // At most four complete matches or approximately two ms of work per display frame.
+            long end=System.Diagnostics.Stopwatch.GetTimestamp()+System.Diagnostics.Stopwatch.Frequency/500;
+            for(int n=0;n<4;n++){
+                if(trialBatch.Advance()){
+                    trialA=player;trialB=cpu;
+                    lastTrial=watched=new MatchTrials(trialBatch);
+                    CancelStudy();StartMatch(false,true,true);return;
+                }
+                if(System.Diagnostics.Stopwatch.GetTimestamp()>=end)break;
+            }
         }
         internal int filmDistance;
         internal string FilmRange=>filmDistance==1?"MID":filmDistance==2?"CLOSE":"OPEN";
         internal bool cinematicSeries;
         int seriesSeed;
-        void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false,int? filmSeed=null,bool series=false)
+        internal int ReplaySeed=>seriesSeed;
+        readonly Duel.FilmRecord filmRecord=new Duel.FilmRecord();
+        internal bool PlayingRecord=>inFilm&&filmRecord.playing;
+        internal bool CanReplay=>inFilm&&duel!=null&&duel.finished&&Ended&&result==0&&filmRecord.complete&&!filmRecord.failed;
+        internal string lastExchange="";
+        void ReplayFight(){
+            if(CanReplay)StartMatch(false,true,false,true,seriesSeed,cinematicSeries,true);
+        }
+        int landedL,landedR,blocks;
+        internal string FightSummary=>"Hits  "+landedL+"  /  "+landedR+"     Guards  "+blocks+"     Seed  "+ReplaySeed;
+        void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false,int? filmSeed=null,bool series=false,bool playRecord=false)
         {
             ClearInjuries();
             if(first){
                 round=1;wins=losses=0;dummyGuard=slow=false;Readout="";
                 cinematicSeries=simulate&&series;
+                if(simulate)filmRecord.Begin(playRecord);
                 seriesSeed=filmSeed??System.Environment.TickCount;
             }
-            if(cinematicSeries)filmSeed=unchecked(seriesSeed+round-1);
+            practiceStepped=false;landedL=landedR=blocks=0;
+            if(simulate)filmSeed=unchecked(seriesSeed+round-1);
             armory=false;practice=drill;fx.Reset();
             if(first&&!watch)watched=null;
             duel=watched!=null?MatchTrials.Open(roster.fighters[player],roster.fighters[cpu],watched.replaySeed+round-1):
                 new Duel(roster.fighters[player],roster.fighters[cpu],filmSeed??System.Environment.TickCount){training=drill,simulation=simulate};
             duel.left.x=(drill?-140:-255)/110f;
             duel.right.x=(drill?-12:255)/110f;
-            if(simulate)duel.SetFilmDistance(filmDistance);
+            lastExchange="";
+            if(simulate){duel.SetFilmDistance(filmDistance);duel.recording=filmRecord;}
             priorL=priorR=default;distant=false;
             priorL.Reset(duel.left);priorR.Reset(duel.right);
             stopped=false;
@@ -275,7 +326,7 @@ namespace Gladiators
             left.weaponBlood=right.weaponBlood=0;
             intro=drill?28:66;result=0;
             if(simulate){duel.deferContact=true;EnterFilm();}else ExitFilm();
-            input=default;accumulator=0;paused=false;
+            input=default;accumulator=0;paused=false;ResetPacing();
         }
         void Impact(Duel.ContactReport h){
             if(inFilm){
@@ -286,7 +337,13 @@ namespace Gladiators
                 }
             }
             pendingContacts.Add(h);
-            if(inFilm)RegisterBeat(h);
+            if(h.blocked||h.parried)blocks++;
+            else if(h.source==duel.left)landedL++;else landedR++;
+            if(inFilm){
+                RegisterBeat(h);
+                if(!h.blocked&&!h.parried&&h.damage>0)
+                    lastExchange=h.source.fighter.title+"   /   "+h.move+"   /   "+h.zone+"   -"+h.damage+" HP";
+            }
             (h.target==duel.left?left:right).Respond(h,true);
             (h.source==duel.left?left:right).Respond(h,false);
             if(h.wound&&!h.blocked&&gore>0&&!h.ranged){
@@ -296,6 +353,7 @@ namespace Gladiators
             Readout=h.move+"    /    "+(h.parried?"PARRY":h.blocked?"GUARD":h.zone)+"    /    "+h.damage+" HP    /    "+h.absorbed+" absorbed    /    "+h.wear+" wear";
         }
         void TickDuel(){
+            practiceStepped=false;
             priorL.Save(duel.left);priorR.Save(duel.right);
             stopped=duel.freeze>0&&!duel.finished;
             StepDuel();
@@ -321,7 +379,13 @@ namespace Gladiators
                 if(result>0&&--result==0&&!Ended){round++;StartMatch(false,false,false,cinematicSeries);}
                 return;
             }
-            if(intro>0){if(--intro==0&&!inFilm)fx.Tone(470);return;}
+            if(intro>0){
+                // Advance the command window on this 60 Hz clock, including empty ticks.
+                if(!duel.simulation&&watched==null)Duel.Buffer(duel.left,input);
+                input=default;
+                if(--intro==0&&!inFilm)fx.Tone(470);
+                return;
+            }
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR
             if(!verifying)
 #endif
@@ -340,6 +404,7 @@ namespace Gladiators
         void FinishRound(){
             if(result!=0)return;
             if(duel.winner>0)wins++;else if(duel.winner<0)losses++;
+            if(inFilm)filmRecord.CloseRound(duel,Ended);
             if(cinematicSeries&&!Ended)duel.Stoppage();
             result=105;if(!inFilm)fx.Tone(225,.6f);
         }
@@ -349,9 +414,30 @@ namespace Gladiators
             fx.ActionSound(p,p==duel.left?0:1,model.WorldCycle,model.root.position.x,distance,model);
             if(!inFilm&&p.dash==p.fighter.dash-1&&p.dash>0)fx.Tone(165,.10f);
         }
-        void OnApplicationFocus(bool focused)
-        {
-            if(!focused && duel!=null && !duel.finished){paused=true;input=default;}
+        void RestoreSound(bool changed){
+            if(fx!=null)fx.RestoreCues();
+        }
+        void SuspendFight(){
+            CancelBrowse();click=KeyCode.None;
+            padX=padY=moveX=moveY=0;
+            input=default;advancePose=false;
+            if(duel!=null&&!duel.finished)paused=true;
+            ResetPacing();
+        }
+        void RecoverDisplay(){
+            // Sleep, a driver reset or a monitor change can invalidate a
+            // previously allocated surface while its Unity handle survives.
+            if(uhd&&!uhd.IsCreated())ApplyQuality(true);
+        }
+        void OnApplicationPause(bool sleeping){
+            if(verifying)return;
+            if(sleeping)SuspendFight();else RecoverDisplay();
+        }
+        void OnApplicationFocus(bool focused){
+            if(!verifying)HandleFocus(focused);
+        }
+        void HandleFocus(bool focused){
+            if(!focused)SuspendFight();else RecoverDisplay();
         }
         // During a tie the receiver is skinned first. The gripping actor can
         // then solve against this frame's dressed arm instead of a stale pose.
@@ -500,7 +586,8 @@ namespace Gladiators
             Shader.SetGlobalVector("_FieldKey",new Vector4(key.x,key.y,-key.z,0));
             lamps[0].transform.rotation=Quaternion.LookRotation(-key);
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
-            int mapSize=grade==3?4096:grade==1?3072:-1;
+            // Keep 4K output and full material maps. Shift+F10 uses the Ultra shadow atlas.
+            int mapSize=grade==3?(uhd&&motionUhd?3072:4096):grade==1?3072:-1;
             if(lamps[0].shadowCustomResolution!=mapSize)lamps[0].shadowCustomResolution=mapSize;
             // Bias the sample along the normal on grazing surfaces. A near-zero
             // separation let the brow and cheek shadow their own texels in
@@ -732,6 +819,7 @@ namespace Gladiators
         }
         void OnDestroy()
         {
+            AudioSettings.OnAudioConfigurationChanged-=RestoreSound;
             ClearInjuries();
             CloseUhd();
             left?.Dispose();right?.Dispose();fx?.Dispose();ArenaHud.Release();StudioArt.Release();ReleaseCinema();

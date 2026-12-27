@@ -5,7 +5,7 @@ const { chromium } = require('playwright-core')
 const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
-const editions = ['Gladiators-Classic.html', 'Gladiators-Bloodlines-of-War-v0.10.html']
+const editions = process.argv.includes('--folder-only')?['Gladiators-Folder/index.html']:['Gladiators-Classic.html', 'Gladiators-Bloodlines-of-War-v0.10.html']
 if (process.argv.includes('--folder')) editions.push('Gladiators-Folder/index.html')
 const screens = [[320,568], [390,844], [430,932], [360,650], [600,800], [768,1024], [568,320], [844,390], [1024,768]]
 
@@ -94,6 +94,18 @@ async function verify(browser, file) {
   await page.setViewportSize({width:390,height:844})
   await tap('Practice')
   await page.waitForFunction(() => mode === 'fight' && practice)
+  await page.waitForFunction(()=>players[0].energy===100)
+  await page.keyboard.press('q')
+  await page.waitForFunction(()=>players[0].atk?.kind==='f')
+  await page.keyboard.press('r')
+  await page.evaluate(()=>{
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'a',cancelable:true}))
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  assert(await page.evaluate(()=>pause&&!keys.a&&!players[0].queue.length))
+  await tap('Resume')
+  await page.waitForFunction(()=>!pause)
+  console.log('PASS Q special and pagehide input cleanup')
   await page.waitForFunction(() => !document.querySelector('#touchVitals').hidden &&
     document.querySelector('#touchVitals').innerText.includes('HP') &&
     document.querySelector('#touchDeck [data-key="f"]').dataset.charge===String(Math.floor(players[0].energy)))
@@ -106,7 +118,21 @@ async function verify(browser, file) {
     assert.equal(await button(key).getAttribute('aria-description'),moves[i])
   }
   await tap('Pause')
-  await page.waitForFunction(() => pause)
+  await page.waitForFunction(() => pause && mode==='fight')
+  const pausedTick=await page.evaluate(()=>t)
+  await tap('Step')
+  await page.waitForFunction(start=>t===start+1,pausedTick)
+  await page.keyboard.press('.')
+  await page.waitForFunction(start=>t===start+2,pausedTick)
+  await tap('0.5x')
+  await tap('Block')
+  await page.waitForFunction(()=>trainSlow&&trainBlock&&pause)
+  await tap('1x')
+  await tap('Unblock')
+  await page.waitForFunction(()=>!trainSlow&&!trainBlock&&pause)
+  await checkLayout(page,'play')
+  assert.equal(await page.evaluate(()=>t),pausedTick+2)
+  console.log('PASS single-frame practice, speed, guard and paused layout')
   await tap('Resume')
   await page.waitForFunction(() => !pause)
   const point = async (name,id) => {

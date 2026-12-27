@@ -2,15 +2,23 @@
 
 Use **Play-Gladiators.cmd** in this folder to open the current local Windows quality preview. It checks the edition, player files and all 114 fighter files before launch. Run `Play-Gladiators.cmd --check` to check the installation without opening a window or `Play-Gladiators.cmd --guide` to read the companion guide offline. Press **Space** at selection for help, **Y** for an opponent selected by trial results, **N** for similar equipment or **T** for practice.
 
+During an Arcade or Simulation fight, **Shift + F10** requests a 3840 × 2160 scene with 2× multisampling and a 3072-pixel shadow map. **F10** during a fight requests the same scene size with 4× multisampling and a 4096-pixel shadow map. Press **I** to check frame delivery. Use `Play-Gladiators.cmd --dx12` for the Direct3D 12 test configuration. **Ctrl + arrows** moves the label magnifier in a menu, guide or pause panel.
+
 The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build quality preview** in Unity, then launch `Unity/Builds/QualityPreview/Gladiators.exe`. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
+
+On Windows, **F5** starts a cinematic duel and **K** starts a first-to-two series. At the result, **F7** watches the fight again with its recorded contacts. **F8** runs a new simulation from the same seed. **T** opens practice. Press **P** then **Period** to inspect a move one tick at a time.
 
 In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 52 additional single techniques, four basics and three linked routes. Press Tab in the move guide to compare them.
 
-For the 20-fighter browser game, `node work/release10.cjs folder` builds **outputs/Gladiators-Folder/index.html**. Keep the **fighters** directory alongside it. This edition opens the roster first and loads detailed models as you pick fighters. A missing pack leaves the classic model playable. For a single file, run `node work/release10.cjs all` for Detailed or `node work/release10.cjs classic` for Classic.
+For the 20-fighter browser game, `node work/release10.cjs folder` builds **outputs/Gladiators-Folder/index.html**. Keep the **fighters** directory alongside it. This edition opens the roster first and loads detailed models and clothing when you enter a 3D view. A missing pack leaves the classic model playable. For a single file, run `node work/release10.cjs all` for Detailed or `node work/release10.cjs classic` for Classic.
 
 The seven [art source packages](ArtPackages/README.md) are preserved separately from the active player assets.
 
 ## Browser edition v0.10
+
+In browser practice, press **P** and then **Period** or tap **Step** while paused. Toggle blocking or half speed before resuming.
+
+In this browser demo, **F or Q** activates the charged special during play. **Q** changes opponents on the roster. In the 114-fighter Windows game, **F** is a lower attack and **Q** activates the special. A deliberate pause keeps your queued combo. Leaving the tab pauses play and clears held controls and unsent strikes. Resume with **P** or the touch button. Graphics quality, sound and blood effects are remembered when the browser permits local storage.
 
 The browser edition contains 20 fighters. On a phone, choose the two fighters with the lists below the stage. In landscape, hold a direction with one thumb and tap an attack with the other. Touch controls support practice, fighting, pause, rematch and the Armory. Some options still use the on-screen HUD. For the smaller offline package, run `node work/release10.cjs classic` and open `outputs/Gladiators-Classic.html`. Classic omits the optional detailed map packs.
 
@@ -43,7 +51,8 @@ Press **V** on the selection screen to inspect the selected fighter. The Viking 
 | Fight | Left / Right / Up / Down | Move left, move right, dash, guard |
 | Fight | Space | Jump |
 | Fight | A / S / D | Close attacks with the main weapon on D |
-| Fight | E / F | Distance attack or charged special |
+| Fight | E | Distance attack |
+| Fight | F or Q | Charged special |
 | Fight | P / Esc | Pause or return to the roster |
 | Practice | B / L / R | Toggle guard, toggle half speed or reset |
 | General | O | Cycle Auto, Ultra and Performance |

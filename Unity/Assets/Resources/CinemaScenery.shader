@@ -217,7 +217,11 @@ Shader "Gladiators/CinemaScenery" {
        sun=lerp(sun,.51+.33*abs(dot(n,key)),leaf);
        float bounce=.39+.61*smoothstep(-.08,.641,w.y);
        float occlusion=bounce*(.51+.49*up)*(1-.31*smoothstep(8.2,10.7,length(w.xz)));
+       // Separate the underside of roofs and projecting caps from sky-lit
+       // upright surfaces. Ground bounce is warmer under low overhangs.
+       float shelter=smoothstep(.08,.84,-n.y)*smoothstep(.12,.67,w.y);
        float3 lighting=(.101+.229*sky+.21*ambient+.535*sun)*occlusion;
+       lighting*=1-shelter*float3(.11,.19,.26);
        lighting*=lerp(float3(.82,.932,1.06),float3(1.09,.97,.81),sun);
        float damp=step(abs(_Venue-1),.5)+step(abs(_Venue-11),.5);
        float shine=pow(saturate(dot(n,normalize(view+key))),lerp(16,55,metal));
@@ -234,7 +238,13 @@ Shader "Gladiators/CinemaScenery" {
        if (abs(kind-5)<.5) colour=lerp(float3(2.15,.74,.111),float3(1.27,.17,.014),p.style.w)*pulse;
        if (abs(kind-6)<.5){
            float hoop=strand(frac(p.bind.y*33)-.5,.086,px*33)*(1-smoothstep(.006,.022,px));
-           colour=(base*(1.23+.24*up)*pulse+float3(.32,.108,.012))*(.922+.16*grain-.34*hoop);
+           // Project paper thickness and the internal source from the
+           // fixture itself, so the bright center stays fixed as we orbit.
+           float falloff=exp2(-48*toLight.y*toLight.y);
+           float limb=smoothstep(.05,.78,dot(n,view));
+           float paper=.83+.13*grain+.13*mottling-.29*hoop;
+           float3 ember=lerp(float3(.51,.175,.044),float3(1.34,.94,.53),falloff);
+           colour=(base*ember+float3(.33,.126,.037)*falloff)*paper*(.62+.38*limb)*pulse;
        }
        if (kind>6.5) colour=base*(.46+.47*up+.141*sin(3.3*_ArenaTime+w.y*4))+.156*sky;
        float haze=.038+.135*smoothstep(5,16,distance(w,_WorldSpaceCameraPos));

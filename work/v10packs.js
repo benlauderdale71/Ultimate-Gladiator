@@ -32,34 +32,57 @@ function warmIllustrations10(){
    requestCel10(26+Math.floor(id/3))
  }
 }
-const packMaps10=[],pendingFighters10=new Set()
-function requestFighter10(id){
- if(!packNames10[id]||pendingFighters10.has(id)||heritage9[id])return
- pendingFighters10.add(id)
- const script=document.createElement('script')
- script.src=packNames10[id]
- script.async=true
- script.onload=script.onerror=()=>{
-   script.remove()
-   if(!heritage9[id]){
-     const notice=document.getElementById('packNotice')
-     notice.textContent='Using the classic model for '+portraitNames9[id]+'. Keep the fighters folder beside index.html.'
-     notice.hidden=false
-     setTimeout(()=>{notice.hidden=true},8500)
-   }
- }
- document.head.appendChild(script)
+// A rig becomes visible to the renderer only after all three pieces arrive.
+// The loom is shared across fighters. Keep a single request in flight per ID.
+const packMaps10=[],pendingFighters10=new Map(),failedFighters10=new Set()
+let weaveReady10
+function loadScript10(src){
+ return new Promise(resolve=>{
+   const script=document.createElement('script')
+   script.src=src
+   script.async=true
+   script.onload=script.onerror=()=>{script.remove();resolve()}
+   document.head.appendChild(script)
+ })
+}
+window.installWeave10=src=>{
+ if(!loomData10&&typeof src==='string'&&src.length===2097152)loomData10=src
+}
+window.installKit10=(id,src)=>{
+ const entry=pendingFighters10.get(id)
+ if(entry&&typeof src==='string'&&src.length===kitLengths10[id])entry.suit=src
 }
 window.installFighter10=(id,rig,maps)=>{
- if(!pendingFighters10.has(id)||!rig?.joints?.length||!Array.isArray(maps)||maps.length!==3)return
- packMaps10[id]=maps
- heritage9[id]=rig
- pendingFighters10.delete(id)
- heroMaps9(id)
- // The image cache owns decoded maps now. Do not retain the base64
- // strings or the rigs of every fighter ever visited in this session.
- packMaps10[id]=null
- for(let slot=0;slot<heritage9.length;slot++){
-   if(heritage9[slot]&&!imageShelf9.has(slot))heritage9[slot]=null
+ const entry=pendingFighters10.get(id)
+ if(!entry||!rig?.joints?.length||!Array.isArray(maps)||maps.length!==3)return
+ entry.rig=rig
+ entry.maps=maps
+}
+async function requestFighter10(id){
+ if(!packNames10[id]||pendingFighters10.has(id)||heritage9[id]||failedFighters10.has(id))return
+ const entry={}
+ pendingFighters10.set(id,entry)
+ try{
+   weaveReady10 ||= loadScript10(loomName10)
+   await Promise.all([weaveReady10,loadScript10(kitNames10[id]),loadScript10(packNames10[id])])
+   if(!loomData10||!entry.rig||!entry.suit)throw Error('Incomplete fighter')
+   suitData10[id]=entry.suit
+   packMaps10[id]=entry.maps
+   heritage9[id]=entry.rig
+   heroMaps9(id)
+   for(let slot=0;slot<heritage9.length;slot++){
+     if(heritage9[slot]&&!imageShelf9.has(slot))heritage9[slot]=suitData10[slot]=null
+   }
+ }catch(e){
+   failedFighters10.add(id)
+   heritage9[id]=suitData10[id]=null
+   imageShelf9.delete(id)
+   const notice=document.getElementById('packNotice')
+   notice.textContent='Using the classic model for '+portraitNames9[id]+'. Restore the fighters folder beside index.html and reload.'
+   notice.hidden=false
+   setTimeout(()=>{notice.hidden=true},8500)
+ }finally{
+   packMaps10[id]=null
+   pendingFighters10.delete(id)
  }
 }

@@ -28,6 +28,8 @@ namespace Gladiators {
         // the elbow lead the hand, then recover the tool to the guard. Values
         // are local millimetres. Two-hand ownership remains with the rig.
         void StrokeArc(ref BodyTake b,CombatMove m,float u,float gain,float sign,bool entering,int link){
+            if(!m.ranged&&(fighter.number==77||fighter.number==97))
+                CounterEntry(ref b,fighter.number,u,gain*(link>0?.60f:1),sign,entering);
             float cadence=Mathf.Clamp((balance.cadence-1)*.24f,-.06f,.06f);
             float pivot=(entering?.46f:.38f)-cadence+(m.hit-11)*.005f;
             if(entering&&link>0)pivot-=.07f;
@@ -94,6 +96,32 @@ namespace Gladiators {
             // Roll off at the outer edge of the hand displacement budget.
             b.weapon+=tool*(follow*Ramp(.198f,.144f,b.weapon.magnitude));
             b.guard+=cover*(baseBeat*Ramp(.198f,.152f,b.guard.magnitude));
+        }
+
+        // The two late counters otherwise share nearly the same guard.
+        // Keep the SAS movement narrow and recover behind the lead elbow.
+        // SOG gathers lower, rolls across the ribs, then returns on an arc.
+        // This layer vanishes before contact and during rifle handling.
+        static void CounterEntry(ref BodyTake pose,int id,float u,float weight,float sign,bool entering){
+            if(u<=0||u>=1||weight<=0)return;
+            bool narrow=id==77;
+            float load=weight*WeightCurve(u,entering?(narrow?.33f:.44f):.35f);
+            float arm=weight*WeightCurve(u,entering?(narrow?.57f:.63f):narrow?.32f:.56f);
+            float cover=weight*WeightCurve(u,entering?.40f:narrow?.58f:.46f);
+            float phase=entering?1:-1;
+            if(narrow){
+                pose.chest+=new Vector3(-.009f,-.003f,.008f*sign)*load;
+                pose.guard+=new Vector3(.018f,.015f,-.006f*sign)*cover;
+                pose.elbow+=new Vector3(-.011f,.002f,-.014f*sign)*arm;
+                pose.shoulder-=sign*phase*2.1f*arm;
+            }else{
+                pose.root.y-=.012f*load;
+                pose.chest+=new Vector3(.006f,-.007f,-.014f*sign)*load;
+                pose.guard+=new Vector3(-.009f,.006f,.012f*sign)*cover;
+                pose.elbow+=new Vector3(.005f,-.008f,.019f*sign)*arm;
+                pose.shoulder+=sign*phase*3.2f*arm;
+                pose.hip+=sign*phase*2.4f*load;
+            }
         }
 
         // Route the hands through the command's actual entry. These are

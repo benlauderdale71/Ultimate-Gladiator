@@ -3,6 +3,81 @@ using UnityEngine;
 namespace Gladiators {
     internal sealed partial class FighterView {
         sealed partial class FieldBody {
+#if JADE_HDRP
+            Texture2D visorTint;
+#endif
+            Mesh shieldPanel;
+            Material shieldGlass;
+            MeshRenderer shieldRenderer;
+            // Wrap around the measured helmet and stay forward of the nose.
+            // Coordinates are metres from slot 80's bind-space head pivot.
+            static Vector3 ShieldPoint(float x,float t){
+                float sq=x*x;
+                float width=Mathf.Lerp(.106f,.115f,t);
+                float depth=Mathf.Lerp(.196f-.089f*sq*sq,.214f-.016f*sq-.079f*sq*sq*sq,t);
+                return new Vector3(x*width,Mathf.Lerp(-.018f+.013f*sq,.144f-.012f*sq,t),-depth);
+            }
+            void BindGignShield(){
+#if JADE_HDRP
+                var transparent=Resources.Load<Material>("LitVariants/Grounding");
+                if(!transparent){Debug.LogWarning("Missing Jade transparent material for face shield");return;}
+#else
+                var shader=Resources.Load<Shader>("Faceguard");
+                if(!shader||!shader.isSupported)return;
+#endif
+                const int cols=32,glassRows=4,rows=glassRows+1;
+                var points=new Vector3[(cols+1)*(rows+1)];
+                var uv=new Vector2[points.Length];
+                var triangles=new int[cols*rows*6];
+                int index=0;
+                for(int y=0;y<=rows;y++)for(int x=0;x<=cols;x++){
+                    int i=y*(cols+1)+x;
+                    uv[i]=new Vector2(x/(float)cols,y/(float)glassRows);
+                    points[i]=ShieldPoint(uv[i].x*2-1,uv[i].y);
+                    // The last row turns inward into the helmet rather than
+                    // ending just in front of it. UV > 1 uses the opaque trim.
+                    if(y>glassRows){points[i].x*=.81f;points[i].y+=.009f;points[i].z+=.045f;}
+                    if(x==0||y==0)continue;
+                    triangles[index++]=i-cols-2;triangles[index++]=i-1;triangles[index++]=i;
+                    triangles[index++]=i-cols-2;triangles[index++]=i;triangles[index++]=i-cols-1;
+                }
+                shieldPanel=new Mesh{name="GIGN curved face shield",vertices=points,uv=uv,triangles=triangles};
+                shieldPanel.RecalculateNormals();
+                shieldPanel.UploadMeshData(true);
+#if JADE_HDRP
+                // Clone the prebuilt HDRP transparent variant. The generic material
+                // converter is opaque and would cover the operator's entire face.
+                shieldGlass=new Material(transparent){name="GIGN clear visor"};
+                const int size=128;
+                visorTint=new Texture2D(size,size,TextureFormat.RGBA32,true,true){wrapMode=TextureWrapMode.Clamp};
+                for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+                    float side=Mathf.Abs(2f*x/(size-1)-1);
+                    bool frame=y<3||y>121||x<3||x>124;
+                    visorTint.SetPixel(x,y,frame?new Color(.025f,.035f,.042f,.96f):
+                        new Color(.10f,.17f,.21f,.16f+.31f*side*side*side));
+                }
+                visorTint.Apply(true,true);
+                shieldGlass.SetColor("_UnlitColor",Color.white);
+                shieldGlass.SetTexture("_UnlitColorMap",visorTint);
+                shieldGlass.SetFloat("_CullMode",0);shieldGlass.SetFloat("_CullModeForward",0);
+#else
+                shieldGlass=new Material(shader);
+#endif
+                shieldRenderer=DesktopAssets.Part(surface.transform,"Face shield",shieldPanel,shieldGlass).GetComponent<MeshRenderer>();
+                shieldRenderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            void PoseGignShield(Matrix4x4 face,bool hidden){
+                if(!shieldRenderer)return;
+                shieldRenderer.enabled=!hidden&&surface.enabled&&!surface.forceRenderingOff;
+                shieldRenderer.transform.SetLocalPositionAndRotation(face.MultiplyPoint3x4(bind[head]),face.rotation);
+            }
+            void ReleaseGignShield(){
+#if JADE_HDRP
+                if(visorTint)UnityEngine.Object.Destroy(visorTint);
+#endif
+                if(shieldPanel)UnityEngine.Object.Destroy(shieldPanel);
+                if(shieldGlass)UnityEngine.Object.Destroy(shieldGlass);
+            }
             enum Weave { Linen, WoolCoat, Hide, Brocade, Canvas, Jersey, Grapple, Bronze, Steel, Mail, Tactical }
 
             // Front-projected landmarks in millimetres relative to each rig's

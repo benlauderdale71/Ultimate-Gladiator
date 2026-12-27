@@ -13,7 +13,7 @@ namespace Gladiators
         public float blood,weaponBlood,integrity=1,velocity;
         public Vector3 FaceCenter => PoseAnchor(pose[headIndex].MultiplyPoint3x4(eyePoint),headIndex,eyePoint);
         public Vector3 Tip => fighter.unarmed?sockets[1].position:gear.Tip;
-        public bool FullMaps => streamed==3;
+        public bool FullMaps => fieldBody!=null?fieldBody.MapsReady:streamed==3;
         MeshRenderer visual;
         ClassicView old;
         IllustratedView drawn;
@@ -77,6 +77,13 @@ namespace Gladiators
                         float collar=Ramp(skull.y-.024f,skull.y+.046f,y)*Ramp(.194f,.124f,x);
                         float tip=.16f*Ramp(1.165f,skull.y-.045f,y)*Ramp(.076f,.143f,z)*Ramp(.157f,.077f,x);
                         float w=Mathf.Max(Mathf.Max(braid,tip),Mathf.Max(chin,collar));
+                        // Blend the long visible ropes into the same head
+                        // frame as the roots. The old abrupt loss of braid
+                        // weight stretched the outer locks across the chest.
+                        // The lower tip remains loose against the collar.
+                        float fall=Ramp(1.204f,1.374f,y)*Ramp(1.508f,1.421f,y);
+                        float outer=Ramp(.143f,.209f,z)*Ramp(.135f,.083f,x);
+                        w+=.36f*fall*outer*(1-w);
                         if(w>0)beardBlend.Add((i,w));
                     }
                     else if(shoulder||(y>skull.y+.011f&&x<.159f)||(y>Mathf.Max(skull.y+.085f,1.57f)&&x<.225f)||
@@ -249,7 +256,7 @@ namespace Gladiators
                 CostumeFinish.Bind(skin,fighter.number);
                 trimShader=selected;
             }
-            Stream();
+            if(fieldBody==null)Stream();
             UpdateExpression(dt);
             // A short close and a slower release. The two intervals differ so
             // actors sharing a motion rig do not blink at the same time.

@@ -14,6 +14,8 @@ namespace Gladiators
     public sealed partial class BattleArena
     {
         RenderTexture uhd;
+        bool motionUhd;
+        int UhdSamples=>motionUhd?2:4;
         UhdPresenter output;
         internal string Resolution=>uhd?uhd.width+" x "+uhd.height:Screen.width+" x "+Screen.height;
         void CloseUhd(){
@@ -24,10 +26,11 @@ namespace Gladiators
             }
         }
         bool OpenUhd(){
-            if(uhd)return true;
+            if(uhd&&uhd.antiAliasing==UhdSamples&&uhd.IsCreated())return true;
+            if(uhd)CloseUhd();
             if(SystemInfo.maxTextureSize<3840)return false;
             var spec=new RenderTextureDescriptor(3840,2160,RenderTextureFormat.ARGB32,24){
-                sRGB=QualitySettings.activeColorSpace==ColorSpace.Linear,msaaSamples=4
+                sRGB=QualitySettings.activeColorSpace==ColorSpace.Linear,msaaSamples=UhdSamples
             };
             spec.msaaSamples=Mathf.Max(1,SystemInfo.GetRenderTextureSupportedMSAASampleCount(spec));
             uhd=new RenderTexture(spec){name="UHD arena",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};

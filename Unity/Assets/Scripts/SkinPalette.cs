@@ -28,6 +28,64 @@ namespace Gladiators {
                 groupVertices[groupStart[id]+(--count[id])]=i;
             }
         }
+        // Reuse the same worker per lane. A phase owns disjoint vertex ranges
+        // and always joins them before updating Unity objects on the main thread.
+        sealed class MeshLane:IDisposable {
+            readonly System.Threading.AutoResetEvent ready=new System.Threading.AutoResetEvent(false);
+            readonly System.Threading.ManualResetEventSlim done=new System.Threading.ManualResetEventSlim(true,20);
+            readonly System.Threading.Thread thread;
+            Action<int> solve;
+            Exception failure;
+            readonly int index;
+            public MeshLane(int index){
+                this.index=index;
+                thread=new System.Threading.Thread(Run){IsBackground=true,Name="Gladiators pose "+index};
+                thread.Start();
+            }
+            void Run(){
+                while(true){
+                    ready.WaitOne();
+                    var work=solve;
+                    if(work==null)return;
+                    try{work(index);}
+                    catch(Exception ex){failure=ex;}
+                    finally{solve=null;done.Set();}
+                }
+            }
+            internal void Begin(Action<int> action){
+                if(action==null)throw new ArgumentNullException(nameof(action));
+                if(!done.IsSet)throw new InvalidOperationException("Overlapping vertex jobs");
+                done.Reset();failure=null;solve=action;ready.Set();
+            }
+            internal Exception Wait(){done.Wait();return failure;}
+            public void Dispose(){
+                done.Wait();solve=null;ready.Set();thread.Join();
+                ready.Dispose();done.Dispose();
+            }
+        }
+        sealed class MeshTeam:IDisposable {
+            readonly MeshLane[] lanes=new MeshLane[4];
+            internal void For(int count,Action<int> job){
+                if(count<=1){job(0);return;}
+                int sent=0;
+                Exception error=null;
+                try{
+                    for(int i=1;i<count;i++){
+                        (lanes[i]??(lanes[i]=new MeshLane(i))).Begin(job);
+                        sent=i;
+                    }
+                    job(0);
+                }finally{
+                    for(int i=1;i<=sent;i++){
+                        var ex=lanes[i].Wait();if(error==null)error=ex;
+                    }
+                }
+                if(error!=null)throw new InvalidOperationException("Could not solve pose range",error);
+            }
+            public void Dispose(){foreach(var lane in lanes)lane?.Dispose();}
+        }
+        readonly MeshTeam meshTeam=new MeshTeam();
+        MeshLane poseLane;
         Vector3[] batchShape;
         System.Action<int> paletteTask;
         void SkinGroups(Vector3[] shape,bool[] active=null){
@@ -39,7 +97,7 @@ namespace Gladiators {
             // Each vertex belongs to exactly one weight group. Use two
             // ranges per actor, keeping sparse boot-only passes serial.
             batchShape=shape;
-            System.Threading.Tasks.Parallel.For(0,2,paletteTask??(paletteTask=SkinBatch));
+            meshTeam.For(2,paletteTask??(paletteTask=SkinBatch));
         }
         void SkinBatch(int i){
             int count=groupStart.Length-1;

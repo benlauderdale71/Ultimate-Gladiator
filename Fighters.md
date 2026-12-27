@@ -8,11 +8,11 @@ On a touch screen, choose P1 and CPU from the lists. Choosing the other side’s
 
 On Windows, use **Insert** at the roster to assign five movement keys in order. Choose from W, X, Y, Z, N, T, V and the number row. Press **Home** to assign six attacks. A key cannot belong to both custom groups. The arrow keys and Space remain available.
 
-Each fighter has two combo strings. Tap the letters in sequence after the opening strike connects. F uses special meter. E launches the listed projectile. Use T for practice and B to toggle the training guard. Press L to slow time and R to reset.
+Each browser fighter has two combo strings. Tap the letters in sequence after the opening strike connects. During play, **F or Q** spends the full special meter. On the roster **Q** changes the opponent. The Windows edition uses **F** for a lower attack and **Q** for the special. **E** launches the listed projectile. Use **T** for practice and **B** to toggle the training guard. Press **L** to slow time and **R** to reset.
 
 Coverage numbers describe head, torso and legs in that order. Strength and skill affect cuts. Agility and strength contribute to blunt attacks. Skill has the largest influence on piercing attacks and shots. Projectile damage changes with distance. Armor condition declines as hits land.
 
-| Warrior | Style | A / S / D | E | F | Routes |
+| Warrior | Style | A / S / D | E | F or Q | Routes |
 |---|---|---|---|---|---|
 | SPARTAN | Shield pressure | Shield / Boot / Spear | Javelin | WRATH OF SPARTA | ASD or SDD |
 | SAMURAI | Precision counter | Check / Kick / Katana | Iron dart | HONOR OF THE FALLEN | AAD or DSA |

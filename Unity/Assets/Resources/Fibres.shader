@@ -47,24 +47,33 @@ Shader "Gladiators/Fibres" {
                 float clump=lerp(frac(clumpPhase),.5,smoothstep(.5,1.5,fwidth(clumpPhase)));
                 float secondary=FibreLobe(th+.22-.13*grain,85,thSpan+.13*min(1,fwidth(grainPhase)));
                 float stripeSpan=thSpan+.16*min(1,fwidth(clumpPhase));
-                half3 fiber=GammaToLinearSpace(tone)*(.39+.66*diffuse)*root;
-                fiber+=half3(.011,.013,.017)*secondary*(.25+.75*grain)*root;
-                fiber+=half3(.034,.026,.016)*sheen*(.26+.74*i.hair.x)*diffuse;
-                fiber*=1-.34*fine;
-                if(i.hair.z>2.5&&i.hair.z<3.5){
-                    float3 chestnut=lerp(float3(.048,.022,.009),float3(.174,.090,.042),.63*grain+.37*clump);
-                    fiber=lerp(fiber,chestnut*(.54+.62*diffuse)*root,.76);
-                    fiber+=float3(.089,.065,.046)*secondary*root*grain;
-                }
-                if(i.hair.z>3.5){
-                    float3 pigment=GammaToLinearSpace(dye)*(.43+.63*grain);
-                    float stripe=FibreLobe(th+.075-.16*clump,75.553,stripeSpan);
-                    fiber=(pigment*(.45+.66*diffuse)+float3(.041,.048,.055)*stripe*(.31+.69*grain))*root;
-                }
+                // Use the unwrapped gradient for the two registered scans.
+                // Otherwise crossing a card boundary picks a coarse mip and
+                // flashes a pale stripe through a turning beard.
+                float2 cardLocal=float2(i.uv.x*5+.14*i.hair.y,saturate(i.hair.x));
+                float2 cardUV=float2(frac(cardLocal.x),cardLocal.y);
+                float2 axisU=ddx(cardLocal),axisV=ddy(cardLocal);
                 float familyPhase=i.uv.x*196+i.uv.y*45+2.2*i.hair.x;
                 float family=.5+.5*sin(familyPhase)*(1-smoothstep(1.2,3.141593,fwidth(familyPhase)));
                 float glint=th-.12+.24*family;
                 float glintSpan=thSpan+.12*min(2,fwidth(familyPhase));
+                // Complete screen derivatives on the whole quad first. Rejected
+                // root cards need neither a second map nor transmission shading.
+                if(cutout)discard;
+                half3 fiber=GammaToLinearSpace(tone)*(.39+.66*diffuse)*root;
+                fiber+=half3(.011,.013,.017)*secondary*(.25+.75*grain)*root;
+                fiber+=half3(.034,.026,.016)*sheen*(.26+.74*i.hair.x)*diffuse;
+                fiber*=1-.34*fine;
+                [branch] if(i.hair.z>2.5&&i.hair.z<3.5){
+                    float3 chestnut=lerp(float3(.048,.022,.009),float3(.174,.090,.042),.63*grain+.37*clump);
+                    fiber=lerp(fiber,chestnut*(.54+.62*diffuse)*root,.76);
+                    fiber+=float3(.089,.065,.046)*secondary*root*grain;
+                }
+                [branch] if(i.hair.z>3.5){
+                    float3 pigment=GammaToLinearSpace(dye)*(.43+.63*grain);
+                    float stripe=FibreLobe(th+.075-.16*clump,75.553,stripeSpan);
+                    fiber=(pigment*(.45+.66*diffuse)+float3(.041,.048,.055)*stripe*(.31+.69*grain))*root;
+                }
                 fiber*=lerp(.68,1.26,.66*family+.34*grain);
                 fiber+=half3(.054,.046,.038)*FibreLobe(glint,88.723,glintSpan)*root*grain;
                 half3 back=(_Venue==1||_Venue==2)?half3(.38,.66,1):half3(1,.58,.26);
@@ -72,12 +81,6 @@ Shader "Gladiators/Fibres" {
                 fiber+=back*scatter*(.013+.037*family)*root*root;
                 float medulla=smoothstep(.03,.74,i.hair.x);
                 fiber*=lerp(.78,1.05,medulla)*(.89+.18*clump);
-                // Use the unwrapped gradient for the two registered scans.
-                // Otherwise crossing a card boundary picks a coarse mip and
-                // flashes a pale stripe through a turning beard.
-                float2 cardLocal=float2(i.uv.x*5+.14*i.hair.y,saturate(i.hair.x));
-                float2 cardUV=float2(frac(cardLocal.x),cardLocal.y);
-                float2 axisU=ddx(cardLocal),axisV=ddy(cardLocal);
                 float4 card=tex2Dgrad(_StudioStrands,cardUV,axisU,axisV);
                 float grainLoss=tex2Dgrad(_StudioGloss,cardUV,axisU,axisV).r;
                 fiber*=.87+.25*card.a+.17*card.r;
@@ -95,8 +98,18 @@ Shader "Gladiators/Fibres" {
                 float transmission=saturate(dot(l,-UNITY_MATRIX_V[2].xyz)*.5+.5);
                 fiber*=1-.09*(1-root)*density;
                 fiber+=half3(.037,.022,.011)*bounce*root*(.31+.69*transmission);
-                float coverage=1-.58*smoothstep(.64,1,i.hair.x);
-                if(cutout)discard;
+                // Break up flat, triangular tips on the long chin locks.
+                // Fixed per-strand phase keeps coverage stable in motion.
+                float longLock=step(2.5,i.hair.z)*(1-step(3.5,i.hair.z));
+                // Keep groups of beard fibres distinct down to the tip.
+                // Vary the absorption by the scanned strand density instead
+                // of adding a screen-space noise layer that crawls in motion.
+                float strand=card.a-.5;
+                float taper=longLock*smoothstep(.24,.86,i.hair.x);
+                fiber*=1+longLock*(.19*strand+.085*(grain-.5))*(.44+.56*tip);
+                fiber+=longLock*tip*card.a*sheen*half3(.025,.015,.009);
+                float coverage=(1-.58*smoothstep(.64,1,i.hair.x))*
+                    (1-taper*(.055+.30*(1-card.a)+.12*(1-grain)));
                 return half4(fiber,coverage*lerp(.76,1,card.a));
             }
             ENDCG

@@ -55,6 +55,7 @@ namespace Gladiators
         }
         void DrapeMantle(){
             if(!train)return;
+            bool heroMantle=HeroOn;
             bool visible=!gearHidden&&!classic&&!illustrated;
             if(pin.gameObject.activeSelf!=visible)pin.gameObject.SetActive(visible);
             if(!visible){
@@ -65,7 +66,7 @@ namespace Gladiators
             // Take the pin from the final deformed collar, after recoil and
             // neck correction. The lagging hem is driven by its acceleration.
             Vector3 anchor=Vector3.zero;
-            if(HeroOn){
+            if(heroMantle){
                 anchor=collarSeam[48]+plateUp*.018f+plateFront*.032f;
             }else{
                 foreach(int i in anchorPoints)anchor+=points[i];
@@ -80,10 +81,10 @@ namespace Gladiators
             float dt=Mathf.Max(0,skinDelta);
             // Shoulder line follows the final thorax. Moving in world space
             // imparts drag even when the animation has no local translation.
-            var across=HeroOn?plateSide:engaged?upper.MultiplyVector(Vector3.forward):Vector3.forward;
+            var across=heroMantle?plateSide:engaged?upper.MultiplyVector(Vector3.forward):Vector3.forward;
             float travel=Mathf.Clamp((floorX-previousFloorX)/Mathf.Max(.002f,dt),-4,4);
             previousFloorX=floorX;
-            bool contacts=engaged||HeroOn;
+            bool contacts=engaged||heroMantle;
             if(contacts)FitBlockers(anchor);
             bool reset=priorAnchor==Vector3.zero||dt>.12f||(anchor-priorAnchor).sqrMagnitude>.125f;
             Vector3 carry=anchor-priorAnchor;
@@ -118,7 +119,7 @@ namespace Gladiators
                             -.046f*Mathf.Sin(Mathf.PI*t)*spread;
                         local.z+=.028f*t*bias-.027f*t*t+.015f*Mathf.Sin(3*u+2*t);
                     }
-                    if(HeroOn){
+                    if(heroMantle){
                             // Pin the top row inside the cowl. Let the lower
                             // cloth fall in gravity space as the shoulders turn.
                             int seam=Mathf.RoundToInt(48-15*u);
@@ -139,6 +140,7 @@ namespace Gladiators
             if(!reset&&dt>0){
                 int steps=Mathf.Max(1,Mathf.CeilToInt(dt*120));
                 float h=dt/steps;
+                float damping=Mathf.Exp(-h*(heroMantle?3.84f:4.55f)/density);
                 for(int step=0;step<steps;step++){
                     float phase=time-(steps-1-step)*h;
                     float adjust=previousStep>0?Mathf.Clamp(h/previousStep,.32f,3.2f):1;
@@ -147,7 +149,7 @@ namespace Gladiators
                     for(int k=pleats;k<folds.Length;k++){
                         float t=(k/pleats)/(mantleRows-1f),u=(k%pleats)/(pleats-1f)-.5f;
                         Vector3 pos=folds[k];
-                        Vector3 vel=Vector3.ClampMagnitude((pos-previousFold[k])*adjust,3.7f*h)*Mathf.Exp(-h*(HeroOn?3.84f:4.55f)/density);
+                        Vector3 vel=Vector3.ClampMagnitude((pos-previousFold[k])*adjust,3.7f*h)*damping;
                         float air=1.07f*Mathf.Sin(phase*2.24f-5*t+u*4)+.68f*Mathf.Sin(phase*4.81f-4*t-u*7);
                         var warpAxis=pos-folds[k-pleats];
                         var weftAxis=folds[k%pleats==pleats-1?k:k+1]-folds[k%pleats==0?k:k-1];
@@ -174,7 +176,7 @@ namespace Gladiators
                         force+=Vector3.down*Mathf.Abs(u)*1.3f+pressure+curl;
                         force.y+=Mathf.Abs(crosswind)*t*1.83f;
                         previousFold[k]=pos;
-                        float pullback=HeroOn?18+86*(1-t)*(1-t):29+77*(1-t);
+                        float pullback=heroMantle?18+86*(1-t)*(1-t):29+77*(1-t);
                         folds[k]=pos+vel+h*h*((targetFold[k]-pos)*pullback+force*t/density);
                     }
                     // Gauss-Seidel distance constraints with alternating sweeps.
@@ -225,12 +227,16 @@ namespace Gladiators
         // fighter, so an advancing hip must never eject a panel through the front.
         // Store segment data once per pose, outside the cloth iteration.
         struct ClothCollider {
-            Vector3 a,line;
+            Vector3 a,line,min,max;
             float radius,inverse;
             internal ClothCollider(Vector3 p,Vector3 q,float size){
                 a=p;line=q-p;radius=size;inverse=1/Mathf.Max(.00001f,line.sqrMagnitude);
+                var margin=Vector3.one*(size+.00001f);
+                min=Vector3.Min(p,q)-margin;max=Vector3.Max(p,q)+margin;
             }
             internal float Limit(Vector3 p){
+                // Any projected capsule contact must lie within this padded box.
+                if(p.x<min.x||p.x>max.x||p.y<min.y||p.y>max.y||p.z<min.z||p.z>max.z)return 0;
                 float t=Mathf.Clamp01(Vector3.Dot(p-a,line)*inverse);
                 Vector3 c=a+t*line;
                 float dy=p.y-c.y,dz=p.z-c.z;

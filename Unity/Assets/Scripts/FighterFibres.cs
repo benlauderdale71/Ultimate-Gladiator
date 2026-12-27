@@ -79,6 +79,26 @@ namespace Gladiators
                 if(anchors[i*11+10]==-3){
                     float group=131*rootPoint.x+24*rootPoint.y;
                     strandCurl[i]=new Vector2(.18f*Mathf.Sin(group)+.056f*Mathf.Sin(group*3.19f),.05f*Mathf.Cos(group*1.7f));
+                    if(fighter.Rig==3){
+                        // Vary the chin bundles around their two comb lines.
+                        // Rest-space positions make the grouping repeatable.
+                        // Interpolate at the actual follicle. Grouping by
+                        // the first triangle corner made entire fans flare
+                        // out together at the side of a turning beard.
+                        int k=11*i;
+                        var centre=rootPoint*anchors[k+3]+rest[(int)anchors[k+1]/3]*anchors[k+4]
+                                      +rest[(int)anchors[k+2]/3]*anchors[k+5];
+                        float part=Mathf.Abs(centre.x)-.033f;
+                        float braid=Ramp(.089f,.036f,Mathf.Abs(centre.x));
+                        float pull=Mathf.Clamp(-part*3.2f,-.095f,.095f)*Mathf.Clamp(centre.x*110,-1,1);
+                        group=131*centre.x+24*centre.y;
+                        float grain=strandScatter[i].x;
+                        strandCurl[i].x=.125f*Mathf.Sin(group)+.039f*Mathf.Sin(group*3.19f)
+                            +braid*(pull+.054f*Mathf.Sin(group*1.92f))+.032f*grain;
+                        strandCurl[i].y=.043f*Mathf.Cos(group*1.7f+.21f*grain);
+                        anchors[k+6]*=1+braid*.057f*Mathf.Sin(group)+.066f*grain;
+                        anchors[k+9]*=.91f+.085f*strandScatter[i].y;
+                    }
                 }
                 var p=rootPoint-eyePoint;
                 // The Highlander's old beard guides hung well below the
@@ -217,7 +237,7 @@ namespace Gladiators
             combWind=.039f*Mathf.Sin(time*3.72f+fighter.Rig)+.42f*Mathf.Clamp01(flash*.15f);
             combWorkers=anchors.Length>=4096*11?meshWorkers:1;
             if(combWorkers==1)CombRange(0);
-            else System.Threading.Tasks.Parallel.For(0,combWorkers,combTask??(combTask=CombRange));
+            else meshTeam.For(combWorkers,combTask??(combTask=CombRange));
         }
         void CombRange(int batch){
             var head=combHead;
@@ -311,10 +331,12 @@ namespace Gladiators
                 // Constrain the tip to its styled length. Project inward
                 // motion away from the surface to avoid burying a clump.
                 var arc=tip-pos;
+                trail+=side*(loose*.0042f*(phase.x*cosTrail+phase.y*sinTrail));
+                // Include flutter in the final constraints. Adding it later
+                // let tips stretch and move through a turning jaw.
                 var bent=Vector3.ClampMagnitude(arc+trail,arc.magnitude*1.025f);
                 bent+=nn*Mathf.Max(0,-Vector3.Dot(bent,nn)-.001f);
                 trail=bent-arc;
-                trail+=side*(loose*.0042f*(phase.x*cosTrail+phase.y*sinTrail));
                 mid+=trail*.23f;
                 locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;
                 tip+=trail;

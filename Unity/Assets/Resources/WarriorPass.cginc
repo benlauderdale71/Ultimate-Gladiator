@@ -90,7 +90,9 @@
             ray=mul(float2x2(-.73737,-.67549,.67549,-.73737),ray);
         }
         }else{
-        [unroll]for(int j=0;j<12;j++){
+        // Only edge pixels use the guarded walk. Retain every sample
+        // while keeping the seldom-used clamp path compact.
+        [loop]for(int j=0;j<12;j++){
             float2 delta=(.89+j*1.02)*ray/197;
             float2 tap=baseUV+delta*invMetric;
             float valid=1;

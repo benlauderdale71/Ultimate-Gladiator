@@ -44,11 +44,62 @@ namespace Gladiators
                 first=id;
             }
         }
+        // Move a lightweight highlight over the grid. Load the selected pair
+        // only when the player settles, or commits to a menu action.
+        internal int browseSlot=-1;
+        int browseDirection;
+        bool browseOpponent;
+        float browseAfter,repeatAfter;
+        void CancelBrowse(){browseSlot=-1;browseDirection=0;}
+        void CommitBrowse(){
+            if(browseSlot<0)return;
+            int id=browseSlot;bool side=browseOpponent;
+            CancelBrowse();
+            if(id!=(side?cpu:player))Select(id,side);
+        }
+        bool PreviewRoster(){
+            if(verifying||armory||duel!=null||history>=0||guideOpen||query!=null||
+                bindingDraft!=null||helpOpen||TrialRunning){CancelBrowse();return false;}
+            int cols=ArenaHud.CourtColumns;
+            int edge=(Press(KeyCode.RightArrow)?1:0)-(Press(KeyCode.LeftArrow)?1:0)+
+                cols*((Press(KeyCode.DownArrow)?1:0)-(Press(KeyCode.UpArrow)?1:0));
+            if(browseSlot>=0&&Press(KeyCode.Escape)){CancelBrowse();return true;}
+            bool command=click!=KeyCode.None||Input.anyKeyDown&&edge==0;
+            if(command){CommitBrowse();return false;}
+            int dir=(Input.GetKey(KeyCode.RightArrow)||Input.GetKey(KeyCode.Keypad6)||padX>0?1:0)
+                   -(Input.GetKey(KeyCode.LeftArrow)||Input.GetKey(KeyCode.Keypad4)||padX<0?1:0)
+                   +cols*((Input.GetKey(KeyCode.DownArrow)||Input.GetKey(KeyCode.Keypad2)||padY<0?1:0)
+                   -(Input.GetKey(KeyCode.UpArrow)||Input.GetKey(KeyCode.Keypad8)||padY>0?1:0));
+            if(edge!=0){
+                browseOpponent=opponentCursor;browseDirection=edge;
+                int from=browseSlot>=0?browseSlot:browseOpponent?cpu:player;
+                browseSlot=Relative(from,edge);
+                browseAfter=Time.unscaledTime+.13f;repeatAfter=Time.unscaledTime+.34f;
+                return true;
+            }
+            if(browseSlot<0)return false;
+            if(dir!=0&&dir==browseDirection){
+                if(Time.unscaledTime>=repeatAfter){
+                    browseSlot=Relative(browseSlot,dir);repeatAfter=Time.unscaledTime+.105f;
+                    browseAfter=Time.unscaledTime+.13f;
+                }
+                return true;
+            }
+            if(Time.unscaledTime>=browseAfter)CommitBrowse();
+            return true;
+        }
+        internal void PickPortrait(int id,int button){
+            if(button!=0&&button!=1)return;
+            if(query!=null&&!results.Contains(id))return;
+            Select(id,PointerSide(!armory&&opponentCursor,button));
+        }
         internal void Select(int id,bool opponent){
-            if(bindingDraft!=null)return;
+            CancelBrowse();
+            if(bindingDraft!=null||TrialRunning)return;
+            if(duel!=null||(uint)id>=(uint)roster.fighters.Length)return;
             query=null;
-            if(duel!=null)return;
-            if((uint)id>=(uint)roster.fighters.Length)return;
+            // Re-selecting the same slot need not reload either performer.
+            if(id==(opponent?cpu:player)&&!armory)return;
             AssignSide(ref player,ref cpu,id,opponent);
             sheet=Bloodlines.Page(roster.fighters[armory||!opponentCursor?player:cpu].number);
             Choose();demoStep=0;angle=ReviewAngle;still=1.6f;
@@ -79,9 +130,17 @@ namespace Gladiators
             personalKeys=ValidLayout(saved)?saved:"";
             string savedMotion=PlayerPrefs.GetString("motionKeys","");
             motionKeys=ValidMotion(savedMotion)&&savedMotion.IndexOfAny(personalKeys.ToCharArray())<0?savedMotion:"";
+            fx.muted=PlayerPrefs.GetInt("muted",0)!=0;
+            gore=Mathf.Clamp(PlayerPrefs.GetInt("goreLevel",2),0,2);
+            steadyView=PlayerPrefs.GetInt("steadyView",0)!=0;
+            grade=Mathf.Clamp(PlayerPrefs.GetInt("liveGrade",0),0,3);
             loadedPrefs=true;
         }
-        internal bool largeType;
+        internal bool largeType,steadyView;
+        internal string QualityLabel=>uhd&&motionUhd?"4K / "+uhd.antiAliasing+"x":reduced?"AUTO 60 / LIGHT":FullDisplay?(autoFilm?"AUTO 60":"NATIVE"):null;
+        internal int worstFrame,lateFrames;
+        internal bool autoFilm;
+        internal string PaceLabel=>worstFrame==0?"Measuring frames":"Peak "+worstFrame+" ms    /    "+lateFrames+" late in last second";
         // Alternate layout is shared with MoveLedger.
         internal string Layout=>string.Join(" ",Button(0),Button(1),Button(2),Button(3),Button(4),Button(5));
         static readonly KeyCode[] standard={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.F,KeyCode.E,KeyCode.Q};
@@ -224,30 +283,42 @@ namespace Gladiators
         }
         float sampleTime,rateWindow;
         int rateSamples;
-        int samples,lowSamples,fastSamples;
+        int samples,lowSamples,fastSamples,late,peak;
         bool reduced;
+        void ResetPacing(){
+            sampleTime=0;samples=late=peak=lowSamples=fastSamples=worstFrame=lateFrames=0;
+        }
         void AutoQuality(){
-            // Auto on a full-map desktop must keep the selected geometry,
-            // shadows, reflection pass and AA across long frames.
-            if(high||grade!=0||duel==null||paused||duel.finished||intro>0)return;
-            sampleTime+=Time.unscaledDeltaTime;samples++;
-            if(sampleTime<.75f)return;
+            if(duel==null||paused||duel.finished||intro>0||verifying)return;
+            float dt=Time.unscaledDeltaTime;
+            sampleTime+=dt;samples++;
+            peak=Mathf.Max(peak,Mathf.RoundToInt(dt*1000));
+            if(dt>Tick)late++;
+            if(sampleTime<1f)return;
+            worstFrame=peak;lateFrames=late;
+            // Ignore isolated spikes and sub-millisecond display jitter.
             float measured=samples/sampleTime;
-            lowSamples=measured<38?lowSamples+1:0;
-            fastSamples=measured>55?fastSamples+1:0;
-            sampleTime=0;samples=0;
+            lowSamples=measured<58?lowSamples+1:0;
+            fastSamples=measured>=59.5f&&peak<24?fastSamples+1:0;
+            sampleTime=0;samples=peak=late=0;
+#if !JADE_HDRP
+            if(grade!=0&&!(autoFilm&&FullDisplay))return;
             if(!reduced&&lowSamples>=2)reduced=true;
-            else if(reduced&&fastSamples>=7)reduced=false;
+            else if(reduced&&fastSamples>=12)reduced=false;
             else return;
+            lowSamples=fastSamples=0;
+            // Preserve full character maps, game ticks, resolution and world-space contacts.
             eye.allowMSAA=!reduced;
             QualitySettings.pixelLightCount=reduced?2:4;
+            QualitySettings.shadowResolution=reduced?ShadowResolution.Medium:high?ShadowResolution.VeryHigh:ShadowResolution.Medium;
+#endif
         }
         void ApplyQuality(bool keepWindow=false){
 #if JADE_HDRP
             high=true; reduced=false;
             Shader.SetGlobalFloat("_DetailUHD",1);
 #else
-            reduced=false;sampleTime=0;samples=lowSamples=fastSamples=0;
+            reduced=false;ResetPacing();
             if(grade==3&&!FullDisplay&&!OpenUhd()){Debug.LogWarning("UHD target unavailable. Using Ultra.");grade=1;}
             if(grade!=3||FullDisplay)CloseUhd();
             high=grade==3||grade==1||grade==0&&SystemInfo.graphicsMemorySize>=3500;
@@ -260,7 +331,7 @@ namespace Gladiators
             QualitySettings.shadowCascades=0;
             QualitySettings.shadowDistance=grade==3?24:20;
             eye.allowMSAA=grade!=2;
-            QualitySettings.antiAliasing=grade==1?8:grade==2?0:4;
+            QualitySettings.antiAliasing=grade==1?8:grade==2?0:uhd?uhd.antiAliasing:4;
             // Use the display cadence on normal and high-refresh panels.
             // A display running below 59 Hz must not throttle input and poses.
             double hz=Screen.currentResolution.refreshRateRatio.value;
@@ -502,7 +573,7 @@ namespace Gladiators
             if(Press(KeyCode.Tab)){opponentCursor=!opponentCursor;sheet=Bloodlines.Page(roster.fighters[opponentCursor?cpu:player].number);return true;}
             if(query==null){if(!Press(KeyCode.Slash))return false;query="";RefreshFind();return true;}
             if(click==KeyCode.Slash||Press(KeyCode.Escape)){query=null;return true;}
-            if(click!=KeyCode.None&&click!=KeyCode.Return&&click!=KeyCode.PageUp&&click!=KeyCode.PageDown){query=null;return false;}
+            if(click!=KeyCode.None&&click!=KeyCode.Return&&click!=KeyCode.KeypadEnter&&click!=KeyCode.PageUp&&click!=KeyCode.PageDown){query=null;return false;}
             string before=query;
             foreach(char ch in Input.inputString){
                 if(ch=='\b'){if(query.Length>0)query=query.Substring(0,query.Length-1);}
@@ -517,7 +588,8 @@ namespace Gladiators
                     int next=(MatchPage+turn+pages)%pages;
                     matchCursor=Mathf.Min(results.Count-1,next*MatchPageSize+matchCursor%MatchPageSize);
                 }else matchCursor=(matchCursor+step+results.Count)%results.Count;
-                if((Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))&&SearchKey(query).Length>0)Select(MatchId,opponentCursor);
+                // An empty field is the whole roster. Invalid queries have no results.
+                if(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))Select(MatchId,opponentCursor);
             }
             return true;
         }
@@ -542,16 +614,53 @@ namespace Gladiators
             41,32,106,37,113,34,10,28,18,29,107,29,43,28,46,29,106,29,31,32,
             8,30,37,27,8,30,35,36,34,28,110,36,32,37,14,33,48,35,16,29,
             20,37,30,34,47,30,20,33,63,31,26,28,48,37,39,29,58,34,52,32,
-            59,37,49,30,50,39,57,34,56,33,55,31,60,34,56,34,51,27,54,27,
+            59,37,49,30,50,39,57,34,56,33,55,31,60,30,56,34,51,27,54,29,
             64,28,45,31,69,36,66,34,93,33,67,31,61,34,64,27,74,34,95,34,
             76,36,82,37,92,32,87,32,85,32,71,28,91,35,94,32,75,30,96,31,
-            89,32,72,27,73,27,100,36,99,27,90,35,83,29,97,32,81,32,86,29,
+            89,32,72,27,73,27,97,31,99,27,90,35,83,29,86,36,81,32,100,36,
             84,37,98,33,79,35,78,32,88,35,80,33,112,32,62,37,85,37,90,28,
-            5,29,23,31,110,36,12,28,112,27,29,35,26,35,27,28,63,33,103,28,
+            5,29,23,30,110,36,12,28,112,27,29,35,26,35,27,28,63,33,103,28,
             107,29,109,37,23,30,103,35
         };
+        internal bool InspectingText=>bindingDraft==null&&!TrialRunning&&
+            (duel==null||paused||guideOpen||Ended)&&(Input.GetKey(KeyCode.LeftControl)||Input.GetKey(KeyCode.RightControl));
+        internal string MoveKey(int index)=>motionKeys.Length==5?motionKeys[index].ToString():directions[index];
+        internal string GuardKey=>motionKeys.Length==5?MoveKey(2):"DOWN";
+        internal string DashKey=>motionKeys.Length==5?MoveKey(3):"UP";
+        internal string JumpKey=>motionKeys.Length==5?MoveKey(4):"SPACE";
+        // Use logical slots, including after remapping. Never route a combat
+        // strike to menu navigation during live play.
+        KeyCode MenuShortcut(int slot){
+            if(bindingDraft!=null||TrialRunning||query!=null||history>=0||helpOpen||guideOpen)return KeyCode.None;
+            if(duel!=null){
+                if(paused&&practice){
+                    if(slot==0)return KeyCode.Period;
+                    if(slot==1)return KeyCode.B;
+                    if(slot==2)return KeyCode.Minus;
+                    if(slot==3)return KeyCode.F1;
+                }
+                return KeyCode.None;
+            }
+            if(slot==1)return KeyCode.T;
+            if(slot==2)return armory?KeyCode.F1:KeyCode.L;
+            if(slot==3)return KeyCode.V;
+            if(slot==5&&!armory)return KeyCode.Space;
+            return KeyCode.None;
+        }
         void Controls(float dt){
             ReadLayout();PollStick();
+            if(TrialRunning){ContinueStudy();return;}
+            if(InspectingText){
+                int direction=(Press(KeyCode.DownArrow)||Press(KeyCode.RightArrow)?1:0)-
+                              (Press(KeyCode.UpArrow)||Press(KeyCode.LeftArrow)?1:0);
+                if(direction!=0){ArenaHud.InspectText(direction);return;}
+            }
+            if(click==KeyCode.None&&Input.anyKeyDown&&(duel==null||paused)&&bindingDraft==null){
+                for(int slot=0;slot<6;slot++)if(Input.GetKeyDown(PadButton(slot))){
+                    click=MenuShortcut(slot);break;
+                }
+            }
+            if(PreviewRoster())return;
             if(helpOpen){
                 if(Press(KeyCode.Tab))helpKeys=!helpKeys;
                 else if(Press(KeyCode.Escape)||Press(KeyCode.Space)||Press(KeyCode.Return))helpOpen=false;
@@ -567,27 +676,34 @@ namespace Gladiators
             if(Press(KeyCode.BackQuote)){compact=!compact;PlayerPrefs.SetInt("compactGuide",compact?1:0);}
             if(Press(KeyCode.Equals)){largeType=!largeType;PlayerPrefs.SetInt("largeType",largeType?1:0);}
             if(Press(KeyCode.Backslash)){altKeys=!altKeys;PlayerPrefs.SetInt("altKeys",altKeys?1:0);input=default;return;}
-            if(Press(KeyCode.M)){fx.muted=!fx.muted;if(!fx.muted)fx.Tone(410);}
+            if(Press(KeyCode.M)){fx.muted=!fx.muted;PlayerPrefs.SetInt("muted",fx.muted?1:0);if(!fx.muted)fx.Tone(410);}
+            if(inFilm&&Press(KeyCode.F9)){
+                steadyView=!steadyView;PlayerPrefs.SetInt("steadyView",steadyView?1:0);
+            }
             #if UNITY_STANDALONE && !UNITY_EDITOR
             if(duel!=null&&Press(KeyCode.F10)){
-                filmAtDisplay=false;grade=inFilm?3:1;ApplyQuality();
+                motionUhd=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
+                autoFilm=false;filmAtDisplay=false;grade=3;ApplyQuality(true);
                 Screen.SetResolution(3840,2160,FullScreenMode.FullScreenWindow);
             }
 #endif
             if(Press(KeyCode.F11))Screen.fullScreen=!Screen.fullScreen;
             if(Press(KeyCode.I))stats=!stats;
             if(Press(KeyCode.H)){
-                gore=(gore+2)%3;
+                gore=(gore+2)%3;PlayerPrefs.SetInt("goreLevel",gore);
                 if(gore==0){left.weaponBlood=right.weaponBlood=0;fx.ClearBlood();}
             }
             if(Press(KeyCode.O)){
-                filmAtDisplay=false;
-                grade=grade==1?3:grade==3?2:grade==2?0:1;ApplyQuality();
+                motionUhd=false;filmAtDisplay=false;
+                grade=grade==1?3:grade==3?2:grade==2?0:1;
+                autoFilm=false;
+                ApplyQuality();if(!inFilm)PlayerPrefs.SetInt("liveGrade",grade);
             }
             if(Press(KeyCode.F12)){
+                motionUhd=false;
                 if(inFilm){filmAtDisplay=grade==3&&!filmAtDisplay;grade=3;}
                 else grade=grade==3?0:3;
-                ApplyQuality(inFilm);
+                autoFilm=false;ApplyQuality(inFilm);if(!inFilm)PlayerPrefs.SetInt("liveGrade",grade);
             }
             if(!inFilm&&Press(KeyCode.C)&&!paused)capture=!capture;
             if(!inFilm&&Press(KeyCode.G)){armory=false;illustrated=!illustrated;}
@@ -650,16 +766,27 @@ namespace Gladiators
                 else if(!armory&&Press(KeyCode.K))StartMatch(false,true,false,true,null,true);
                 return;
             }
+            if(CanReplay&&Press(KeyCode.F7)){ReplayFight();return;}
+            if(duel.simulation&&Press(KeyCode.F8)){
+                StartMatch(false,true,false,true,seriesSeed,cinematicSeries);
+                return;
+            }
             if(Press(KeyCode.R)||Ended&&result==0&&(Press(KeyCode.Return)||Press(KeyCode.KeypadEnter))){
                 string last=Readout;bool block=dummyGuard,half=slow;
                 StartMatch(practice,true,watched!=null,duel.simulation,null,cinematicSeries);
                 if(practice){intro=0;Readout=last;dummyGuard=block;slow=half;}
                 return;
             }
-            if(Press(KeyCode.P)&&!duel.finished){paused=!paused;input=default;}
+            if(Press(KeyCode.P)&&!duel.finished){paused=!paused;input=default;return;}
+            if(practice&&!duel.finished){
+                if(Press(KeyCode.B))dummyGuard=!dummyGuard;
+                if(Press(KeyCode.L)||Press(KeyCode.Minus))slow=!slow;
+            }
+            if(paused&&practice&&Press(KeyCode.Period)){
+                // One technique-animation step with the simulation still paused.
+                TickDuel();accumulator=0;practiceStepped=advancePose=true;
+            }
             if(paused||duel.finished||watched!=null||duel.simulation)return;
-            if(practice&&Press(KeyCode.B))dummyGuard=!dummyGuard;
-            if(practice&&(Press(KeyCode.L)||Press(KeyCode.Minus)))slow=!slow;
             // Preserve quick presses that begin and end between simulation ticks.
             input.left|=Press(KeyCode.LeftArrow);
             input.right|=Press(KeyCode.RightArrow);
@@ -670,14 +797,36 @@ namespace Gladiators
             bool check=Press(KeyCode.A),counter=Press(KeyCode.S);
             int mask=(check?1:0)|(counter?2:0)|(Press(KeyCode.D)?4:0)|(Press(KeyCode.F)?8:0)|
                 (Press(KeyCode.E)?16:0)|(Press(KeyCode.Q)?32:0);
-            if(mask!=0)input.Capture(altKeys?null:Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
-                Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)||Input.GetKey(PadButton(8)));
+            if(mask!=0){
+                bool shift=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)||Input.GetKey(PadButton(8));
+                string typed=Input.inputString;
+                // US shifted digit bindings. Other layouts still use physical key edges as fallback.
+                if(altKeys&&shift&&!string.IsNullOrEmpty(typed)){
+                    const string upper=")!@#$%^&*(:",plain="0123456789;";
+                    for(int i=0;i<typed.Length;i++){
+                        int at=upper.IndexOf(typed[i]);
+                        if(at>=0)typed=typed.Replace(upper[at],plain[at]);
+                    }
+                }
+                input.Capture(typed,mask,Time.realtimeSinceStartupAsDouble,shift,ActiveKeys);
+            }
             if(check||counter){
                 bool forward=input.right||padX>0||DirectionHeld(KeyCode.RightArrow);
                 bool back=input.left||padX<0||DirectionHeld(KeyCode.LeftArrow);
                 input.attackAxis=(forward?1:0)-(back?1:0);
             }
             input.dash|=Press(KeyCode.UpArrow);input.jump|=Press(KeyCode.Space);
+        }
+        void AdvanceFightClock(float dt){
+            if(duel==null||paused)return;
+            // Preserve the unspent portion of a slow frame while contact is resolved.
+            // The bounded debt cannot run away after a long suspension.
+            accumulator=Mathf.Min(accumulator+dt,6*Tick);
+            while(accumulator+1e-7f>=Tick){
+                accumulator=Mathf.Max(0,accumulator-Tick);
+                TickDuel();
+                if(duel.PendingFilmHit)break;
+            }
         }
         void Update(){
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR
@@ -691,13 +840,13 @@ namespace Gladiators
                 // long frames. Averaging reciprocal delta times overstates FPS.
                 fps=rateSamples/rateWindow;rateWindow=0;rateSamples=0;
             }
-            if(input.pressCount>0&&Time.realtimeSinceStartupAsDouble-input.firstPressTime>.22)input=default;
-            Controls(dt);click=KeyCode.None;
-            if(history>=0||guideOpen)return;
-            if(intro>0) {
-                Duel.Buffer(duel.left,input);
-                input=default;
+            if(PlayingRecord&&filmRecord.failed){
+                Choose();peerMessage="REPLAY STOPPED    /    ROUND OR CONTACT MISMATCH";
+                peerUntil=Time.unscaledTime+6;return;
             }
+            if(input.pressCount>0&&Time.realtimeSinceStartupAsDouble-input.firstPressTime>.22)input=default;
+            advancePose=false;Controls(dt);click=KeyCode.None;
+            if(history>=0||guideOpen)return;
             if(paused)dt=0;
             if(slow)dt*=.5f;
             if(duel!=null&&duel.simulation){
@@ -731,14 +880,9 @@ namespace Gladiators
                 // Cap a hitch at three ticks so windup and recovery remain visible.
                 dt=Mathf.Min(dt*tempo,.05f);
             }
-            if(duel!=null&&!paused){
-                accumulator+=dt;
-                while(accumulator>=Tick){
-                    accumulator-=Tick;TickDuel();
-                    // Show the actual instant of contact even on a slow frame.
-                    if(duel.PendingFilmHit){accumulator=Mathf.Min(accumulator,Tick);break;}
-                }
-            }
+            AdvanceFightClock(dt);
+            // A manual tick has already moved combat. Advance only its presentation.
+            if(advancePose)dt=Tick;
             clock+=dt;
             AutoQuality();LightRig();Present(dt);
         }

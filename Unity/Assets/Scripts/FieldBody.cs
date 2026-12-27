@@ -372,6 +372,9 @@ namespace Gladiators {
                 return new BinaryReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan));
 #endif
             }
+            // Match full-map readiness to the texture set actually drawn.
+            internal bool MapsReady=>maps[0]&&maps[1]&&maps[2]&&maps[0].width==4096&&maps[0].height==4096&&
+                maps[1].width==4096&&maps[1].height==4096&&maps[2].width==2048&&maps[2].height==2048;
             internal FieldBody(FighterView view){
                 identity=view.fighter.number;
                 tunic=identity>=103||identity>=6&&identity<=8||identity>=10&&identity<=12||identity==15||identity==16||
@@ -419,6 +422,7 @@ namespace Gladiators {
                         shinLength[side]=(bind[leg[side]+1]-bind[leg[side]+2]).magnitude;
                     }
                     source=new Vector3[count];normal=new Vector3[count];world=new Vector3[count];direction=new Vector3[count];
+                    fieldTeam=view.meshTeam;
                     skinWorkers=count>=10000?view.meshWorkers:1;
                     var uv=new Vector2[count];hems=new float[count];sleeves=new float[count];
                     for(int i=0;i<count;i++)source[i]=V(r);
@@ -522,6 +526,7 @@ namespace Gladiators {
                 surface=model.AddComponent<MeshRenderer>();
                 surface.sharedMaterial=material;
                 if(identity==51)BindCrown();
+                if(identity==80)BindGignShield();
                 if(identity==4)AttachVisor(view);
             }
             // Called only by the roster verifier. Validate current joint
@@ -556,6 +561,7 @@ namespace Gladiators {
                 return true;
             }
             public void Release(){
+                ReleaseGignShield();
                 ReleaseCrown();
                 Object.Destroy(mesh);Object.Destroy(material);
                 foreach(var map in maps)Object.Destroy(map);
@@ -1543,6 +1549,7 @@ namespace Gladiators {
             }
             // Disjoint output ranges only. Bones, cloth impulses and source
             // vertices are frozen until all workers join on the main thread.
+            readonly MeshTeam fieldTeam;
             readonly int skinWorkers;
             System.Action<int> skinTask;
             float skinFloor;
@@ -1550,7 +1557,7 @@ namespace Gladiators {
             void SkinBody(Matrix4x4 body,float floor){
                 skinBody=body;skinFloor=.001f-floor;
                 if(skinWorkers<=1)SkinRange(0);
-                else System.Threading.Tasks.Parallel.For(0,skinWorkers,skinTask??(skinTask=SkinRange));
+                else fieldTeam.For(skinWorkers,skinTask??(skinTask=SkinRange));
             }
             void SkinRange(int batch){
                 int workers=Math.Max(1,skinWorkers);
@@ -1573,8 +1580,28 @@ namespace Gladiators {
                     }
                     if(hems[i]!=0||sleeves[i]!=0)
                         p+=hems[i]*trailing[0]+sleeves[i]*trailing[local.x<0?1:2];
-                    if(local.y<.15f)p.y=Mathf.Max(skinFloor,p.y);
+                    if(!falling&&local.y<.15f)p.y=Mathf.Max(skinFloor,p.y);
                     world[i]=p;direction[i]=n.normalized;
+                }
+            }
+            // Preserve tissue thickness on landing. Lift the surface at the
+            // contact, then taper out smoothly into the body above it. The
+            // derivative stays >= 0.4 even for a deeply compressed pose.
+            static void SupportLanding(Vector3[] vertices,Vector3[] normals,float level){
+                float low=level;
+                for(int i=0;i<vertices.Length;i++)low=Mathf.Min(low,vertices[i].y);
+                float rise=level-low;
+                if(rise<=0)return;
+                float depth=Mathf.Max(.115f,2.5f*rise);
+                for(int i=0;i<vertices.Length;i++){
+                    float h=vertices[i].y-low;
+                    if(h>=depth)continue;
+                    float u=h/depth;
+                    vertices[i].y=level+h-rise*u*u*(3-2*u);
+                    // Inverse transpose of the vertical compression.
+                    var n=normals[i];
+                    n.y/=1-6*u*(1-u)*rise/depth;
+                    normals[i]=PoseNormal(n,normals[i]);
                 }
             }
             internal float PortraitTop(Matrix4x4 pose){
@@ -1593,12 +1620,10 @@ namespace Gladiators {
                 SkinBody(body,v.floorY);
                 RestoreHinges();
                 SettleFolds(body);
-                if(falling){
-                    float level=.004f-v.floorY;
-                    for(int i=0;i<world.Length;i++)if(world[i].y<level)world[i].y=level;
-                }
+                if(falling)SupportLanding(world,direction,.004f-v.floorY);
                 if(!v.fighter.unarmed&&(!v.lostWeapon||v.gear.HasShield))ConformHands(v.gear);
                 UploadPortrait(v);
+                if(identity==80)PoseGignShield(transform[head],v.gearHidden);
                 material.SetFloat("_Impact",Mathf.Clamp01(v.skinFlash*.22f));
                 FitExpression(v);
             }

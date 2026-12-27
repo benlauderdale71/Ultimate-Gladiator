@@ -9,6 +9,9 @@ namespace Gladiators
     [Serializable] internal sealed class Lineage
     {
         public int number,rig,strength,agility,skill,armor;
+        // Baked shape of the approved asset. A balance change or a new
+        // equipment rating must never lengthen limbs or rescale sockets.
+        public float heightScale,buildScale;
         public string name,origin,label,trait,cloth,sash,special,tip,arenaNote;
         public string[] strikes;
         public bool bespoke;
@@ -80,8 +83,10 @@ namespace Gladiators
             bool reach=f.trait=="reach",flow=f.trait=="flow",escape=f.trait=="exit",leap=f.trait=="leap";
             f.style=heavy?"Braced entry":rush?"Drive forward":wall?"Hold ground":counter?"Late counter":
                 reach?"Outer range":flow?"Change tempo":escape?"Break contact":"Air entry";
-            f.stature=Mathf.Clamp(.995f+.0021f*(s.strength-74)+.0009f*(s.armor-45),.947f,1.108f);
-            f.build=Mathf.Clamp(.98f+.0031f*(s.strength-74)-.0017f*(s.agility-85),.93f,1.09f);
+            if(!(e.heightScale>=.8f&&e.heightScale<=1.25f&&e.buildScale>=.7f&&e.buildScale<=1.4f))
+                throw new InvalidDataException("Missing fitted body scales "+e.number);
+            f.stature=e.heightScale;
+            f.build=e.buildScale;
             f.speed=3.55f+s.agility*.023f-s.armor*.004f+(rush?.2f:0);
             f.dashSpeed=10.2f+s.agility*.052f+(rush?1.25f:0);
             f.accel=.65f+s.agility*.0074f+(flow?.14f:0);
@@ -151,7 +156,7 @@ namespace Gladiators
                 step.damage=10;step.type="blunt";step.pose=4;step.hit=12;step.recovery=19;
                 step.push=42;step.stun=16;step.cooldown=92;step.speed=0;step.arc=0;
                 f.special.reach=163;f.special.close=15;
-                if(e.number==51){f.build=1.21f;f.stature=1.065f;step.push=94;f.special.knock=123;}
+                if(e.number==51){step.push=94;f.special.knock=123;}
                 if(e.number==52||e.number==54||e.number==59){f.special.lift=5;step.stun=22;}
             }
             d.range+=reach?8:rush?-3:0;

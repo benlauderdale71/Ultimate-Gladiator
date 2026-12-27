@@ -11,7 +11,9 @@ param(
 )
 $ErrorActionPreference='Stop'
 $inputImage=(Get-Item -LiteralPath $Frame).FullName
-$FFmpeg=(Get-Command $FFmpeg -CommandType Application | Select-Object -First 1).Source
+$explicitEncoder=$PSBoundParameters.ContainsKey('FFmpeg')
+$encoder=Get-Command $FFmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if(!$encoder -and $explicitEncoder){throw "Missing requested FFmpeg executable: $FFmpeg"}
 Push-Location -LiteralPath (Join-Path $PSScriptRoot '../../..')
 try {
     if(!$Data){
@@ -42,7 +44,13 @@ try {
         }
     }
     Set-Location -LiteralPath $dst
-    & $FFmpeg -loglevel error -i $inputImage -frames:v 1 -pix_fmt rgba -f rawvideo -y input.rgba
+    if($encoder){
+        & $encoder.Source -loglevel error -i $inputImage -frames:v 1 -pix_fmt rgba -f rawvideo -y input.rgba
+    }else{
+        # Use the already installed project image decoder on machines with
+        # no FFmpeg command. Never silently scale a non-UHD benchmark input.
+        node -e "require('sharp')(process.argv[1]).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true}).then(({data,info})=>{if(info.width!==3840||info.height!==2160||info.channels!==4)throw Error('Expected 3840 x 2160 RGBA');require('fs').writeFileSync('input.rgba',data)}).catch(e=>{console.error(e);process.exitCode=1})" $inputImage
+    }
     if($LASTEXITCODE){throw 'Frame conversion failed'}
     $build='call "'+$DeveloperTools+'" >NUL && cl.exe /nologo /EHsc /std:c++17 /O2 "'+$PSScriptRoot+'\LensBench.cpp" d3d11.lib d3dcompiler.lib'
     & $env:ComSpec /d /c $build

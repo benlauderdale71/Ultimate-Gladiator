@@ -278,7 +278,8 @@ float4 fragment10(StageVertex IN):SV_Target {
     float3 blurred=LinearToGammaSpace(tex2Dbias(_MainTex,float4(flipUV(mapped),0,1.85)).rgb);
     float3 normalSample=tex2D(_Detail,flipUV(mapped)).xyz*2.0-1.0;
     float3 packedMR=tex2D(_Metal,flipUV(mapped)).rgb;
-    float3 d=LinearToGammaSpace(tex2D(_MainTex,flipUV(mapped)).rgb);
+    float3 sourcePigment=tex2D(_MainTex,IN.uv).rgb;
+    float3 d=LinearToGammaSpace(sourcePigment);
     // An orthonormal frame avoids shrinking the normal perturbation along
     // the longer texture axis. Restore handedness on mirrored UV islands.
     float3 cx=cross(dy,geomN),cy=cross(geomN,dx);
@@ -658,7 +659,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float2 fineOffset=float2(max(.00031,pixelSpan*.52),0);
     float3 neighbors=.25*(tex2D(_MainTex,uvFine+fineOffset).rgb+tex2D(_MainTex,uvFine-fineOffset).rgb+
                           tex2D(_MainTex,uvFine+fineOffset.yx).rgb+tex2D(_MainTex,uvFine-fineOffset.yx).rgb);
-    float localTone=dot(tex2D(_MainTex,uvFine).rgb-neighbors,float3(.23,.67,.10));
+    float localTone=dot(sourcePigment-neighbors,float3(.23,.67,.10));
     float localContrast=clamp(localTone*1.64,-.12,.12)*detailWeight*(1-eye);
     albedo*=1+localContrast*(.83-.36*skin);
     rough=clamp(rough-.12*localContrast-.021*skin+.024*cloth,.17,.95);

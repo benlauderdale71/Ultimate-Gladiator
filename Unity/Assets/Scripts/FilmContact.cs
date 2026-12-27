@@ -4,6 +4,39 @@ namespace Gladiators {
     public sealed partial class Equipment {
         internal Vector3 FilmEdge(float fraction)=>PrimaryEdge(fraction);
         internal Vector3 FilmGrip=>grip.position;
+        bool rimSeat;
+        internal void ReleaseRim(){
+            if(!rimSeat)return;
+            grip.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+            rimSeat=false;
+        }
+        // The rigid prop is parented to its animated socket. Keep the handle
+        // anchored wherever possible and allow at most 1 mm of seating in
+        // the palm for a nearly axial rim contact. Validate the real prop,
+        // both edges and the counter-weapon before keeping the adjustment.
+        internal void SeatRim(FighterView actor,FighterView other,FilmSurface.Touch hit){
+            if(rimSeat||hit.kind!=FilmSurface.Kind.Shield||hit.gap>=0||hit.gap<-.001f)return;
+            var a=actor.surface;var b=other.surface;
+            var arm=hit.edge-a.hilt;
+            var push=hit.normal*(.00012f-hit.gap);
+            var turn=arm.sqrMagnitude>.0025f?Quaternion.RotateTowards(Quaternion.identity,
+                Quaternion.FromToRotation(arm,arm+push),.2f):Quaternion.identity;
+            var rotation=grip.rotation;
+            var anchor=grip.position;
+            float counter=b.FittedTouch(a).gap;
+            for(int pass=0;pass<4;pass++){
+                var q=pass==2?Quaternion.identity:turn;
+                var move=pass==0?Vector3.zero:Vector3.ClampMagnitude((pass==3?1.5f:1f)*(push-(q*arm-arm)),.001f);
+                grip.SetPositionAndRotation(anchor+move,q*rotation);
+                a.Read(actor);
+                var corrected=a.FittedTouch(b);
+                if(corrected.gap>=.00001f&&corrected.gap<=.001f&&b.FittedTouch(a).gap>=Mathf.Min(0,counter)){
+                    rimSeat=true;return;
+                }
+            }
+            grip.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+            a.Read(actor);
+        }
         internal Vector3 ReleasePoint(bool bullet){
             if(!bullet)return grip.position;
             bool shortGun=number==45||number==69||number==112;
@@ -142,6 +175,14 @@ namespace Gladiators {
         static readonly int[] from={4, 3, 0,9, 6, 7,12,13, 9,10,15,16,6};
         static readonly int[] to=  {5, 4, 3,15,7, 8,13,14,10,11,16,17,12};
         static readonly float[] radius={.135f,.165f,.17f,.125f,.085f,.078f,.085f,.078f,.105f,.081f,.105f,.081f,.104f};
+        // Widen soft-tissue contact independently of height. Keep the face,
+        // weapon and shield unchanged. Calibrate the abdomen separately for
+        // the rikishi, whose wrap protrudes beyond the ordinary pelvis.
+        internal float buildScale=1,waistScale=1;
+        internal float BodyRadius(int i){
+            float scale=i==0?1:i==2?waistScale:i<4||i==12?buildScale:1+(buildScale-1)*.48f;
+            return radius[i]*size*scale;
+        }
         // A fitted pose is queried hundreds of times during a crowded bind.
         // Cache its unmodified centre lines and conservative bounds once.
         struct Link {
@@ -158,7 +199,7 @@ namespace Gladiators {
         }
         internal void PrepareLinks(){
             for(int i=0;i<from.Length;i++)
-                SetLink(ref body[i],joint[from[i]],joint[to[i]],radius[i]*size);
+                SetLink(ref body[i],joint[from[i]],joint[to[i]],BodyRadius(i));
             if(weapon){
                 SetLink(ref shaft,hilt,mid,.024f*size);
                 SetLink(ref edge,mid,tip,(axe?.072f:.028f)*size);
@@ -168,6 +209,7 @@ namespace Gladiators {
             if(!valid){if(previous!=null)previous.valid=false;return;}
             if(previous==null)previous=new FilmSurface();
             previous.valid=true;previous.size=size;previous.origin=origin;
+            previous.buildScale=buildScale;previous.waistScale=waistScale;
             previous.weapon=weapon;previous.shield=shield;previous.axe=axe;
             previous.hilt=hilt;previous.mid=mid;previous.tip=tip;
             previous.boss=boss;previous.horizontal=horizontal;previous.vertical=vertical;
@@ -177,6 +219,8 @@ namespace Gladiators {
         internal void ResetSweep(){if(previous!=null)previous.valid=false;}
         internal void Read(FighterView view,bool beforeSkin=false){
             origin=view.root.position;size=view.fighter.stature;
+            buildScale=view.fighter.build>0?Mathf.Clamp(view.fighter.build,.93f,1.21f):1;
+            waistScale=view.fighter.number==51?1.34f:buildScale;
             view.FilmJoints(joint,beforeSkin);
             if(!beforeSkin)for(int side=0;side<2;side++){
                 palms[side]=view.ControlPalm(side);
@@ -322,7 +366,7 @@ namespace Gladiators {
             var old=Previous;
             if(old==this||t>=1)return this;
             if(sample==null)sample=new FilmSurface();
-            var s=sample;s.size=size;
+            var s=sample;s.size=size;s.buildScale=buildScale;s.waistScale=waistScale;
             for(int i=0;i<joint.Length;i++)s.joint[i]=Vector3.Lerp(old.joint[i],joint[i],t);
             s.shield=old.shield&&shield;
             if(s.shield){
@@ -518,6 +562,62 @@ namespace Gladiators {
             if(best.gap>=stop)Search(ref best,a,b,.023f,true,false,false,stop);
             return best.gap;
         }
+        // Move the left pose by delta relative to the right. Every candidate
+        // must clear both tools and both cores, including the fitted shields.
+        internal float FittedGap(FilmSurface other,Vector3 delta,float stop){
+            float gap=1;
+            if(weapon)gap=other.WeaponGap(hilt+delta,mid+delta,tip+delta,axe,100,stop);
+            if(gap<stop)return gap;
+            if(other.weapon)gap=WeaponGap(other.hilt-delta,other.mid-delta,other.tip-delta,other.axe,gap,stop);
+            if(gap<stop)return gap;
+            gap=CoreGap(other,delta,gap,stop);
+            return gap<stop?gap:other.CoreGap(this,-delta,gap,stop);
+        }
+        internal Touch FittedTouch(FilmSurface other)=>weapon?other.Trace(hilt,mid,tip,axe,true):Miss;
+
+        // An almost tangent blade can be caught a fraction of a millimetre
+        // inside the rim after the other wrist has settled. Project the actual
+        // contact normal onto the floor, sharing a tiny shift between feet.
+        // If the other weapon or a torso blocks the shift, let the full
+        // constrained solver search for a safe direction instead.
+        internal bool TryFineStep(FilmSurface other,Touch first,Touch second,out Vector3 step){
+            step=Vector3.zero;
+            float gap=Mathf.Min(first.gap,second.gap);
+            if(gap>=0||gap<-.001f)return false;
+            var axis=first.gap<=second.gap?first.normal:-second.normal;
+            axis.y=0;
+            float norm=axis.sqrMagnitude;
+            if(norm<.0001f)return false;
+            var delta=axis*((.00015f-gap)/norm);
+            if(delta.sqrMagnitude<=.004f*.004f && FittedGap(other,delta,.000025f)>=.000025f){
+                step=delta*.5f;return true;
+            }
+            // The glove can already be resting on the board when a blade
+            // clips its rim. Check both tools independently and never deepen
+            // either existing body contact. Search no farther than 2 mm each.
+            float core=CoreGap(other,Vector3.zero,1);
+            float back=other.CoreGap(this,Vector3.zero,1);
+            if(core<-.005f||back<-.005f)return false;
+            float best=.004001f;
+            var along=axis/Mathf.Sqrt(norm);
+            var tangent=new Vector3(-along.z,0,along.x);
+            for(int i=0;i<=14;i++){
+                float t=(i%2==0?-1:1)*((i+1)/2)*.25f;
+                var ray=along+tangent*t;
+                float length=ray.magnitude;
+                float min=(.00008f-gap)*length/Mathf.Sqrt(norm);
+                if(min>best)continue;
+                for(float d=min;d<best;d+=.00025f){
+                    var candidate=ray*(d/length);
+                    if(weapon&&other.WeaponGap(hilt+candidate,mid+candidate,tip+candidate,axe,1,.000025f)<.000025f)continue;
+                    if(other.weapon&&WeaponGap(other.hilt-candidate,other.mid-candidate,other.tip-candidate,other.axe,1,.000025f)<.000025f)continue;
+                    if(CoreGap(other,candidate,1)<Mathf.Min(core,0)||other.CoreGap(this,-candidate,1)<Mathf.Min(back,0))continue;
+                    best=d;step=candidate*.5f;break;
+                }
+            }
+            return best<=.004f;
+        }
+
         // A disarm requires the actual glove or handle, never an arbitrary
         // chest contact or the far end of a long weapon. Check for an
         // intervening shield on each candidate before accepting the closest.

@@ -16,7 +16,7 @@ try {
     $src="Unity/Assets/Resources"
     $null=New-Item -ItemType Directory -Path $out -Force
     $tested=0
-    foreach($shader in 'FieldPortrait','FilmStage','FilmLens'){
+    foreach($shader in 'FieldPortrait','FilmStage','FilmLens','Faceguard','CinemaScenery','Fibres'){
         $programs=[regex]::Matches((Get-Content "$src/$shader.shader" -Raw),'(?s)CGPROGRAM(.*?)ENDCG')
         if(!$programs.Count){throw "No shader passes in $shader"}
         foreach($part in $programs){
@@ -43,5 +43,5 @@ try {
             }
         }
     }
-    if($tested -ne 11){throw "Unexpected count $tested"}
+    if($tested -ne 20){throw "Unexpected count $tested"}
 } finally { Pop-Location }

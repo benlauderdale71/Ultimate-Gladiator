@@ -6,10 +6,49 @@ namespace Gladiators {
     // Test the actual simulation. Eighty percent includes exactly 144 wins
     // in 180 starts. Draws stay in the denominator and no pairing is weighted.
     static class RosterBalance {
+        // Use paired random seeds to separate starting distance and side
+        // from the equipment label. Keep every tested seed reproducible.
+        static void StudyPair(Fighter a,Fighter b,string root,int seedBase,int runs){
+            using var csv=new StreamWriter(Path.Combine(root,"study.csv"));
+            csv.WriteLine("First,Second,Distance,FirstSide,Seed,Winner,OpeningDamage,FirstRangedDamage,SecondRangedDamage,FirstMeleeDamage,SecondMeleeDamage,Hits,BothStarted");
+            for(int range=0;range<3;range++)for(int side=0;side<2;side++){
+                int won=0,lost=0,one=0,missing=0;
+                for(int k=0;k<runs;k++){
+                    int seed=checked(seedBase+19877*k);
+                    var d=new Duel(side==0?a:b,side==0?b:a,seed){simulation=true};
+                    d.SetFilmDistance(range);
+                    bool x=false,y=false;
+                    int hits=0,opener=0,ar=0,br=0,am=0,bm=0;
+                    d.OnContact+=h=>{
+                        if(h.damage<=0)return;
+                        bool first=(h.source==d.left)==(side==0);
+                        if(++hits==1)opener=first?a.number:b.number;
+                        if(h.ranged){if(first)ar+=h.damage;else br+=h.damage;}
+                        else{if(first)am+=h.damage;else bm+=h.damage;}
+                    };
+                    for(int t=0;t<36000&&!d.finished;t++){
+                        d.Watch();x|=d.left.attack!=null;y|=d.right.attack!=null;
+                    }
+                    if(!d.finished||hits==0)throw new Exception($"Incomplete study {seed} {range} {side}");
+                    int outcome=side==0?d.winner:-d.winner;
+                    int winner=outcome>0?a.number:outcome<0?b.number:0;
+                    if(outcome>0)won++;else if(outcome<0)lost++;
+                    if(hits==1)one++;
+                    if(!x||!y)missing++;
+                    csv.WriteLine($"{a.number},{b.number},{range},{side},{seed},{winner},{opener},{ar},{br},{am},{bm},{hits},{x&&y}");
+                }
+                Console.WriteLine($"{a.title}/{b.title} range={range} side={side} wins={won} losses={lost} draws={runs-won-lost} single={one} missed={missing}");
+            }
+        }
         static void Main(string[] args){
             var roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             var book=Bloodlines.Load(roster);
             if(book.slots.Length!=114)throw new Exception("Incomplete roster");
+            if(args.Length==5){
+                StudyPair(roster.fighters[book.slots[int.Parse(args[2])-1]],roster.fighters[book.slots[int.Parse(args[3])-1]],
+                    args[0],int.Parse(args[1]),int.Parse(args[4]));
+                return;
+            }
             // Hold these reproductions outside the sampled pool. A censored
             // first tick or a knockout before either windup fails the run.
             var cases=new (int a,int b,int range,int seed)[]{

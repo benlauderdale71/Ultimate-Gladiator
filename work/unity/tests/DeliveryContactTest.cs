@@ -6,6 +6,29 @@ using System.Runtime.Loader;
 using UnityEngine;
 
 namespace Gladiators {
+    public sealed partial class Equipment {
+        // Supply the real equipment choice and dimensions without creating
+        // renderers. The low edge meets the same controlled point as the
+        // other strike surfaces. This is a contact test, not a filmed pose.
+        internal static void FitProbeShield(Fighter f,FilmSurface s,Vector3 at){
+            const BindingFlags fields=BindingFlags.Instance|BindingFlags.NonPublic;
+            var item=(Equipment)RuntimeHelpers.GetUninitializedObject(typeof(Equipment));
+            typeof(Equipment).GetField("id",fields).SetValue(item,f.Rig);
+            typeof(Equipment).GetField("number",fields).SetValue(item,f.number);
+            if(!item.ShieldKit)return;
+            var h=Vector3.forward*item.BoardWidth;
+            var v=Vector3.up*item.BoardHeight;
+            s.shield=true;s.boss=at+v;
+            typeof(FilmSurface).GetField("horizontal",fields).SetValue(s,h);
+            typeof(FilmSurface).GetField("vertical",fields).SetValue(s,v);
+            typeof(FilmSurface).GetMethod("BoundDisc",fields).Invoke(s,null);
+            var rim=(Vector3[])typeof(FilmSurface).GetField("rims",fields).GetValue(s);
+            for(int i=0;i<rim.Length;i++){
+                float a=i*Mathf.PI/4;
+                rim[i]=h*Mathf.Cos(a)+v*Mathf.Sin(a);
+            }
+        }
+    }
     static class DeliveryContactTest {
         static void Main(string[] args){
             AssemblyLoadContext.Default.Resolving+=(context,name)=>
@@ -101,20 +124,21 @@ namespace Gladiators {
             var baseCast=Read<Roster>("Roster").fighters;
             foreach(var row in Read<Bloodlines>("Bloodlines").entries)
                 if(string.IsNullOrEmpty(row.label))baseCast[row.rig].number=row.number;
-            FighterView Make(Fighter fighter,Combatant other,Vector3 at){
+            FighterView Make(Fighter fighter,Combatant other,Vector3 at,bool restoreBoard=false){
                 var view=pose();
                 typeof(FighterView).GetField("fighter").SetValue(view,fighter);
                 view.filmOpponent=other;
                 var s=view.surface;
                 Array.Fill(s.joint,at);Array.Fill(s.palms,at);Array.Fill(s.toes,at);
                 s.weapon=true;s.hilt=s.mid=s.tip=at;
+                if(restoreBoard)Equipment.FitProbeShield(fighter,s,at);
                 s.PrepareLinks();
                 return view;
             }
             // Keep the reference openings separate from a much wider seed
             // sweep so a good average cannot hide slow reacquisition.
-            void Sweep(int start, int blocks, int maximum, int lateBudget){
-                int attempts=0,slowest=0,late=0;
+            void Sweep(int start, int blocks, int maximum, int lateBudget,bool restoreBoard=false){
+                int attempts=0,slowest=0,late=0,latestImpact=0,blockedFirst=0,impactOver60=0;
                 for(int block=0;block<blocks;block++)
                 for(int k=0;k<baseCast.Length;k++){
                     var first=baseCast[k];var second=baseCast[(k+7)%baseCast.Length];
@@ -132,25 +156,42 @@ namespace Gladiators {
                     if(missed==0||contacts!=0||duel.finished)
                         throw new Exception($"Invalid miss-only opening {k}, active={missed} contacts={contacts}");
                     attempts+=missed;
-                    a=Make(first,duel.right,Vector3.left*.039f);
-                    b=Make(second,duel.left,Vector3.right*.039f);
-                    int recovery=0;
+                    a=Make(first,duel.right,Vector3.left*.039f,restoreBoard);
+                    b=Make(second,duel.left,Vector3.right*.039f,restoreBoard);
+                    int recovery=0,contactTick=0;
                     while(landed==0&&recovery<600&&!duel.finished){
                         duel.Watch();
                         if(duel.PendingFilmHit)duel.SettleFilmHits(a,b);
                         recovery++;
+                        if(contacts>0&&contactTick==0){contactTick=recovery;if(landed==0)blockedFirst++;}
                     }
                     if(landed==0)throw new Exception($"No recovery after misses {first.title}/{second.title}");
-                    if(recovery>maximum)throw new Exception($"Slow return after miss {first.title}/{second.title} seed {seed} took {recovery} ticks");
-                    if(recovery>60)late++;
-                    slowest=Math.Max(slowest,recovery);
+                    latestImpact=Math.Max(latestImpact,recovery);
+                    if(recovery>60)impactOver60++;
+                    // The additional equipped test measures the first exchange,
+                    // including a real shield stop. Keep the no-shield damage
+                    // deadlines intact and report damage separately for both.
+                    int elapsed=restoreBoard?contactTick:recovery;
+                    if(elapsed>maximum)throw new Exception($"Slow return after miss {first.title}/{second.title} seed {seed} took {elapsed} ticks");
+                    if(elapsed>60)late++;
+                    if(elapsed>60||seed==21400||seed==41113||seed==41219||seed==44119||seed==44317||seed==44403)
+                        Console.WriteLine($"Recovery seed {seed} {first.title}/{second.title} contact {contactTick} landed {recovery} ticks restoredBoard={restoreBoard}");
+                    slowest=Math.Max(slowest,elapsed);
                 }
+                Console.WriteLine($"Initial guard stops {blockedFirst}, slowest unblocked hit {latestImpact} ticks, {impactOver60} hits over 60.");
                 if(late>lateBudget)throw new Exception($"Seed group {start} had {late} returns over 60 ticks (budget {lateBudget}).");
                 Console.WriteLine($"{baseCast.Length*blocks} miss-recovery trials from {start}, {attempts} empty contact ticks, slowest reacquisition {slowest} ticks, {late} over 60.");
             }
             Sweep(1300,1,38,0);
             Sweep(21000,20,107,3);
             Sweep(41000,40,161,6);
+            // Keep the original no-shield stress cases. Repeat the same
+            // seeded openings with the board available after tick 360.
+            // Disarm targets stay absent in both groups.
+            Console.WriteLine("Matched recovery with fitted shields, counting first contact (blocked or landed):");
+            Sweep(1300,1,38,0,true);
+            Sweep(21000,20,60,0,true);
+            Sweep(41000,40,60,0,true);
         }
     }
 }

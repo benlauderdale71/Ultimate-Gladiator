@@ -70,7 +70,7 @@ namespace Gladiators {
             reviewing=verifying=true;fx.muted=true;
             Debug.Log("MENU_BEGIN "+folder);
             try{
-                foreach(string page in new[]{"Selection","Help","AllKeys","Match","Punctuation","Guide","Last","Profile","End","Narrow","NarrowEnd","Helmet","Hidden","Shown"}){
+                foreach(string page in new[]{"Selection","Help","AllKeys","Match","Punctuation","Guide","Last","Profile","End","Narrow","NarrowEnd","Helmet","Viking","VikingTurn","VikingWide","VikingNarrow","Hidden","Shown"}){
                     switch(page){
                         case "Help":reviewSize=new Vector2Int(1280,720);helpKeys=false;helpOpen=true;break;
                         case "AllKeys":helpKeys=true;break;
@@ -86,7 +86,14 @@ namespace Gladiators {
                         case "Helmet":reviewSize=Vector2Int.zero;
                             history=-1;largeType=altKeys=false;armory=true;zoom=2;headGearVisible=false;
                             angle=ReviewAngle;LightRig();break;
+                        case "Viking":
+                            player=Array.FindIndex(roster.fighters,f=>f.number==13);
+                            Choose();headGearVisible=true;zoom=2;angle=ReviewAngle;break;
+                        case "VikingTurn":angle+=42f;break;
+                        case "VikingWide":reviewSize=new Vector2Int(1280,720);angle=ReviewAngle;break;
+                        case "VikingNarrow":reviewSize=new Vector2Int(1024,768);angle+=42f;break;
                         case "Hidden":
+                            reviewSize=Vector2Int.zero;headGearVisible=false;
                             player=Array.FindIndex(roster.fighters,f=>f.number==38);
                             Choose();angle=ReviewAngle;break;
                         case "Shown":headGearVisible=true;break;

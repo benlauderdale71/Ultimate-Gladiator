@@ -116,8 +116,8 @@ namespace Gladiators
         internal bool CarriesShield=>gear.HasShield;
         readonly Equipment gear;
         int clip = -1;
-        Task pendingSkin;
-        readonly Action skinJob;
+        bool pendingSkin;
+        readonly Action<int> skinJob;
         float skinDelta;
         int skinFlash;
         float progress;
@@ -165,7 +165,7 @@ namespace Gladiators
             balance=WarriorPosture.For(data.number);
             carriage=FitCarriage();
             cut=Pattern.Load(data.Rig).ForFighter(data);style=MovementStyle.Load(data.Rig);standby=new Combatant(data,1);
-            skinJob=SolveMesh;
+            skinJob=_=>SolveMesh();
             root = new GameObject(data.title).transform;
             root.SetParent(parent, false);
             mesh = new Mesh { name=data.title };
@@ -209,7 +209,9 @@ namespace Gladiators
                 mesh.triangles=triangles;
                 mesh.SetUVs(2,normal);
                 ReadAnatomy(out colors,out visibility);
-                for (int i=0; i<3; ++i) {
+                // The field model brings its own maps. Its donor is permanently
+                // hidden, but its bind geometry and motion are still required.
+                if(!data.bespoke)for (int i=0; i<3; ++i) {
                     var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
                     if (!tex.LoadImage(r.ReadBytes(r.ReadInt32()),true)) throw new InvalidDataException(data.title);
                     tex.anisoLevel=4;
@@ -226,7 +228,9 @@ namespace Gladiators
                 if(detail&&detail.isSupported)detailShader=detail;
             }
             skin=new Material(basicShader);
-            skin.mainTexture=maps[0]; skin.SetTexture("_Detail",maps[1]); skin.SetTexture("_Metal",maps[2]);
+            if(!data.bespoke){
+                skin.mainTexture=maps[0]; skin.SetTexture("_Detail",maps[1]); skin.SetTexture("_Metal",maps[2]);
+            }
             visual=root.gameObject.AddComponent<MeshRenderer>();
             visual.sharedMaterial=skin;
 
@@ -265,6 +269,7 @@ namespace Gladiators
 
         public void Animate(int next, float phase, float dt, int flash,bool overlap=false)
         {
+            gear.ReleaseRim();
             Sample(next,phase,dt);
             PositionBody(dt);
             SeatCarbine();
@@ -284,9 +289,11 @@ namespace Gladiators
             gear.dropped=lostWeapon;
             gear.Pose(action,phase);
             if(fighter.Rig==2){
-                var head=pose[headIndex];var chest=pose[3];
-                if(dynamicPose){head=skull*head;chest=upper*chest;}
-                gear.FitKit(head,chest,dynamicPose?upper*pose[0]:pose[0],!illustrated&&!classic,dt);
+                // Skinning can run on a worker after paired contact and planting.
+                // Cache the uncorrected belt only as a fallback for source poses.
+                beltFrame=dynamicPose?upper*pose[0]:pose[0];
+                if(fieldBody!=null||illustrated||classic)
+                    gear.FitKit(default,default,default,false,dt);
             }
             if(!BeginPose(phase,dt,flash))return;
             skinDelta=dt;skinFlash=flash;
@@ -475,7 +482,55 @@ namespace Gladiators
                   pairHip.z+=turn*ease*sweep*(1-.36f*lead);
                   pairHip.x+=ease*draw*(work.hold?.009f:work.trip?.004f:.012f*lead);
                   pairSpine.x+=ease*(work.hold?1.5f:work.trip?2.6f:4.1f*lead)*(controls?-1:1);
+                  TransferPair(work,controls,resistance);
             }
+        }
+        // Authored correction over the synchronized source. Keep the two
+        // hands on the same contact clock but let the receiver's centre
+        // of mass lag the initiating elbow by a fraction of a beat.
+        void TransferPair(PairWork work,bool controls,float resistance){
+            float t=work.pullTime;
+            float load=work.load*(1-.3f*resistance);
+            float lead=WeightCurve(t,controls?.24f:.36f)*load;
+            float drive=WeightCurve(t,controls?.51f:.61f)*load;
+            float settle=WeightCurve(t,controls?.73f:.79f)*load;
+            float side=(work.pullReverse?-1:1)*(controls?1:-1);
+            float x=0,y=0,z=0,lift=0,pitch=0,yaw=0,roll=0;
+            // Distances in mm and rotations in degrees. The anatomical
+            // side is mirrored once, after blending both performers.
+            if(work.trip){
+                y=-8*lead-(controls?3:11)*settle;
+                z=(controls?-6:10)*drive;lift=4*lead-2*settle;
+                roll=(controls?-2:4)*drive;yaw=3*lead;
+            }else switch(work.stroke){
+                case "drag":
+                    x=controls?-13*drive:11*drive;y=-5*lead;
+                    lift=6*lead-5*drive;yaw=4*drive;pitch=controls?-2*lead:4*drive;break;
+                case "turn":
+                    y=controls?-10*lead+6*drive:7*drive-8*settle;
+                    z=9*drive;lift=5*drive;yaw=5*drive-2*settle;roll=3*settle;break;
+                case "drop":
+                    x=controls?5*lead:6*drive;y=controls?-16*lead:-13*drive;
+                    pitch=(controls?4:6)*drive;lift=-5*drive;roll=3*settle;break;
+                case "pin":
+                    x=controls?7*drive:-4*settle;y=-11*settle;
+                    z=-6*drive;pitch=3*lead+2*settle;lift=-6*settle;break;
+                case "bind":
+                    x=controls?-4*drive:3*settle;lift=6*lead-3*drive;
+                    yaw=-3*lead+4*drive;roll=-2*drive;break;
+                case "neck":
+                    y=controls?-4*drive:-8*drive;
+                    pitch=controls?-2*lead:5*drive;lift=5*lead-4*settle;break;
+                case "hold":
+                    x=controls?-7*lead:6*drive;y=-6*drive;
+                    z=4*drive;lift=-4*drive;yaw=2*settle;break;
+                case "grip":
+                    x=(controls?5:-2)*lead;y=-3*drive;lift=5*lead;yaw=2*lead-2*drive;break;
+                default:return;
+            }
+            pairHip+=new Vector3(x,y,z*side)*.001f;
+            pairSpine+=new Vector3(pitch,yaw*side,roll*side);
+            pairElbow=Mathf.Clamp(pairElbow+.001f*lift,-.054f,.054f);
         }
         // Shared monotone tangents preserve the sample at every key. A
         // direction change settles before reversing. Neither actor reads
@@ -728,7 +783,82 @@ namespace Gladiators
                         best=cost;
                     }
                 }
-                return turn*armTurn;
+                var palmTurn=turn*armTurn;
+                if(weight>.98f&&Cost(wrist+palmTurn*offset)>.009f)
+                    Regrasp(shoulder,ref elbow,ref wrist,offset,limit,ref armTurn,ref palmTurn);
+                return palmTurn;
+            }
+            // The closest palm direction alone can run into the other forearm.
+            // Test a small wrist translation with a matched two-link elbow bend
+            // and wrist rotation. A failed search leaves the original release.
+            void Regrasp(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,
+                         float limit,ref Quaternion armTurn,ref Quaternion palmTurn){
+                var start=joints[arm];
+                var axis=joints[arm+1]-start;
+                var along=axis/Mathf.Max(.00001f,axis.sqrMagnitude);
+                float u=(elbow-shoulder).magnitude,l=(wrist-elbow).magnitude,h=offset.magnitude;
+                var closest=start+axis*Mathf.Clamp01(Vector3.Dot(shoulder-start,along));
+                // Even a straight arm must reach the outside of the sleeve.
+                if(l<.001f||u<.001f||(shoulder-closest).magnitude>u+l+h+sleeve+.060f)return;
+                var upper=elbow-shoulder;
+                var lower=(wrist-elbow)/l;
+                var bound=Mathf.Cos(limit);var sine=Mathf.Sin(limit);
+                var neutral=armTurn*offset;
+                var original=palmTurn*offset;
+                var basePoint=wrist+original;
+                var e=elbow;var w=wrist;var a=armTurn;var p=palmTurn;
+                float best=.009f;
+                for(int j=0;j<192;j++){
+                    if(j%48==0&&best<.008f)break;
+                    // Nested spherical samples, at most 64 mm from the current wrist.
+                    float level=1-(2*(j%48)+1)/48f,angle=j*2.39996323f;
+                    float r=Mathf.Sqrt(1-level*level);
+                    var delta=new Vector3(r*Mathf.Cos(angle),level,r*Mathf.Sin(angle))*(.008f*(1<<(j/48)));
+                    var target=wrist+delta;
+                    var direction=target-shoulder;
+                    float d=direction.magnitude;
+                    if(d>u+l-.001f||d<Mathf.Abs(u-l)+.001f||Resolve(ref target,.051f))continue;
+                    direction/=d;
+                    var pole=Vector3.ProjectOnPlane(upper,direction).normalized;
+                    if(pole.sqrMagnitude<.95f)continue;
+                    float t=(u*u-l*l+d*d)/(2*d);
+                    var tangentPole=Vector3.Cross(direction,pole);
+                    float bend=Mathf.Sqrt(Mathf.Max(0,u*u-t*t));
+                    for(int kPole=0;kPole<12;kPole++){
+                        float phase=(kPole%2==0?1:-1)*((kPole+1)/2)*(Mathf.PI/6);
+                        var joint=shoulder+direction*t+(pole*Mathf.Cos(phase)+tangentPole*Mathf.Sin(phase))*bend;
+                        if((joint-elbow).sqrMagnitude>.0529f)continue;
+                        var mid=Vector3.Lerp(joint,target,.57f);var testElbow=joint;
+                        if(Resolve(ref mid,.064f)||Resolve(ref testElbow,.074f))continue;
+                        var fore=(target-joint)/l;
+                        if(Vector3.Dot(lower,fore)<.58f)continue;
+                        var spin=Vector3.Cross(lower,fore);
+                        var q=new Quaternion(spin.x,spin.y,spin.z,1+Vector3.Dot(lower,fore)).normalized;
+                        var ray=q*neutral;
+                        var point=basePoint+delta;
+                        for(int k=0;k<4;k++){
+                            var center=start+axis*Mathf.Clamp01(Vector3.Dot(point-start,along));
+                            var projected=center+(point-center).normalized*(sleeve+.047f);
+                            Resolve(ref projected,.045f);
+                            var dir=(projected-target).normalized;
+                            if(Vector3.Dot(ray,dir)<h*bound){
+                                var tangent=Vector3.ProjectOnPlane(dir,ray).normalized;
+                                if(tangent.sqrMagnitude<.95f)break;
+                                dir=ray*(bound/h)+tangent*sine;
+                            }
+                            point=target+dir*h;
+                            float score=Cost(point)+.033f*delta.magnitude+.013f*(point-basePoint).magnitude+.012f*(joint-elbow).magnitude;
+                            var site=point;
+                            if(score>=best||Resolve(ref site,.043f))continue;
+                            best=score;
+                            e=joint;w=target;a=q*armTurn;
+                            var roll=Vector3.Cross(ray,dir);
+                            p=new Quaternion(roll.x,roll.y,roll.z,h+Vector3.Dot(ray,dir)).normalized*a;
+                        }
+                    }
+                    if(best<.002f)break;
+                }
+                elbow=e;wrist=w;armTurn=a;palmTurn=p;
             }
             Quaternion SeatArm(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight){
                 Quaternion total=Quaternion.identity;
@@ -876,7 +1006,10 @@ namespace Gladiators
         }
         internal void SkinFrame(bool overlap){
             solveHair=fieldBody==null&&hair&&hair.enabled;
-            if(overlap){pendingSkin=Task.Run(skinJob);return;}
+            if(overlap){
+                (poseLane??(poseLane=new MeshLane(0))).Begin(skinJob);
+                pendingSkin=true;return;
+            }
             SolveMesh();
             Upload();
         }
@@ -884,18 +1017,18 @@ namespace Gladiators
         // Only the two independent arrays of fighter vertices run concurrently.
         // Finish the worker before reading its surface or beginning another pose.
         internal void FinishPose(){
-            var job=pendingSkin;
-            if(job==null)return;
-            pendingSkin=null;
-            job.GetAwaiter().GetResult();
+            if(!pendingSkin)return;
+            pendingSkin=false;
+            var error=poseLane.Wait();
+            if(error!=null)throw new InvalidOperationException("Could not solve fighter mesh",error);
             Upload();
         }
         bool[] bootSamples,bootGroups;
         bool proxyPose;
         void SolveMesh(){
-            // A cinematic field actor uses the donor skeleton and boot patches.
+            // A field actor uses the donor skeleton and boot patches in both modes.
             // The visible mesh rebuilds all other vertices from its own weights.
-            bool proxy=fieldBody!=null&&filmOpponent!=null&&!sourcePose&&bindPoints!=null;
+            bool proxy=fieldBody!=null&&!sourcePose&&bindPoints!=null;
             if(proxy&&bootSamples==null){
                 bootSamples=new bool[rest.Length];
                 for(int side=0;side<2;side++){
@@ -920,7 +1053,16 @@ namespace Gladiators
             // and toes come from the field mesh, and side-view foot shadows
             // are disabled. Preserve the plant solve above, skip donor dressing.
             if(fieldBody!=null&&filmOpponent!=null&&!sourcePose)return;
-            ApplyBody();FitCuffs();
+            ApplyBody();
+            if(proxy){
+                // Retain live ankle alignment, gait offsets, heel/toe support and
+                // ground clearance for Arcade shadows. The visible field actor
+                // owns its own clothes, sleeves, footwear, hair and seam solve.
+                if(!classic&&clip!=11){ClearGround(0);ClearGround(1);}
+                MeasureFeet();
+                return;
+            }
+            FitCuffs();
             Deform(skinDelta,skinFlash);
             // Resolve both sleeves against the barrel in the final gun frame,
             // before the renderer chooses a surface or welds duplicate UVs.
@@ -1019,6 +1161,13 @@ namespace Gladiators
         }
         void Upload(){
             if(fieldBody!=null){if(bindPoints!=null)fieldBody.Update(this);return;}
+            if(fighter.Rig==2){
+                // The final belt frame is published by SolveMesh. Unity transforms
+                // are touched here on the main thread only after the worker joins.
+                var head=pose[headIndex];var chest=pose[3];
+                if(dynamicPose){head=skull*head;chest=upper*chest;}
+                gear.FitKit(head,chest,beltFrame,true,skinDelta);
+            }
             UploadShoes();
             UpdateClothes();DrapeMantle();UploadCuffs();
             // Preserve the refined body for instant gear and source-pose
@@ -1026,8 +1175,13 @@ namespace Gladiators
             UploadGroom();
             if(shikoro)FitNeckGuard();
             if(plates!=null)foreach(var guard in plates)guard.Fit(FullSurface?surfacePoints:points);
+            // The fully equipped Spartan uses the fitted body. CPU skinning
+            // still drives scars, drape and attachments. The next visible
+            // source pose uploads its own current geometry before rendering.
             Mesh target=FullSurface?refined:mesh;
             if(bodyFilter.sharedMesh!=target)bodyFilter.sharedMesh=target;
+            // Keep the refined mesh selected even while the renderer is hidden.
+            if(!visual.enabled&&HeroOn)return;
             const UnityEngine.Rendering.MeshUpdateFlags flags=UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds;
             if(target==refined){
                 // Only positions and normals change during a pose. Upload
@@ -1043,6 +1197,7 @@ namespace Gladiators
         }
         public void Dispose()
         {
+            poseLane?.Dispose();poseLane=null;meshTeam.Dispose();
             root.gameObject.SetActive(false);
             fieldBody?.Release();
             ReleaseViews();

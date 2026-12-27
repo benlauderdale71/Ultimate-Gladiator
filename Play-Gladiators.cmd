@@ -27,6 +27,10 @@ if /I "%~1"=="--guide" (
     start "" "%game%\FieldGuide.html"
     exit /b 0
 )
+if /I "%~1"=="--dx12" (
+    start "" /D "%game%" "%game%\Gladiators.exe" -force-d3d12
+    exit /b 0
+)
 start "" /D "%game%" "%game%\Gladiators.exe"
 exit /b 0
 

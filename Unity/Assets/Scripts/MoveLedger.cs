@@ -192,10 +192,10 @@ namespace Gladiators
                 }
                 Cell("INPUT",10,152,120,Sand,true,15);
                 Cell("CODE",166,63,120,Gold,true,15);
-                Cell("SHIFT + CODE",240,194,120,Gold,true,15);
-                Cell("INTENT",467,90,120,Sand,false,15);
+                Cell("SHIFT + CODE TO START",240,219,120,Gold,true,15);
+                Cell("IMPACT",467,90,120,Sand,false,15);
                 Cell("DMG",562,53,120,Sand,false,15);
-                Cell("COVER",623,102,120,Sand,false,15);
+                Cell("AUTO COVER",623,102,120,Sand,false,15);
                 Paint(l,y+156,738,1,Bronze);
                 for(int row=0;row<7;row++){
                     int slot=page*14+side*7+row;
@@ -219,9 +219,9 @@ namespace Gladiators
             Type("SHIFT + "+ctx.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
             Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
-            Type("Try one move     Hold SHIFT, type "+ctx.Code(current)+" within 0.45 s per key, then release.     TAB shows linked attacks.",
+            Type("Hold Shift and type "+ctx.Code(current)+" within 0.45 s per key. Release Shift for chains. Ctrl + arrows zooms a label.",
                 x+32,y+755,1476,36,20,Parchment,body,TextAnchor.MiddleLeft);
-            Type("Cover protects part of a move. None means no auto-guard. Try blocking, then counter with "+ctx.Button(0)+".",
+            Type("Hold "+ctx.GuardKey+" to block. Auto cover applies only during the move. None means no automatic defense.",
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
             if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);
             else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);

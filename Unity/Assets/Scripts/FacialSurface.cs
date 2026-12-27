@@ -1,9 +1,28 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Gladiators {
     internal sealed partial class FighterView {
+        // Match Unity's attribute order within stream 2. Keep all source
+        // precision and the exact bind data for the sculpt and depth passes.
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct SurfaceBind {
+            public Color32 color;
+            public Vector2 uv;
+            public Vector3 position,normal;
+            public Vector4 field;
+        }
+        static readonly VertexAttributeDescriptor[] SurfaceLayout={
+            new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3,0),
+            new VertexAttributeDescriptor(VertexAttribute.Normal,VertexAttributeFormat.Float32,3,1),
+            new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,2,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1,VertexAttributeFormat.Float32,3,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord2,VertexAttributeFormat.Float32,3,2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3,VertexAttributeFormat.Float32,4,2)
+        };
         sealed partial class FieldBody {
             // Keep the authored skeleton and cloth connectivity. Subdivide the
             // rendered head only, using the same splits on both sides of a seam.
@@ -16,7 +35,10 @@ namespace Gladiators {
                 internal float calibration;
                 internal Vector3 rest,strain,breath,blink,flinch,track;
                 internal Vector3 Pose(float effort,float inhale,float lids,float hit,float aim) =>
-                    rest+strain*effort+breath*inhale+blink*lids+flinch*hit+track*aim;
+                    new Vector3(
+                        rest.x+strain.x*effort+breath.x*inhale+blink.x*lids+flinch.x*hit+track.x*aim,
+                        rest.y+strain.y*effort+breath.y*inhale+blink.y*lids+flinch.y*hit+track.y*aim,
+                        rest.z+strain.z*effort+breath.z*inhale+blink.z*lids+flinch.z*hit+track.z*aim);
                 internal Vector3 Shape(int j) => j==0?rest:j==1?strain:j==2?breath:j==3?blink:j==4?flinch:track;
             }
             Span[] spans;
@@ -339,9 +361,17 @@ namespace Gladiators {
                 }
                 mesh.Clear();
                 if(count>=65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.vertices=portrait;mesh.normals=shading;mesh.uv=uv;
-                mesh.SetUVs(1,portrait);mesh.SetUVs(2,shading);mesh.SetUVs(3,region);
-                mesh.colors32=shade;mesh.SetTriangles(output,0,false);
+                // Use the same split streams as the sculpted actors. UVs, bind
+                // vectors, visibility and color are static for the whole bout.
+                if(region.Count!=count||shade.Length!=count||uv.Length!=count)
+                    throw new InvalidOperationException("Mismatched field streams for "+identity);
+                var attributes=new SurfaceBind[count];
+                for(int i=0;i<count;i++)attributes[i]=new SurfaceBind{
+                    color=shade[i],uv=uv[i],position=portrait[i],normal=shading[i],field=region[i]};
+                mesh.SetVertexBufferParams(count,SurfaceLayout);
+                WritePose();
+                mesh.SetVertexBufferData(attributes,0,0,count,2);
+                mesh.SetTriangles(output,0,false);
                 if(identity==51){
                     FitProportions(triangles);
                     // The jersey fighter is resized after material registration.
@@ -369,10 +399,11 @@ namespace Gladiators {
                 Array.Copy(world,portrait,world.Length);
                 Array.Copy(direction,shading,direction.Length);
                 for(int k=0;k<spans.Length;k++){
-                    var span=spans[k];int i=source.Length+k;
+                    ref var span=ref spans[k];int i=source.Length+k;
                     portrait[i]=(world[span.a]+world[span.b])*.5f+face.MultiplyVector(span.lift);
                     var sum=direction[span.a]+direction[span.b];
-                    shading[i]=sum.sqrMagnitude>.0001f?sum.normalized:direction[span.a];
+                    float len2=sum.sqrMagnitude;
+                    shading[i]=len2>.0001f?sum/Mathf.Sqrt(len2):direction[span.a];
                 }
                 float inhale=v.inhale+.64f*v.exhale+.19f*v.effort;
                 float strain=Mathf.Clamp01(v.effort*.78f+.52f*v.focusLoad+.29f*v.exhale);
@@ -384,6 +415,9 @@ namespace Gladiators {
                     hit=cheekDrive=Ease(cheekDrive,hit,hit>cheekDrive?59:13);
                     aim=eyeDrive=Ease(eyeDrive,aim,32);
                     expressionReady=true;
+                }else if(v.filmOpponent!=null&&v.skinDelta==0&&expressionReady){
+                    // Hold the filtered expression through hit-stop and pause.
+                    strain=browDrive;hit=cheekDrive;aim=eyeDrive;
                 }else expressionReady=false;
                 for(int j=0;j<expression.Length;j++){
                     ref var e=ref expression[j];
@@ -393,8 +427,13 @@ namespace Gladiators {
                 }
                 // Bounds are fixed at binding and include all possible falls.
                 if(identity==51){DrapeRikishi(v);PoseCrown(face);}
-                mesh.SetVertices(portrait,0,portrait.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
-                mesh.SetNormals(shading);
+                if(falling)SupportLanding(portrait,shading,.004f-v.floorY);
+                WritePose();
+            }
+            void WritePose(){
+                const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;
+                mesh.SetVertexBufferData(portrait,0,0,portrait.Length,0,flags);
+                mesh.SetVertexBufferData(shading,0,0,shading.Length,1,flags);
             }
         }
     }

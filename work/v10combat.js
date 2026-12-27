@@ -7,8 +7,8 @@ function start(reset=true){
 function message(p,text,time=42){p.message=text;p.announce=time}
 function clearInput(){keys={};tap={};if(players.length){players[0].vx=0;players[0].buffer=0}}
 function selectView(){mode='select';pause=false;practice=trainSlow=trainBlock=false;clearInput();players=[];fx=[];freeze=shake=flair=comboPulse=0}
-function choose(index){pick=(index+20)%20;if(pick===rival)rival=(rival+1)%20}
-const accepted=new Set(['0',...Array.from({length:20},(_,i)=>String(i+1)),'pagedown','pageup','q','enter','escape','p','m','t','r','arrowleft','arrowright','arrowdown','arrowup',' ','a','s','d','e','f'])
+function choose(index){const prior=pick;pick=(index+20)%20;if(pick===rival)rival=prior}
+const accepted=new Set(['.','0',...Array.from({length:20},(_,i)=>String(i+1)),'pagedown','pageup','q','enter','escape','p','m','t','r','arrowleft','arrowright','arrowdown','arrowup',' ','a','s','d','e','f'])
 function keyOf(e){return e.code==='Space'||e.key==='Spacebar'?' ':e.key.toLowerCase()}
 onkeydown=e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return
@@ -19,9 +19,17 @@ onkeydown=e=>{
   if(!audio&&window.AudioContext)try{audio=new AudioContext()}catch{}
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   keys[k]=true
-  if(k==='m'){mute=!mute;if(!mute)sound(410);return}
+  if(k==='m'){mute=!mute;if(!mute)sound(410);if(typeof saveOptions10==='function')saveOptions10();return}
   if(k==='escape'){selectView();return}
   if(k==='p'&&(mode==='fight'||mode==='intro')){pause=!pause;clearInput();return}
+  if(pause&&practice&&mode==='fight'&&k==='.'){
+    // One 60 Hz update. Leave the clock paused, expire the displayed pose
+    // so the new grip, cloth and hit stop are presented even while frozen.
+    t++;update();effects();motionTick()
+    if(typeof forge!=='undefined'&&forge)forge.displayed=null
+    acc=0;subframe=0;still10=''
+    return
+  }
   if(pause)return
   if(k==='r'&&practice&&mode==='fight'){
     const lastResult=players[0].lastResult
@@ -41,13 +49,16 @@ onkeydown=e=>{
   }
   if(mode==='end'&&k==='enter'){start();return}
   if(mode==='fight'||mode==='intro'){
+    // Keep the Menu Q action and legacy F. Alias the command, not the
+    // pressed key, so releasing either physical key cannot free the other.
+    if(k==='q')k='f'
     if('asdef'.includes(k)){
       const p=players[0]
       if(k==='e'&&(p.rangeCD||p.bolts.length||p.atk?.kind==='e'||p.queue.some(q=>q.key==='e'))){
         if(!p.announce)message(p,p.rangeCD?'REARMING':'SHOT ACTIVE',20)
         return
       }
-      if(k==='f'&&(p.energy<100||p.atk?.kind==='f'||p.bolts.length)){message(p,p.energy<100?'BUILD METER WITH HITS':'SPECIAL ACTIVE',32);return}
+      if(k==='f'&&(p.energy<100||p.atk?.kind==='f'||p.bolts.length||p.queue.some(q=>q.key==='f'))){message(p,p.energy<100?'BUILD METER WITH HITS':'SPECIAL ACTIVE',32);return}
       // Buffer a complete route when entered quickly. A stray press outside a
       // route should not start a new attack long after the player changes their mind.
       const prefix=(p.atk?.path||p.path||'')+p.queue.map(q=>q.key).join('')
@@ -57,9 +68,19 @@ onkeydown=e=>{
   }
 }
 onkeyup=e=>{keys[keyOf(e)]=false}
-onblur=()=>{clearInput();if(mode==='fight'||mode==='intro')pause=true}
+onblur=()=>{
+  clearInput()
+  if(mode==='fight'||mode==='intro'){
+    // A deliberate P pause keeps a queued combo. An interrupted tab
+    // discards unexecuted actions so resume never fires a stale strike.
+    if(!pause)players[0].queue.length=0
+    pause=true
+  }
+  if(typeof resetClock10==='function')resetClock10()
+}
 
 if(typeof document!=='undefined')document.addEventListener?.('visibilitychange',()=>{if(document.hidden)onblur()})
+if(typeof window!=='undefined')window.addEventListener?.('pagehide',onblur)
 function guideFor(p){
   const options=styles[p.id].combos
   const prefix=p.showRoute?p.path:p.window?p.path:p.atk?.path||''

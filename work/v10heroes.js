@@ -191,9 +191,12 @@ function heroMaps9(id){
 let warm9='',warmTick9=0
 function warmPair9(){
  if(typeof warmIllustrations10==='function')warmIllustrations10()
- if(!show3||!available3||modelView||mode!=='select')return
+ // The folder edition loads its optional packs only on entering a 3D view.
+ if(typeof requestFighter10==='function'||!show3||!available3||modelView||mode!=='select')return
  const pair=pick+'/'+rival
- if(warm9!==pair){warm9=pair;warmTick9=t+7;return}
+ // A short dwell keeps quick roster navigation from decoding abandoned
+ // selections. Enter and the Armory still request their own models at once.
+ if(warm9!==pair){warm9=pair;warmTick9=t+15;return}
  if(t<warmTick9)return
  warmTick9=Infinity
  try{heroMaps9(pick);heroMaps9(rival)}catch(e){console.warn('Preload deferred',e)}
@@ -201,13 +204,17 @@ function warmPair9(){
 function updateHero9(H,r,p){
  r.visibleRig=true
  const src=heritage9[r.id]
- if(!src&&typeof requestFighter10==='function')requestFighter10(r.id)
- if(!src||r.skipHero9)return
+ if(r.skipHero9)return
+ if(!src&&!r.hero9){
+   if(typeof requestFighter10==='function')requestFighter10(r.id)
+   return
+ }
  try{
   if(!r.hero9){
    const imgs=heroMaps9(r.id)
    if(!imgs.every(i=>i&&i.complete&&i.naturalWidth))return
    r.hero9=makeHero9(H.T,r,src,imgs)
+   r.hero9.frameJoints=src.joints
   }
   const {mesh,movable,fit}=r.hero9,enabled=!originals9.has(r.id)
   if(enabled)fit(p)

@@ -316,6 +316,8 @@ namespace Gladiators
             Tap(KeyCode.Escape);
             Assert(ValidMotion("10429")&&ValidMotion("WZNYT")&&!ValidMotion("WP123")&&!ValidMotion("11111")&&!ValidMotion("A9362"),"movement validation");
             Tap(KeyCode.Slash);query="?!";RefreshFind();Assert(MatchId==-1,"punctuation");
+            int savedP=player,savedC=cpu;
+            Tap(KeyCode.Return);Assert(query!=null&&player==savedP&&cpu==savedC&&duel==null,"empty result cannot assign");
             Assert(SearchKey("Łódź")==SearchKey("Lodz")&&SearchKey("Œ")==SearchKey("OE"),"accent search");
             Assert(SearchKey("A\uD800B")=="AB","partial character");
             query="";RefreshFind();
@@ -333,6 +335,10 @@ namespace Gladiators
             Assert(listed.Count==roster.fighters.Length&&MatchPage==0,"entire search list");
             Tap(KeyCode.PageUp);Assert(MatchPage==14&&MatchAt(2)==-1,"last page");
             Tap(KeyCode.PageDown);Assert(MatchPage==0,"wrap");
+            int choice=MatchAt(0);
+            Tap(KeyCode.Return);Assert(query==null&&(opponentCursor?cpu:player)==choice&&duel==null,"empty query assigns highlight");
+            if(savedP!=player)Select(savedP,false);
+            if(savedC!=cpu)Select(savedC,true);
             query="seal navy";RefreshFind();
             Assert(MatchId>=0&&roster.fighters[MatchId].number==71,"reordered fighter name");
             Tap(KeyCode.Escape);
@@ -349,13 +355,242 @@ namespace Gladiators
             guideSlot=0;
             for(int i=1;i<=4;i++){Tap(KeyCode.PageDown);Assert(guideSlot==i*14%56,"page "+i);}
             Tap(KeyCode.Escape);
+            // Use the same pointer and keyboard entry points as the roster.
+            // Re-selecting an occupied slot swaps the pair once. An invalid
+            // row from a stale GUI repaint must never bypass a filter.
+            int assignments=0;
+            foreach(bool side in new[]{false,true}){
+                if(opponentCursor!=side)Tap(KeyCode.Tab);
+                int own=side?cpu:player,other=side?player:cpu;
+                void Pair(int first,int second,string note){
+                    Assert((side?cpu:player)==first&&(side?player:cpu)==second&&
+                        player!=cpu&&query==null&&duel==null&&opponentCursor==side&&
+                        left.fighter.id==player&&right.fighter.id==cpu,note);
+                    assignments++;
+                }
+                PickPortrait(own,0);Pair(own,other,"same slot click");
+                PickPortrait(other,1);Pair(own,other,"opposite slot click");
+                PickPortrait(other,0);Pair(other,own,"left swap");
+                PickPortrait(other,1);Pair(own,other,"right swap");
+                query=roster.fighters[other].title;RefreshFind();
+                PickPortrait(own,0);Assert(query!=null&&MatchId==other,"reject stale search row");
+                Tap(KeyCode.Return);Pair(other,own,"search swap");
+                query=roster.fighters[other].title;RefreshFind();
+                PickPortrait(other,1);Pair(own,other,"search opposite click");
+                query=roster.fighters[own].title;RefreshFind();
+                Tap(KeyCode.Return);Pair(own,other,"search same selection");
+                Tap(KeyCode.Slash);Tap(KeyCode.Tab);
+                Assert(query!=null&&opponentCursor!=side,"filter survives side change");
+                Tap(KeyCode.Escape);Tap(KeyCode.Tab);Pair(own,other,"cancel filter");
+            }
+            Assert(ArenaHud.FocusIndex(0,-1,154)==153&&ArenaHud.FocusIndex(153,1,154)==0&&
+                   ArenaHud.FocusIndex(77,1,0)==0,"keyboard reader wrap");
+            Assert(MenuShortcut(1)==KeyCode.T&&MenuShortcut(2)==KeyCode.L&&
+                   MenuShortcut(3)==KeyCode.V&&MenuShortcut(5)==KeyCode.Space,"pad menu actions");
+            string savedMotion=motionKeys;
+            motionKeys="WZNYT";
+            Assert(GuardKey=="N"&&JumpKey=="T"&&DashKey=="Y","mapped defense prompts");
+            motionKeys="";
+            Assert(GuardKey=="DOWN"&&DashKey=="UP"&&JumpKey=="SPACE","default defense prompts");
+            motionKeys=savedMotion;
+            Tap(MenuShortcut(1));
+            Assert(practice&&duel!=null&&MenuShortcut(1)==KeyCode.None,"practice and live pad isolation");
+            input.guard=true;input.jump=true;input.left=true;
+            HandleFocus(false);
+            Assert(paused&&!input.guard&&!input.jump&&!input.left,"focus loss clears held inputs");
+            HandleFocus(true);Assert(paused,"focus return stays paused");
+            int beforeStep=intro;
+            bool priorDummy=dummyGuard,priorSpeed=slow;
+            Tap(MenuShortcut(1));Tap(MenuShortcut(2));Tap(MenuShortcut(0));
+            Assert(paused&&StepView&&dummyGuard!=priorDummy&&slow!=priorSpeed&&intro==beforeStep-1,"pad practice guard speed step");
+            Tap(MenuShortcut(3));Assert(guideOpen,"pad practice guide");
+            Tap(KeyCode.Escape);Tap(KeyCode.Escape);
+            Assert(duel==null&&!practice&&!guideOpen,"exit to selection");
+            // Project the helmet envelope against the real armory label
+            // through rotation. Use the actual eye and crown, expanding
+            // the head by 22 cm on either side for the cheek guards.
+            Select(book.slots[12],false);
+            Assert(left.fighter.number==13,"Viking armory selection");
+            armory=true;illustrated=false;
+            float priorAspect=eye.aspect;
+            int views=0;
+            foreach(float ratio in new[]{4f/3,16f/10,16f/9,21f/9}){
+                eye.aspect=ratio;
+                float w=Mathf.Max(1600,900*ratio),h=w/ratio;
+                var title=ArenaHud.ArmoryNameRect(w,h);
+                Assert(title.xMin>=0&&title.xMax<=w&&title.yMin>=146&&title.yMax<h*.5f-251,"armory label bounds");
+                for(int mode=0;mode<4;mode++){
+                    zoom=Mathf.Min(mode,2);headGearVisible=mode==3;
+                    for(int i=0;i<8;i++){
+                        angle=45*i;Present(Tick);
+                        var center=left.root.TransformPoint(left.FaceCenter);
+                        float hh=eye.orthographicSize;
+                        float x=w*(.5f+(center.x-eye.transform.position.x)/(2*hh*ratio));
+                        float y=h*(.5f-(center.y-eye.transform.position.y)/(2*hh));
+                        float dx=.22f*w/(2*hh*ratio);
+                        float top=left.PortraitHeadroom(center.y)*h/(2*hh);
+                        var helmet=new Rect(x-dx,y-top,dx*2,top+.18f*h/(2*hh));
+                        Assert(!title.Overlaps(helmet),"Viking label overlaps helmet "+ratio+"/"+mode+"/"+i);
+                        views++;
+                    }
+                    yield return null;
+                }
+            }
+            eye.aspect=priorAspect;
+            Debug.Log("CONTROL_DETAIL assignments="+assignments+" armoryViews="+views+" focus=1 guard=1 padLogic=1 readerWrap=1");
             Debug.Log("CONTROL_END roster="+roster.fighters.Length+" errors="+faults);
             Application.Quit(faults==0?0:1);
         }
 #endif
         int verifyFighter=-1;
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // Exercise the real rendered solver and the recorded path. Change the
+        // pose cadence on playback while preserving the 60 Hz combat clock.
+        System.Collections.IEnumerator CheckRecording(){
+            var replay=VerifyRecording();
+            while(true){
+                bool next;
+                try{next=replay.MoveNext();}
+                catch(System.Exception ex){ Debug.LogException(ex);Application.Quit(1);next=false; }
+                if(!next)yield break;
+                yield return replay.Current;
+            }
+        }
+        System.Collections.IEnumerator VerifyRecording(){
+            yield return null;
+            for(int test=0;test<3;test++){
+                int a=test==0?13:test==1?71:51, b=test==0?17:test==1?74:49;
+                player=book.slots[a-1];cpu=book.slots[b-1];Choose();
+                bool series=test==1;
+                StartMatch(false,true,false,true,7139,series);
+                var events=new System.Text.StringBuilder(4096);
+                string original=null;
+                int count=0,hits=0,frames=0;
+                for(int pass=0;pass<2;pass++){
+                    if(pass!=0){
+                        click=KeyCode.F7;
+                        try{Controls(0);}finally{click=KeyCode.None;}
+                        if(!PlayingRecord||duel.finished)throw new System.Exception("Replay did not start");
+                    }
+                    events.Clear();hits=frames=0;
+                    while(true){
+                        var fight=duel;
+                        if(round>12)throw new System.Exception("Replay series runaway");
+                        intro=8;
+                        void Mark(Duel.ContactReport h){
+                            hits++;
+                            events.Append(fight.FilmFrame).Append('/').Append(h.source==fight.left?'L':'R')
+                                .Append('/').Append(h.move).Append('/').Append(h.zone).Append('/').Append(h.damage)
+                                .Append('/').Append(h.blocked).Append('/').Append(h.parried).Append('/').Append(h.disarmed).Append('|');
+                        }
+                        fight.OnContact+=Mark;
+                        try{
+                            while(!fight.finished&&fight.FilmFrame<6000){
+                                for(int j=0;j<6&&!fight.finished;j++){
+                                    int n=0;
+                                    do{TickDuel();n++;frames++;}while(pass==0&&n<2&&!fight.PendingFilmHit&&!fight.finished);
+                                    accumulator=Tick*(pass==0?.999f:.40f);clock+=Tick*n;Present(Tick*n);
+                                    if(filmRecord.failed)throw new System.Exception("Playback mismatch "+a+" tick "+fight.FilmFrame);
+                                }
+                                yield return null;
+                            }
+                        }finally{fight.OnContact-=Mark;}
+                        if(!fight.finished||result<=0)throw new System.Exception("Round did not finish");
+                        events.Append("end/").Append(round).Append('/').Append(fight.FilmFrame).Append('/').Append(fight.winner)
+                            .Append('/').Append(wins).Append('/').Append(losses).Append('|');
+                        bool final=Ended;
+                        int hold=result;
+                        for(int k=0;k<hold;k++)TickDuel();
+                        if(final)break;
+                    }
+                    if(!CanReplay||hits==0||filmRecord.Count==0)throw new System.Exception("Incomplete recording");
+                    if(pass==0){original=events.ToString();count=filmRecord.Count;}
+                    else if(original!=events.ToString()||filmRecord.Count!=count)throw new System.Exception("Replayed exchanges differ");
+                }
+                Debug.Log($"REPLAY_OK pair={a}/{b} series={series} rounds={round} ticks={frames} contacts={hits} measured={count}");
+                int prior=ReplaySeed;
+                click=KeyCode.F8;try{Controls(0);}finally{click=KeyCode.None;}
+                if(PlayingRecord||filmRecord.Count!=0||ReplaySeed!=prior||duel.finished)
+                    throw new System.Exception("Restart failed to clear recording");
+            }
+            Debug.Log("RECORDING_COMPLETE pairs=3 errors="+faults);
+            Application.Quit(faults==0?0:1);
+        }
+        void VerifySession(){
+            verifying=true;fx.muted=true;Application.runInBackground=true;
+            try {
+                void Tap(KeyCode key){
+                    advancePose=false;click=key;try{Controls(0);}finally{click=KeyCode.None;}
+                }
+                StartMatch(true);
+                int countdown=intro;
+                input.Capture("a",1,0,false,"ASDFEQ");click=KeyCode.R;
+                padX=moveY=1;SuspendFight();RecoverDisplay();AdvanceFightClock(1);
+                if(!paused||input.pressCount!=0||padX!=0||moveY!=0||click!=KeyCode.None||intro!=countdown)
+                    throw new System.Exception("Stale input after suspension");
+                Tap(KeyCode.P);
+                Debug.Log("RECOVERY_OK stale_input=0 pause=1 resume=1");
+                Tap(KeyCode.P);
+                if(!paused||StepView)throw new System.Exception("Practice pause failed");
+                bool block=dummyGuard,half=slow;
+                Tap(KeyCode.B);Tap(KeyCode.Minus);
+                if(dummyGuard==block||slow==half)throw new System.Exception("Paused options failed");
+                for(int i=1;i<=2;i++){
+                    Tap(KeyCode.Period);AdvanceFightClock(.1f);
+                    if(intro!=countdown-i||!StepView||!advancePose||Alpha!=1)throw new System.Exception("Practice step failed");
+                }
+                Tap(KeyCode.B);Tap(KeyCode.Minus);Tap(KeyCode.P);
+                if(paused||StepView||advancePose||dummyGuard!=block||slow!=half)throw new System.Exception("Practice resume failed");
+                AdvanceFightClock(Tick);
+                if(practiceStepped||intro!=countdown-3)throw new System.Exception("Double or lost tick");
+                Debug.Log("PRACTICE_OK pause=1 guard=1 speed=1 steps=2 resume=1");
+                foreach(int hz in new[]{30,60,120,144}){
+                    StartMatch(false);
+                    for(int frame=0;frame<hz;frame++){
+                        if(frame==0)input.Capture("k",2,0,true,"JKL;UI");
+                        if(frame==hz/3)input.Capture("j",1,1.0/3,true,"JKL;UI");
+                        if(frame==2*hz/3)input.Capture("l",4,2.0/3,true,"JKL;UI");
+                        if(frame==hz/2){
+                            paused=true;int held=intro;
+                            for(int i=0;i<hz;i++)AdvanceFightClock(1f/hz);
+                            if(intro!=held)throw new System.Exception("Countdown changed on pause");
+                            paused=false;
+                        }
+                        AdvanceFightClock(1f/hz);
+                    }
+                    if(intro!=6||duel.left.buttons.Count!=1||duel.left.buttons[0].command?.slot!=18)
+                        throw new System.Exception("Wrong countdown command at "+hz+" Hz, intro="+intro);
+                }
+                var chord=new InputFrame();
+                chord.Capture("ljk",7,0,false,"JKL;UI");
+                if(chord.pressCount!=3||chord.ordered!=(2|(1<<6)))throw new System.Exception("Reordered mapped inputs");
+                Choose();WatchMatch();ContinueStudy();
+                if(TrialProgress<=0||TrialProgress>4)throw new System.Exception("Invalid trial slice");
+                CancelStudy();if(TrialRunning||duel!=null)throw new System.Exception("Trial failed to cancel");
+                WatchMatch();
+                int steps=0;
+                while(TrialRunning&&steps++<64)ContinueStudy();
+                if(TrialRunning||watched==null||duel==null)throw new System.Exception("Trial did not start");
+                var check=new MatchTrials(roster.fighters[player],roster.fighters[cpu]);
+                if(check.results!=watched.results||check.replaySeed!=watched.replaySeed)throw new System.Exception("Trial changed");
+                Choose();WatchMatch();
+                if(TrialRunning||duel==null||watched!=lastTrial)throw new System.Exception("Trial cache failed");
+                Debug.Log("SESSION_OK countdown=30/60/120/144 pause=4 remap=1 trial=64 cancel=1 cache=1");
+                Application.Quit(0);
+            }catch(System.Exception ex){Debug.LogException(ex);Application.Quit(1);}
+        }
+#endif
         void Start(){
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verifySession")>=0){VerifySession();return;}
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verifyRecording")>=0){
+                verifying=true;Application.runInBackground=true;fx.muted=true;
+                StartCoroutine(CheckRecording());return;
+            }
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verifyPilots")>=0){
+                verifying=true;Application.runInBackground=true;fx.muted=true;
+                StartCoroutine(StudyFights(true,false,-1,true));return;
+            }
             bool controls=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-auditControls")>=0;
             bool complete=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-completeContacts")>=0;
             if(controls||complete||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-contactProof")>=0){
@@ -808,6 +1043,7 @@ namespace Gladiators
                 for(int j=0;j<9;j++)Present(Tick);
                 float deadline=Time.realtimeSinceStartup+45;
                 while(!left.MapsReady&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
+                Check(left.root.gameObject.activeInHierarchy&&!right.root.gameObject.activeSelf,"Armory visibility "+f.number);
                 Check((left.FieldModel||left.FullMaps)&&left.fighter==f&&left.ValidFieldPose(),"Model "+i);
                 int renderers=0;
                 foreach(var mesh in left.root.GetComponentsInChildren<Renderer>()){

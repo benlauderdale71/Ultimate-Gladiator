@@ -31,10 +31,26 @@ namespace Gladiators {
                 internal void GetUVs(int i,List<Vector4> values){values.AddRange(new Vector4[vertices.Length]);}
                 internal void SetUVs<T>(int i,IEnumerable<T> values){}
                 internal void SetTriangles(List<int> indices,int sub,bool bounds){faces=indices;}
-                internal void SetVertices(Vector3[] p,int start,int length,MeshUpdateFlags flags){}
-                internal void SetNormals(Vector3[] n){}
+                int count;
+                bool loaded;
+                internal void SetVertexBufferParams(int size,VertexAttributeDescriptor[] attrs){
+                    count=size;
+                    if(attrs.Length!=7||attrs[0].stream!=0||attrs[1].stream!=1||attrs[6].stream!=2||
+                       System.Runtime.InteropServices.Marshal.SizeOf<SurfaceBind>()!=52)
+                        throw new InvalidDataException("Unexpected field stream layout");
+                }
+                internal void SetVertexBufferData<T>(T[] data,int start,int dst,int size,int stream,MeshUpdateFlags flags=MeshUpdateFlags.Default){
+                    if(start!=0||dst!=0||data.Length!=size||size!=count||stream>2)
+                        throw new InvalidDataException("Mis-sized field stream");
+                    if(stream==2){
+                        if(loaded||typeof(T)!=typeof(SurfaceBind))throw new InvalidDataException("Static data updated during pose");
+                        loaded=true;
+                    }else if(typeof(T)!=typeof(Vector3))throw new InvalidDataException("Field pose stream type");
+                }
             }
             Output mesh=new Output();
+            // This isolated fixture never enters the fall solver.
+            static void SupportLanding(Vector3[] p,Vector3[] n,float floor)=>throw new InvalidOperationException("Unexpected landing in head-only fixture");
             Input material=new Input();
             MeshRenderer surface;
             int identity;
@@ -43,6 +59,7 @@ namespace Gladiators {
             Matrix4x4[] transform;
             int hips,chest,spine,spine1,head;
             int[] leg,arm;
+            readonly Vector3[] holdPoint=new Vector3[2];
             byte[] weights,joints;
             bool falling;
             static Vector3 Read(BinaryReader r)=>new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
@@ -168,7 +185,11 @@ namespace Gladiators {
                 }
                 foreach(var pose in poses){
                     Vector3 Eval(Expression e)=>e.Pose(pose.effort,pose.inhale,pose.lids,pose.hit,pose.aim);
-                    foreach(var e in expression)points[e.i]=portrait[e.i]+Eval(e);
+                    foreach(var e in expression){
+                        var expected=e.rest+e.strain*pose.effort+e.breath*pose.inhale+e.blink*pose.lids+e.flinch*pose.hit+e.track*pose.aim;
+                        if((Eval(e)-expected).sqrMagnitude>1e-14f)throw new InvalidDataException("Expression mismatch "+id);
+                        points[e.i]=portrait[e.i]+Eval(e);
+                    }
                     Array.Clear(rest,0,rest.Length);Array.Clear(posed,0,posed.Length);
                     var f=mesh.faces;
                     for(int t=0;t<f.Count;t+=3){
@@ -206,6 +227,9 @@ namespace Gladiators {
                     if(!(peakHit>0 && peakHit<1 && browDrive>0 && browDrive<.78f && eyeDrive>0 && eyeDrive<1))
                         throw new InvalidDataException("Missing expression easing on "+id);
                     v.effort=v.flinch=0;v.gaze=Vector2.zero;
+                    v.skinDelta=0;UploadPortrait(v);
+                    if(cheekDrive!=peakHit||!expressionReady)throw new InvalidDataException("Changed frozen expression "+id);
+                    v.skinDelta=1f/60;
                     UploadPortrait(v);
                     if(!(cheekDrive>0 && cheekDrive<peakHit))throw new InvalidDataException("Lost recovery "+id);
                     v.skinDelta=.2f;UploadPortrait(v);

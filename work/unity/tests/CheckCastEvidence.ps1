@@ -12,6 +12,24 @@ if($RequireFaces -or (Test-Path (Join-Path $Folder 'FaceProof'))){$groups+='Face
 # Repeated screenshots can have valid headers, lengths and timestamps.
 # Check every complete file per view and report the two implicated slots.
 $seen=@{}
+Add-Type -AssemblyName System.Drawing
+# A hidden fighter leaves a perfectly valid and unique photograph of the
+# dark Armory. Sample the center of both views in addition to file metadata.
+function Test-ArmorySubject([string]$path){
+    $bitmap=[Drawing.Bitmap]::new($path)
+    try{
+        if($bitmap.Width -ne 480 -or $bitmap.Height -ne 270){return $false}
+        $lit=0
+        for($y=20;$y -lt 250;$y+=5){
+            for($x=160;$x -lt 320;$x+=5){
+                $p=$bitmap.GetPixel($x,$y)
+                if(($p.R+$p.G+$p.B) -ge 170){$lit++}
+                if($lit -ge 12){return $true}
+            }
+        }
+        return $false
+    }finally{$bitmap.Dispose()}
+}
 foreach($id in 1..114){
     if(@($ids|Where-Object {$_ -eq $id}).Count -ne 1){throw "Missing or repeated result for fighter $id"}
     foreach($group in $groups){
@@ -31,6 +49,7 @@ foreach($id in 1..114){
             throw "Duplicate $group render for fighter $id and fighter $($seen[$fingerprint])"
         }
         $seen[$fingerprint]=$id
+        if(!(Test-ArmorySubject $item.FullName)){throw "Empty or incorrectly sized $group render for fighter $id"}
     }
 }
 if($ids.Count -ne 114 -or !($lines -match '^CAST_COMPLETE count=114 errors=0$')){throw 'Incomplete cast run'}

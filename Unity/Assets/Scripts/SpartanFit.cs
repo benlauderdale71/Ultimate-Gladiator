@@ -3,6 +3,59 @@ using UnityEngine;
 using Object=UnityEngine.Object;
 namespace Gladiators {
     internal sealed partial class FighterView {
+        // The UV layout never changes. Resolve each triangle's texture
+        // orientation once. Rebuild tangent directions from current edges,
+        // using the dominant orientation at shared mirrored UV boundaries.
+        sealed class FittedTangents {
+            struct Face {
+                internal int a,b,c;
+                internal float first,second,sign;
+            }
+            readonly Face[] faces;
+            readonly float[] orientation;
+            readonly Vector3[] sum;
+            readonly Vector4[] tangent;
+            readonly List<Vector3> buffer;
+            internal FittedTangents(IList<Vector2> uv,IList<int> index){
+                int count=uv.Count;
+                faces=new Face[index.Count/3];
+                orientation=new float[count];sum=new Vector3[count];tangent=new Vector4[count];
+                buffer=new List<Vector3>(count);
+                for(int i=0;i<faces.Length;i++){
+                    int a=index[3*i],b=index[3*i+1],c=index[3*i+2];
+                    var u=uv[b]-uv[a];var v=uv[c]-uv[a];
+                    float det=u.x*v.y-u.y*v.x;
+                    if(Mathf.Abs(det)<1e-12f)continue;
+                    float sign=det<0?-1f:1f;
+                    faces[i]=new Face{a=a,b=b,c=c,first=sign*v.y,second=-sign*u.y,sign=sign};
+                    orientation[a]+=det;orientation[b]+=det;orientation[c]+=det;
+                }
+                for(int i=0;i<count;i++)orientation[i]=orientation[i]<0?-1:1;
+            }
+            internal void Update(Mesh mesh,Vector3[] points,Vector3[] normals=null){
+                if(normals==null)mesh.GetNormals(buffer);
+                System.Array.Clear(sum,0,sum.Length);
+                for(int i=0;i<faces.Length;i++){
+                    ref var face=ref faces[i];
+                    if(face.sign==0)continue;
+                    var a=points[face.a];
+                    // The UV determinant cancels the area weight.
+                    var d=(points[face.b]-a)*face.first+(points[face.c]-a)*face.second;
+                    if(orientation[face.a]==face.sign)sum[face.a]+=d;
+                    if(orientation[face.b]==face.sign)sum[face.b]+=d;
+                    if(orientation[face.c]==face.sign)sum[face.c]+=d;
+                }
+                for(int i=0;i<sum.Length;i++){
+                    var n=normals==null?buffer[i]:normals[i];
+                    if(n.sqrMagnitude<1e-9f)n=Vector3.up;
+                    var t=sum[i]-n*Vector3.Dot(n,sum[i]);
+                    if(t.sqrMagnitude<1e-20f)t=Vector3.Cross(Mathf.Abs(n.y)<.9f?Vector3.up:Vector3.right,n);
+                    t*=1/Mathf.Sqrt(t.sqrMagnitude);
+                    tangent[i]=new Vector4(t.x,t.y,t.z,orientation[i]);
+                }
+                mesh.SetTangents(tangent);
+            }
+        }
         // The visible foot conforms to the last at the heel, ball and toe.
         // Drives the ankle and greave from the same contact coordinates.
         sealed class FittedPart {
@@ -12,6 +65,7 @@ namespace Gladiators {
             internal readonly List<int> tri=new List<int>();
             internal Vector3[] position;
             internal Mesh surface;
+            FittedTangents frame;
             internal void Patch(int n,int m,int type,System.Func<float,float,Vector3> point,bool reverse=false){
                 for(int y=0;y<=m;y++)for(int x=0;x<=n;x++){
                     float u=x/(float)n,v=y/(float)m;
@@ -28,11 +82,12 @@ namespace Gladiators {
                 position=rest.ToArray();
                 surface.vertices=position;surface.SetUVs(0,chart);surface.SetColors(dye);
                 surface.SetTriangles(tri,0,false);
+                frame=new FittedTangents(chart,tri);
                 surface.bounds=new Bounds(Vector3.up,Vector3.one*5);
                 DesktopAssets.Part(root,title,surface,mat);
             }
             internal void Present(){
-                surface.SetVertices(position);surface.RecalculateNormals();surface.RecalculateTangents();
+                surface.SetVertices(position);surface.RecalculateNormals();frame.Update(surface,position);
             }
         }
         readonly FittedPart[] sandals=new FittedPart[2];
@@ -182,6 +237,9 @@ namespace Gladiators {
             }
             sandalFrame[side]=new FootFrame{heel=basePoint,right=right,up=up,forward=forward,length=length};
         }
+        struct Gather { internal float start,end,reach,k,up,outward; internal bool clasp; }
+        Gather[] collarPattern;
+        readonly Vector3[] collarDirections=new Vector3[97];
         void PoseCollar(){
             var center=(armRoots[0]+armRoots[1])*.5f;
             var top=heroHead.localPosition+heroHead.localRotation*new Vector3(0,-.057f,.014f);
@@ -210,6 +268,9 @@ namespace Gladiators {
             if(Vector3.Dot(outAxis,pinOut)<0)outAxis=-outAxis;
             var pinAt=collarSeam[pin]+pinOut*.034f-vertical*.006f;
             var yoke=mantleYoke;
+            bool cutPattern=collarPattern==null;
+            if(cutPattern)collarPattern=new Gather[yoke.position.Length];
+            for(int j=0;j<97;j++)collarDirections[j]=Vector3.ProjectOnPlane(collarSeam[j]-neckCenter,vertical).normalized;
             for(int i=0;i<yoke.position.Length;i++){
                 var p=yoke.rest[i];float t=p.z;
                 if(yoke.dye[i].r==6){
@@ -217,32 +278,38 @@ namespace Gladiators {
                     float r=.059f+.036f*Bell((t-.31f)/.32f)+.004f*tendon+.005f*Bell((t-.54f)/.095f)*Bell(p.x/.24f);
                     yoke.position[i]=Vector3.Lerp(center-vertical*.052f,top,t)+r*(p.x*across+p.y*front);
                 }else if(yoke.dye[i].r==7){
-                    float a=yoke.chart[i].x*2*Mathf.PI;
                     int j=Mathf.RoundToInt(yoke.chart[i].x*96);
-                    var edge=collarSeam[j];
-                    var radial=Vector3.ProjectOnPlane(edge-neckCenter,vertical).normalized;
-                    // Radiating gathers under the right shoulder pin fade
-                    // into broader folds across the back. Let the cloth fall
-                    // further over the outside of each shoulder.
-                    float lateral=Mathf.Sin(a);
-                    float separation=Mathf.DeltaAngle(360f*pin/96,360f*j/96);
-                    float clasp=Bell(separation/19f);
-                    float frontFall=Bell(Mathf.DeltaAngle(0,360f*j/96f)/49f);
-                    float rise=Mathf.Sin(Mathf.PI*t);
-                    float reach=Mathf.Pow(lateral,6);
-                    float draw=1f-.42f*clasp;
-                    float phase=2*Mathf.PI*(3.25f*t+.17f*Mathf.Sin(3*a+t)+.096f*Mathf.Sin(6*a-2*t)+.33f*clasp);
-                    float ripple=Mathf.Sin(phase)+.37f*Mathf.Sin(2*phase+.74f)+.13f*Mathf.Sin(4*phase-.63f);
-                    var start=pivot+radial*.054f+vertical*(.024f+.008f*Mathf.Sin(2*a));
-                    var end=edge-vertical*(.009f+.032f*frontFall+.022f*reach)+radial*(.015f+.044f*reach+.009f*clasp+.017f*frontFall);
-                    float k=t*(1.68f-.68f*t);
-                    float lip=Bell((t-.947f)/.035f);
-                    yoke.position[i]=Vector3.Lerp(start,end,k)
-                         +vertical*(rise*(.043f+.0124f*draw*ripple-.032f*frontFall+.011f*reach)+.006f*lip)
-                         +radial*(rise*(.019f+.012f*draw*ripple+.021f*reach+.015f*frontFall)+.006f*lip);
+                    var edge=collarSeam[j];var radial=collarDirections[j];
+                    // Cloth coordinates are fixed, while the actual shoulder,
+                    // seam, pin and moving fold axes are evaluated every pose.
+                    ref var pattern=ref collarPattern[i];
+                    if(cutPattern){
+                        float a=yoke.chart[i].x*2*Mathf.PI;
+                        float lateral=Mathf.Sin(a);
+                        float separation=Mathf.DeltaAngle(360f*pin/96,360f*j/96);
+                        float clasp=Bell(separation/19f);
+                        float frontFall=Bell(Mathf.DeltaAngle(0,360f*j/96f)/49f);
+                        float rise=Mathf.Sin(Mathf.PI*t);
+                        float reach=Mathf.Pow(lateral,6);
+                        float draw=1f-.42f*clasp;
+                        float phase=2*Mathf.PI*(3.25f*t+.17f*Mathf.Sin(3*a+t)+.096f*Mathf.Sin(6*a-2*t)+.33f*clasp);
+                        float ripple=Mathf.Sin(phase)+.37f*Mathf.Sin(2*phase+.74f)+.13f*Mathf.Sin(4*phase-.63f);
+                        float lip=Bell((t-.947f)/.035f);
+                        pattern=new Gather{
+                            start=.024f+.008f*Mathf.Sin(2*a),
+                            end=.009f+.032f*frontFall+.022f*reach,
+                            reach=.015f+.044f*reach+.009f*clasp+.017f*frontFall,
+                            k=t*(1.68f-.68f*t),clasp=Mathf.Abs(separation)<37,
+                            up=rise*(.043f+.0124f*draw*ripple-.032f*frontFall+.011f*reach)+.006f*lip,
+                            outward=rise*(.019f+.012f*draw*ripple+.021f*reach+.015f*frontFall)+.006f*lip
+                        };
+                    }
+                    var start=pivot+radial*.054f+vertical*pattern.start;
+                    var end=edge-vertical*pattern.end+radial*pattern.reach;
+                    yoke.position[i]=Vector3.Lerp(start,end,pattern.k)+vertical*pattern.up+radial*pattern.outward;
                     // Compress all layers under the brooch face. The cloth
                     // can slide past its rim as the shoulder tilts.
-                    if(Mathf.Abs(separation)<37){
+                    if(pattern.clasp){
                         var offset=yoke.position[i]-pinAt;
                         float x=Vector3.Dot(offset,pinSide),y=Vector3.Dot(offset,vertical);
                         float caught=Ramp(.054f,.035f,Mathf.Sqrt(x*x+y*y));
