@@ -81,13 +81,21 @@ button,input,select{min-height:44px}
 #lesson li{margin:.6em 0}
 #lesson ol{padding-left:1.5em}
 @media(max-width:560px){#lessons .practice{grid-template-columns:1fr}}
+#even{border:1px solid #bc9556;color:#ffe0a4;margin:12px 0;padding:9px 16px;border-radius:3px}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px;margin-top:12px}
+#choices>div{padding:15px;background:#1c2228;border-left:2px solid #d1ab6b;overflow-wrap:anywhere;line-height:1.55}
+#choices b{display:block;color:#f8d69e}#choices small{font-size:.91em;color:#dfd9cf}
 </style></head>
 <body><header><div><p>Bloodlines of War</p><h1>GLADIATORS</h1><span>Field guide &amp; match trials</span></div></header>
 <div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total" aria-live="polite"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><button id="reset-index" hidden>Clear search and group</button><div id="list" aria-label="Fighters"></div></aside>
 <main><nav><button id="bio" class="on">Fighter profile</button><button id="nation-list">Nations</button><button id="vs">Match trials</button><button id="arenas">Arenas</button></nav>
 <section id="profile"><div id="banner" class="hero"></div><p id="scope"></p><div id="scores" class="numbers"></div>
 <details id="lessons" hidden><summary>Practice a move or link three attacks</summary>
-<p>In the Windows game, press T to practice. Press F1 for the move list. Tab switches between moves and chains.</p>
+<p>At fighter selection, press T to enter practice. During practice, press F1 for moves and Tab for chains. Hold Shift to enter a technique. Release it to link attacks. The first two strikes must land.</p>
+<details><summary>Change the Windows controls</summary>
+<p>At fighter selection, use Home for six attacks, Insert for movement or End for ten controller buttons. Follow the prompts, then press Enter to save. Backspace corrects one entry. Esc cancels. Delete restores the defaults for that group.</p>
+<p>Enter your six attack keys below in this order. Light upper, heavy upper, light lower, heavy lower, distance and special. Your guide settings only change these instructions.</p>
+</details>
 <div class="practice">
 <label>Practice<select id="type"><option value="single">One move with Shift</option><option value="chain">Three attacks in sequence</option></select></label>
 <label>Attack keys in game order<input id="bindings" maxlength="6" value="ASDFEQ" spellcheck="false" autocomplete="off" aria-describedby="mapping"></label>
@@ -98,7 +106,9 @@ button,input,select{min-height:44px}
 <div class="paging"><span class="over" id="place"></span><button id="larger" aria-pressed="false">Larger text</button><button id="all-pages" aria-pressed="false">Read full profile</button></div><div class="chapter" id="page-nav"><button id="back" aria-label="Previous chapter">‹</button><select aria-label="Chapter" id="chapters"></select><button id="next" aria-label="Next chapter">›</button></div><article id="reading" aria-live="polite"></article></section>
 <section hidden id="study"><div class="over">Computer versus computer</div><h2>Match trials</h2><p class="muted">Choose a pairing to explore the results of the game’s first-to-two-wins matches. The sample size selects a subset of the recorded trials.</p>
 <div class="pair"><label><small>First fighter</small><select id="left"></select></label><label><small style="color:#a6c5cc">Second fighter</small><select id="right"></select></label></div>
-<div class="counts"><span class="muted">Matches</span><span id="counts"></span><button class="swap" id="swap">Swap sides</button></div><div id="result" aria-live="polite"></div><div class="table" id="table"></div><p class="note">These trials measure the game’s rules, equipment settings and computer decisions. They cannot establish who would win in history. Each pair of trials repeats a random seed with the fighters on opposite sides. The arenas omit formations, terrain, mission objectives and many forms of grappling.</p></section>
+<div class="counts"><span class="muted">Matches</span><span id="counts"></span><button class="swap" id="swap">Swap sides</button></div><div id="result" aria-live="polite"></div><button type="button" id="even">Find an even matchup</button>
+<div id="balance" class="muted" aria-live="polite"></div>
+<div id="choices"></div><div class="table" id="table"></div><p class="note">These trials measure the game’s rules, equipment settings and computer decisions. They cannot establish who would win in history. Each pair of trials repeats a random seed with the fighters on opposite sides. The arenas omit formations, terrain, mission objectives and many forms of grappling.</p></section>
 <footer>Gladiators · Bloodlines of War &nbsp; / &nbsp; Windows roster study<br>Ratings are game values. The historical entries describe roles and traditions, with further reading where available. The trials were computed offline using the combat code. No account or network is required to read this guide.</footer>
 </main></div><dialog id="inspection" aria-labelledby="shot-title"><div class="bar"><strong id="shot-title"></strong><button id="close-shot" aria-label="Close image viewer">Close</button></div><img id="shot" alt=""><div hidden class="chapter" id="stage-nav"><button id="earlier" aria-label="Previous arena">&lsaquo;</button><select id="stage-picker" aria-label="Choose arena"></select><button id="later" aria-label="Next arena">&rsaquo;</button></div><div class="choices" id="shot-choices"></div></dialog><script>
 const {roster,trials,venues}=@DATA@;
@@ -216,6 +226,54 @@ function inspectFighter(f){
  display(0);el('inspection').showModal();
 }
 el('close-shot').onclick=()=>el('inspection').close();
+// Use the whole sample for recommendations even when the visible
+// comparison is showing only the first few bouts.
+function trialSpread(i,j){
+ const a=Math.max(i,j),b=Math.min(i,j);
+ const tape=trials[a*(a-1)/2+b];
+ let margin=0,half=0,draws=0;
+ for(let k=0;k<tape.length;k++){
+   if(tape[k]==='d')draws++;
+   else margin+=tape[k]==='a'?1:-1;
+   if(k===31)half=margin;
+ }
+ return {gap:Math.abs(margin),swings:Math.abs(half)+Math.abs(margin-half),draws};
+}
+el('even').onclick=()=>{
+ let best;
+ for(let j=0;j<roster.length;j++){
+   if(j===first)continue;
+   const {gap,swings,draws}=trialSpread(first,j);
+   // Compare wins first. Break ties by consistency across the halves,
+   // then favor a result with more decisive fights.
+   const score=gap*10000+swings*100+draws;
+   if(!best||score<best.score)best={score,j};
+ }
+ second=best.j;count=64;compare();
+};
+function matchupCards(a,b){
+ const box=el('choices');
+ box.hidden=!a.commands||!b.commands;
+ if(box.hidden)return;
+ function optionFor(f,other){
+   const moves=f.commands.moves;
+   // Prefer an action that distinguishes this fighter at the same input.
+   const score=(m,i)=>{
+     const rival=other.commands.moves[i];
+     return (m.defense!==rival.defense?8:0)+(m.kind!==rival.kind?5:0)+
+       (m.target!==rival.target?3:0)+Math.min(4,Math.abs(m.range-rival.range)/20)+
+       Math.min(5,Math.abs(m.recovery-rival.recovery)/2);
+   };
+   let best=0;
+   for(let i=1;i<moves.length;i++)if(score(moves[i],i)>score(moves[best],best))best=i;
+   const move=moves[best],keys=lessonKeys();
+   const code=keys?'Shift + '+move.code.replace(/[ASDFEQ]/g,k=>keys['ASDFEQ'.indexOf(k)]):'Check your attack keys';
+   return '<div><b>'+clean(f.story.title)+'</b>'+clean(move.name)+'<br>'+clean(code)+
+   '<br><small>'+clean(move.kind)+' · '+clean(move.target)+' · '+move.damage+' damage<br>'+
+   'Hit frame '+move.hit+' · '+move.recovery+' recovery frames<br>Move protection · '+clean(move.defense)+'</small></div>';
+ }
+ box.innerHTML=optionFor(a,b)+optionFor(b,a);
+}
 function compare(){
  const a=Math.max(first,second),b=Math.min(first,second);
  const runs=trials[a*(a-1)/2+b].slice(0,count).split('').map(c=>first===a||c==='d'?c:c==='a'?'b':'a');
@@ -226,6 +284,9 @@ function compare(){
  el('counts').innerHTML=[8,16,32,64].map(n=>'<button aria-pressed="'+(count===n)+'" data-n="'+n+'" class="'+(count===n?'on':'')+'">'+n+'</button>').join('');
  el('result').innerHTML='<div class="duo">'+tally(first,l)+tally(second,r)+'</div><div class="bar"><i style="width:'+l*100/count+'%"></i><i style="width:'+r*100/count+'%"></i></div><div class="tally"><span>'+l+' wins</span><span>'+(count-l-r)+' draws</span><span>'+r+' wins</span></div><div class="blocks">'+runs.map((k,j)=>'<i class="'+k+'" title="Match '+(j+1)+' · '+clean(k==='d'?'Draw':names[k==='a'?first:second])+'"></i>').join('')+'</div><div class="muted">Each tile represents one match. Gold favors the first fighter, blue the second. Gray indicates a draw.</div>';
  const x=roster[first],y=roster[second];
+ const difference=Math.abs(l-r);
+ el('balance').textContent=names[first]+' vs '+names[second]+' · '+difference+' win'+(difference===1?'':'s')+' apart across '+count+' games. The suggested opponent uses all 64 Arcade trials. Human results may differ.';
+ matchupCards(x,y);
  const row=(k,a,b)=>'<div class="row"><span>'+clean(a)+'</span><span>'+k+'</span><span>'+clean(b)+'</span></div>';
  el('table').innerHTML=row('Style',x.style,y.style)+row('Weapon',x.weapon,y.weapon)+['Strength','Agility','Skill','Armor'].map(k=>row(k,x.stats[k.toLowerCase()],y.stats[k.toLowerCase()])).join('')+row('Special',x.skill,y.skill);
 }

@@ -58,19 +58,24 @@ namespace Gladiators {
         }
         // Editor-only screen study. Use in a disposable Play session.
         // Read the interactive Game view at its actual resolution.
+        internal Vector2Int reviewSize;
         IEnumerator ReviewScreens(){
             string folder=Path.Combine("Logs","Menus-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
             Directory.CreateDirectory(folder);
             var before=Application.runInBackground;
             Application.runInBackground=true;
             var selection=(player,cpu,headGearVisible,account,query,guideOpen,helpOpen);
+            var reading=(readerY,readerEnd,helpKeys);
             var prior=(fx.muted,largeType,altKeys,personalKeys,guideSlot,history,armory,zoom,angle,compare);
             reviewing=verifying=true;fx.muted=true;
             Debug.Log("MENU_BEGIN "+folder);
             try{
-                foreach(string page in new[]{"Selection","Help","Match","Punctuation","Guide","Last","Profile","Helmet","Hidden","Shown"}){
+                foreach(string page in new[]{"Selection","Help","AllKeys","Match","Punctuation","Guide","Last","Profile","End","Narrow","NarrowEnd","Helmet","Hidden","Shown"}){
                     switch(page){
-                        case "Help":helpOpen=true;break;
+                        case "Help":reviewSize=new Vector2Int(1280,720);helpKeys=false;helpOpen=true;break;
+                        case "AllKeys":helpKeys=true;break;
+                        case "End":case "NarrowEnd":readerY=readerEnd;break;
+                        case "Narrow":reviewSize=new Vector2Int(1024,768);readerY=0;break;
                         case "Match":helpOpen=false;query="Samurai";RefreshFind();break;
                         case "Punctuation":query="?!";RefreshFind();break;
                         case "Guide":query=null;guideOpen=true;guideSlot=0;break;
@@ -78,7 +83,7 @@ namespace Gladiators {
                         case "Profile":
                             guideOpen=false;altKeys=true;personalKeys="ZYX123";
                             OpenProfile(73);ReadPage(account.chapters.Length-2);break;
-                        case "Helmet":
+                        case "Helmet":reviewSize=Vector2Int.zero;
                             history=-1;largeType=altKeys=false;armory=true;zoom=2;headGearVisible=false;
                             angle=ReviewAngle;LightRig();break;
                         case "Hidden":
@@ -94,13 +99,14 @@ namespace Gladiators {
                         RenderTexture.active=null;
                         image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
                         File.WriteAllBytes(Path.Combine(folder,page+".png"),image.EncodeToPNG());
-                        Debug.Log("MENU_STUDY "+page+" "+Screen.width+"x"+Screen.height);
+                        Debug.Log("MENU_STUDY "+page+" "+Screen.width+"x"+Screen.height+" canvas="+reviewSize+" scroll="+readerY+"/"+readerEnd);
                     }finally{RenderTexture.active=previous;Destroy(image);}
                 }
             }finally{
                 Application.runInBackground=before;
                 (fx.muted,largeType,altKeys,personalKeys,guideSlot,history,armory,zoom,angle,compare)=prior;
                 (player,cpu,headGearVisible,account,query,guideOpen,helpOpen)=selection;
+                reviewSize=Vector2Int.zero;(readerY,readerEnd,helpKeys)=reading;
                 reviewing=verifying=false;
                 Choose();LightRig();
                 Debug.Log("MENU_END "+folder);

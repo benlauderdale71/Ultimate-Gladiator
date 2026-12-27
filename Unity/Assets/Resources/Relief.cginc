@@ -117,6 +117,35 @@ float proximity11(float4 screen,float3 pos,float3 light){
     float2 screenSize=max(float2(1,1),_ScreenParams.xy);
     float2 margin=.5/screenSize;
     float occ=0;
+    // In film shots the buffer stores perspective depth. Project the
+    // offset on the light ray, including its motion toward the lens.
+    // For X projected as .5 + f*x/z the offset is
+    // (f*Lx + (start.x-.5)*Lz)*r/(z-Lz*r), likewise for Y.
+    [branch] if(unity_OrthoParams.w<.5){
+        float2 focal=.5*float2(UNITY_MATRIX_P._m00,abs(UNITY_MATRIX_P._m11));
+        float2 slope=light.xy*focal+(start-.5)*light.z;
+        float center=-pos.z;
+        float pitch=center/(focal.y*screenSize.y);
+        float2 reach=abs(slope)*.061/max(.001,center-.061*abs(light.z));
+        bool safe=all(min(start,1-start)>reach+2.5/screenSize);
+        [unroll]for(int k=0;k<12;k++){
+            float range=.003+.0039*k+.00012*k*k;
+            float expected=center-light.z*range;
+            float2 tap=start+slope*(range/max(.001,expected));
+            float weight=1;
+            [branch] if(!safe){
+                float2 edge=min(tap-margin,1-margin-tap)*screenSize;
+                weight=smoothstep(0,2,min(edge.x,edge.y));
+                tap=clamp(tap,margin,1-margin);
+            }
+            float raw=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(tap,0,0));
+            float gap=expected-LinearEyeDepth(raw);
+            float bias=.002+.95*pitch+.035*range;
+            float overlap=smoothstep(bias,bias+.005+.13*range,gap)*(1-smoothstep(.038,.119,gap));
+            occ+=weight*overlap*(1-smoothstep(.025,.061,range));
+        }
+        return 1-.64*smoothstep(.1,6.1,occ);
+    }
     float pixelSpan=unity_OrthoParams.y/_ScreenParams.y;
     [unroll]for(int k=0;k<12;k++){
         float range=.003+.0039*k+.00012*k*k;

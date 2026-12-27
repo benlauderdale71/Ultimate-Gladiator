@@ -45,6 +45,16 @@ async function check(browser,edition,missing=false){
         assert.ok(profile[3]<=3)
       }
       assert.equal(files.size,21)
+      await page.keyboard.press('g')
+      await page.waitForFunction(()=>!show3&&[pick,rival].every(i=>art[i].naturalWidth&&art[26+Math.floor(i/3)].naturalWidth))
+      await page.evaluate(async()=>{
+        for(let i=0;i<33;i++)if(i<20||i>=26)requestCel10(i)
+      })
+      await page.waitForFunction(()=>art.every(i=>i.naturalWidth>0))
+      assert.equal(files.size,48)
+      await page.keyboard.press('g')
+      await page.waitForFunction(()=>show3)
+      console.log('Illustrated view and return passed. All 27 original sheets decoded.')
       const evicted=await page.evaluate(()=>{
         if(packMaps10.some(Boolean)||heritage9.filter(Boolean).length>3)throw Error('Source packs retained')
         const i=heritage9.findIndex(v=>!v)

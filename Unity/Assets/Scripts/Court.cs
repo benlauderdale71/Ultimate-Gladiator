@@ -149,7 +149,7 @@ namespace Gladiators
             Command(width-272,51,248,"B","FILM RANGE    "+ctx.FilmRange,KeyCode.B,ctx.filmDistance!=0);
             // Portrait frames start at y=86. Keep all text inside the header.
             Command(391,51,155,"SPACE","HELP",KeyCode.Space,ctx.helpOpen);
-            if(!ctx.stats)Type("=   TEXT     /     HOME   ATTACKS     /     INS   MOVE",24,51,362,31,16,Parchment,bold,TextAnchor.MiddleLeft,true);
+            if(!ctx.stats)Type("= TEXT    HOME KEYS    INS MOVE    END PAD",24,51,362,31,16,Parchment,bold,TextAnchor.MiddleLeft,true);
             Type(ctx.stats&&ctx.buildTime.Length>0?ctx.buildTime:ctx.buildStamp,width-553,51,270,31,16,Sand,bold,TextAnchor.MiddleCenter,true);
             if(ctx.stats){
                 Paint(24,55,346,31,Black);

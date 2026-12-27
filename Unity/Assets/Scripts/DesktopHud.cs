@@ -63,7 +63,30 @@ namespace Gladiators
             float x=(width-1300)/2,y=(height-804)/2;
             Paint(0,0,width,height,Black);
             Plate(x,y,1300,804,RGB(24,22,21),Bronze);
-            Type("YOUR FIRST DUEL",x+54,y+19,915,69,42,Gold,serif,TextAnchor.MiddleLeft);
+            Type(ctx.helpKeys?"CONTROLS":"YOUR FIRST DUEL",x+54,y+19,610,69,42,Gold,serif,TextAnchor.MiddleLeft);
+            Chip(x+670,y+37,315,ctx.helpKeys?"TAB    FIRST DUEL":"TAB    ALL CONTROLS",KeyCode.Tab);
+            if(!ctx.helpKeys){
+                Chip(x+1004,y+37,246,"SPACE    BACK",KeyCode.Space);
+                var fighter=ctx.HelpFighter;
+                var first=CombatBook.Get(fighter,0);
+                var link=CombatBook.Combination(fighter,0);
+                void Step(int index,string name,string action,string detail){
+                    float top=y+112+index*142;
+                    Paint(x+38,top,1224,131,RGB(43,36,31));
+                    Type((index+1).ToString("00"),x+55,top+9,96,108,44,Gold,serif);
+                    Type(name,x+170,top+9,410,51,26,Gold,bold,TextAnchor.MiddleLeft);
+                    Type(action,x+596,top+8,630,53,28,Parchment,bold,TextAnchor.MiddleLeft);
+                    Type(detail,x+170,top+61,1040,56,24,Parchment,body,TextAnchor.MiddleLeft);
+                }
+                Step(0,"PICK YOUR SIDE",fighter.title,"Left click picks for the active side. Tab switches sides. Press / to search by name.");
+                Step(1,"MOVE AND GUARD","Left / Right    ·    Down","Close the distance. Hold Down to guard. Up dashes and Space jumps.");
+                Step(2,"ONE TECHNIQUE","Shift + "+ctx.Code(0)+"     "+first.name,"Hold Shift and press all three keys in order. Allow up to 0.45 seconds between keys.");
+                Step(3,"THREE LINKED ATTACKS",ctx.TranslateKeys(link.input),"Release Shift. Land the first two attacks and time the third press with the second hit.");
+                Chip(x+55,y+709,344,"T     TRY IN PRACTICE",KeyCode.T,true);
+                Chip(x+420,y+709,322,"L     SEE ALL MOVES",KeyCode.L);
+                Type("P pauses a fight. Esc returns to selection.",x+765,y+697,464,56,21,Sand);
+                return;
+            }
             Chip(x+1004,y+37,246,"SPACE     BACK",KeyCode.Space);
             void Line(int n,string key,string desc){
                 float top=y+99+56*n;
@@ -80,7 +103,7 @@ namespace Gladiators
             Line(6,"L     /     F1","Open moves here with L or during play with F1. Tab shows chains.");
             Line(7,"F5     /     K     /     W","Watch one simulation, a first-to-two series or a 64-match arcade trial.");
             Line(8,"B     /     SHIFT + F5","B changes film range. Shift + F5 opens Martial Arts.");
-            Line(9,"HOME     /     INSERT","Edit attacks or movement. Delete resets that group. Enter saves.");
+            Line(9,"HOME / INS / END","Attacks / movement / gamepad. Delete resets. Enter saves.");
             Line(10,"=     /     BACKSLASH","Change text size or switch attack layout. P pauses a fight.");
             Line(11,"MOVE KEYS",ctx.motionKeys.Length==5?"Left, right, guard, dash, jump     "+string.Join(" ",ctx.motionKeys.ToCharArray()):"Use W X Y Z N T V or 0–9. Arrows and Space always work.");
         }
@@ -109,14 +132,46 @@ namespace Gladiators
                 Zone(x+21,t,356,step-1,KeyCode.None,-2-j);
             }
             x+=442;
-            Type(page.section.ToUpperInvariant(),x,y+110,986,34,19,Gold,bold,TextAnchor.MiddleLeft);
+            string scope=BattleArena.ChapterRole(page.title,page.notes);
+            Type(scope+"     /     "+page.section.ToUpperInvariant(),x,y+110,986,34,19,Gold,bold,TextAnchor.MiddleLeft);
             Type(page.title,x,y+144,986,68,51,Parchment,serif,TextAnchor.MiddleLeft);
             Paint(x,y+219,1018,1,Bronze);
             body.wordWrap=true;
             bool historySource=i<pages.Length-5&&!string.IsNullOrEmpty(ctx.account.reference);
             bool tips=page.title=="Decisions under pressure"||page.title=="Moves and timing"||page.title=="Fighting style"||i==pages.Length-1;
-            Type(tips?ctx.Instructions(page.body):page.body,x,y+244,1016,historySource?392:425,25,Parchment,body,TextAnchor.UpperLeft);
-            Type(tips?ctx.Instructions(page.notes):page.notes,x,y+685,historySource?750:1016,67,18,Sand,body,TextAnchor.MiddleLeft);
+            // Keep the type size fixed. For a long chapter expose an actual
+            // reading viewport instead of shrinking the whole page to fit.
+            var window=Box(x,y+236,1016,historySource?395:458);
+            float wrap=window.width-18;
+            var prose=tips?ctx.Instructions(page.body):page.body;
+            var notes=tips?ctx.Instructions(page.notes):page.notes;
+            int bodySize=Mathf.Max(ctx.largeType?20:15,Mathf.RoundToInt((ctx.largeType?31:25)*scale));
+            int noteSize=Mathf.Max(ctx.largeType?17:13,Mathf.RoundToInt((ctx.largeType?23:18)*scale));
+            Content.text=prose;body.fontSize=bodySize;
+            float mainHeight=Mathf.Ceil(body.CalcHeight(Content,wrap))+4;
+            Content.text=notes;body.fontSize=noteSize;
+            float noteHeight=Mathf.Ceil(body.CalcHeight(Content,wrap))+4;
+            float total=mainHeight+noteHeight+14;
+            ctx.readerEnd=Mathf.Max(0,total-window.height);
+            ctx.readerY=Mathf.Clamp(ctx.readerY,0,ctx.readerEnd);
+            // Paint leaves the separator tint active. Raw wrapped labels
+            // need the same neutral multiplier as Type() or text turns brown.
+            GUI.color=Color.white;
+            GUI.BeginGroup(window);
+            body.alignment=TextAnchor.UpperLeft;
+            body.fontSize=bodySize;body.normal.textColor=Parchment;
+            GUI.Label(new Rect(0,-ctx.readerY,wrap,mainHeight),prose,body);
+            body.fontSize=noteSize;body.normal.textColor=Sand;
+            GUI.Label(new Rect(0,mainHeight+14-ctx.readerY,wrap,noteHeight),notes,body);
+            GUI.EndGroup();
+            if(ctx.readerEnd>0){
+                float rail=window.height/scale,thumb=rail*window.height/total;
+                Paint(x+1004,y+236,6,rail,Bronze);
+                Paint(x+1004,y+236+(rail-thumb)*ctx.readerY/ctx.readerEnd,6,thumb,Gold);
+                Chip(x,y+704,138,"UP",KeyCode.UpArrow);
+                Chip(x+147,y+704,138,"DOWN",KeyCode.DownArrow);
+            }
+            Chip(x+302,y+704,342,ctx.largeType?"=    STANDARD TYPE":"=    LARGER TYPE",KeyCode.Equals);
             if(historySource){
                 Chip(x+765,y+697,241,"O    READ SOURCE",KeyCode.O);
                 if(!string.IsNullOrEmpty(ctx.account.additional))Chip(x+765,y+645,241,"B    SECOND SOURCE",KeyCode.B);

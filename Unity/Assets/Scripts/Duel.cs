@@ -473,15 +473,15 @@ namespace Gladiators
                         // Telegraphs are easier to read with familiar kit.
                         // A prepared fighter anticipates the angle sooner. A poor
                         // read leaves the same guard more exposed.
-                        first.readiness=first.intent*2.35f;
-                        second.readiness=second.intent*2.35f;
+                        first.readiness=first.intent*4.1f;
+                        second.readiness=second.intent*4.1f;
                         // With both weapons already aimed, or a large weight
                         // difference in the same weapon family, both opponents
                         // can read the first commitment. Keep individual timing
                         // around a common ready position and react to intent.
                         if((first.gun&&second.gun)||first.heavy!=second.heavy){
-                            first.wait=Round((first.wait+42)/3f-6*first.intent);
-                            second.wait=Round((second.wait+42)/3f-6*second.intent);
+                            first.wait=Round((first.wait+105)/6f-10*first.intent);
+                            second.wait=Round((second.wait+105)/6f-10*second.intent);
                         }
                     }
                     first.shield=CombatBook.Get(left.fighter,0).defense==GuardKind.Shield;
@@ -801,9 +801,11 @@ namespace Gladiators
             bool open=exposed||counter||c.invitation>0;
             // A fresh sightline takes priority for a firearm. Other thrown
             // weapons are an occasional opener or cover during a reset.
+            // If hit before entering, answer across a long gap with an
+            // available projectile instead of walking into a second swing.
             bool shoot=!p.disarmed&&!f.unarmed&&c.Available('e')&&gap>c.reach+(c.gun&&c.exchanges==0?25:51)&&gap<f.distance.range
                 &&p.rangeCooldown==0&&p.shots.Count==0&&!follow&&
-                (c.gun?c.wait<(FreeFloor?14:16):c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
+                (c.gun?c.wait<(FreeFloor?14:16):(answerOpening&&gap>c.reach+80)||c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
             int target=follow&&c.series!=null?Math.Min(c.reach,c.series.At(c.comboIndex).range-3):
                 follow&&FreeFloor?Math.Min(c.reach-4,c.measure):
                 follow?Math.Min(c.reach,f.normals.Get(c.route[c.comboIndex]).range+6):

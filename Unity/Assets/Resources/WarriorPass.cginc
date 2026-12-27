@@ -68,6 +68,28 @@
         float2 invMetric=rcp(max(metric,.001));
         float2 freeSpace=min(baseUV,1-baseUV)-margin-2/screenSize;
         bool interior=all(freeSpace>=.062*invMetric);
+        // Most pixels have a full sampling disc. Separate the two loops
+        // so the driver can schedule all twelve dependent reads together.
+        [branch] if(interior){
+        [unroll]for(int j=0;j<12;j++){
+            float2 delta=(.89+j*1.02)*ray/197;
+            float2 tap=baseUV+delta*invMetric;
+            float valid=1;
+            float2 safeTap=tap;
+
+            float z=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(safeTap,0,0));
+            #if defined(UNITY_REVERSED_Z)
+              z=1-z;
+            #endif
+            float depth10=lerp(_ProjectionParams.y,_ProjectionParams.z,z);
+            if(unity_OrthoParams.w<.5)depth10=_ProjectionParams.y*_ProjectionParams.z/max(.0001,lerp(_ProjectionParams.z,_ProjectionParams.y,z));
+            float dz=-viewPos.z-depth10;
+            float3 dir=float3(delta,dz)*197;
+            float radius=max(.01,length(dir));
+            occ+=valid*max(0,(dot(dir,n)-.115)/radius-.119)*(1-smoothstep(7,42,radius));
+            ray=mul(float2x2(-.73737,-.67549,.67549,-.73737),ray);
+        }
+        }else{
         [unroll]for(int j=0;j<12;j++){
             float2 delta=(.89+j*1.02)*ray/197;
             float2 tap=baseUV+delta*invMetric;
@@ -89,6 +111,7 @@
             float radius=max(.01,length(dir));
             occ+=valid*max(0,(dot(dir,n)-.115)/radius-.119)*(1-smoothstep(7,42,radius));
             ray=mul(float2x2(-.73737,-.67549,.67549,-.73737),ray);
+        }
         }
         return max(.436,1-occ*.128);
       }

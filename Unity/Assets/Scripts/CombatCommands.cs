@@ -117,9 +117,16 @@ namespace Gladiators {
             float facing=m.yaw<0?-1:1;
             // Sample both partners from the same tick, including any fractional display tick.
             float duration=chained?a.hit+12:projection?15f:trip?9f:16f;
+            // Both roles select the same source for the entire exchange.
+            // Blend only the weight change from each paired recording.
+            int variant=(source.fighter.number+other.fighter.number+m.slot)&3;
+            int take;
+            if(trip)take=variant<2?4:7;
+            else if(projection)take=variant<2?2+variant:variant+3;
+            else take=(m.stroke=="grip"?2:0)+(variant&1);
             return new PairWork{pullTime=Math.Max(0,Math.Min(1,(chained?age:left)/duration)),
                 pullDuration=duration,pullReverse=facing<0,
-                pullTake=(projection||m.stroke=="grip"?2:0)+((source.fighter.number+other.fighter.number)&1),
+                pullTake=take,
                 reach=touch*(1-release),load=load,turn=facing*load*(trip?.46f:projection?1:.36f),
                 trip=trip,hold=tie,release=release};
         }
@@ -430,7 +437,7 @@ namespace Gladiators {
                     // committed counter or a controlled hold still gets full force.
                     // An unanswered graze does not commit the defender to
                     // the next thrust. A counter, tie or heavy wound still can.
-                    bool guarded=FreeFloor&&def.exchanges==0&&o.hp>=80&&!clinched&&o.attack==null;
+                    bool guarded=FreeFloor&&def.exchanges==0&&o.hp>=65&&!clinched&&o.attack==null;
                     bool fresh=guarded||o.hp>=99&&o.injuries==0&&o.stun==0&&!clinched;
                     bool sizingUp=o.hp>=99&&o.injuries==0&&p.hp>=99&&p.injuries==0&&!clinched;
                     float turn=fresh&&!hit.attack.riposte?(o.attack==null?.68f:.84f):1;

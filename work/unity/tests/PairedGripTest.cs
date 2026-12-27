@@ -98,7 +98,7 @@ namespace Gladiators {
             Console.WriteLine("Four synchronized contact windows and both roles passed.");
             // Enter through the live pair clock as well as direct playback.
             int selected=0;
-            foreach(int number in new[]{50,51})
+            foreach(int number in new[]{49,50,51,52})
             foreach(var kind in new[]{ImpactKind.Throw,ImpactKind.Lock,ImpactKind.Sweep}){
                 var source=new Combatant(new Fighter{number=number},1){x=-.35f,hp=100};
                 var target=new Combatant(new Fighter{number=52},-1){x=.35f,hp=100};
@@ -118,13 +118,13 @@ namespace Gladiators {
                 source.stun=1;
                 Check(!PairWork.At(source,target,16).Active,"Grip after interruption");
             }
-            Check(selected==15,"Unreachable paired source");
+            Check(selected==255,"Unreachable paired source");
             var a=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
             var b=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
             var actor=typeof(FighterView).GetField(nameof(FighterView.fighter));
             actor.SetValue(a,new Fighter{stature=1.69f,stats=new Stats{strength=62}});
             actor.SetValue(b,new Fighter{stature=1.92f,stats=new Stats{strength=89}});
-            for(int take=0;take<4;take++){
+            for(int take=0;take<8;take++){
                 double priorVelocityJump=0,newVelocityJump=0;
                 for(int ch=0;ch<14;ch++)for(int key=0;key<16;key++){
                     int row=17*take+key;
@@ -165,7 +165,7 @@ namespace Gladiators {
             float oldStop=0,newStop=0;
             foreach(bool thrown in new[]{false,true})
             foreach(bool mirror in new[]{false,true})
-            for(int take=0;take<4;take++){
+            for(int take=0;take<8;take++){
                 var start=new PairWork{pullTake=take,pullTime=.26f,pullDuration=thrown?19:9,pullReverse=mirror,load=.52f};
                 int ticks=thrown?25:19;
                 var prev=Vector3.zero;
@@ -294,7 +294,7 @@ namespace Gladiators {
                 if(b0>.002f)excessBefore++;
                 if(b1>.002f)excessAfter++;
             }
-            Console.WriteLine($"4 paired tracks passed. {tested} synthetic grip targets, overlaps >2mm {beforeHits} -> {afterHits}.");
+            Console.WriteLine($"8 paired tracks passed. {tested} synthetic grip targets, overlaps >2mm {beforeHits} -> {afterHits}.");
             Console.WriteLine($"Mean depth {1000*before/tested:F3} -> {1000*after/tested:F3} mm. Sleeve gap >25mm in {detached} cases.");
             Console.WriteLine($"{tight} full purchases, {limited} capped wrists, post-cap overlaps >2mm {excessBefore} -> {excessAfter}.");
             Console.WriteLine($"Mean post-cap depth {1000*cappedBefore/tested:F3} -> {1000*cappedAfter/tested:F3} mm. Lower arm {1000*lowerBefore/tested:F3} -> {1000*lowerAfter/tested:F3} mm.");

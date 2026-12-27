@@ -139,6 +139,23 @@ el('larger').onclick();assert.equal(el('reading').className,'large');
 el('next').onclick();assert.equal(el('reading').className,'large');
 el('larger').onclick();assert.equal(el('reading').className,'');
 el('vs').onclick();assert.equal(el('study').hidden,false);
+if(process.argv.includes('--practice')){
+    for(let i=0;i<roster.length;i++){
+        see(i);el('even').onclick();
+        const j=+el('right').value;
+        assert(j!==i&&j>=0&&j<114);
+        const gap=k=>{
+            const tape=trials[Math.max(i,k)*(Math.max(i,k)-1)/2+Math.min(i,k)];
+            return Math.abs(tape.split('a').length-tape.split('b').length);
+        };
+        for(let k=0;k<114;k++)if(i!==k)assert(gap(j)<=gap(k));
+        assert(el('balance').textContent.includes('64 games'));
+        assert.equal(el('choices').innerHTML.split('Move protection').length-1,2);
+        el('swap').onclick();assert.equal(+el('left').value,j);
+        assert.equal(+el('right').value,i);
+    }
+    console.log('114 balanced choices, 12882 candidate comparisons, both roles and move cards passed');
+}
 el('swap').onclick();el('bio').onclick();assert.equal(el('profile').hidden,false);
 el('arenas').onclick();
 assert.equal(el('stage-nav').hidden,false);

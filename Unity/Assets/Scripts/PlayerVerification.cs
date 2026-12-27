@@ -211,7 +211,8 @@ namespace Gladiators
             Application.runInBackground=true;fx.muted=true;
             bool study=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-courtStudy")>=0;
             grade=3;ApplyQuality(study);
-            if(study)Screen.SetResolution(1280,720,false);
+            bool narrow=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-studyNarrow")>=0;
+            if(study)Screen.SetResolution(narrow?1024:1280,narrow?768:720,false);
             if(study&&uhd){
                 for(int i=0;i<8;i++)yield return null;
                 courtProof=new RenderTexture(Screen.width,Screen.height,24);
@@ -233,6 +234,7 @@ namespace Gladiators
                 if(texture.GetPixel(x,y).maxColorComponent>.33f)bright++;
             if(bright<30){Debug.Log("COURT_DIAGNOSTIC size="+Screen.width+"x"+Screen.height+" composited="+(courtProof!=null)+" layers="+courtLayers);Debug.LogError("Menu proof requires a windowed player with a readable back buffer.");Destroy(texture);Application.Quit(2);yield break;}
             var folder=System.IO.Path.Combine(Application.dataPath,"..","Checks");
+            if(study)folder=System.IO.Path.Combine(folder,narrow?"Narrow":"Study");
             System.IO.Directory.CreateDirectory(folder);
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"FighterSelect.png"),texture.EncodeToPNG());
             Debug.Log("COURT "+texture.width+"x"+texture.height);
@@ -242,7 +244,7 @@ namespace Gladiators
                     System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,file+".png"),texture.EncodeToPNG());
                     Debug.Log("COURT_STUDY "+file+" "+Screen.width+"x"+Screen.height);
                 }
-                string[] pages={"Help","Swap","NoMatches","Punctuation","Controls","Comparison","Techniques","LargeMoves","Links","ProfileKeys","Armory","Guard","Compact"};
+                string[] pages={"Help","AllKeys","Swap","NoMatches","Punctuation","Controls","Comparison","Techniques","LargeMoves","Links","ProfileKeys","ProfileEnd","Armory","Guard","Compact"};
                 foreach(string page in pages){
                     switch(page){
                         case "Help":helpOpen=true;break;
@@ -250,7 +252,9 @@ namespace Gladiators
                             query="?!.";RefreshFind();
                             if(MatchId>=0)throw new System.Exception("Unexpected punctuation result");
                             break;
-                        case "Swap":helpOpen=false;query=roster.fighters[cpu].title;RefreshFind();break;
+                        case "AllKeys":helpKeys=true;break;
+                        case "ProfileEnd":readerY=readerEnd;break;
+                        case "Swap":helpKeys=helpOpen=false;query=roster.fighters[cpu].title;RefreshFind();break;
                         case "NoMatches":query="zzzzz";RefreshFind();break;
                         case "Controls":query=null;bindingDraft="ZX";break;
                         case "Comparison":bindingDraft=null;compare=true;break;
@@ -285,7 +289,26 @@ namespace Gladiators
                 Assert(StickAxis(-sign*.46f,sign)==0,"stick reversal");
             }
             PollStick();
-            Tap(KeyCode.Space);Assert(helpOpen,"open help");
+            var previousKeys=personalKeys;bool useKeys=altKeys;
+            altKeys=true;personalKeys="ZYX123";
+            Assert(Instructions("S   KHAN'S EDGE")=="Y   KHAN'S EDGE","preserve possessive");
+            Assert(Instructions("Use A and S")=="Use Z and Y","control text");
+            personalKeys=previousKeys;altKeys=useKeys;
+            string oldPad=padLayout;
+            Tap(KeyCode.End);
+            Assert(editPad&&bindingDraft=="","pad setup");
+            if(editPad){
+                AddPadButton(19);AddPadButton(19);Assert(bindingDraft=="J"&&bindNotice!=null,"duplicate pad");
+                for(int i=18;i>=10;i--)AddPadButton(i);
+                Assert(ValidPad(bindingDraft)&&!ValidPad("0012345678")&&!ValidPad("012345678K"),"pad validation");
+                padLayout=bindingDraft;
+                for(int k=0;k<10;k++)Assert((int)PadButton(k)==(int)KeyCode.JoystickButton0+19-k,"pad "+k);
+                padLayout=oldPad;Tap(KeyCode.Escape);
+                Assert(bindingDraft==null&&!editPad&&padLayout==oldPad,"pad cancel");
+            }
+            Tap(KeyCode.Space);Assert(helpOpen&&!helpKeys,"open help");
+            Tap(KeyCode.Tab);Assert(helpOpen&&helpKeys,"control list");
+            Tap(KeyCode.Tab);Assert(helpOpen&&!helpKeys,"first duel");
             Tap(KeyCode.Escape);Assert(!helpOpen,"close help");
             Tap(KeyCode.Insert);Assert(editMotion&&bindingDraft=="","movement editor");
             Tap(KeyCode.Escape);

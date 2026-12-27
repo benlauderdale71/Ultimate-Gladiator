@@ -190,6 +190,7 @@ function heroMaps9(id){
 }
 let warm9='',warmTick9=0
 function warmPair9(){
+ if(typeof warmIllustrations10==='function')warmIllustrations10()
  if(!show3||!available3||modelView||mode!=='select')return
  const pair=pick+'/'+rival
  if(warm9!==pair){warm9=pair;warmTick9=t+7;return}

@@ -1,5 +1,37 @@
 // Optional folder edition. Keep a playable classic model available during
 // loading, and if a requested pack is missing or corrupt.
+// Request the exact original sprite sheets when a fighter first needs
+// them. Keep the required selector and venue images in the index.
+const pendingCels10=new Set()
+function requestCel10(id){
+ const img=art[id]
+ if(!img?.dataset.cel||img.src||pendingCels10.has(id))return
+ pendingCels10.add(id)
+ const script=document.createElement('script')
+ script.src=img.dataset.cel
+ script.onload=script.onerror=()=>{
+   script.remove()
+   if(!img.src){
+     const notice=document.getElementById('packNotice')
+     notice.textContent='Illustrated fighter missing. Restore the fighters folder and reload.'
+     notice.hidden=false
+     if(available3)show3=true
+   }
+ }
+ document.head.appendChild(script)
+}
+window.installCel10=(id,url)=>{
+ if(!pendingCels10.has(id)||!url.startsWith('data:image/'))return
+ art[id].src=url
+ pendingCels10.delete(id)
+}
+function warmIllustrations10(){
+ if(show3&&available3)return
+ for(const id of [pick,rival]){
+   requestCel10(id)
+   requestCel10(26+Math.floor(id/3))
+ }
+}
 const packMaps10=[],pendingFighters10=new Set()
 function requestFighter10(id){
  if(!packNames10[id]||pendingFighters10.has(id)||heritage9[id])return

@@ -124,7 +124,23 @@ function write(part) {
 function emit() {
   write(compact?head.replace('Reading the offline game. Keep this tab open.','Reading the classic edition.').replace('Twenty Warriors','Classic · Twenty Warriors'):head)
   for (const image of images) {
-    write(image)
+    // Artwork outside the selector is only needed in illustrated fights.
+    // Use same-folder scripts, keeping data URLs for canvas export on file://.
+    const tag=folder?image.toString('ascii'):''
+    const match=tag.match(/id="art(\d+)"/)
+    if(match && (+match[1]<20||+match[1]>=26)){
+      const id=Number(match[1]),url=tag.match(/src="(data:image\/[^"]+)"/)
+      if(!url)throw Error('Missing sprite '+id)
+      const text='window.installCel10('+id+','+JSON.stringify(url[1])+')'
+      const part=crypto.createHash('sha256').update(text).digest('hex').slice(0,16)
+      const name='fighters/cel-'+id+'-'+part+'.js',file=path.join(path.dirname(outFile),name)
+      if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==text){
+        const temp=file+'.'+process.pid+'.tmp'
+        fs.writeFileSync(temp,text,{flag:'wx'})
+        fs.renameSync(temp,file)
+      }
+      write('<img hidden id="art'+id+'" data-cel="'+name+'">')
+    }else write(image)
     write('\n')
   }
   write('<img hidden id="material9" alt="" src="data:image/webp;base64,')

@@ -385,7 +385,10 @@ float4 fragment10(StageVertex IN):SV_Target {
     skin*=1.0-eye;
     float ao=contact10(geomN,IN.screen,vPosition);
     float3 l=key10();
-    float shade=min(SHADOW_ATTENUATION(IN),proximity11(IN.screen,vPosition,l));
+    float shade=SHADOW_ATTENUATION(IN);
+    // The proximity term is bounded below by .36. Where the shadow
+    // map is already darker, twelve additional taps cannot change min.
+    [branch] if(shade>.36)shade=min(shade,proximity11(IN.screen,vPosition,l));
     float patina=grain3(vLocal*float3(37.0,48.0,37.0)+complexion.w);
     float wear=(1.0-integrity)*smoothstep(.28,.81,patina);
     float pore=0.0,weave=0.0,grind=0.0;

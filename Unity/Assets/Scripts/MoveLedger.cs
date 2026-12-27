@@ -19,7 +19,7 @@ namespace Gladiators
         // historical chapters, proper nouns and the article "A" intact.
         internal string Instructions(string value){
             if(!altKeys||string.IsNullOrEmpty(value))return value;
-            return System.Text.RegularExpressions.Regex.Replace(value,@"\b([SDFEQ]|A(?=  | and S|,| \+| to | for | uses | opens | is ))\b",
+            return System.Text.RegularExpressions.Regex.Replace(value,@"(?<!['’])\b([SDFEQ]|A(?=  | and S|,| \+| to | for | uses | opens | is ))\b",
                 m=>Button("ASDFEQ".IndexOf(m.Value[0])));
         }
         internal string TranslateKeys(string value){

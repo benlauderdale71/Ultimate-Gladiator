@@ -129,7 +129,9 @@ namespace Gladiators
             strands.SetVertexBufferData(directions,0,0,directions.Length,3);
             strands.triangles=indices;
             strands.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
-            strandMaterial=new Material(Resources.Load<Shader>("Fibres"));
+            // Submit depth-writing alpha-to-coverage fibres before the body.
+            // Covered samples can reject the material underneath.
+            strandMaterial=new Material(Resources.Load<Shader>("Fibres")){renderQueue=2000};
             var child=new GameObject("Hair and fur");
             child.transform.SetParent(root,false);
             child.AddComponent<MeshFilter>().sharedMesh=strands;

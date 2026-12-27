@@ -43,6 +43,13 @@ namespace Gladiators {
             float prevAspect=eye.aspect;
             var args=Environment.GetCommandLineArgs();
             int samples=240;
+            // Optional continuous UHD run. Use real elapsed time, including the
+            // cost of loading successive duels. Never pad a trace with a
+            // motionless victory pose. The normal comparison tape is unchanged.
+            int seconds=0,soakIndex=Array.IndexOf(args,"-uhdSeconds");
+            if(!Application.isEditor&&soakIndex>=0&&soakIndex+1<args.Length&&
+                int.TryParse(args[soakIndex+1],out int requested))seconds=Mathf.Clamp(requested,10,1800);
+            bool soak=seconds>0;
             // An occluded or hidden Windows swap chain may skip the entire
             // camera. For a standalone test demand a real off-screen draw and
             // resolve every sample. Export a proof outside each timed range.
@@ -74,6 +81,7 @@ namespace Gladiators {
             int first=Array.IndexOf(args,"-testMonk")>=0?49:13,second=17;
             if(Array.IndexOf(args,"-testSumo")>=0){first=51;second=49;}
             if(Array.IndexOf(args,"-testSeal")>=0){first=71;second=74;}
+            if(soak)samples=seconds*500;
             var values=new double[samples];
             try{
                 verifying=true;fx.muted=true;Application.runInBackground=true;
@@ -81,7 +89,7 @@ namespace Gladiators {
                 grade=0;Choose();ApplyQuality();
                 Debug.Log($"FRAME_BEGIN {SystemInfo.graphicsDeviceName} {SystemInfo.processorType} {left.fighter.title}/{right.fighter.title} screen={Screen.width}x{Screen.height}");
                 int tests=offscreen&&Screen.width<3840?3:2;
-                for(int i=0;i<tests;i++){
+                for(int i=soak?1:0;i<(soak?2:tests);i++){
                     bool film=i>0;
                     bool native=i==2;
                     const int seed=7139;
@@ -114,13 +122,25 @@ namespace Gladiators {
                     }
                     if(!left.FullMaps||!right.FullMaps||reduced||!high||film&&!native&&!uhd)passed=false;
                     intro=0;clock=fighterClock=0;
-                    long totalCPU=0,last=0,draw=0;int contacts=0;
+                    long totalCPU=0,last=0,draw=0,started=0;int contacts=0,restarts=0;
+                    int nextMarker=60;
                     modelTime=contactTime=0;
                     timing=true;referenceFrameFit=0;
                     duel.OnContact+=hit=>contacts++;
                     for(int frame=-24;frame<samples;frame++){
-                        if(frame==0){fullShots=priorTight=nowTight=0;modelTime=contactTime=0;last=Now();}
+                        if(frame==0){fullShots=priorTight=nowTight=0;modelTime=contactTime=0;started=last=Now();}
                         long begin=Now();
+                        if(soak&&duel.finished){
+                            int nextSeed=seed+(++restarts);
+                            UnityEngine.Random.InitState(nextSeed);
+                            StartMatch(false,true,false,true,nextSeed);
+                            duel.OnContact+=hit=>contacts++;
+                            intro=0;eye.enabled=false;
+                            if(output)output.GetComponent<Camera>().enabled=false;
+                            QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
+                        }
+                        if(soak&&(!uhd||eye.targetTexture!=uhd||uhd.antiAliasing!=4||!high||reduced||
+                           !left.FullMaps||!right.FullMaps))passed=false;
                         if(!film){
                             var p=duel.left;
                             bool advance=duel.right.x-p.x>1.31f;
@@ -136,11 +156,25 @@ namespace Gladiators {
                         yield return null;
                         if(frame<0)continue;
                         var end=Now();values[frame]=Ms(end-last);last=end;
+                        if(soak){
+                            double elapsed=Ms(end-started)*.001;
+                            if(elapsed>=nextMarker){
+                                Debug.Log($"UHD_MINUTE seconds={nextMarker} frames={frame+1} hits={contacts} restarts={restarts}");
+                                nextMarker+=60;
+                            }
+                            if(elapsed>=seconds){samples=frame+1;break;}
+                        }
                     }
                     timing=false;
                     if(film)Debug.Log($"FRAMING shots={fullShots} before={priorTight} now={nowTight}");
                     int renderSamples=eye.targetTexture?eye.targetTexture.antiAliasing:Mathf.Max(1,QualitySettings.antiAliasing);
                     if(offscreen&&(renderSamples!=4||!ReadProof(i)))passed=false;
+                    if(soak){
+                        double elapsed=Ms(last-started)*.001;
+                        if(elapsed<seconds||contacts==0||(seconds>=600&&restarts==0))passed=false;
+                        Debug.Log(FormattableString.Invariant($"UHD_DURATION seconds={elapsed:F3} restarts={restarts}"));
+                        Array.Resize(ref values,samples);
+                    }
                     Array.Sort(values);double total=0;int late=0;
                     foreach(double t in values){total+=t;if(t>1000d/60)late++;}
                     double average=samples*1000d/total;

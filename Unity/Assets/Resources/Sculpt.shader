@@ -51,6 +51,25 @@ Shader "Gladiators/Sculpt" {
         float y=(a.rest.y+b.rest.y)*.5;
         float joint=max(1-smoothstep(.10,.24,y),1-smoothstep(.05,.174,abs(y-.50)));
         spanLimit*=1-.28*joint;
+        // Fractional-odd jumps straight from one edge to three. A long
+        // flat edge on the interior of the coat used to pay that price
+        // even when the extra samples project onto the same plane. Use
+        // both endpoints so adjacent patches agree on the tessellation.
+        // Retain full splits on faces, joints, silhouettes and close views.
+        if(_Preview<.5 && unity_OrthoParams.w<.5){
+            float3 cameraRay=normalize(ObjSpaceViewDir(float4((a.p.xyz+b.p.xyz)*.5,1)));
+            float sideA=dot(a.n,cameraRay),sideB=dot(b.n,cameraRay);
+            // Never coarsen an edge whose endpoint normals straddle a
+            // silhouette. Protect the facial features rather than the
+            // entire horizontal band through the shoulders and helmet.
+            float interior=smoothstep(.0,.085,sideA*sideB);
+            float planar=smoothstep(.45,.94,dot(a.n,b.n))*interior;
+            float midView=1-smoothstep(32,60,pixels);
+            float eyeDistance=abs(y-.001*_Eyes.z);
+            float preserve=1-smoothstep(.072,.126,eyeDistance);
+            float flexibility=1-smoothstep(.09,.38,joint);
+            spanLimit*=1+2.15*planar*midView*(1-preserve)*flexibility;
+        }
         return clamp(pixels/spanLimit,1.0,_Preview>.5?7.0:3.0+2.0*joint);
       }
       Factors detailLevel(InputPatch<Corner,3> patch){

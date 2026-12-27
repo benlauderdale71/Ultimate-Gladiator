@@ -167,10 +167,18 @@ namespace Gladiators
             }
             if (Event.current.type != EventType.Repaint || roster == null || roster.fighters == null) return;
             zones.Clear();ctx=game;
-            scale = Mathf.Min(Screen.width / 1600f, Screen.height / 900f);
+            int sw=Screen.width,sh=Screen.height;
+#if UNITY_EDITOR && !JADE_HDRP
+            var oldMatrix=GUI.matrix;
+            if(game.reviewSize.x>0){
+                sw=game.reviewSize.x;sh=game.reviewSize.y;
+                GUIUtility.ScaleAroundPivot(Vector2.one*Mathf.Min(Screen.width/(float)sw,Screen.height/(float)sh),Vector2.zero);
+            }
+#endif
+            scale = Mathf.Min(sw / 1600f, sh / 900f);
             if (scale <= 0) return;
-            width = Screen.width / scale;
-            height = Screen.height / scale;
+            width = sw / scale;
+            height = sh / scale;
             var previous = GUI.color;
             var contentColor = GUI.contentColor;
             try
@@ -206,6 +214,9 @@ namespace Gladiators
             {
                 GUI.color = previous;
                 GUI.contentColor = contentColor;
+#if UNITY_EDITOR && !JADE_HDRP
+                GUI.matrix=oldMatrix;
+#endif
             }
         }
 

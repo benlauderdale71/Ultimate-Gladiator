@@ -70,6 +70,8 @@ namespace Gladiators
                     buildStamp=buildStamp.Substring(0,stampEnd);
                 }
             }catch(System.Exception){buildStamp=Application.version;}
+            string pad=PlayerPrefs.GetString("padLayout",PadDefault);
+            padLayout=ValidPad(pad)?pad:PadDefault;
             compact=PlayerPrefs.GetInt("compactGuide",0)!=0;
             largeType=PlayerPrefs.GetInt("largeType",0)!=0;
             altKeys=PlayerPrefs.GetInt("altKeys",0)!=0;
@@ -85,10 +87,45 @@ namespace Gladiators
         static readonly KeyCode[] standard={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.F,KeyCode.E,KeyCode.Q};
         internal string bindingDraft,bindNotice;
         static readonly string[] bindingLabels={"LIGHT UPPER","HEAVY UPPER","LIGHT LOWER","HEAVY LOWER","DISTANCE","SPECIAL"};
-        internal bool helpOpen;
+        internal bool helpOpen,helpKeys;
+        internal Fighter HelpFighter=>roster.fighters[player];
         internal string motionKeys="";
-        bool editMotion;
-        int BindingCount=>editMotion?5:6;
+        bool editMotion,editPad;
+        const string PadDefault="0123456789",PadCodes="0123456789ABCDEFGHIJ";
+        static readonly string[] padLabels={"LIGHT UPPER / CONFIRM","HEAVY UPPER","LIGHT LOWER","HEAVY LOWER","DISTANCE / SWAP","SPECIAL","BACK","PAUSE","COMBO","JUMP"};
+        string padLayout=PadDefault;
+        static bool ValidPad(string keys){
+            if(keys==null||keys.Length!=padLabels.Length)return false;
+            for(int i=0;i<keys.Length;i++)if(PadCodes.IndexOf(keys[i])<0||keys.IndexOf(keys[i])!=i)return false;
+            return true;
+        }
+        KeyCode PadButton(int n)=>(KeyCode)((int)KeyCode.JoystickButton0+PadCodes.IndexOf(padLayout[n]));
+        void AddPadButton(int n){
+            if(n<0||n>=PadCodes.Length||bindingDraft.Length>=padLabels.Length)return;
+            char code=PadCodes[n];
+            if(bindingDraft.IndexOf(code)>=0){bindNotice="ALREADY USED";return;}
+            bindingDraft+=code;bindNotice=null;
+        }
+        bool ReadPadDraft(){
+            // Never interpret the button being assigned as back or confirm.
+            if(click==KeyCode.Escape||Input.GetKeyDown(KeyCode.Escape)){bindingDraft=null;editPad=false;return true;}
+            if(Input.GetKeyDown(KeyCode.Backspace)){
+                if(bindingDraft.Length>0)bindingDraft=bindingDraft.Substring(0,bindingDraft.Length-1);
+                bindNotice=null;return true;
+            }
+            bool reset=Input.GetKeyDown(KeyCode.Delete);
+            if(reset||Input.GetKeyDown(KeyCode.Return)&&ValidPad(bindingDraft)){
+                padLayout=reset?PadDefault:bindingDraft;
+                PlayerPrefs.SetString("padLayout",padLayout);PlayerPrefs.Save();
+                bindingDraft=null;editPad=false;return true;
+            }
+            if(Input.anyKeyDown)for(int i=0;i<PadCodes.Length;i++){
+                if(!Input.GetKeyDown((KeyCode)((int)KeyCode.JoystickButton0+i)))continue;
+                AddPadButton(i);break;
+            }
+            return true;
+        }
+        int BindingCount=>editPad?padLabels.Length:editMotion?5:6;
         static readonly string[] directions={"LEFT","RIGHT","GUARD","DASH","JUMP"};
         static readonly KeyCode[] travel={KeyCode.LeftArrow,KeyCode.RightArrow,KeyCode.DownArrow,KeyCode.UpArrow,KeyCode.Space};
         // These aliases are unused by the default and alternate attack
@@ -108,14 +145,15 @@ namespace Gladiators
         }
         internal string BindingPrompt=>bindingDraft==null?"":bindingDraft.Length==BindingCount?
             "ENTER   SAVE   /   "+bindingDraft+"   /   BACKSPACE   EDIT   /   ESC   CANCEL":
-            (bindingDraft.Length+1)+"/"+BindingCount+"   "+(editMotion?directions:bindingLabels)[bindingDraft.Length]+"     "+bindingDraft+"    /    "+(bindNotice??(editMotion?"USE WXYZNTV OR 0-9    ESC CANCEL":"TYPE A KEY    ESC CANCEL"));
+            (bindingDraft.Length+1)+"/"+BindingCount+"   "+(editPad?padLabels:editMotion?directions:bindingLabels)[bindingDraft.Length]+"     "+bindingDraft+"    /    "+(bindNotice??(editPad?"PRESS PAD BUTTON    ESC CANCEL":editMotion?"USE WXYZNTV OR 0-9    ESC CANCEL":"TYPE A KEY    ESC CANCEL"));
         static KeyCode BindingKey(char c)=>c==';'?KeyCode.Semicolon:(KeyCode)char.ToLowerInvariant(c);
         bool BindControls(){
             if(bindingDraft==null){
-                if(duel!=null||armory||guideOpen||history>=0||query!=null||(!Press(KeyCode.Home)&&!Press(KeyCode.Insert)))return false;
-                editMotion=Press(KeyCode.Insert);
+                if(duel!=null||armory||guideOpen||history>=0||query!=null||(!Press(KeyCode.Home)&&!Press(KeyCode.Insert)&&!Press(KeyCode.End)))return false;
+                editPad=Press(KeyCode.End);editMotion=!editPad&&Press(KeyCode.Insert);
                 bindingDraft="";bindNotice=null;return true;
             }
+            if(editPad)return ReadPadDraft();
             if(Press(KeyCode.Escape)){bindingDraft=null;return true;}
             if(Press(KeyCode.Backspace)){
                 if(bindingDraft.Length>0)bindingDraft=bindingDraft.Substring(0,bindingDraft.Length-1);
@@ -171,16 +209,16 @@ namespace Gladiators
             if(click==k||MotionKey(k,false))return true;
             if(k==KeyCode.RightArrow&&moveX>0||k==KeyCode.LeftArrow&&moveX<0||
                k==KeyCode.DownArrow&&moveY<0||k==KeyCode.UpArrow&&moveY>0)return true;
-            if(k==KeyCode.Escape&&Input.GetKeyDown(KeyCode.JoystickButton6))return true;
-            if(k==KeyCode.Return&&(duel==null||Ended||guideOpen)&&Input.GetKeyDown(KeyCode.JoystickButton0))return true;
-            if(k==KeyCode.Tab&&(duel==null||guideOpen)&&Input.GetKeyDown(KeyCode.JoystickButton4))return true;
-            if(k==KeyCode.P&&duel!=null&&Input.GetKeyDown(KeyCode.JoystickButton7))return true;
+            if(k==KeyCode.Escape&&Input.GetKeyDown(PadButton(6)))return true;
+            if(k==KeyCode.Return&&(duel==null||Ended||guideOpen)&&Input.GetKeyDown(PadButton(0)))return true;
+            if(k==KeyCode.Tab&&(duel==null||guideOpen)&&Input.GetKeyDown(PadButton(4)))return true;
+            if(k==KeyCode.P&&duel!=null&&Input.GetKeyDown(PadButton(7)))return true;
             if(duel!=null&&!paused&&!guideOpen&&!duel.simulation&&watched==null){
                 int n=System.Array.IndexOf(standard,k);
                 if(n>=0)return Input.GetKeyDown(BindingKey(ActiveKeys[n]))||
-                    Input.GetKeyDown((KeyCode)((int)KeyCode.JoystickButton0+n));
+                    Input.GetKeyDown(PadButton(n));
                 if(altKeys&&(k==KeyCode.J||k==KeyCode.I||k==KeyCode.L)&&ActiveKeys.IndexOf(char.ToUpperInvariant((char)k))>=0)return false;
-                if(k==KeyCode.Space&&Input.GetKeyDown(KeyCode.JoystickButton9))return true;
+                if(k==KeyCode.Space&&Input.GetKeyDown(PadButton(9)))return true;
             }
             return Input.GetKeyDown(k);
         }
@@ -368,12 +406,25 @@ namespace Gladiators
                     throw new System.InvalidOperationException("Incorrect fighter profile "+id);
                 archive[id]=item;
             }
-            account=archive[id];
+            account=archive[id];readerY=readerEnd=0;
             history=0;
+        }
+        internal float readerY,readerEnd;
+        internal static string ChapterRole(string title,string notes){
+            switch(title){
+                case "Simulation assumptions":case "From history to the arena":
+                case "Fighting style":case "Decisions under pressure":case "Effort and recovery":
+                case "Moves and timing":case "Combat ratings":return "GAME RULES";
+                case "Awareness and experience":case "Judgment under pressure":case "Experience and stamina":
+                case "Awareness and timing":case "Success and setbacks":return "INTERPRETATION";
+            }
+            if(notes!=null&&(notes.StartsWith("Reconstruction")||notes.StartsWith("Assessment ")||
+                notes.StartsWith("Historical interpretation")||notes.StartsWith("An inference")))return "INTERPRETATION";
+            return "HISTORICAL CONTEXT";
         }
         internal void ReadPage(int index){
             if(history<0||account==null)return;
-            history=Mathf.Clamp(index,0,account.chapters.Length-1);
+            readerY=readerEnd=0;history=Mathf.Clamp(index,0,account.chapters.Length-1);
         }
         bool Browse(){
             if(duel!=null){history=-1;return false;}
@@ -382,6 +433,14 @@ namespace Gladiators
                 return true;
             }
             if(history<0)return false;
+            if(Press(KeyCode.Equals)){
+                largeType=!largeType;readerY=readerEnd=0;
+                PlayerPrefs.SetInt("largeType",largeType?1:0);PlayerPrefs.Save();return true;
+            }
+            if(readerEnd>0){
+                float step=Press(KeyCode.DownArrow)?1:Press(KeyCode.UpArrow)?-1:-Input.mouseScrollDelta.y;
+                if(step!=0){readerY=Mathf.Clamp(readerY+step*75,0,readerEnd);return true;}
+            }
             if(Press(KeyCode.Escape))history=-1;
             else if(history<account.chapters.Length-5&&Press(KeyCode.O)&&!string.IsNullOrEmpty(account.reference))Application.OpenURL(account.reference);
             else if(history<account.chapters.Length-5&&Press(KeyCode.B)&&!string.IsNullOrEmpty(account.additional))Application.OpenURL(account.additional);
@@ -494,11 +553,14 @@ namespace Gladiators
         void Controls(float dt){
             ReadLayout();PollStick();
             if(helpOpen){
-                if(Press(KeyCode.Escape)||Press(KeyCode.Space)||Press(KeyCode.Return))helpOpen=false;
+                if(Press(KeyCode.Tab))helpKeys=!helpKeys;
+                else if(Press(KeyCode.Escape)||Press(KeyCode.Space)||Press(KeyCode.Return))helpOpen=false;
+                else if(Press(KeyCode.T)){helpOpen=false;guideSlot=0;StartMatch(true);}
+                else if(Press(KeyCode.L)){helpOpen=false;GuideControls();}
                 return;
             }
             if(duel==null&&!armory&&query==null&&history<0&&!guideOpen&&bindingDraft==null&&Press(KeyCode.Space)){
-                helpOpen=true;return;
+                helpKeys=false;helpOpen=true;return;
             }
             if(BindControls())return;
             if(GuideControls()||FindFighter()||Browse())return;
@@ -609,7 +671,7 @@ namespace Gladiators
             int mask=(check?1:0)|(counter?2:0)|(Press(KeyCode.D)?4:0)|(Press(KeyCode.F)?8:0)|
                 (Press(KeyCode.E)?16:0)|(Press(KeyCode.Q)?32:0);
             if(mask!=0)input.Capture(altKeys?null:Input.inputString,mask,Time.realtimeSinceStartupAsDouble,
-                Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)||Input.GetKey(KeyCode.JoystickButton8));
+                Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)||Input.GetKey(PadButton(8)));
             if(check||counter){
                 bool forward=input.right||padX>0||DirectionHeld(KeyCode.RightArrow);
                 bool back=input.left||padX<0||DirectionHeld(KeyCode.LeftArrow);
