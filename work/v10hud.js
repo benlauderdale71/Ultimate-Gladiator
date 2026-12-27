@@ -48,7 +48,7 @@ function lifeBars(f,i){
   diamond(u,93,11,'#03070a');diamond(u,93,10,col,false)
   if(j<wins[i]){glow(u,93,16,15,col+'88');diamond(u,93,7,col)}
  }
- const skill=i===0?'F   '+names[id]:names[id]
+ const skill=i===0?'F / Q   '+names[id]:names[id]
  word(skill+(energy===1?'    •    READY':'    •    '+Math.floor(f.energy)+'%'),x(5),93,14.1,energy===1?colors[id]:muted,align,710,.78,false,376)
  const guardTint=f.guardLock?'#ff8460':canParry(f)&&f.block?white:f.guard<28?'#ffaf65':aqua
  word(f.guardLock?'BROKEN':'GUARD',x(5),115,11.9,guardTint,align,720,1.04)
@@ -117,6 +117,18 @@ function hud(){
   word(delay>25?'ROUND '+round:'FIGHT',640,219,48,gold,'center',800,3,true)
   c.restore()
  }
+ if(pause&&practice&&mode==='fight'){
+  // Leave the two fighters and all their points of contact in view.
+  const label=players[0].atk
+  rect(304,173,672,38,'#070d17ee')
+  word(label?'ATTACK  '+label.age+' / '+label.total:'TICK  '+elapsed,396,191,15,white,'center',680,.2,false,158)
+  for(const [x,k,title] of [[484,'.','STEP   .'],[642,'p','RESUME   P'],[800,'escape','ROSTER   ESC']]){
+   const over=area(x,176,151,32,k)
+   metal9(x,176,151,32,over?'#3b4751':'#151e29',over?gold:'#665143',3)
+   word(title,x+75,192,14,gold,'center',700)
+  }
+  return
+ }
  if(mode==='result'||mode==='end'||pause){
   const stopped=pause||mode==='end'
   rect(0,0,1280,606,stopped?'#0207119c':'#07080d49')
@@ -125,24 +137,46 @@ function hud(){
   word(pause?'PAUSED':notice,640,284,51,gold,'center',700,3,true)
   const score=wins.join('   –   ')
   word(pause?'P   Resume      /      Esc   Choose fighter':mode==='end'?score+'      •      Enter   Rematch      /      Esc   Choose fighter':'ROUND '+round+'      •      '+score,640,342,19,white,'center',600,.8)
+  if(pause)word('BROWSER   F or Q   Special        /        WINDOWS   F   Lower attack     Q   Special',640,367,14,gold,'center',600,.35,false,664)
   rule(340,382,600)
   if(stopped)area(390,242,500,114,pause?'p':'enter')
  }
 }
 let grade10=0,showGrade10=0,recovery10=0
 const gradeNames10=['AUTO','ULTRA','PERFORMANCE']
+// A compact screen does not need a 1080p back buffer on first launch.
+// Honor explicit quality choices, including on a touch-enabled desktop.
+const compactDisplay10=typeof window.matchMedia==='function'&&window.matchMedia('(max-width:740px), (pointer:coarse) and (max-width:1024px)')
+function autoWidth10(){return compactDisplay10?.matches?1280:1920}
+function saveOptions10(){
+ try{window.localStorage?.setItem('gladiators.web.options.1',JSON.stringify({grade10,mute,goreLevel}))}catch{}
+}
+function loadOptions10(){
+ try{
+  const pref=JSON.parse(window.localStorage?.getItem('gladiators.web.options.1')||'null')
+  if([0,1,2].includes(pref?.grade10))grade10=pref.grade10
+  if([0,1,2].includes(pref?.goreLevel))goreLevel=pref.goreLevel
+  if(typeof pref?.mute==='boolean')mute=pref.mute
+ }catch{}
+ res=quality3=[autoWidth10(),2560,1280][grade10]
+}
 function switchGrade10(){
  grade10=(grade10+1)%3
- res=quality3=[1920,2560,1280][grade10];slow=recovery10=0
+ res=quality3=[autoWidth10(),2560,1280][grade10];slow=recovery10=0
+ saveOptions10()
  showGrade10=t+122;lastMenu=''
 }
 addEventListener('keydown',e=>{if(!e.repeat&&e.key.toLowerCase()==='o'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();switchGrade10()}})
 let lastMenu='',lastMenuT=-8,stats=false,frameCount=0,clock=0,fps=0,slow=0,res=1920,drawCost=0
+loadOptions10()
+compactDisplay10?.addEventListener?.('change',()=>{
+ if(!grade10)res=quality3=autoWidth10()
+ lastMenu='';resetClock10()
+})
 addEventListener('keydown',e=>{if(!e.repeat&&e.key.toLowerCase()==='i'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)stats=!stats})
 let opened8=false
 const readyForRoster8=[...art.slice(20,26),imageOf('view1'),imageOf('view2'),imageOf('view3')]
 function render(){
- if(typeof warmPair9==='function')warmPair9()
  if(!opened8){
   const ready=readyForRoster8.filter(i=>i&&i.complete!==false&&i.naturalWidth!==0).length
   window.gameBoot8?.show(ready)
@@ -151,10 +185,12 @@ function render(){
    return
   }
  }
+ // Complete the first roster draw before scheduling optional multi-MB packs.
+ if(opened8&&typeof warmPair9==='function')warmPair9()
  const key=[arenaIndex,goreLevel,showStats,pick,rival,mute,pointer.x,pointer.y,stats,show3,modelView,available3].join('/')
  if(mode==='select'&&!modelView&&key===lastMenu&&t-lastMenuT<5)return
  targets=[]
- const size=mode==='select'?grade10===1?2560:1920:res
+ const size=mode==='select'?[autoWidth10(),2560,1280][grade10]:res
  if(stage.width!==size){
   stage.width=size;stage.height=size*9/16;c.scale(size/1280,size/1280);c.imageSmoothingQuality='low'
  }
@@ -170,34 +206,63 @@ function render(){
  if(t<showGrade10){rect(480,6,320,29,'#07101af2');word('O    GRAPHICS   /   '+gradeNames10[grade10],640,20,13,gold,'center',730,1.25)}
  if(stats){rect(0,0,254,21,'#000d');word(fps+' FPS   '+stage.width+' px   '+Math.round(drawCost)+' ms draw',8,10,14,white,'left')}
 }
-let last=0,acc=0,lastRAF=0
+let last=0,acc=0,lastRAF=0,resync10=false,late10=0,active10=0,still10=''
+function resetClock10(){
+ resync10=true
+ slow=recovery10=frameCount=late10=active10=0
+ still10=''
+}
+function updateQuality10(){
+ const monitoring=!grade10&&active10>0&&mode==='fight'&&!pause
+ const pressure=monitoring&&(fps<54||late10>active10*.18)&&(drawCost>10||show3)
+ slow=pressure?slow+1:0
+ recovery10=monitoring&&fps>=58&&late10<=active10*.04&&drawCost<11?recovery10+1:0
+ if(recovery10>=7){
+  if(quality3<1280)quality3=1280
+  else res=quality3=autoWidth10()
+  recovery10=0
+ }
+ if(slow>=2){
+  // Change the actual 3D raster size at the same time as the composite.
+  // Otherwise the first recovery skipped directly from 960 to 1920.
+  if(res>1280)res=quality3=1280
+  else if(show3)quality3=960
+  slow=0
+ }
+ late10=active10=0
+}
 function frame(now,sync=true){
  if(sync){lastRAF=performance.now();requestAnimationFrame(frame)}
  if(now<=last||document.hidden)return
+ if(resync10){last=clock=now;acc=0;resync10=false}
+ if(!pause&&mode==='fight'){
+  active10++
+  if(now-last>20)late10++
+ }
  frameCount++
  if(now-clock>=1000){
   fps=Math.round(frameCount*1000/(now-clock));frameCount=0;clock=now
-  slow=!grade10&&mode==='fight'&&!pause&&fps<38&&(drawCost>12||show3)?slow+1:0
-  recovery10=!grade10&&mode==='fight'&&!pause&&fps>55&&drawCost<12?recovery10+1:0
-  if(recovery10>=7){if(quality3<1280)quality3=1280;else res=quality3=1920;recovery10=0}
-  if(slow>=2){
-   if(res>1280)res=1280
-   else if(show3)quality3=960
-   slow=0
-  }
+  updateQuality10()
  }
- acc+=Math.min(135,now-last)*(practice&&trainSlow&&mode==='fight'?.5:1);last=now
+ if(!pause)acc+=Math.min(135,now-last)*(practice&&trainSlow&&mode==='fight'?.5:1)
+ last=now
+ if(pause){
+  // Keep the rendered pose, not just the fight clock, still. Continue
+  // refreshing the overlay on option changes, context loss or mouse input.
+  const stamp=[t,arenaIndex,goreLevel,show3,available3,mute,grade10,stats,trainBlock,trainSlow,pointer.x,pointer.y].join('/')
+  if(stamp===still10)return
+  still10=stamp
+ }else still10=''
  while(acc>=1000/60){
-  if(!pause){
-   t++;const take=mode==='fight'&&!freeze
-   update();effects();motionTick()
-   if(take)tap={}
-  }
+  t++;const take=mode==='fight'&&!freeze
+  update();effects();motionTick()
+  if(take)tap={}
   acc-=1000/60
  }
  subframe=clamp(acc/(1000/60),0,.9999)
  const before=performance.now()
  render()
+ if(typeof window.syncDeck10==='function')window.syncDeck10()
  drawCost=.85*drawCost+.15*(performance.now()-before)
 }
 requestAnimationFrame(frame)

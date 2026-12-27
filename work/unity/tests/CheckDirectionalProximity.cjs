@@ -35,3 +35,48 @@ for(const [width,height] of [[320,240],[640,480],[1280,720],[1920,1080],[900,160
 }
 assert.ok(unsafe&&inside&&feathered);
 console.log(`Directional proximity: ${rays} depth rays, ${unsafe} unsafe samples suppressed, ${inside} interior unchanged, ${feathered} edge-fade cases, ${sums} shadow sums; all pass. Unity rendering required.`);
+
+// Compare the projected view-space offset against two direct projections.
+// Exercise asymmetric positions, both directions in Z and the image border.
+for(const part of ['start+slope*(range/max(.001,expected))','expected-LinearEyeDepth(raw)','reach+2.5/screenSize'])assert.ok(source.includes(part));
+let film=0,fast=0;
+for(const [w,h] of [[3840,2160],[1280,720],[1024,768]]){
+ for(const z of [.23,.5,1,2,5,11])for(const fov of [27,40,61,87]){
+  const fy=.5/Math.tan(fov*Math.PI/360);
+  for(const [f,pixels] of [[fy,h],[fy*h/w,w]])for(const u of coords)for(const dz of [-.74,-.2,.1,.55,.92]){
+   const x=z*(u-.5)/f,dx=Math.sqrt(1-dz*dz)*(dz>0?-1:1);
+   const slope=f*dx+(u-.5)*dz,inside=Math.min(u,1-u)>.061*Math.abs(slope)/(z-.061*Math.abs(dz))+2.5/pixels;
+   for(let k=0;k<12;k++){
+    const r=.003+.0039*k+.00012*k*k,depth=z-r*dz,uv=u+slope*r/depth;
+    assert.ok(Math.abs(uv-(.5+f*(x+dx*r)/depth))<1e-12);
+    if(inside){assert.ok(Math.min(uv,1-uv)*pixels>=2.5);fast++}
+    film++;
+   }
+  }
+ }
+}
+assert.ok(fast>0&&film>fast);
+console.log('Perspective shadow rays',film,'inside feather-safe bounds',fast);
+
+// Check the unrolled perspective path using float32 arithmetic near the
+// transition. An offset ramp must match the guarded path inside the screen.
+for(const part of ['[branch] if(safe){','start+slope*(r/max(.001,expected))',
+ 'smoothstep(0,.005+.13*r,gap-bias)','[loop]for(int k=0;k<12;k++)'])assert.ok(source.includes(part));
+{
+ const F=Math.fround;
+ let n=0,peak=0;
+ for(let k=0;k<12;k++)for(const pitch of [0,.00007,.0003,.0008,.0015,.0028,.01,.023]){
+   const r=F(.003+.0039*k+.00012*k*k);
+   assert.ok(r<=.061);
+   const bias=F(.002+.95*pitch+.035*r);
+   const span=F(.005+.13*r),end=F(F(bias+.005)+F(.13*r));
+   for(let i=-16;i<=1040;i++){
+     const gap=F(bias+(i/1024)*span);
+     const original=s(0,1,F(F(gap-bias)/F(end-bias)));
+     const fastPath=s(0,1,F(F(gap-bias)/span));
+     peak=Math.max(peak,Math.abs(original-fastPath));n++;
+   }
+ }
+ assert.ok(peak<.000002,'Interior transition exceeds precision budget');
+ console.log('Perspective float32 transition cases',n,'maximum difference',peak);
+}

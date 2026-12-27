@@ -459,6 +459,18 @@ namespace Gladiators {
                 float dy=(id==24?13:id==12?16:id==9?10:8)*tipWeight+close*side*5
                        +2.3f*lockHeight*tipWeight;
                 float dz=close*(side*7-3)+tipWeight*(id==24?-4:3)-1.8f*lockHeight;
+                if(id==24){
+                    // Break the broad jaw into two swept, tapered locks.
+                    float jaw=Ramp(-55,-138,y);
+                    float cleft=Ramp(23,3,x)*jaw;
+                    // Bring the cheek shelf into the lower mandible. Fade the
+                    // adjustment below the lip, clear of the eye and ear.
+                    float temple=Ramp(-32,-67,y)*Ramp(-184,-121,y);
+                    dx-=Mathf.Sign(p.x)*side*(jaw*10+temple*8);
+                    dy+=temple*side*5;
+                    dy+=jaw*(side*9+3.2f*lockHeight)+6*cleft;
+                    dz+=jaw*(5*side-1.7f*lockHeight)+4*cleft;
+                }
                 return beard*new Vector3(dx,dy,dz);
             }
 
@@ -474,6 +486,8 @@ namespace Gladiators {
                 // Shape the deltoid and rib cage separately while leaving sockets fixed.
                 float gain=.001f*shape.build*mask;
                 shoulder*=1f+.035f*shape.jaw;
+                if(id>=71&&id<=100)
+                    shoulder+=Mathf.Clamp(.071f*shape.cheek,-.25f,.25f)*Zone((x-.189f)/.069f,(y+.025f)/.057f);
                 ribs*=1f+.045f*shape.cheek;
                 neck*=1f+.04f*shape.length;
                 // Ease from the neck into the clavicle and blade of the scapula.

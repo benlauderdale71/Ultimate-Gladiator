@@ -383,6 +383,13 @@ namespace Gladiators
             if(linked||jointAim)attacker=Vector3.Lerp(attacker,guard,.5f);
             rightArm=upper*Around(attacker,Quaternion.Euler(shoulderRoll,0,ranged?Mathf.Clamp(armArc,-8,8):armArc),Vector3.zero);
             leftArm=linked||jointAim?rightArm:upper*Around(guard,Quaternion.Euler(0,0,offArc),Vector3.zero);
+            // A hidden grip must not float beside a face with its weapon
+            // removed. Rotate each arm around its own shoulder, including
+            // the matching cuff. A move preview retains its original pose.
+            if(gearHidden&&!FieldModel&&clip==0&&!sourcePose){
+                rightArm=upper*Around(Joint(12),Quaternion.AngleAxis(-42f,Vector3.forward),Vector3.zero);
+                leftArm=upper*Around(guard,Quaternion.AngleAxis(-42f,Vector3.forward),Vector3.zero);
+            }
             var tool=pose[bones+2];
             if(tool.m13<.01f)tool=pose[bones+1];
             Vector3 origin=tool.GetColumn(3);

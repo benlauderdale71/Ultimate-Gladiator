@@ -2,19 +2,23 @@
 
 For all 114 fighters in the [expanded Unity edition](Unity/README.md), open a profile with **P** on the roster, then use **[** and **]** to change fighters.
 
-## Original browser fighter guide
+## Browser fighter guide for both offline editions
 
-Each fighter has two combo strings. Tap the letters in sequence after the opening strike connects. F uses special meter. E launches the listed projectile. Use T for practice and B to toggle the training guard. Press L to slow time and R to reset.
+On a touch screen, choose P1 and CPU from the lists. Choosing the other side’s fighter swaps the two slots. Turn the phone sideways for a wider stage. Hold a direction with one thumb and tap an attack with the other. The three strike buttons show the selected fighter’s moves. The Special button lights up when the meter fills.
+
+On Windows, use **Insert** at the roster to assign five movement keys in order. Choose from W, X, Y, Z, N, T, V and the number row. Press **Home** to assign six attacks. A key cannot belong to both custom groups. The arrow keys and Space remain available.
+
+Each browser fighter has two combo strings. Tap the letters in sequence after the opening strike connects. During play, **F or Q** spends the full special meter. On the roster **Q** changes the opponent. The Windows edition uses **F** for a lower attack and **Q** for the special. **E** launches the listed projectile. Use **T** for practice and **B** to toggle the training guard. Press **L** to slow time and **R** to reset.
 
 Coverage numbers describe head, torso and legs in that order. Strength and skill affect cuts. Agility and strength contribute to blunt attacks. Skill has the largest influence on piercing attacks and shots. Projectile damage changes with distance. Armor condition declines as hits land.
 
-| Warrior | Style | A / S / D | E | F | Routes |
+| Warrior | Style | A / S / D | E | F or Q | Routes |
 |---|---|---|---|---|---|
 | SPARTAN | Shield pressure | Shield / Boot / Spear | Javelin | WRATH OF SPARTA | ASD or SDD |
 | SAMURAI | Precision counter | Check / Kick / Katana | Iron dart | HONOR OF THE FALLEN | AAD or DSA |
 | NAVY SEAL | Close assault | Check / Kick / Knife | Assault rifle | MIDNIGHT TIDE | SAA or ADA |
 | VIKING | Heavy advance | Shield / Boot / Axe | Throwing axe | NORTH SEA FURY | DSD or ASS |
-| MONGOL ARCHER | Moving volley | Check / Kick / Bow | Flight arrow | HORIZON VOLLEY | AAS or DASS |
+| MONGOL WARRIOR | Riding cut | Shield / Kick / Saber | Light javelin | KHAN'S EDGE | AAS or DASS |
 | CRUSADER | Armored sweep | Bump / Kick / Sword | War javelin | FALLING BANNER | DDA or ASDD |
 | ROMAN LEGIONARY | Compact defense | Bash / Knee / Gladius | Pilum | MARCH OF ROME | SAS or DSAA |
 | ZULU WARRIOR | Bounding rush | Bash / Knee / Spear | Isijula | THUNDER RUN | ADS or SADA |
@@ -27,7 +31,7 @@ Coverage numbers describe head, torso and legs in that order. Strength and skill
 | MING GUARD | Steady counter | Check / Reach / Dao | Flying dart | RED BANNER | SSA or DAAS |
 | JANISSARY | Close pursuit | Tap / Kick / Blade | Flint pistol | BOSPHORUS RUSH | ASA or SDAD |
 | MUSKETEER | Lunge and evade | Feint / Step / Rapier | Pistol shot | ROYAL FLOURISH | SDS or ADAD |
-| NUBIAN ARCHER | Distance control | Check / Punch / Bow | Heavy arrow | GOLDEN HORIZON | DDS or SAAD |
+| NUBIAN SPEARMAN | Shield and spear | Bash / Kick / Spear | Throwing spear | KUSHITE ADVANCE | DDS or SAAD |
 | ONNA-BUGEISHA | Sweeping arcs | Tap / Kick / Sweep | Thrown blade | SILVER CRESCENT | SAD or DASD |
 | AGOJIE | Relentless pace | Tap / Kick / Blade | Hunting spear | DAHOMEY SURGE | DAA or ASAS |
 
@@ -75,13 +79,13 @@ Throwing axe deals cut damage. Release on frame 22 with a 4.0 second cooldown.
 - **DSD** FJORD BREAKER
 - **ASS** IRON TIDE
 
-## MONGOL ARCHER
+## MONGOL WARRIOR
 
-Back away before firing D for a stronger parting shot. Fast retreats create room for a three-part volley.
+Dash into D for a stronger saber cut. Close quickly and chain short shield checks into a sweeping saber cut.
 
 Leather scales with 64 / 84 / 52 coverage. Strength 66, agility 91, skill 93 and armor 56.
 
-Flight arrow deals pierce damage. Release on frame 15 with a 2.3 second cooldown.
+Light javelin deals pierce damage. Release on frame 15 with a 3.35 second cooldown.
 
 - **AAS** STEPPE WIND
 - **DASS** DUST TRAIL
@@ -218,13 +222,13 @@ Pistol shot deals shot damage. Release on frame 22 with a 4.5 second cooldown.
 - **SDS** BLUE SASH
 - **ADAD** SILVER LINE
 
-## NUBIAN ARCHER
+## NUBIAN SPEARMAN
 
-Fire E from beyond 400 units for more armor penetration. A deliberate windup sends one powerful shot across the arena.
+Land D near the end of your spear for extra damage. Keep a shield between exchanges, then step into a double thrust.
 
 Linen with 13 / 66 / 38 coverage. Strength 78, agility 76, skill 95 and armor 28.
 
-Heavy arrow deals pierce damage. Release on frame 21 with a 3.3 second cooldown.
+Throwing spear deals pierce damage. Release on frame 21 with a 3.3 second cooldown.
 
 - **DDS** RIVER BEND
 - **SAAD** NILE CURRENT

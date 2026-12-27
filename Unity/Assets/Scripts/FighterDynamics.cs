@@ -404,11 +404,73 @@ namespace Gladiators
         // fitted rings to the posed bones while retaining the original soles.
         const int WalkLevels=45;
         readonly Matrix4x4[] walkRings=new Matrix4x4[2*WalkLevels];
+        Matrix4x4 beltFrame;
+        // Transport a horizontal cross-section as a rigid unit. Blending two
+        // skin matrices on the inside of a deep twist can collapse the waist.
+        // The line between anatomical centres is shared by skin and equipment.
+        static void WaistSection(Vector3 bindHip,Vector3 bindChest,Vector3 hip,Vector3 chest,
+            Quaternion low,Quaternion high,float height,out Quaternion rotation,out Vector3 offset){
+            float u=Mathf.Clamp01((height-bindHip.y)/Mathf.Max(.001f,bindChest.y-bindHip.y));
+            float w=u*u*(3-2*u);
+            float t=Quaternion.Dot(low,high)<0?-w:w;
+            rotation=new Quaternion(low.x*(1-w)+high.x*t,low.y*(1-w)+high.y*t,
+                low.z*(1-w)+high.z*t,low.w*(1-w)+high.w*t).normalized;
+            offset=Vector3.LerpUnclamped(hip,chest,u)-rotation*Vector3.LerpUnclamped(bindHip,bindChest,u);
+        }
+        struct WaistVertex {
+            internal int index,row;
+            internal float mix,fit;
+        }
+        WaistVertex[] waistVertices;
+        const int WaistSteps=64;
+        readonly Matrix4x4[] waistRings=new Matrix4x4[WaistSteps+1];
+        void BindWaist(){
+            // Cache a compact list. A stationary body needs no second walk
+            // over the thousands of vertices in the head, hands and boots.
+            var list=new List<WaistVertex>();
+            float hip=.5f*(bindPoints[9].y+bindPoints[15].y);
+            float top=bindPoints[3].y;
+            for(int i=0;i<rest.Length;i++){
+                var p=rest[i];
+                float fit=Ramp(hip-.137f,hip+.025f,p.y)*Ramp(top+.016f,top-.117f,p.y)
+                    *Ramp(.388f,.259f,Mathf.Abs(p.x))*(1-Mathf.Abs(articulation[i].x));
+                if(fit<=0)continue;
+                float line=Mathf.Clamp01((p.y-hip+.14f)/(top-hip+.16f))*WaistSteps;
+                int row=Mathf.Min(WaistSteps-1,(int)line);
+                list.Add(new WaistVertex{index=i,row=row,mix=line-row,fit=fit});
+            }
+            waistVertices=list.ToArray();
+        }
+        void FitWaist(Vector3 baseHip,Vector3 hip,Vector3 chest,Quaternion low){
+            var baseChest=bindPoints[3];
+            var high=Orientation(upper*pose[landmarks[3]],low);
+            // A hard yaw reversal should turn the pelvis with the rib cage,
+            // rather than wind a full half-turn through the lumbar region.
+            low=Quaternion.RotateTowards(high,low,78);
+            if(fighter.Rig==2){
+                WaistSection(baseHip,baseChest,hip,chest,low,high,.991f,out var turn,out var position);
+                beltFrame=Matrix4x4.TRS(position,turn,Vector3.one);
+            }
+            for(int r=0;r<=WaistSteps;r++){
+                float y=baseHip.y-.14f+(baseChest.y-baseHip.y+.16f)*(r/(float)WaistSteps);
+                WaistSection(baseHip,baseChest,hip,chest,low,high,y,out var q,out var offset);
+                waistRings[r]=Matrix4x4.TRS(offset,q,Vector3.one);
+            }
+            if(waistVertices==null)BindWaist();
+            for(int k=0;k<waistVertices.Length;k++){
+                ref readonly var cut=ref waistVertices[k];
+                var m=Blend(waistRings[cut.row],waistRings[cut.row+1],cut.mix);
+                int i=cut.index;
+                points[i]=Vector3.LerpUnclamped(points[i],m.MultiplyPoint3x4(dressed[i]),cut.fit);
+                normals[i]=PoseNormal(Vector3.LerpUnclamped(normals[i],m.MultiplyVector(normal[i]),cut.fit),normal[i]);
+            }
+        }
         float walkFit;
         void FitWalkingLegs(){
             if(sourcePose||!engaged||fieldBody!=null||bindPoints==null)return;
             walkFit=Mathf.MoveTowards(walkFit,clip==1?1:0,Mathf.Max(0,skinDelta)*10);
-            if(walkFit<=0&&support[0].fit<=0&&support[1].fit<=0)return;
+            bool fitLegs=walkFit>0||support[0].fit>0||support[1].fit>0;
+            if(!fitLegs&&clip==11)return;
             Vector3 P(int i)=>PoseAnchor(Joint(i),landmarks[i],bindPoints[i]);
             var rootBind=(bindPoints[9]+bindPoints[15])*.5f;
             var center=(P(9)+P(15))*.5f;
@@ -423,6 +485,10 @@ namespace Gladiators
             if(rear.sqrMagnitude<.00001f||backAxis.sqrMagnitude<.00001f)return;
             var pelvis=Quaternion.LookRotation(rear,level);
             var spineFrame=Quaternion.LookRotation(backAxis,up);
+            if(!fitLegs){
+                FitWaist(rootBind,center,torso,pelvis);
+                return;
+            }
             for(int s=0;s<2;s++){
                 int j=s==0?15:9;
                 var ha=bindPoints[j];var ka=bindPoints[j+1];var fa=bindPoints[j+2];
@@ -479,6 +545,7 @@ namespace Gladiators
                 points[i]=Vector3.Lerp(points[i],m.MultiplyPoint3x4(dressed[i]),fit);
                 normals[i]=PoseNormal(Vector3.Lerp(normals[i],m.MultiplyVector(normal[i]),fit),normal[i]);
             }
+            if(clip!=11)FitWaist(rootBind,center,torso,pelvis);
         }
         Vector3 hipLeftOffset,hipRightOffset;
         int bodyWorkers;
@@ -488,9 +555,9 @@ namespace Gladiators
             AlignSleeves();
             hipLeftOffset=engaged?Pelvis(0):Vector3.zero;
             hipRightOffset=engaged?Pelvis(1):Vector3.zero;
-            bodyWorkers=points.Length>=14000?meshWorkers:1;
+            bodyWorkers=!proxyPose&&points.Length>=14000?meshWorkers:1;
             if(bodyWorkers==1)ApplyBodyRange(0);
-            else System.Threading.Tasks.Parallel.For(0,bodyWorkers,bodyTask??(bodyTask=ApplyBodyRange));
+            else meshTeam.For(bodyWorkers,bodyTask??(bodyTask=ApplyBodyRange));
             FitWalkingLegs();
         }
         void ApplyBodyRange(int batch){
@@ -499,6 +566,7 @@ namespace Gladiators
             var hip0=hipLeftOffset;var hip1=hipRightOffset;
             int end=(batch+1)*points.Length/bodyWorkers;
             for(int i=batch*points.Length/bodyWorkers;i<end;i++){
+                if(proxyPose&&!bootSamples[i])continue;
                 Vector2 w=influence[i];
                 var limb=articulation[i];
                 var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w,rest[i].x<0?hip0:hip1):Vector3.zero;

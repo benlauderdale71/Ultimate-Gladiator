@@ -16,6 +16,18 @@ const expected = [[13,17],[17,13],[10,22],[46],[101,102]];
 function read(name) {
     const [header, ...rows] = fs.readFileSync(name, 'utf8').trim().split(/\r?\n/);
     assert.equal(header, 'pair,tick,number,bodyMm,guardMm,steelMm,crossed');
+    const terminal = new Map();
+    if (fs.existsSync(name+'.ends')) {
+        const [labels,...ends] = fs.readFileSync(name+'.ends','utf8').trim().split(/\r?\n/);
+        assert.equal(labels,'pair,tick,finished,samples,landed');
+        assert.equal(ends.length,expected.length);
+        for (const record of ends) {
+            assert(/^\d+,\d+,[01],\d+,\d+$/.test(record));
+            const [id,tick,finished,count,landed]=record.split(',').map(Number);
+            assert(expected[id] && !terminal.has(id) && tick>0 && tick<=301);
+            terminal.set(id,{tick,finished,count,landed});
+        }
+    }
     const pairs = expected.map(() => []);
     const keys = new Set();
     for (const line of rows) {
@@ -35,8 +47,22 @@ function read(name) {
         pairs[pair].push({tick,number,crossed,body,guard,steel,any:Math.min(body,guard,steel)});
     }
     pairs.forEach((rows,i) => {
-        assert(rows.length >= 100, 'Incomplete opening ' + i);
-        assert(rows.at(-1).tick >= 290, 'Missing end of opening ' + i);
+        const end=terminal.get(i);
+        if(end){
+            assert.equal(end.count,rows.length);
+            assert.equal(rows.at(-1)?.tick,end.tick);
+        }
+        const complete=end?.finished && end.landed>0 && end.tick<290;
+        // Require an explicit terminal event and continuous sampling.
+        // Unmarked or truncated legacy files must still fail closed.
+        if(complete){
+            const frames=[...new Set(rows.map(r=>r.tick))];
+            assert(frames.every((t,j)=>t-(frames[j-1]||0)<=2));
+            assert(frames[0]<=2);
+        }else{
+            assert(rows.length >= 100, 'Incomplete opening ' + i);
+            assert(rows.at(-1).tick >= 290, 'Missing end of opening ' + i);
+        }
         assert.deepEqual(new Set(rows.map(r=>r.number)), new Set(expected[i]));
     });
     return pairs;

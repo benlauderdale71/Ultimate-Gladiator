@@ -1,5 +1,5 @@
 'use strict'
-// node work/release10.cjs [all|1,3,...] [output.html]
+// node work/release10.cjs [all|classic|1,3,...] [output.html]
 // BASE9 overrides the source HTML. TEXTURE9 overrides only the WebP directory.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -10,10 +10,13 @@ const version = n => local('../outputs/Gladiators-Bloodlines-of-War-v0.' + n + '
 const baseFile = process.env.BASE9 || local('base9.html')
 const textures = process.env.TEXTURE9 || local('ten/maps')
 const desktop=process.env.PC10==='1'
-const outFile = process.argv[3] || (desktop?local('ten/Game/index.html'):version(10))
+const compact = process.argv[2]==='classic'
+const folder = process.argv[2]==='folder'
+if(folder&&desktop)throw Error('Choose either PC10 or the offline folder build')
+const outFile = process.argv[3] || (folder?local('../outputs/Gladiators-Folder/index.html'):null) || (compact?local('../outputs/Gladiators-Classic.html'):null) || (desktop?local('ten/Game/index.html'):version(10))
 const arg = process.argv[2]?.trim() || 'all'
 const roster = Array.from({length: 20}, (_, i) => String(i))
-const ids = new Set(arg === 'all' ? roster : arg.split(',').map(s => s.trim()))
+const ids = new Set(compact?[]:arg === 'all' || folder ? roster : arg.split(',').map(s => s.trim()))
 for (const id of ids) {
   if (!roster.includes(id)) throw Error('Expected fighter ID 0 to 19, got ' + JSON.stringify(id))
 }
@@ -72,13 +75,41 @@ for(let y=0;y<256*6;y++)for(let x=0;x<256;x++)for(let c=0;c<4;c++){
  for(let j=0;j<4;j++)for(let i=0;i<4;i++)value+=bolts[((4*y+j)*1024+4*x+i)*4+c]
  webBolt[(y*256+x)*4+c]=Math.round(value/16)
 }
-const dress='const patterns10='+JSON.stringify(cuts)+',suitData10='+JSON.stringify(outfits)+',loomData10="'+webBolt.toString('base64')+'";\n'
+const dress=folder?'const patterns10='+JSON.stringify(cuts)+',suitData10=Array(20).fill(null);let loomData10=null;\n':'const patterns10='+JSON.stringify(cuts)+',suitData10='+JSON.stringify(outfits)+',loomData10="'+webBolt.toString('base64')+'";\n'
 const game = dress+'const gaitStyles10='+JSON.stringify(motionStyles)+';\nconst desktopAssets10='+desktop+';\n'+order.split(' ').map(name => read('v10' + name + '.js')).join('\n\n')
   .replace('/* STRIKE_LIBRARY */',()=> 'Object.assign(motionTakes,'+JSON.stringify(require('./unity/WebStrikes.cjs')(actions))+');')
   .replace('LION_PACKED_BYTES', () => fs.readFileSync(local('arena8/lion.bin'), 'base64'))
   .replace('LION_VIS_BYTES', () => fs.readFileSync(local('arena8/casts.bin'), 'base64'))
   .replace('/* MATERIAL_DETAIL_9 */', () => read('v10material.glsl'))
-const [codeBefore, codeAfter] = splitOnce(game, '/* HERITAGE9 */')
+// Local script packs work under file:// without a server, cross-origin
+// image textures or relaxed browser security. Publish the index last.
+const packs=[],kits=[]
+let loom
+if(folder){
+  const dir=path.join(path.dirname(outFile),'fighters')
+  fs.mkdirSync(dir,{recursive:true})
+  function publish(prefix,data){
+    const name=prefix+'-'+crypto.createHash('sha256').update(data).digest('hex').slice(0,16)+'.js'
+    const file=path.join(dir,name)
+    if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==data){
+      const scratch=file+'.'+process.pid+'.tmp'
+      fs.writeFileSync(scratch,data,{flag:'wx'})
+      fs.renameSync(scratch,file)
+    }
+    return 'fighters/'+name
+  }
+  loom=publish('loom','window.installWeave10("'+webBolt.toString('base64')+'")')
+  for(const id of roster){
+    kits.push(publish('kit-'+id,'window.installKit10('+id+',"'+outfits[id]+'")'))
+    const rig=JSON.parse(fs.readFileSync(rigFile(id),'utf8'))
+    if(!rig?.joints?.length)throw Error('Invalid rig '+id)
+    const bytes=maps.map(m=>fs.readFileSync(mapFile(id,m),'base64'))
+    const data='window.installFighter10('+id+','+JSON.stringify(rig)+','+JSON.stringify(bytes)+')'
+    packs.push(publish(id,data))
+  }
+}
+const [codeBefore, codeAfter] = splitOnce(game.replace('/* FIGHTER_PACKS */',folder?
+  'const packNames10='+JSON.stringify(packs)+',kitNames10='+JSON.stringify(kits)+',loomName10='+JSON.stringify(loom)+',kitLengths10='+JSON.stringify(outfits.map(s=>s.length))+';\n'+read('v10packs.js'):''), '/* HERITAGE9 */')
 new Function(codeBefore + '[]' + codeAfter)
 const [head, rest] = splitOnce(read('v10.html'), '<!--ART-->')
 const [middle, tail] = splitOnce(rest, '/*GAME*/')
@@ -97,15 +128,31 @@ function write(part) {
   size += data.length
 }
 function emit() {
-  write(head)
+  write(compact?head.replace('Reading the offline game. Keep this tab open.','Reading the classic edition.').replace('Twenty Warriors','Classic · Twenty Warriors'):head)
   for (const image of images) {
-    write(image)
+    // Artwork outside the selector is only needed in illustrated fights.
+    // Use same-folder scripts, keeping data URLs for canvas export on file://.
+    const tag=folder?image.toString('ascii'):''
+    const match=tag.match(/id="art(\d+)"/)
+    if(match && (+match[1]<20||+match[1]>=26)){
+      const id=Number(match[1]),url=tag.match(/src="(data:image\/[^"]+)"/)
+      if(!url)throw Error('Missing sprite '+id)
+      const text='window.installCel10('+id+','+JSON.stringify(url[1])+')'
+      const part=crypto.createHash('sha256').update(text).digest('hex').slice(0,16)
+      const name='fighters/cel-'+id+'-'+part+'.js',file=path.join(path.dirname(outFile),name)
+      if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==text){
+        const temp=file+'.'+process.pid+'.tmp'
+        fs.writeFileSync(temp,text,{flag:'wx'})
+        fs.renameSync(temp,file)
+      }
+      write('<img hidden id="art'+id+'" data-cel="'+name+'">')
+    }else write(image)
     write('\n')
   }
   write('<img hidden id="material9" alt="" src="data:image/webp;base64,')
   write(fs.readFileSync(local('matter9/atlas.webp'), 'base64'))
   write('">\n')
-  if(!desktop)for (const id of roster) if (ids.has(id)) {
+  if(!desktop&&!folder)for (const id of roster) if (ids.has(id)) {
     for (const map of maps) {
       write('<script type="application/octet-stream" id="asset9-' + id + map + '">')
       write(fs.readFileSync(mapFile(id, map), 'base64'))
@@ -118,7 +165,7 @@ function emit() {
   write('[')
   for (const id of roster) {
     if (id !== '0') write(',')
-    if (!ids.has(id)) {
+    if (folder||!ids.has(id)) {
       write('null')
       continue
     }
@@ -137,4 +184,4 @@ try {
   fs.rmSync(tmp, {force: true})
   throw error
 }
-console.log(outFile, size, 'bytes, 42 images,', desktop?0:ids.size * maps.length, 'lazy maps, SHA256', hash.digest('hex'))
+console.log(outFile, size, 'bytes, 42 images,', folder||desktop?0:ids.size * maps.length, 'lazy maps, SHA256', hash.digest('hex'))

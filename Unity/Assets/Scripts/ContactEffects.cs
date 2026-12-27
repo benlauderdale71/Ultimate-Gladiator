@@ -46,6 +46,24 @@ namespace Gladiators
                 src.playOnAwake=false;src.spatialBlend=0;
             }
         }
+        // Runtime clips may lose their sample data when the output device
+        // switches. Reuse the existing sources and preserve user mute state.
+        internal void RestoreCues(){
+            sound.Stop();channel=0;
+            foreach(var src in channels){src.Stop();src.clip=null;}
+            foreach(var clip in clips.Values){owned.Remove(clip);if(clip)Object.Destroy(clip);}
+            clips.Clear();
+            using(var r=DesktopAssets.Reader("Contact")){
+                for(int i=0;i<cues.Length;i++){
+                    var samples=new float[r.ReadInt32()];
+                    for(int j=0;j<samples.Length;j++)samples[j]=r.ReadInt16()/32768f;
+                    var clip=AudioClip.Create(((Cue)i).ToString(),samples.Length,1,48000,false);
+                    if(!clip||!clip.SetData(samples,0)){if(clip)Object.Destroy(clip);continue;}
+                    var old=cues[i];cues[i]=Keep(clip);
+                    owned.Remove(old);if(old)Object.Destroy(old);
+                }
+            }
+        }
         internal void BindMotion(FighterView view){
             var profile=profiles[view.fighter.Rig];
             view.UseLandmarks(profile.joint,profile.anchor);
@@ -60,6 +78,13 @@ namespace Gladiators
         readonly Projectile[] lastShot=new Projectile[2];
         readonly Attack[] lastAction=new Attack[2];
         readonly float[] lastHeight=new float[2],nextStep=new float[2];
+        void GroundSound(float at,float pitch,float strength){
+            bool wet=venue==1||venue==2;
+            bool boards=venue==6||venue==7;
+            bool packed=venue==0||venue==5||venue==9||venue==13||venue==14;
+            Play(boards?Cue.Wood:Cue.Earth,at,pitch*(packed?.82f:boards?.76f:1f),strength*(boards?.58f:1f));
+            if(wet)Play(Cue.Wet,at,pitch*1.11f,strength*.23f);
+        }
         public void ActionSound(Combatant p,int i,float stride,float displayX,float distance,FighterView model){
             Attack a=p.attack;
             if(a!=null&&a!=lastAction[i]){
@@ -83,11 +108,11 @@ namespace Gladiators
             float track=film?(soleA.y<soleB.y?soleA.z:soleB.z):-.23f;
             float heft=.59f+style.land*.014f;
             if(p.y>0&&lastHeight[i]==0&&p.stun==0)Play(Cue.Cloth,displayX,1.36f/heft,.17f);
-            if(p.y==0&&lastHeight[i]>0){Play(Cue.Earth,at,1.18f/heft,.34f*heft);Dust(at,track,Mathf.RoundToInt(9*heft),heft);}
+            if(p.y==0&&lastHeight[i]>0){GroundSound(at,1.18f/heft,.34f*heft);Dust(at,track,Mathf.RoundToInt(9*heft),heft);}
             if((p.clip==1||film&&p.attack!=null)&&p.y==0){
                 nextStep[i]-=Mathf.Abs(distance);
                 if(nextStep[i]<=0){
-                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;Play(Cue.Earth,at,(1.39f+Rand()*.18f)/heft,.154f*heft);Dust(at,track,p.dash>0?7:Mathf.RoundToInt(1+style.lift*.106f),heft);
+                    nextStep[i]+=p.dash>0?.38f*p.fighter.stature:stride*.5f;GroundSound(at,(1.39f+Rand()*.18f)/heft,.154f*heft);Dust(at,track,p.dash>0?7:Mathf.RoundToInt(1+style.lift*.106f),heft);
                 }
             }
             lastHeight[i]=p.y;
@@ -99,17 +124,27 @@ namespace Gladiators
                 radius=wet?.003f+Rand()*.005f:.01f+Rand()*.018f,life=.11f+Rand()*.125f,color=wet?new Color(.51f,.67f,.74f):new Color(.27f,.195f,.117f),dust=true});
         }
         void ContactSound(Duel.ContactReport h,int gore,float x){
-            string material=h.target.fighter.stats.material.ToLowerInvariant();
-            int id=h.target.fighter.Rig;
-            bool hard=h.parried||h.absorbed>0||h.blocked&&(id==0||id==3||id==6||id==8);
-            if(hard)Play(material.Contains("bronze")?Cue.Bronze:Cue.Steel,x,
-                (h.parried?1.27f:.86f)+profiles[h.source.fighter.Rig].tone/5700f,h.blocked?.98f:.64f);
-            else if(h.blocked)Play(Cue.Wood,x,1,.86f);
-            else Play(h.move==h.source.fighter.moves[2]?Cue.Slice:Cue.Cloth,x,1.14f);
+            string material=h.target.fighter.stats.material??"";
+            bool Has(string value)=>material.IndexOf(value,System.StringComparison.OrdinalIgnoreCase)>=0;
+            bool metal=Has("steel")||Has("iron")||Has("mail")||Has("plate")||Has("cuirass")||Has("bronze")||
+                Has("scale")||Has("lamellar")||Has("helmet")&&h.zone=="HEAD";
+            bool shield=h.blocked&&(Has("shield")||h.target.fighter.Rig==0||h.target.fighter.Rig==3);
+            bool edged=h.technique?.impact==ImpactKind.Cut||h.technique?.impact==ImpactKind.Thrust;
+            bool steelParry=h.parried&&!h.target.fighter.unarmed&&!h.source.fighter.unarmed;
+            float force=Mathf.Clamp01((h.damage+h.absorbed*.7f)/30f);
+            float pitch=1.02f-.19f*force+(h.beat%3)*.022f;
+            if(shield)Play(Cue.Wood,x,pitch,.66f+.24f*force);
+            if(steelParry||metal&&(h.absorbed>0||h.armored||shield)){
+                Play(Has("bronze")?Cue.Bronze:Cue.Steel,x,pitch*(h.parried?1.24f:1f)+profiles[h.source.fighter.Rig].tone/5700f,
+                    shield?.35f:h.blocked?.90f:.62f);
+            }else if(!shield){
+                Play(!h.blocked&&edged?Cue.Slice:Cue.Cloth,x,pitch+.11f,h.blocked?.68f:.83f);
+                if(h.blocked)Play(Cue.Earth,x,pitch*1.21f,.21f+.22f*force);
+            }
             if(h.target.armor==0&&h.wear>0)Play(Cue.Split,x,.87f);
             if(!h.blocked){
                 Play(Cue.Earth,x,1.34f-.57f*Mathf.Clamp01(h.damage/25f),h.finisher?.86f:.41f);
-                if(gore>0&&h.damage>0)Play(Cue.Wet,x,.86f+Rand()*.22f,.79f);
+                if(gore>0&&h.damage>0&&h.wound)Play(Cue.Wet,x,.86f+Rand()*.22f,.79f);
             }
         }
 

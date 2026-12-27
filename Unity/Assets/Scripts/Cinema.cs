@@ -54,7 +54,7 @@ namespace Gladiators {
                 previousGrade=grade;previousArt=illustrated;previousCapture=capture;
                 // Auto uses the display resolution. Explicit UHD, offline
                 // captures and reproducible tests keep the exact UHD target.
-                filmAtDisplay=grade==0&&!verifying;
+                autoFilm=filmAtDisplay=grade==0&&!verifying;
                 grade=3;ApplyQuality();illustrated=false;capture=true;
             }
 #if JADE_HDRP
@@ -83,7 +83,7 @@ namespace Gladiators {
             eye.orthographic=true;eye.nearClipPlane=.3f;eye.farClipPlane=24;
             eye.transform.rotation=Quaternion.identity;plate.gameObject.SetActive(true);
             shadowL.gameObject.SetActive(true);shadowR.gameObject.SetActive(true);
-            filmAtDisplay=false;
+            autoFilm=filmAtDisplay=false;
             grade=previousGrade;illustrated=previousArt;capture=previousCapture;ApplyQuality();
             left.filmGuard=right.filmGuard=left.filmWear=right.filmWear=0;
         }
@@ -136,10 +136,17 @@ namespace Gladiators {
                 clearanceOffset=Vector3.MoveTowards(clearanceOffset,Vector3.zero,dt*.42f);
             markL+=clearanceOffset;markR-=clearanceOffset;
         }
+        const float ResidualLimit=.306f;
+        void ShiftPair(Vector3 next){
+            var change=next-clearanceOffset;
+            left.root.localPosition+=change;right.root.localPosition-=change;
+            clearanceOffset=next;
+            left.surface.Read(left);right.surface.Read(right);
+        }
         // Costumes and fitted gloves can displace a weapon a final few
         // centimetres after the grip solve. Search the floor plane for the
         // smallest useful separation, then carry it into the next foot plant.
-        void RelieveOverlap(bool fitted=false){
+        void RelieveOverlap(bool fitted=false,bool residual=false){
             var l=left.surface;var r=right.surface;
             if(!fitted&&(duel.finished||(!l.weapon&&!r.weapon)))return;
             // Reject a trial step as soon as one surface fails its required
@@ -147,14 +154,7 @@ namespace Gladiators {
             // the exact minimum, including both directions of a board catch.
             float Clearance(Vector3 delta,float stop=float.NegativeInfinity){
                 float gap=1;
-                if(fitted){
-                    if(l.weapon)gap=r.WeaponGap(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,100,stop);
-                    if(gap<stop)return gap;
-                    if(r.weapon)gap=l.WeaponGap(r.hilt-delta,r.mid-delta,r.tip-delta,r.axe,gap,stop);
-                    if(gap<stop)return gap;
-                    gap=l.CoreGap(r,delta,gap,stop);
-                    return gap<stop?gap:r.CoreGap(l,-delta,gap,stop);
-                }
+                if(fitted)return l.FittedGap(r,delta,stop);
                 if(l.weapon){
                     gap=r.Trace(l.hilt+delta,l.mid+delta,l.tip+delta,l.axe,false,true).gap;
                     if(r.AcrossGuard(l.hilt+delta,l.mid+delta,l.tip+delta))
@@ -170,7 +170,9 @@ namespace Gladiators {
             float best=Clearance(Vector3.zero);
             float trigger=fitted?.0002f:-.009f, settle=fitted?.001f:-.005f;
             if(best>trigger)return;
-            float limit=fitted?.29f:.104f;
+            // Reserve 16 mm per foot only for a trapped grip after the
+            // final wrist pass. The fit still searches for the shortest step.
+            float limit=fitted?(residual?ResidualLimit:.29f):.104f;
             Vector3 shift=Vector3.zero;
             for(int i=0;i<7&&best<settle;i++){
                 var next=shift;
@@ -247,9 +249,7 @@ namespace Gladiators {
             var newOffset=Vector3.ClampMagnitude(clearanceOffset+shift*.5f,limit);
             var change=newOffset-clearanceOffset;
             if(change.sqrMagnitude<(fitted?.00000001f:.000001f))return;
-            left.root.localPosition+=change;right.root.localPosition-=change;
-            clearanceOffset=newOffset;
-            l.Read(left);r.Read(right);
+            ShiftPair(newOffset);
         }
         void ResolvePair(){
             left.surface.Read(left);right.surface.Read(right);
@@ -281,12 +281,38 @@ namespace Gladiators {
                 // A glove pinned between the board and a crossing edge can
                 // have no clear solution at the original grip position.
                 // Retry the wrist in its new frame only for unresolved
-                // contacts, never a second jump of the planted feet.
+                // contacts. Avoid disturbing open exchanges.
                 if(!duel.finished){
-                    bool Pinned(FilmSurface a,FilmSurface b)=>a.weapon&&
-                        b.Trace(a.hilt,a.mid,a.tip,a.axe,true).gap<-.0002f;
-                    if(Pinned(left.surface,right.surface))left.ClearDressedGuard(right,true,true);
-                    if(Pinned(right.surface,left.surface))right.ClearDressedGuard(left,true,true);
+                    var l=left.surface;var r=right.surface;
+                    var a=l.FittedTouch(r);
+                    bool retryLeft=a.gap<-.0002f;
+                    if(retryLeft)left.ClearDressedGuard(right,true,true);
+                    var b=r.FittedTouch(l);
+                    bool retryRight=b.gap<-.0002f;
+                    if(retryRight)right.ClearDressedGuard(left,true,true);
+                    // Opposing wrist adjustments can carry the board. Only
+                    // reuse measurements while their two poses are unchanged.
+                    if(retryLeft||retryRight)a=l.FittedTouch(r);
+                    if(retryRight)b=r.FittedTouch(l);
+                    // A shallow catch must not trigger a multi-centimetre
+                    // escape. Solve large constraints first, remeasure, then
+                    // cap the final rim adjustment to 2 mm per actor. This
+                    // pose-only adjustment must not steer the next plant.
+                    if(a.gap<-.001f||b.gap<-.001f){
+                        RelieveOverlap(true,true);
+                        a=l.FittedTouch(r);b=r.FittedTouch(l);
+                    }
+                    if((a.gap<0||b.gap<0)&&l.TryFineStep(r,a,b,out var step)&&
+                       (clearanceOffset+step).sqrMagnitude<=ResidualLimit*ResidualLimit){
+                        var plant=clearanceOffset;
+                        ShiftPair(plant+step);
+                        clearanceOffset=plant;
+                    }else if(a.gap<0||b.gap<0){
+                        // A wrist behind a board can rule out every safe
+                        // step. Resolve the tangent at the weapon instead.
+                        if(a.gap<0)left.Gear.SeatRim(left,right,a);
+                        if(b.gap<0)right.Gear.SeatRim(right,left,r.FittedTouch(l));
+                    }
                 }
             }
             left.hasStrikePoint=right.hasStrikePoint=false;

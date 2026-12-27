@@ -24,10 +24,14 @@ Shader "Gladiators/Sculpt" {
         float3 bind:TEXCOORD2;
         float4 data:COLOR;
         float4 visibility:TEXCOORD3;
+        float2 projected:TEXCOORD4;
       };
       Corner controlPoint(appdata_full v){
         Corner o;
         o.p=v.vertex;o.n=v.normal;o.uv=v.texcoord.xy;
+        // Project each control point once. Adjacent patches share its position.
+        float4 clipPos=UnityObjectToClipPos(v.vertex);
+        o.projected=clipPos.xy/max(clipPos.w,.001);
         o.rest=v.texcoord1.xyz;o.bind=v.texcoord2.xyz;o.data=v.color;o.visibility=v.texcoord3;
         return o;
       }
@@ -40,15 +44,47 @@ Shader "Gladiators/Sculpt" {
         // A perspective lens has no orthographic height. Measure the
         // projected edge, so a distant subpixel seam isn't subdivided as
         // heavily as the silhouette of a face in close-up.
-        float4 start=UnityObjectToClipPos(a.p);
-        float4 end=UnityObjectToClipPos(b.p);
-        float2 uv=start.xy/max(start.w,.001)-end.xy/max(end.w,.001);
+        float2 uv=a.projected-b.projected;
         float pixels=length(uv*(.5*_ScreenParams.xy));
         float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
         float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
         float y=(a.rest.y+b.rest.y)*.5;
         float joint=max(1-smoothstep(.10,.24,y),1-smoothstep(.05,.174,abs(y-.50)));
         spanLimit*=1-.28*joint;
+        // The interior adjustment can only increase the allowed span.
+        // Reject unsplit edges before projecting and normalizing an eye ray.
+        [branch] if(pixels<=spanLimit)return 1;
+        // Fractional-odd jumps straight from one edge to three. A long
+        // flat edge on the interior of the coat used to pay that price
+        // even when the extra samples project onto the same plane. Use
+        // both endpoints so adjacent patches agree on the tessellation.
+        // Retain full splits on faces, joints, silhouettes and close views.
+        if(_Preview<.5 && (unity_OrthoParams.w<.5 || _ScreenParams.y>=2060)){
+            // Orthographic Arcade rays are parallel. A vector to the camera
+            // origin would change the silhouette test across the stage.
+            float3 cameraRay=unity_OrthoParams.w>.5
+                ? normalize(mul((float3x3)unity_WorldToObject, UNITY_MATRIX_V[2].xyz))
+                : normalize(ObjSpaceViewDir(float4((a.p.xyz+b.p.xyz)*.5,1)));
+            float sideA=dot(a.n,cameraRay),sideB=dot(b.n,cameraRay);
+            // Never coarsen an edge whose endpoint normals straddle a
+            // silhouette. Protect the facial features rather than the
+            // entire horizontal band through the shoulders and helmet.
+            float interior=smoothstep(.0,.085,sideA*sideB);
+            float planar=smoothstep(.45,.94,dot(a.n,b.n))*interior;
+            float midView=1-smoothstep(32,60,pixels);
+            float eyeDistance=abs(y-.001*_Eyes.z);
+            float preserve=1-smoothstep(.072,.126,eyeDistance);
+            float flexibility=1-smoothstep(.09,.38,joint);
+            // At native UHD a long crease can be one pixel high even
+            // when it spans dozens of pixels along the surface. Prefer
+            // subdivision where the actual normals turn. Identical edges
+            // always see identical factors, including across camera cuts.
+            float uhd=smoothstep(1320,2060,_ScreenParams.y);
+            float flat=smoothstep(.75,.975,dot(a.n,b.n))*interior;
+            float flatLimit=lerp(2.15*planar*midView,
+                2.15*planar*midView+3.85*flat*(1-smoothstep(48,90,pixels)),uhd);
+            spanLimit*=1+flatLimit*(1-preserve)*flexibility;
+        }
         return clamp(pixels/spanLimit,1.0,_Preview>.5?7.0:3.0+2.0*joint);
       }
       Factors detailLevel(InputPatch<Corner,3> patch){
@@ -75,8 +111,12 @@ Shader "Gladiators/Sculpt" {
         Corner a=patch[0],b=patch[1],c=patch[2];
         appdata_full v;
         UNITY_INITIALIZE_OUTPUT(appdata_full,v);
+        // The overwhelmingly common non-subdivided patch emits only the
+        // original vertices. Their projection term is exactly zero.
         float3 p=w.x*a.p.xyz+w.y*b.p.xyz+w.z*c.p.xyz;
-        float3 offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
+        float3 offset=0;
+        [branch] if(max(w.x,max(w.y,w.z))<1)
+            offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
         // Bounded Phong projection leaves original control vertices fixed.
         v.vertex=float4(p+.74*offset,1);
         v.normal=w.x*a.n+w.y*b.n+w.z*c.n;
@@ -93,7 +133,7 @@ Shader "Gladiators/Sculpt" {
                            w.z*c.n*(c.data.a-.502)*c.data.b;
         float millimetres=lerp(5.2,1.65,smoothstep(1.43,1.56,v.texcoord1.y));
         v.vertex.xyz+=ridgeVector*(millimetres*.001);
-        if(v.texcoord1.y>1.36&&_ContactQuality>.5){
+        [branch] if(v.texcoord1.y>1.36&&_ContactQuality>.5){
             float3 center=float3((_Eyes.x+_Eyes.y)*.5,_Eyes.z,(_Eyes.w+_OtherEye)*.5);
             float spacing=max(1,_Eyes.y-_Eyes.x);
             float3 face=(v.texcoord1.xyz*float3(1000,1000,-1000)-center)*(64/spacing);
@@ -112,7 +152,8 @@ Shader "Gladiators/Sculpt" {
         v.vertex.xyz+=detail*lerp(.0038,.00125,headBand);
         // Pull fine tooling from the original texture in the domain stage.
         // Fade the texture term completely along any split edge.
-        if(_ContactQuality>.5 && v.color.b>.01){
+        // The smoothstep below gives exactly zero up to .02.
+        [branch] if(_ContactQuality>.5 && v.color.b>.02){
             float3 dye=tex2Dlod(_MainTex,float4(v.texcoord.xy,0,1)).rgb;
             float3 mean=tex2Dlod(_MainTex,float4(v.texcoord.xy,0,3.5)).rgb;
             float height=dot((dye-mean)/(.10+mean),float3(.24,.65,.11));

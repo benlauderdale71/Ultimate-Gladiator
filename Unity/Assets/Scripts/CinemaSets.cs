@@ -423,6 +423,11 @@ namespace Gladiators {
                 for(int k=0;k<12;k++){
                     Vector3 ray=Radial(k*Circle/12);
                     Inlay(lamp+Y*.253f+ray*.181f,Vector3.Cross(Y,ray)*.007f,Y*.101f,ray*.006f,Oak,Timber);
+                    // Carry the basket ribs over the shoulders to both
+                    // ferrules. These share the existing material and draw.
+                    var across=Vector3.Cross(Y,ray)*.0052f;
+                    Inlay(lamp+Y*.104f+ray*.145f,across,Y*.056f+ray*.038f,ray*.005f,Oak,Timber);
+                    Inlay(lamp+Y*.395f+ray*.143f,across,Y*.046f-ray*.038f,ray*.005f,Oak,Timber);
                 }
             }
             Box(0,2.86f,z,width,.165f,.26f,wood,Timber);

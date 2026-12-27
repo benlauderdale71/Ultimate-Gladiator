@@ -162,7 +162,11 @@ void castFace(float3 p,float footprint,float skin,float metal,float hair,float e
     float3 base=castPigment(uv,level,slope0);
     float3 wider=castPigment(uv,level+1,slope1);
     float3 tone=lerp(base,wider,frac(lod));
-    float detail=clamp((courtLuma(tone)-courtLuma(wider))/(.03+courtLuma(wider)),-.5,.5);
+    // At an integer LOD, wider jumps a full mip. Do not let that
+    // discontinuous sample drive a specular or orbital lighting change
+    // during a camera push. Retire the sharpening before that first jump.
+    float detail=clamp((courtLuma(tone)-courtLuma(wider))/(.03+courtLuma(wider)),-.5,.5)
+                 *(1-smoothstep(.22,.98,lod));
     float underLid=courtBell(float2(offset.x/14,(y+3.5)/1.29));
     float bridge=courtBell(float2(x/9,(y+20)/19));
     float beard=smoothstep(35,71,-y)*(1-smoothstep(.018,.092,courtLuma(tone)));
@@ -170,14 +174,19 @@ void castFace(float3 p,float footprint,float skin,float metal,float hair,float e
     // Lift only the low frequencies of the shaded eye socket and preserve
     // the pupil, wet margin and lashes at the registered pixel position.
     float orbital=courtBell(offset/float2(20,10));
-    float soft=1-smoothstep(.02,.124,courtLuma(wider));
+    float socketLum=lerp(courtLuma(wider),courtLuma(tone),smoothstep(.04,.96,lod));
+    float soft=1-smoothstep(.02,.124,socketLum);
     float white=smoothstep(.008,.096,courtLuma(tone));
     float returnLight=(.24+.71*soft)*orbital*(1-blink);
     tone*=lerp(.85,.91,heavy)*(1+.56*detail-.62*blink*underLid);
     tone*=1+returnLight*(.52+.76*white);
     float eyelight=aperture*(1-smoothstep(1.7,4.7,abs(q.y)))*(1-blink);
     tone+=eyelight*(.002+.012*white)*float3(.91,.95,1);
-    tone*=1+.11*bridge;
+    // The lower lid turns outward under the wet margin. The brow and
+    // cheek skin stay diffuse while this small return catches the key.
+    float lowerRim=underLid*(1-blink)*(1-smoothstep(.0013,.0046,footprint));
+    tone*=1+.11*bridge+lowerRim*float3(.062,.018,.009);
+    slopes.y+=weight*lowerRim*.043;
     if(_CourtCloth.w==55 || _CourtCloth.w==37 || _CourtCloth.w==38 || _CourtCloth.w==101)
         tone*=float3(.68,.615,.585);
     if(_CourtCloth.w==77)tone*=float3(.98,.925,.871);
@@ -190,7 +199,7 @@ void castFace(float3 p,float footprint,float skin,float metal,float hair,float e
     tone*=lerp(1,blend,.47*jawRolloff*(1-beard));
     float amount=weight*lerp(.975,.997,heavy);
     dye=lerp(dye,max(.0015,tone),amount);
-    float finish=clamp(.514+.14*beard-.075*bridge-.042*detail-.05*effort-.17*openEye*(1-blink),.29,.71);
+    float finish=clamp(.514+.14*beard-.075*bridge-.042*detail-.05*effort-.17*openEye*(1-blink)-.061*lowerRim,.29,.71);
     rough=lerp(rough,finish,amount);
     slopes+=amount*(1-openEye)*clamp(lerp(slope0,slope1,frac(lod))*.56,-.074,.074);
 }

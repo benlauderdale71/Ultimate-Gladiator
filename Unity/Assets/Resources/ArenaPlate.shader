@@ -143,20 +143,28 @@ Shader "Gladiators/ArenaPlate" {
                 if(_Venue==3)c+=float3(.045,.031,.014)*smoothstep(.29,.6,uv.y)*saturate(1-abs(uv.x-.52-.4*uv.y)*9);
                 // Separate wind speeds for backlit mist and near-ground haze.
                 // The skyline and the footing never travel with the camera.
-                float2 seed=uv*float2(7.6,13.1)+_Venue;
-                float slow=rolling(seed+float2(time*.059,.016*time));
-                float fast=rolling(2.68*seed+float2(time*.175,slow));
-                float banks=smoothstep(.24,.79,slow*.71+fast*.29);
                 float height=1-smoothstep(.012,.205,abs(uv.y-.361));
                 half3 vapour=lerp(half3(.47,.54,.67),half3(.83,.62,.41),saturate(.41+(c.r-c.b)*2.3-.27*wet));
-                c=lerp(c,vapour,height*banks*(.027+.044*middle)*(.71+.29*_DetailUHD));
+                // At UHD most fragments belong to the sky and architecture.
+                // Exclude empty masks before evaluating procedural noise.
+                [branch] if(height>0){
+                    float2 seed=uv*float2(7.6,13.1)+_Venue;
+                    float slow=rolling(seed+float2(time*.059,.016*time));
+                    float fast=rolling(2.68*seed+float2(time*.175,slow));
+                    float banks=smoothstep(.24,.79,slow*.71+fast*.29);
+                    c=lerp(c,vapour,height*banks*(.027+.044*middle)*(.71+.29*_DetailUHD));
+                }
                 float2 ground=world*float2(117,243);
                 float grainWeight=1-smoothstep(.39,1.5,max(fwidth(ground.x),fwidth(ground.y)));
-                float micro=rolling(ground)-.5;
-                float drops=rolling(world*float2(13,44)+float2(0,time*.47));
-                float scatter=(.14*micro*grainWeight+.045*(rolling(ground*.29)-.5))*_DetailUHD;
-                c*=1+scatter*(1-wall);
-                c+=water*(.023*smoothstep(.68,.91,drops))*vapour;
+                [branch] if(wall<1){
+                    float micro=rolling(ground)-.5;
+                    float scatter=(.14*micro*grainWeight+.045*(rolling(ground*.29)-.5))*_DetailUHD;
+                    c*=1+scatter*(1-wall);
+                }
+                [branch] if(water>0){
+                    float drops=rolling(world*float2(13,44)+float2(0,time*.47));
+                    c+=water*(.023*smoothstep(.68,.91,drops))*vapour;
+                }
                 // The vignette belongs to the fixed stage projection, not to
                 // the mirrored texture tiles. Re-evaluating it on every fold
                 // made the wings brighten again after crossing an image edge.

@@ -2,8 +2,9 @@
 // CMU Graphics Lab Motion Capture Database. Support provided by NSF #0196217.
 // https://mocap.cs.cmu.edu/search.php?maincat=1&subcat=1
 // Bruce Hahne conversion https://github.com/una-dinosauria/cmu-mocap/tree/master/data
-// Supply the eight BVHs from data/018 and data/019 in one folder. The paired
-// footage is a resisted hand or elbow pull, not a full throw or takedown.
+// Collect both roles for each entry below in one folder. The turn and
+// rise excerpts provide only the change in body weight, not a full throw.
+// Recordings 22_02 and 22_12 are ordered by the supporting performer.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const {decode}=require('./BakeCapture.cjs')
 const sha=b=>require('node:crypto').createHash('sha256').update(b).digest('hex')
@@ -11,14 +12,20 @@ const diff=(a,b)=>a.map((x,i)=>x-b[i]),unit=a=>a.map(x=>x/Math.hypot(...a)),dot=
 const flat=a=>[a[0],0,a[2]],deg=q=>q*180/Math.PI,clamp=(x,max)=>Math.max(-max,Math.min(max,x))
 const manifest=['SubjectA,SubjectB,Action,Start120HzInclusive,End120HzInclusive,Frames,HashA,HashB']
 const output=[]
-assert(process.argv[2],'Usage: node work/unity/BakePairedPull.cjs <folder-with-eight-BVHs> [--check]')
-for(const [trial,t] of [[3,185],[4,136],[5,126],[6,150]]){
- const names=[18,19].map(actor=>actor+'_0'+trial)
+assert(process.argv[2],'Usage: node work/unity/BakePairedPull.cjs <paired-BVH-directory> [--check]')
+const pairs=[
+ ['18_03','19_03',185,'resisted pull'],['18_04','19_04',136,'resisted pull'],
+ ['18_05','19_05',126,'resisted elbow pull'],['18_06','19_06',150,'resisted elbow pull'],
+ ['20_10','21_10',136,'linked turn'],['22_01','23_01',439,'assisted rise'],
+ ['23_02','22_02',185,'assisted rise reverse'],['23_12','22_12',76,'stumble support']
+]
+for(const [first,second,t,action] of pairs){
+ const names=[first,second]
  const input=names.map(id=>fs.readFileSync(path.join(process.argv[2],id+'.bvh')))
  const [a,b]=input.map(text=>decode(text.toString()))
  assert.equal(a.length,b.length)
  assert(t+65<a.length&&t>2)
- manifest.push([...names,trial<5?'resisted pull':'resisted elbow pull',t,t+64,a.length,...input.map(sha)].join(','))
+ manifest.push([...names,action,t,t+64,a.length,...input.map(sha)].join(','))
  // Fixed pair axis at the onset. Each actor faces the other in local X.
  // Preserve timing differences and remove absolute stage translation.
  const tracks=[a,b].map((frames,index)=>{
@@ -50,4 +57,4 @@ if(process.argv.includes('--check')){
  fs.writeFileSync(target,crlf?compiled.replace(/\n/g,'\r\n'):compiled)
  fs.writeFileSync(csv,data)
 }
-console.log('4 paired windows, 68 synchronized keys, 952 sampled values across 14 channels. 120 Hz source, 30 Hz keys.')
+console.log('8 paired windows, 136 synchronized keys, 1904 sampled values across 14 channels. 120 Hz source, 30 Hz keys.')

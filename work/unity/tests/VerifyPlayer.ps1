@@ -2,7 +2,7 @@ param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview')][
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
     [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
-    [string]$ExpectedBuild='')
+    [string]$ExpectedBuild='', [string]$LogDirectory='')
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -25,13 +25,15 @@ foreach ($id in 0..19) {
 Write-Output 'Verified all 20 packaged model files by SHA-256.'
 function Invoke-PlayerVerification([bool]$Cast) {
     $name=if($Cast){"${Variant}Cast"}else{"${Variant}Verification"}
-    $dir=Join-Path $root ("Unity/Logs/"+$name+"-"+(Get-Date -Format yyyyMMdd-HHmmssfff))
+    if(!$LogDirectory){$LogDirectory=Join-Path $root 'Unity/Logs'}
+    $dir=Join-Path $LogDirectory ($name+"-"+(Get-Date -Format yyyyMMdd-HHmmssfff))
     $null=New-Item -Path $dir -ItemType Directory
     $log=Join-Path $dir "player.log"
     $options=@('-batchmode','-screen-fullscreen','0','-screen-width','960','-screen-height','540',
         '-noaudio','-gladiatorsVerify','-logFile',('"' + $log + '"'))
     if($Cast){$options+='-verifyCast'}
     Write-Output "Checking $name in $dir"
+    $startedUtc=[DateTime]::UtcNow
     $player=Start-Process -FilePath $exe -WorkingDirectory $build -ArgumentList $options -WindowStyle Hidden -PassThru
     $timer=[Diagnostics.Stopwatch]::StartNew()
     $mark=0
@@ -39,7 +41,13 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $progressFile=Join-Path $dir 'progress.json'
     function Write-VerificationProgress([string]$state){
         [pscustomobject]@{build=$stamp;mode=$name;state=$state;checkpoint=$last;elapsedSeconds=[int]$timer.Elapsed.TotalSeconds;playerLog=$log} |
-            ConvertTo-Json | Set-Content -LiteralPath $progressFile -Encoding utf8
+            ConvertTo-Json | Set-Content -LiteralPath "$progressFile.next" -Encoding utf8
+        # Readers must never observe a partial progress document.
+        if(Test-Path -LiteralPath $progressFile){
+            [IO.File]::Replace("$progressFile.next",$progressFile,"$progressFile.previous")
+        }else{
+            [IO.File]::Move("$progressFile.next",$progressFile)
+        }
     }
     Write-VerificationProgress 'running'
     while(!$player.WaitForExit(1500)){
@@ -66,19 +74,12 @@ function Invoke-PlayerVerification([bool]$Cast) {
         throw "Player verification failed with exit $($player.ExitCode). See $log"
     }
     if($Cast){
-        $ids=@($lines | ForEach-Object {if($_ -match '^CAST_OK (\d+) hits=[1-9]\d* winner=-?\d+$'){[int]$Matches[1]}})
-        if($ids.Count -ne 114 -or (Compare-Object (1..114) ($ids|Sort-Object -Unique))){Write-VerificationProgress 'failed';throw "Missing publication IDs in $log"}
-        $folders=@("CastProof")
-        if($RequireFaces -or (Test-Path (Join-Path $dir 'FaceProof'))){$folders+="FaceProof"}
-        foreach($id in $ids){
-          foreach($folder in $folders){
-            $proof=Join-Path $dir ("$folder/{0:D3}.jpg" -f $id)
-            if(!(Test-Path -LiteralPath $proof) -or (Get-Item -LiteralPath $proof).Length -lt 1000){
-                $last="Missing render for fighter $id"
-                Write-VerificationProgress 'failed'
-                throw "Missing render $proof"
-            }
-          }
+        try {
+            & "$PSScriptRoot/CheckCastEvidence.ps1" -Folder $dir -StartedUtc $startedUtc -RequireFaces:$RequireFaces
+        }catch{
+            $last=$_.Exception.Message
+            Write-VerificationProgress 'failed'
+            throw
         }
     }
     $last=if($Cast){'114 roster entries and images verified'}else{'20 reference fighters verified'}

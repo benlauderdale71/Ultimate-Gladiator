@@ -711,6 +711,15 @@ namespace Gladiators
         readonly Transform[] closures=new Transform[2];
         readonly bool[] seated=new bool[2];
         internal Vector3 PalmBack(int side)=>(side==0?rightGlove:leftGlove).localRotation*Vector3.back;
+        internal void HoldGrip(int side){
+            if(id==0)return;
+            Transform palm=side==0?rightGlove:leftGlove;
+            var target=seated[side]?palm.localRotation:Quaternion.identity;
+            LockGlove(side,palm,ref target);
+            palm.localRotation=target;
+            SeatBinding(side,palm,closures[side],Quaternion.identity);
+            seated[side]=true;
+        }
         internal void SeatHand(int side,Vector3 rail,float dt,Quaternion roll){
             if(id==0)return; // Spartan uses individually skinned phalanges.
             Transform palm=side==0?rightGlove:leftGlove;
@@ -731,6 +740,12 @@ namespace Gladiators
             if(seated[side]&&dt>=0&&dt<.11f){
                 float ease=1-Mathf.Exp(-dt*57);
                 target=Quaternion.Slerp(palm.localRotation,target,ease);
+                // Preserve continuous roll when the blade and forearm line
+                // pass through parallel. LockGlove seats the bore afterward.
+                if(!free&&!RifleActive){
+                    float trust=Mathf.Clamp01(Vector3.Cross(roll*Vector3.up,rail).sqrMagnitude*7);
+                    target=Quaternion.RotateTowards(palm.localRotation,target,dt*Mathf.Lerp(110,1080,trust));
+                }
                 var old=palm.localRotation*cuff.localRotation;
                 aim=Quaternion.RotateTowards(aim,Quaternion.Slerp(old,aim,ease),11);
             }

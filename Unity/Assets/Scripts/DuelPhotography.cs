@@ -92,7 +92,7 @@ namespace Gladiators {
         void Direct(float dt){
             Vector3 l=left.root.position,r=right.root.position,mid=(l+r)*.5f;
             float gap=Vector3.Distance(l,r);
-            NextAngle(gap);
+            if(!steadyView)NextAngle(gap);
             float t=elapsed-cutTime;
             float slide=1-Mathf.Exp(-.73f*t);
             float height=Mathf.Max(left.fighter.stature,right.fighter.stature);
@@ -122,15 +122,39 @@ namespace Gladiators {
                 float guard=left.CarriesShield||right.CarriesShield?1:0;
                 // Open the sight line as the two bodies overlap. Approach
                 // side-on without changing sides or cutting on contact.
-                float crowded=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.85f,1.82f,gap));
+                // Begin the correction before bodies enter striking distance.
+                float crowded=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.78f,2.78f,gap));
                 yaw=-21-8*slide+guard*8;high=1.35f+.21f*slide+guard*.31f;
-                yaw=Mathf.Lerp(yaw,-8,crowded);
+                yaw=Mathf.Lerp(yaw,-3,crowded);
                 high+=.21f*crowded;
                 dist=4.42f-.28f*slide+.18f*crowded;fov=35;
             }else if(take==7){
                 var winner=duel.winner>0?l:duel.winner<0?r:mid;
                 target=Vector3.Lerp(mid,winner,.28f)+Vector3.up*.81f;
                 yaw=18+slide*26;high=1.09f+slide*2.13f;dist=4.25f+slide*.61f;fov=37;
+            }
+            // Open the line of sight continuously as the fighters step into
+            // clinch range. Retain the side of the established camera.
+            if(take!=7&&take!=6){
+                float close=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.78f,2.62f,gap));
+                // At contact a steep angle projects the point across the
+                // defender. Preserve the camera side while showing the gap.
+                float turn=Mathf.Clamp(yaw,-3f,3f);
+                yaw=Mathf.Lerp(yaw,turn,close);
+                high=Mathf.Lerp(high,1.61f+(left.CarriesShield||right.CarriesShield?.27f:0),close);
+                target=Vector3.Lerp(target,mid+Vector3.up*1.17f,close);
+                dist=Mathf.Lerp(dist,Mathf.Max(dist,4.23f),close);
+                fov=Mathf.Lerp(fov,36f,close);
+            }
+            // Keep the defender's face and the striking hand readable
+            // through the approach. Ease a mixed weapon/unarmed exchange
+            // higher before the blade reaches an open palm.
+            if(take!=7&&left.fighter.unarmed!=right.fighter.unarmed){
+                float danger=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.4f,2.52f,gap));
+                high+=.33f*danger;
+                dist+=.17f*danger;
+                float offsetAngle=left.fighter.unarmed?-23f:23f;
+                yaw=Mathf.Lerp(yaw,offsetAngle,danger);
             }
             float release=LooseWeaponCue;
             if(release>0){
@@ -142,6 +166,11 @@ namespace Gladiators {
             if(!shoulder){
                 dist=Mathf.Max(dist,(gap*.5f+.86f)/Mathf.Max(.2f,tan*eye.aspect)+.32f);
                 if(take!=5&&take!=4)dist=Mathf.Max(dist,height*1.15f/tan+.34f*gap);
+            }
+            if(steadyView){
+                shoulder=false;
+                target=mid+Vector3.up*height;
+                dist=Mathf.Clamp(4.5f+gap*.19f,4.5f,5.9f);high=1.44f;fov=34;yaw=0;
             }
             bool cut=t<dt*1.1f||elapsed<.05f;
             // Soften changes of direction, let the operator catch up to a turn,
@@ -159,7 +188,7 @@ namespace Gladiators {
             }
             dist=Mathf.Max(dolly,dist-.21f);
             float since=elapsed-impactTime;
-            float pulse=since<.32f?Mathf.Exp(-since*14)*Mathf.Sin(54*since)*impactWeight:0;
+            float pulse=!steadyView&&since<.32f?Mathf.Exp(-since*14)*Mathf.Sin(54*since)*impactWeight:0;
             var offset=Quaternion.Euler(0,yaw+trackAngle,0)*Vector3.back*dist;
             Vector3 cam=aim+offset;cam.y=high+pulse*.008f;
             // Stay inside the dressed set even on a tall window.
@@ -173,14 +202,22 @@ namespace Gladiators {
             // A wide shot has to fit the nearer boot, not just the line between
             // the two roots. Leave space inside the letterbox. Hold the lens
             // through brief changes in stance, opening immediately if necessary.
-            if(!shoulder&&take!=5){
+            // An over-shoulder angle which has swung side-on to avoid
+            // occlusion now shows both bodies. Reserve the same foot room.
+            if(!shoulder||Mathf.Abs(yaw)<22){
                 var view=Quaternion.Inverse(orientation);
                 float fit=Mathf.Tan(.5f*Mathf.Deg2Rad*fov);
+                // Retain room for the toes and the contact shadow beneath the
+                // nearer heel. Sole() is a centre, not the projected toe.
+                float previousFit=fit;
                 void Include(Vector3 point,float padding){
                     var p=view*(point-cam);
                     float x=(Mathf.Abs(p.x)+padding)/(.91f*eye.aspect);
-                    float y=(Mathf.Abs(p.y)+padding)/.86f;
-                    fit=Mathf.Max(fit,Mathf.Max(x,y)/Mathf.Max(.7f,p.z));
+                    float depth=Mathf.Max(.7f,p.z);
+                    float y=Mathf.Abs(p.y)+padding;
+                    previousFit=Mathf.Max(previousFit,Mathf.Max(x,y/.86f)/depth);
+                    float limit=p.y<0?.748f:.824f;
+                    fit=Mathf.Max(fit,Mathf.Max(x,y/limit)/depth);
                 }
                 for(int i=0;i<2;i++){
                     var actor=i==0?left:right;
@@ -194,6 +231,7 @@ namespace Gladiators {
                 float required=Mathf.Min(87,2*Mathf.Atan(fit)*Mathf.Rad2Deg);
                 coverage=cut?required:Mathf.Max(required,coverage-3.2f*dt);
                 fov=coverage;
+                if(timing)RecordFraming(cam,view,previousFit,Mathf.Tan(.5f*Mathf.Deg2Rad*fov),cut,dt);
             }
             eye.fieldOfView=fov;
             eye.transform.SetPositionAndRotation(cam,orientation);

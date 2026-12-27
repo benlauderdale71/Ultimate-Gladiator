@@ -9,6 +9,9 @@ float faceRelief(float3 f,float id,float blink,float effort){
     if(id==0||id==1||id==3||id==6||id==12)
         mask*=smoothstep(-27,-9,y)*(1-smoothstep(13,22,y));
     if(id==3)mask*=smoothstep(9,19,x);
+    // Masks on helmeted and bearded fighters often exclude the whole
+    // cheek or the brow. None of the Gaussian terms survive a zero mask.
+    [branch] if(mask<=0)return 0;
     float ridge=13+.145*q-.009*q*q-2.5*effort;
     float plane=gauss11(float2(q/21,(y-ridge)/6.8));
     float socket=gauss11(float2(q/17,(y-1)/9.5));
@@ -117,6 +120,51 @@ float proximity11(float4 screen,float3 pos,float3 light){
     float2 screenSize=max(float2(1,1),_ScreenParams.xy);
     float2 margin=.5/screenSize;
     float occ=0;
+    // In film shots the buffer stores perspective depth. Project the
+    // offset on the light ray, including its motion toward the lens.
+    // For X projected as .5 + f*x/z the offset is
+    // (f*Lx + (start.x-.5)*Lz)*r/(z-Lz*r), likewise for Y.
+    [branch] if(unity_OrthoParams.w<.5){
+        float2 focal=.5*float2(UNITY_MATRIX_P._m00,abs(UNITY_MATRIX_P._m11));
+        float2 slope=light.xy*focal+(start-.5)*light.z;
+        float center=-pos.z;
+        float pitch=center/(focal.y*screenSize.y);
+        float2 reach=abs(slope)*.061/max(.001,center-.061*abs(light.z));
+        bool safe=all(min(start,1-start)>reach+2.5/screenSize);
+        // Project all twelve interior taps together. Do not serialize
+        // texture fetches behind a separate edge test per depth sample.
+        // The longest tap is .06042 m, within the .061 m bound above.
+        [branch] if(safe){
+            [unroll]for(int j=0;j<12;j++){
+                float r=.003+.0039*j+.00012*j*j;
+                float expected=center-light.z*r;
+                float2 tap=start+slope*(r/max(.001,expected));
+                float raw=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(tap,0,0));
+                float gap=expected-LinearEyeDepth(raw);
+                float bias=.002+.95*pitch+.035*r;
+                // The width of the smoothstep is constant per unrolled tap.
+                float overlap=smoothstep(0,.005+.13*r,gap-bias)*(1-smoothstep(.038,.119,gap));
+                occ+=overlap*(1-smoothstep(.025,.061,r));
+            }
+            return 1-.64*smoothstep(.1,6.1,occ);
+        }
+        // A narrow band at the border needs the full validity test.
+        // Its loop body stays out of the unrolled interior path.
+        [loop]for(int k=0;k<12;k++){
+            float range=.003+.0039*k+.00012*k*k;
+            float expected=center-light.z*range;
+            float2 tap=start+slope*(range/max(.001,expected));
+            float2 edge=min(tap-margin,1-margin-tap)*screenSize;
+            float weight=smoothstep(0,2,min(edge.x,edge.y));
+            tap=clamp(tap,margin,1-margin);
+            float raw=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(tap,0,0));
+            float gap=expected-LinearEyeDepth(raw);
+            float bias=.002+.95*pitch+.035*range;
+            float overlap=smoothstep(bias,bias+.005+.13*range,gap)*(1-smoothstep(.038,.119,gap));
+            occ+=weight*overlap*(1-smoothstep(.025,.061,range));
+        }
+        return 1-.64*smoothstep(.1,6.1,occ);
+    }
     float pixelSpan=unity_OrthoParams.y/_ScreenParams.y;
     [unroll]for(int k=0;k<12;k++){
         float range=.003+.0039*k+.00012*k*k;

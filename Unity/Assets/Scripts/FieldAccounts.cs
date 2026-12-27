@@ -45,7 +45,7 @@ namespace Gladiators {
             story.period=r.period;
             story.reference=r.reading;
             story.additional=r.additional;
-            string evidence="Sources     /     "+r.source;
+            string evidence="Group history. Individual tactics are reconstructed.   /   "+r.source;
             Chapter History(string title,string body)=>new Chapter{title=title,body=body,section=region,notes=evidence};
             var a=f.cpu;
             var light=CombatBook.Get(f,0);
@@ -61,7 +61,8 @@ namespace Gladiators {
                 History("Fighting tradition",r.tactics),
                 History("Limits and reversals",r.limits),
                 new Chapter{title="Awareness and experience",section="Interpretation     /     "+r.period,
-                    body=r.judgment,notes="An inference from the role and setting. Experience, mental state and stamina varied between individuals. The source provides historical context."},
+                    body=r.judgment+"\n\nIn this game, compare "+light.name+" ("+light.hit+" frames, reach "+light.range+") with "+heavy.name+" ("+heavy.hit+" frames, reach "+heavy.range+"). "+
+                        (light.range>heavy.range?"Use the lighter attack to measure distance before closing.":heavy.range>light.range?"Test the longer attack from just outside the shorter move's reach.":"With equal reach, compare the recovery time after a miss."),notes="An inference from the role and setting. Experience, mental state and stamina varied between individuals. The source provides historical context."},
                 controls[0],
                 new Chapter{title="Decisions under pressure",section="Simulation     /     Attention and timing",
                     body=Strategy(f.trait)+"\n\nThe arcade fighter's base decision interval is "+a.delay+" game steps, about "+msec+" milliseconds. The simulation also weighs distance, target coverage and recent attacks. "+heavy.name+" on S reaches "+heavy.range+" units. It takes "+heavy.hit+" frames to make contact.",

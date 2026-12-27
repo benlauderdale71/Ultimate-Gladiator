@@ -11,7 +11,8 @@ namespace Gladiators {
         internal FighterView root=>this;
         internal FighterView fighter=>this;
         internal FighterView Gear=>this;
-        internal float stature=1;
+        internal float stature=1,build=1;
+        internal int number;
         internal bool unarmed,InHand=true,SecondaryActive,dropped,LiveShield,IsHammer,DoubleGrip;
         internal Vector3 FilmGrip,mid,Tip,ShieldCenter,h,v,position;
         internal Vector3 FilmPoint(float fraction)=>mid;
@@ -118,8 +119,66 @@ namespace Gladiators {
             Require(s.BoardContact(board.surface,false,false).gap>1,"Stowed shield still struck");
             Console.WriteLine("17 directed sweep tests passed.");
         }
+        static void FineGuardCases(){
+            var blade=new FighterView();
+            var board=new FighterView{LiveShield=true,unarmed=true};
+            int count=0;
+            foreach(float depth in new[]{.00001f,.00019f,.000245f,.00049f,.00095f}){
+                foreach(float tilt in new[]{0f,.4f,-.4f,1.25f}){
+                    for(int i=0;i<24;i++){
+                        float x=Mathf.Cos(i*Mathf.PI/12),z=Mathf.Sin(i*Mathf.PI/12);
+                        var dir=new Vector3(x,tilt,z).normalized;
+                        board.h=new Vector3(z,0,-x)*.32f;
+                        board.v=Vector3.Cross(dir,board.h).normalized*.38f;
+                        blade.position=-dir*.74f;board.position=dir*.74f;
+                        for(int k=0;k<18;k++){blade.joints[k]=blade.position;board.joints[k]=board.position;}
+                        blade.FilmGrip=blade.position;
+                        // The edge and shield have 26 and 46 mm thickness.
+                        // 0.245 mm is the measured Q9c sample at tick 1988.
+                        blade.Tip=-dir*(.072f-depth);
+                        blade.mid=Vector3.Lerp(blade.FilmGrip,blade.Tip,.77f);
+                        board.Read();blade.Read();
+                        var l=blade.surface;var r=board.surface;
+                        var a=l.FittedTouch(r);var b=r.FittedTouch(l);
+                        Require(a.kind==FilmSurface.Kind.Shield&&Math.Abs(a.gap+depth)<.000001f,"Guard fixture");
+                        Require(l.TryFineStep(r,a,b,out var step),"Missed shallow overlap");
+                        Require(step.y==0&&step.magnitude<=.002f,"Foot displacement");
+                        Require(r.TryFineStep(l,b,a,out var mirror)&&step.Equals(-mirror),"Orientation bias");
+                        var delta=step*2;
+                        float gap=l.FittedGap(r,delta,float.NegativeInfinity);
+                        Require(gap>=0&&gap<.0003f,"Guard floated or overlapped after correction");
+                        blade.FilmGrip+=delta;blade.mid+=delta;blade.Tip+=delta;
+                        blade.Read();
+                        Require(!l.TryFineStep(r,l.FittedTouch(r),b,out _),"Repeated clear correction");
+                        count++;
+                    }
+                }
+            }
+            // Avoid a spurious foot slide on a blocked or steep correction.
+            blade.position=Vector3.left*.65f;board.position=Vector3.right*.65f;
+            board.h=Vector3.forward*.32f;board.v=Vector3.up*.38f;
+            blade.FilmGrip=blade.position;blade.mid=Vector3.left*.21f;
+            blade.Tip=Vector3.left*.071755f;
+            for(int k=0;k<18;k++){blade.joints[k]=Vector3.up*.6f+Vector3.left*.08f;board.joints[k]=Vector3.up*.6f+Vector3.right*.08f;}
+            board.Read();blade.Read();
+            var p=blade.surface;var q=board.surface;
+            var catchPoint=p.FittedTouch(q);
+            Require(catchPoint.kind==FilmSurface.Kind.Shield&&Math.Abs(catchPoint.gap+.000245f)<.000001f,"Conflicting torso fixture");
+            Require(!p.TryFineStep(q,catchPoint,q.FittedTouch(p),out _),"Missed opposing body");
+            var upright=new FilmSurface.Touch{gap=-.000245f,normal=Vector3.up};
+            Require(!p.TryFineStep(q,upright,FilmSurface.Miss,out _),"Vertical normal moved feet");
+            var deep=new FilmSurface.Touch{gap=-.025f,normal=Vector3.right};
+            Require(!p.TryFineStep(q,deep,FilmSurface.Miss,out _),"Deep penetration bypassed full solver");
+            Console.WriteLine($"{count} shallow guard cases in both orientations, including 0.245 mm, and 3 fallback cases passed.");
+        }
         public static void Main(){
-            GripCases();SweepCases();
+            var rikishi=new FighterView{number=51,build=1.21f};
+            rikishi.surface.Read(rikishi);
+            Require(Math.Abs(rikishi.surface.BodyRadius(2)-.17f*1.34f)<.00001f,"Rikishi waist");
+            Require(rikishi.surface.BodyRadius(0)==.135f,"Face unaffected by body width");
+            rikishi.surface.BeginSweep();
+            Require(rikishi.surface.Previous.BodyRadius(2)==rikishi.surface.BodyRadius(2),"Swept waist");
+            GripCases();SweepCases();FineGuardCases();
             var l=new FighterView();var r=new FighterView();
             int tests=0;
             for(int i=0;i<160;i++){
@@ -142,10 +201,17 @@ namespace Gladiators {
                     Require(before.Equals(l.surface.CoreGap(r.surface,q,gap)),"Core clearance");
                     Require((before<stop)==(l.surface.CoreGap(r.surface,q,gap,stop)<stop),"Core cutoff");
                     Require((min<stop)==(r.surface.WeaponGap(a,b,c,l.IsHammer,gap,stop)<stop),"Weapon cutoff");
+                    float fitted=1;
+                    if(l.surface.weapon)fitted=r.baseline.Trace(l.FilmGrip+q,l.mid+q,l.Tip+q,l.IsHammer,true).gap;
+                    if(r.surface.weapon)fitted=Mathf.Min(fitted,l.baseline.Trace(r.FilmGrip-q,r.mid-q,r.Tip-q,r.IsHammer,true).gap);
+                    fitted=l.baseline.CoreGap(r.baseline,q,fitted);
+                    fitted=r.baseline.CoreGap(l.baseline,-q,fitted);
+                    Require(fitted.Equals(l.surface.FittedGap(r.surface,q,float.NegativeInfinity)),"Paired clearance");
+                    Require((fitted<stop)==(l.surface.FittedGap(r.surface,q,stop)<stop),"Paired cutoff");
                     tests++;
                 }
             }
-            Console.WriteLine($"{tests} full cases, 6 comparisons per case, 5 grip cases. All equivalent.");
+            Console.WriteLine($"{tests} full cases, 8 comparisons per case, 5 grip cases. All equivalent.");
             float sum=0;
             double Measure(bool optimized){
                 rng=new System.Random(984);

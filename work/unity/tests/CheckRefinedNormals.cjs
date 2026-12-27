@@ -3,7 +3,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('n
 const source=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Scripts/ArticulatedSurface.cs'),'utf8');
 for(const p of [
  'float x=a.x+b.x,y=a.y+b.y,z=a.z+b.z',
- 'var axis=length>1e-10f?new Vector3(x,y,z)/Mathf.Sqrt(length):Vector3.zero',
+ 'float length=x*x+y*y+z*z',
+ 'float invLength=length>1e-10f?1f/Mathf.Sqrt(length):0',
+ 'var axis=new Vector3(x*invLength,y*invLength,z*invLength)',
+ 'bool same=length>1e-10f&&sa.x==a.x&&sa.y==a.y&&sa.z==a.z&&sb.x==b.x&&sb.y==b.y&&sb.z==b.z',
  'surfaceNormals[i]=same?axis:PoseNormal(sa+sb,sa)',
  'surfacePoints[i]=surfacePoints[e.source]',
  ...['x','y','z'].map(k=>'target.'+k+'=(p.'+k+'+q.'+k+')*.5f+axis.'+k+'*e.bulge'),
@@ -20,7 +23,11 @@ for(let a=0;a<360;a+=10)for(let b=0;b<360;b+=10)for(const ca of [-25,0,25])for(c
  if(norm(raw)>1e-5)assert.ok(Math.abs(dot(n,nowA)-dot(n,nowB))<1e-10);
  else {assert.ok(dot(n,nowA)>1-1e-10);fallbacks++}
  const oldN=safe(add(origA,origB),origA);if(dot(oldN,n)<.999)changed++;
- const axisRaw=add(origA,origB),axis=norm(axisRaw)>1e-5?unit(axisRaw):[0,0,0];
+ const axisRaw=add(origA,origB),length=dot(axisRaw,axisRaw)
+ const inv=length>1e-10?1/Math.sqrt(length):0
+ const axis=mul(axisRaw,inv)
+ const reference=norm(axisRaw)>1e-5?unit(axisRaw):[0,0,0]
+ assert.ok(axis.every((v,i)=>Number.isFinite(v)&&Math.abs(v-reference[i])<1e-10))
  for(const bulge of [-.0044,0,.0044]){
   const pa=[.1,.2,.3],pb=[.15,.25,.35],old=add(mul(add(pa,pb),.5),mul(axis,bulge));
   const current=add(mul(add(pa,pb),.5),mul(axis,bulge));assert.deepEqual(current,old);geometry++;

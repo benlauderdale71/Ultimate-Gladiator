@@ -85,15 +85,14 @@ namespace Gladiators
             if(pressCount==0)firstPressTime=now;
             ordered|=button<<(3*pressCount++);
         }
-        internal void Capture(string characters,int mask,double now,bool shift=false){
+        internal void Capture(string characters,int mask,double now,bool shift=false,string keys="ASDFEQ"){
             int start=pressCount;
             if(mask==0)return;
-            const string keys="asdfeq";
             int used=0;
             // Holding a letter can generate text repeats without a key edge.
             // For layouts without letter text use a stable simultaneous chord order.
             if(characters!=null)foreach(char ch in characters){
-                int key=keys.IndexOf(char.ToLowerInvariant(ch));
+                int key=keys.IndexOf(char.ToUpperInvariant(ch));
                 if(key<0||(mask&(1<<key))==0)continue;
                 AddPress(key,now);used|=1<<key;
             }
@@ -384,9 +383,9 @@ namespace Gladiators
             public char previous;
             public int repeats, lastLine=-1, priorLine=-1;
             public bool closeNext;
-            public int regather;
+            public int regather, missedTraces;
             // Readiness varies by bout and affects commitment and reaction time.
-            public float intent;
+            public float intent,readiness;
             public float releaseStep;
             public Passage sequence;
             public int reactionTime, invitation, lastBait=-1;
@@ -466,6 +465,24 @@ namespace Gladiators
                 regroupAt=2+random.Next(3);
                 first.Prepare(left.fighter,random,FreeFloor);second.Prepare(right.fighter,random,FreeFloor);
                 if(!rehearsal){
+                    // Readiness varies independently of attributes. Against like
+                    // equipment, vary recognition and execution together instead
+                    // of compounding the same base skill at every decision.
+                    if(FreeFloor&&CombatBook.Comparable(left.fighter,right.fighter)){
+                        // Telegraphs are easier to read with familiar kit.
+                        // A prepared fighter anticipates the angle sooner. A poor
+                        // read leaves the same guard more exposed.
+                        first.readiness=first.intent*4.1f;
+                        second.readiness=second.intent*4.1f;
+                        // With both weapons already aimed, or a large weight
+                        // difference in the same weapon family, both opponents
+                        // can read the first commitment. Keep individual timing
+                        // around a common ready position and react to intent.
+                        if((first.gun&&second.gun)||first.heavy!=second.heavy){
+                            first.wait=Round((first.wait+105)/6f-10*first.intent);
+                            second.wait=Round((second.wait+105)/6f-10*second.intent);
+                        }
+                    }
                     first.shield=CombatBook.Get(left.fighter,0).defense==GuardKind.Shield;
                     second.shield=CombatBook.Get(right.fighter,0).defense==GuardKind.Shield;
                 }
@@ -511,7 +528,7 @@ namespace Gladiators
                 if(Math.Abs(Axis)>=39){first.circle=Axis>0?-1:1;second.circle=-first.circle;}
             }
             contacts.Clear();Collect(left,right);Collect(right,left);
-            if(!deferContact)foreach(var h in contacts)ResolveExchange(h);
+            if(!deferContact)ResolveContacts(contacts.Count,true,false);
             // Break contact after a flurry, when both weapons are clear.
             // Give the fighter under pressure the longer exit. The other
             // fighter can take the next line first instead of mirroring it.
@@ -663,7 +680,7 @@ namespace Gladiators
             // Read an aiming motion before release. This only affects the
             // decision to move. A projectile still intersects normally.
             bool alert=FreeFloor&&c.exchanges==0&&p.attack==null&&p.stun==0;
-            if(FreeFloor)latency=Math.Max(3,latency-Round(c.intent*2)-(alert&&a.ranged?2:0));
+            if(FreeFloor)latency=Math.Max(3,latency-Round(c.intent*2+c.readiness*3)-(alert&&a.ranged?2:0));
             if(a.age<latency)return;
             bool familiar=c.read!=null&&c.read.key==a.key&&c.read.line==a.line;
             c.read=a;
@@ -671,9 +688,11 @@ namespace Gladiators
             c.seenLine=a.line;
             if(a.age>a.hit||gap>a.range+29||p.guard<12)return;
             bool danger=(p.fighter.unarmed||p.disarmed)&&a.technique?.weapon==true;
-            double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding?.08:0)
+            // On the open floor a holding stance already affects retreat
+            // and measure. Let the actual guard and timing decide the catch.
+            double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding&&!FreeFloor?.08:0)
                 +(familiar?.08:0)-c.fatigue*.23;
-            if(FreeFloor)chance=Clamp((float)chance+.27f*c.intent+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
+            if(FreeFloor)chance=Clamp((float)chance+.27f*c.intent+.19f*c.readiness+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
             if(FreeFloor&&danger&&a.hit-a.age>=4&&c.fatigue<.55f)chance=Math.Min(.95,chance+.22*skill);
             if(alert&&a.hit-a.age>=3)
                 chance=Math.Min(.95,chance+(a.ranged?.19:danger?.16:.09)*skill);
@@ -738,7 +757,34 @@ namespace Gladiators
                 if(edge>2.62f&&c.retreat>0){c.retreat=Math.Min(7,c.retreat);c.wait=Math.Min(c.wait,9);}
                 if(edge>3.02f){c.retreat=0;c.closeNext=true;}
             }
+            // Let a fighter who was caught during the initial read answer
+            // when the attacker is recovering, instead of resetting the
+            // spacing loop until a second attack arrives.
+            bool answerOpening=FreeFloor&&p.hp<100&&c.exchanges==0&&p.stun==0&&
+                (o.attack==null||o.attack.age>o.attack.hit+2);
+            if(answerOpening){c.retreat=c.wait=c.fakeTotal=c.defend=c.backStep=0;c.counter=Math.Max(3,c.counter);}
             Observe(p,o,c,gap);
+            // A recovering opponent has visibly passed the last active beat.
+            // Stop backing away only when there is still time for an entry.
+            // A new threat, a live projectile or exhaustion cancels this read.
+            var spent=o.attack;
+            bool outReached=FreeFloor&&f.unarmed&&!o.fighter.unarmed&&!o.disarmed;
+            if(outReached&&
+                spent!=null&&!spent.connected&&spent.age>spent.LastBeat+2&&
+                !o.Down&&o.shots.Count==0&&c.fatigue<.64f&&p.guard>=15&&gap<211&&
+                spent.total-spent.age>=Math.Max(5,(gap-141)/Math.Max(.5f,gait*1.4f))){
+                c.retreat=c.wait=c.fakeTotal=c.defend=c.backStep=0;
+                c.counter=Math.Max(c.counter,Math.Min(13,spent.total-spent.age));
+                c.closeNext=gap<132;
+            }
+            if(outReached&&!o.Down&&o.stun>5&&o.shots.Count==0&&gap<165&&
+                c.fatigue<.65f&&p.guard>15&&c.exchanges>0){
+                // Stay in range after earning a stagger. Preserve the actual
+                // recovery of our own last attack, never cancel it into a grab.
+                c.retreat=c.fakeTotal=c.defend=c.backStep=0;
+                c.wait=Math.Min(c.wait,2);
+                c.closeNext=gap<=129;
+            }
             if(c.defend>0){
                 c.defend--;p.blocking=true;p.guardAge++;
                 // Step into a shield catch, yield with a light parry. Never slide through the opponent.
@@ -775,9 +821,11 @@ namespace Gladiators
             bool open=exposed||counter||c.invitation>0;
             // A fresh sightline takes priority for a firearm. Other thrown
             // weapons are an occasional opener or cover during a reset.
+            // If hit before entering, answer across a long gap with an
+            // available projectile instead of walking into a second swing.
             bool shoot=!p.disarmed&&!f.unarmed&&c.Available('e')&&gap>c.reach+(c.gun&&c.exchanges==0?25:51)&&gap<f.distance.range
                 &&p.rangeCooldown==0&&p.shots.Count==0&&!follow&&
-                (c.gun?c.wait<(FreeFloor?14:16):c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
+                (c.gun?c.wait<(FreeFloor?14:16):(answerOpening&&gap>c.reach+80)||c.exchanges==0&&random.NextDouble()<.015||c.fade&&random.NextDouble()<.006);
             int target=follow&&c.series!=null?Math.Min(c.reach,c.series.At(c.comboIndex).range-3):
                 follow&&FreeFloor?Math.Min(c.reach-4,c.measure):
                 follow?Math.Min(c.reach,f.normals.Get(c.route[c.comboIndex]).range+6):
@@ -792,14 +840,27 @@ namespace Gladiators
                 var rival=Side(o);
                 if(!c.point&&rival.point&&!o.disarmed)target=Math.Min(target,128);
                 if(c.point&&!rival.point)target=Math.Min(c.reach-4,target+7);
-                if(f.unarmed&&!o.fighter.unarmed&&!o.disarmed)target=Math.Min(115,target);
+                // A striker can start on the edge of their own kick or check,
+                // rather than walking through an armed guard to grab range.
+                if(outReached)target=Math.Min(c.grappler?121:Math.Min(151,c.reach-3),
+                    Math.Max(target,c.grappler?121:c.reach-9));
                 if(c.grappler&&gap<161)target=Math.Min(118,target);
             }
+            // A grappler can initiate a reaching entry from the range of
+            // their own lead move. The contact test still uses its true reach.
+            if(FreeFloor&&c.exchanges==0&&f.unarmed&&p.hp<100&&p.rangeCooldown==0&&c.fatigue<.65f)
+                target=Math.Max(target,Math.Min(c.reach,146));
             if(!shoot&&gap>target+3){
                 if(filmTick>9){
                     float advance=gap>target+67?1.20f:gap>target+20?.92f:.53f;
+                    // A fighter hit before committing should step into an opening
+                    // as the opponent winds up instead of waiting for another hit.
+                    if(FreeFloor&&c.exchanges==0&&p.hp<85&&c.fatigue<.60f)
+                        advance=Math.Max(advance,gap>target+25?1.85f:1.28f);
                     if(c.holding&&c.wait>0)advance*=.55f;
-                    if(FreeFloor&&c.regather>0&&c.fatigue<.48f&&o.attack==null&&gap>target+12)
+                    if(answerOpening)advance=Math.Max(advance,gap>target+25?1.73f:1.12f);
+                    // Re-enter once the other weapon has passed the strike window.
+                    if(FreeFloor&&c.regather>0&&c.fatigue<.48f&&(o.attack==null||deferContact&&o.attack.age>o.attack.hit+2)&&gap>target+12)
                         advance=Math.Max(advance,gap>target+65?1.34f:1.04f);
                     // Step inside the weapon's reach while its owner recovers.
                     if(FreeFloor&&f.unarmed&&!o.fighter.unarmed&&(exposed||c.counter>0)&&!o.Down)
@@ -818,8 +879,9 @@ namespace Gladiators
                 float adjust=shoot?0:Clamp((gap-target+(c.push||follow?19:3))*.033f,-.65f,.63f)*gait;
                 Footwork(p,c,adjust);return;
             }
-            if(!follow&&!shoot&&!open&&c.fakeRest==0&&c.regather==0){
+            if(!follow&&!shoot&&!open&&c.fakeRest==0&&c.regather==0&&(!FreeFloor||c.exchanges>0||p.hp>=100)){
                 double deception=c.fade?.42:c.quick?.35:c.push?.14:.25;
+                if(outReached&&gap<158)deception*=.3;
                 if(random.NextDouble()<deception){
                     c.fakeTotal=Round((18+random.Next(12))/c.pace);
                     c.fakeAge=0;c.fakeSide=random.Next(2)==0?-1:1;
@@ -1051,25 +1113,103 @@ namespace Gladiators
             if(FreeFloor&&a.connected&&!o.Down&&c.fatigue<.65f)
                 recovery=Round(recovery*(c.quick?.54:c.push?.57:.65));
             c.wait=Math.Max(c.wait,recovery);
+            if(FreeFloor&&deferContact&&!a.ranged)
+                c.missedTraces=a.connected?0:Math.Min(3,c.missedTraces+1);
             bool breakAway=!a.connected||c.fatigue>.54f||c.fade&&random.NextDouble()<.63
                 ||c.point&&gap<c.measure-17||a.finisher!=null;
             if(breakAway&&o.hp>0){
                 c.retreat=(c.fade?22:13)+random.Next(12);
-                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&gap>c.measure){
+                // A failed physical trace already requested a closer line. Respect
+                // that cue inside nominal reach too, but never rush a live attack.
+                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&(o.attack==null||deferContact&&o.attack.age>o.attack.hit+2)&&
+                   (gap>c.measure||deferContact&&c.closeNext)){
                     // A clean miss outside measure needs a fresh entry, not another long retreat.
-                    c.regather=30;
+                    c.regather=deferContact?40:30;
                     c.retreat=Math.Min(c.retreat,2);
-                    c.wait=Math.Min(c.wait,8);
+                    c.wait=Math.Min(c.wait,deferContact?6:8);
                     c.closeNext=true;
+                }
+                // Three consecutive misses call for a measured re-entry.
+                // Keep the guard, injury, stamina and contact rules intact.
+                if(c.missedTraces>=3){
+                    c.regather=50;
+                    c.wait=Math.Min(6,c.wait);
+                    c.retreat=Math.Min(2,c.retreat);
                 }
                 c.wait=Math.Max(c.wait,c.retreat+4);
                 c.drift=4;
             }
         }
-        void ResolveExchange(Contact hit){
+        // For simultaneous contacts the pose, armor, attack, guard, fatigue
+        // and injury rolls must all be read before either fighter is changed.
+        // The common zero/one-contact path has no sorting or heap allocations.
+        struct Decision {
+            internal Strike impact;
+            internal bool guard,parry,evaded,disarm,wound,intercept,armored,far;
+            internal GuardKind defense;
+            internal int damage;
+        }
+        Decision[] decisions;
+        ContactReport[] reports;
+        int pendingReports;
+        bool batching;
+        static int ContactOrder(Contact a,Contact b){
+            int n=a.attacker.fighter.number.CompareTo(b.attacker.fighter.number);
+            if(n!=0)return n;
+            n=a.attacker.direction.CompareTo(b.attacker.direction);
+            if(n!=0)return n;
+            // In one actor's volley keep the older projectile ahead of a
+            // newer one. This order also fixes assignment of the seeded rolls.
+            n=(b.shot?.age??-1).CompareTo(a.shot?.age??-1);
+            if(n!=0)return n;
+            n=a.attack.key.CompareTo(b.attack.key);
+            return n!=0?n:a.beat.CompareTo(b.beat);
+        }
+        void ResolveContacts(int count,bool film,bool cpu){
+            if(count==0)return;
+            if(count==1){
+                var h=contacts[0];
+                if(film)ResolveExchange(h,DecideExchange(h));
+                else Impact(h,cpu,DecideImpact(h));
+                return;
+            }
+            if(decisions==null||decisions.Length<count){
+                decisions=new Decision[Math.Max(4,count)];
+                reports=new ContactReport[decisions.Length];
+            }
+            for(int i=1;i<count;i++){
+                var h=contacts[i];int j=i;
+                while(j>0&&ContactOrder(contacts[j-1],h)>0){contacts[j]=contacts[j-1];j--;}
+                contacts[j]=h;
+            }
+            for(int i=0;i<count;i++)decisions[i]=film?DecideExchange(contacts[i]):DecideImpact(contacts[i]);
+            pendingReports=0;batching=true;
+            for(int i=0;i<count;i++){
+                if(film)ResolveExchange(contacts[i],decisions[i]);
+                else Impact(contacts[i],cpu,decisions[i]);
+            }
+            batching=false;
+            // Losing a grip or falling during a trade cancels follow-ups,
+            // regardless of which attack was committed first.
+            if(left.stun>0)CancelFollowup(left,first,film);
+            if(right.stun>0)CancelFollowup(right,second,film);
+            for(int i=0;i<pendingReports;i++)OnContact?.Invoke(reports[i]);
+            Array.Clear(reports,0,pendingReports);
+        }
+        static void CancelFollowup(Combatant p,Corner c,bool film){
+            if(p.guarded)return;
+            p.purchase=0;
+            if(film){c.counter=0;c.ResetRoute();}
+            else {p.hits=p.hitTimer=0;ResetRoute(p);}
+        }
+        void Publish(ContactReport report){
+            if(batching)reports[pendingReports++]=report;
+            else OnContact?.Invoke(report);
+        }
+        Decision DecideExchange(Contact hit){
             var p=hit.attacker;var o=hit.target;var a=hit.attack;
             Corner src=Side(p),def=Side(o);
-            if(a.technique!=null&&Evaded(hit,def))return;
+            if(a.technique!=null&&Evaded(hit,def))return new Decision{evaded=true};
             bool clinch=a.technique!=null&&(a.technique.impact==ImpactKind.Throw||
                 a.technique.impact==ImpactKind.Lock||a.technique.impact==ImpactKind.Disarm);
             bool guard=o.blocking&&!a.ranged&&(!deferContact||hit.contactZone==0||hit.contactZone==4||clinch);
@@ -1098,6 +1238,16 @@ namespace Gladiators
             bool disarm=false, wound=false;
             if(!guard&&a.technique!=null)
                 damage=Injury(hit,impact,damage,out wound,out disarm);
+            return new Decision{impact=impact,damage=damage,guard=guard,parry=parry,wound=wound,disarm=disarm};
+        }
+        void ResolveExchange(Contact hit,Decision decision){
+            var p=hit.attacker;var o=hit.target;var a=hit.attack;
+            Corner src=Side(p),def=Side(o);
+            if(decision.evaded){def.counter=18;def.wait=def.retreat=0;o.escape=0;return;}
+            bool guard=decision.guard,parry=decision.parry,wound=decision.wound,disarm=decision.disarm;
+            int damage=decision.damage;var impact=decision.impact;
+            if(!guard&&a.technique!=null)ApplyInjury(hit,impact,damage,wound,disarm);
+            src.missedTraces=def.missedTraces=0;
             a.connected=!guard;o.hp=Math.Max(0,o.hp-damage);
             o.Wear(impact.zone,impact.wear,true);
             if(wound)o.MarkWound(damage);
@@ -1120,10 +1270,17 @@ namespace Gladiators
                 // Interrupt uncommitted windups. Blows already on their final
                 // approach can still trade, and a simultaneous contact stands.
                 if(o.attack==null||o.attack.age>o.attack.hit||o.attack.age<o.attack.hit-2||damage>=12){
+                    // A windup cancelled on its first tick never reached the
+                    // renderer. It cannot consume the opening reply.
+                    if(FreeFloor&&o.attack!=null&&o.attack.age==0&&def.exchanges>0)def.exchanges--;
                     o.attack=null;def.ResetRoute();
                     int stun=Math.Min(25,6+damage);
                     if(a.technique!=null)stun=Math.Max(stun,disarm?22:
                         a.technique.impact==ImpactKind.Throw?29:Math.Min(19,a.technique.stun-3));
+                    // A fresh opponent can roll out of an opening throw.
+                    // KnockDown below still controls falls and stand-up time.
+                    if(FreeFloor&&def.exchanges==0&&damage<48&&o.clinch==0)
+                        stun=Math.Min(stun,7+damage/5);
                     o.initialStun=o.stun=stun;def.defend=0;
                 }
                 def.retreat=damage>11?16:damage>7&&!def.holding?9:0;p.hits++;
@@ -1156,7 +1313,7 @@ namespace Gladiators
             }
             exchangeLength++;
             LastContact=filmTick;LeftStruck=p==left;
-            OnContact?.Invoke(new ContactReport{source=p,target=o,damage=damage,absorbed=impact.prevented,
+            if(OnContact!=null)Publish(new ContactReport{source=p,target=o,damage=damage,absorbed=impact.prevented,
                 wear=impact.wear,key=a.key,pose=a.move.pose,chain=a.Chain,ranged=a.ranged,zone=impact.zone,
                 blocked=guard,parried=parry,finisher=o.hp<=0,disarmed=disarm,wound=wound,
                 technique=a.technique,linkBeat=a.linkBeat,move=a.technique?.name??(a.key=='e'?p.fighter.distance.name:
@@ -1247,7 +1404,7 @@ namespace Gladiators
             contacts.Clear();
             Collect(left, right);
             Collect(right, left);
-            foreach (Contact hit in contacts) Impact(hit, cpu);
+            ResolveContacts(contacts.Count,false,cpu);
             Bounds();
             if (training)
             {
@@ -1634,6 +1791,15 @@ namespace Gladiators
             return h >= 267 && h <= 488 - 63 * Smooth(10, 93, targetY * Units);
         }
 
+        static bool InReach(Combatant p,Combatant o,Attack a,int age,bool posed){
+            // In film this is only a broad phase. A protruding forearm or
+            // shield may enter the path before the roots do. The actual sweep
+            // must still touch within 5 mm. Arcade keeps its authored reach.
+            float reach=a.range+.0001f+(posed?21:0);
+            float end=Math.Abs(o.x-p.x)*Units;
+            if(end>reach&&(age==0||Math.Abs(o.initialX-p.initialX)*Units>reach))return false;
+            return Math.Abs(o.y-p.y)*Units<(a.technique!=null&&a.line==3?43:102);
+        }
         void Collect(Combatant p, Combatant o)
         {
             Attack a = p.attack;
@@ -1647,8 +1813,7 @@ namespace Gladiators
                     {
                         if (age == 0) { Launch(p, a, i, o); a.struck = i; }
                     }
-                    else if (!o.Down&&age <= (a.key == 'a' ? 1 : 2) && Math.Abs(o.x - p.x) * Units <= a.range + .0001f &&
-                        Math.Abs(o.y - p.y) * Units < (a.technique!=null&&a.line==3?43:102))
+                    else if (!o.Down&&age <= (a.key == 'a' ? 1 : 2) && InReach(p,o,a,age,deferContact&&a.technique!=null))
                     {
                         a.struck = i;
                         contacts.Add(new Contact { attacker = p, target = o, attack = a, beat = i });
@@ -1662,6 +1827,7 @@ namespace Gladiators
                 Projectile z = p.shots[i];
                 z.age++;
                 float dx = z.direction * Math.Min(z.speed, z.attack.range - z.distance) / Units;
+                float startX=z.x,startY=z.y;
                 z.distance = Math.Min(z.attack.range, z.distance + z.speed);
                 z.x += dx;
                 float y = Height(z, z.distance);
@@ -1670,6 +1836,16 @@ namespace Gladiators
                 // The live F5 pass sweeps every step, including the last one.
                 // Let the dressed target leave the line or intercept early.
                 bool hit = !deferContact&&!o.Down&&Math.Abs(o.x - z.x) * Units < 42 && Intersects(z, z.y, o.y);
+                // Catch a high-speed pass through both edges of the target
+                // between two ticks. Film performs its own full 3D sweep.
+                if(!hit&&!deferContact&&!o.Down){
+                    float from=(startX-o.initialX)*z.direction,to=(z.x-o.x)*z.direction;
+                    if(from<=-42/Units&&to>=42/Units){
+                        float t=-from/(to-from);
+                        hit=Intersects(z,startY+(z.y-startY)*t,o.y);
+                        if(hit){z.y=startY+(z.y-startY)*t;z.x=startX+dx*t;}
+                    }
+                }
                 if (deferContact || hit)
                     contacts.Add(new Contact { attacker = p, target = o, attack = z.attack, beat = z.beat, shot = z });
                 if (hit || z.age >= 46 || z.distance >= z.attack.range || Math.Abs(z.x) * Units > 640)
@@ -1800,7 +1976,7 @@ namespace Gladiators
             ResetRoute(p);
         }
 
-        void Impact(Contact hit, bool cpu)
+        Decision DecideImpact(Contact hit)
         {
             Combatant p = hit.attacker, o = hit.target;
             Attack a = hit.attack;
@@ -1812,7 +1988,7 @@ namespace Gladiators
                 o.attack.age<=Math.Min(o.attack.hit-1,8)&&o.parryCooldown==0;
             var defense=answer?reply.defense:GuardKind.None;
             if(defense==GuardKind.Slip&&(a.line==2||a.ranged)&&!special){
-                o.parryCooldown=38;o.Show("SIDESTEP",20);return;
+                return new Decision{evaded=true};
             }
             bool intercept=answer&&(!a.ranged&&(defense==GuardKind.Parry||defense==GuardKind.Block||
                 defense==GuardKind.Check&&a.line==3||defense==GuardKind.Clinch&&a.technique!=null&&!a.technique.weapon)
@@ -1825,8 +2001,18 @@ namespace Gladiators
             o.blocking=guard;
             Strike result = Evaluate(hit, far, parry);
             o.blocking=held;
+            return new Decision{impact=result,far=far,guard=guard,intercept=intercept,parry=parry,
+                defense=defense,armored=o.armored};
+        }
+        void Impact(Contact hit,bool cpu,Decision decision){
+            Combatant p=hit.attacker,o=hit.target;
+            if(decision.evaded){o.parryCooldown=38;o.Show("SIDESTEP",20);return;}
+            Attack a=hit.attack;int beat=hit.beat;
+            bool special=a.special!=null,end=a.finisher!=null||(special&&beat==a.Count-1);
+            bool far=decision.far,guard=decision.guard,parry=decision.parry,intercept=decision.intercept;
+            var result=decision.impact;var defense=decision.defense;
             o.Wear(result.zone,result.wear,a.technique!=null);
-            bool armored = o.armored;
+            bool armored=decision.armored;
             a.connected = !guard && !armored;
             if (a.connected)
             {
@@ -1890,7 +2076,7 @@ namespace Gladiators
                     a.move.type=="cut"||a.move.type=="pierce"||a.move.type=="shot");
             if(openWound)o.MarkWound(result.damage);
             if(training && o==right)regenerate=80;
-            if(OnContact!=null)OnContact(new ContactReport {
+            if(OnContact!=null)Publish(new ContactReport {
                 technique=a.technique,linkBeat=a.linkBeat,
                 source=p, target=o, damage=result.damage, absorbed=result.prevented, wear=result.wear,
                 key=a.key, pose=special?a.special.poses[beat]:a.finisher!=null?a.finisher.pose:a.move.pose,

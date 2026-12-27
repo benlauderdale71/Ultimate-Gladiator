@@ -1,10 +1,30 @@
 # Gladiators: Bloodlines of War for Unity
 ### Windows controls and verification
 
+#### Quality preview controls
+
+- **W** runs 64 matched Arcade trials over several frames. **Esc** cancels while the count is moving. Repeating the same ordered pair uses the last result for this session. The replay is chosen by duration.
+- **F5** runs one cinematic duel and **K** starts a first-to-two series. **F7** replays a completed simulation or series from its result screen using recorded contact decisions. The recording stays in memory until you leave or restart. Camera framing can vary. **F8** restarts with the same starting seed. **R** draws a fresh one. Reusing a seed recreates the opening conditions. Timing and contact on rendered bodies can still change outcomes.
+- **F9** toggles a steady wide view during a simulation. It removes impact shake and automatic camera cuts. **P** opens the pause panel with the seed, per-fighter hit counts and total guards for the current round.
+- In practice, pause with **P** and tap **Period** or click **Step one tick**. The panel collapses so both fighters remain visible. **B** changes the guard and **Minus** switches between normal and half speed, even while paused. **P** resumes. **F1** opens techniques. **Tab** changes the guide section.
+- Use **=** for larger text. In the menus, guides and pause panels, hover over small labels for a magnified reading. Volume mute, blood level, selected roster quality and the steady-view preference survive normal exits. Check **I** for the active display mode and one-second frame statistics in a fight.
+- Run work/unity/tests/VerifySession.ps1 -Complete after building. This checks countdown input at 30, 60, 120 and 144 simulated updates per second, pauses, key order, trial slicing, cancellation, result reuse, and rendered contact sequences. Use a separate hardware session for input delay and visibility.
+
+
+For four sequential ten-minute 4K runs, run `work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreview -Api D3D12 -DurationSeconds 600` from the repository root in PowerShell. Use `-Pairs Viking` to isolate the first matchup. The player creates fresh fights after each finish. Each log records minute markers and restart counts. Check timings.csv and the captured frames in Unity/Logs/FrameTest-*. Omit the duration for the standard three-mode comparison. Add `-Require60` to reject any late frames.
+
+With Node available, the test now samples host CPU use for one second immediately before it launches each player. The timing CSV retains the original frame data and adds the preflight load and timer duration. A busy flag means at least 80% CPU usage or a one-second timer delayed beyond 1.25 seconds. Keep flagged runs as stress evidence. Repeat on a quiet PC before attributing slowdowns to a game change. Without counters the timing run still works and records the sample as unavailable.
+
+
 Run `Builds/QualityPreview/Gladiators.exe` from the Unity folder. Check the QualityPreview ID above the right portrait against `Builds/QualityPreview/build.txt`. The file includes the UTC build time. Older preview folders are separate builds.
 
+- At selection, press Space to open or close the quick start. In a duel Space jumps.
+- Insert edits five optional keys from W, X, Y, Z, N, T, V or the top-row digits in order for left, right, guard, dash and jump. Use Enter to save or Delete to clear only this set. Arrow keys, Space and numpad controls stay available. Keys assigned to attacks are excluded. Controller axes use the separate StickHorizontal and StickVertical entries.
+- Press / to search for a fighter or region. On wider screens the matching names appear beside the grid. Page Up and Page Down change groups of eight. Tab switches the active side. Enter assigns a typed result, and Escape closes search.
 - At selection, press Home and enter six distinct keys for the two upper attacks, two lower attacks, distance and special. Press Enter to save, Backspace to correct, Esc to cancel or Delete to reset. Choose from ASDFEQJKL, semicolon, UIYZNTVXW and digits 0–9. Backslash switches between standard and alternate or saved keys.
-- At the selector, use N for a similar opponent and Q for unrestricted cycling. If no equivalent kit exists, the header flags the closest alternative. Weapon and armor rules stay active. Tab changes sides. Selecting the other side’s current fighter swaps the two assignments.
+- At the selector, press Y for an opponent with a close result in 64 mirrored arcade trials. It shows your win count. W runs the trial with a replay. This is a game estimate, and cinematic outcomes can differ. N cycles similar equipment. Q cycles any opponent. If no equivalent kit exists, the header flags the closest alternative. Weapon and armor rules stay active. Tab changes sides. Selecting the other side’s current fighter swaps the two assignments.
+- At fighter selection, press End to assign ten distinct controller buttons in order. Follow the on-screen prompts for six attacks, back, pause, combo and jump. Enter saves, Backspace removes one entry, Esc cancels and Delete restores defaults. The left stick retains its axes.
+- In a fighter profile, press = to change type size. Scroll long text with the wheel, the up and down arrows or the on-screen controls.
 - With a controller, use the stick for selection or movement. Button 0 starts a fight, 4 switches sides, and 6 returns. During combat, buttons 0–5 are the six attacks in order, 7 pauses, 8 is the command modifier, 9 jumps, stick up dashes and down guards. Button numbering follows Unity’s joystick mapping. Hardware layouts vary.
 - In Armory, Z cycles views. The head view starts with equipment hidden. W restores it independently. In practice, F1 opens single moves and Tab switches to linked attacks. Backquote toggles the compact footer. Equals changes text size.
 - From the repo root run `./work/unity/tests/VerifyPlayer.ps1 -ExpectedBuild <short-commit>`. Each verification folder in Unity/Logs contains progress.json and player.log. Run the player with `-courtStill -courtStudy -screen-fullscreen 0` to capture selector, guide, gear and practice screens at 1280 × 720 under Checks.
@@ -22,7 +42,7 @@ Use **Gladiators > Build quality preview** and launch `Builds/QualityPreview/Gla
 | F5 | One free-floor duel |
 | K | Free-floor series, first to two |
 
-B changes the opening range for F5 and K. N cycles opponents with a matching weapon family and distance attack type, where available. It keeps the normal damage and armor rules. Use Q for unrestricted opponent cycling. Tab changes the active side for arrows, groups and numbers. Use Shift+F5 for the fifth group. Choosing the other side's fighter exchanges roles. Slash opens search, arrows cycle results and Escape cancels. Mouse buttons always choose player and opponent respectively.
+B changes the opening range for F5 and K. N cycles opponents with a matching weapon family and distance attack type, where available. It keeps the normal damage and armor rules. Use Q for unrestricted opponent cycling. Tab changes the active side for arrows, groups, numbers, search and left click. Use Shift+F5 for the fifth group. Choosing the other side's fighter exchanges roles. Slash opens search. Search by region or enter a fighter’s name in any word order. Accents are optional. Arrows cycle results, Page Up and Page Down move eight results, and Escape cancels. Left click always picks for the active side. Right click picks for the other side. The labels above the grid change when you press Tab.
 
 Equals enlarges small text where space permits. Backquote toggles the compact footer and pins the selected move in practice. Backslash changes the six live combat keys from A S D F E Q to J K L semicolon U I. Roster shortcuts keep their standard keys. With alternate keys use Minus for slow practice and pause before using J or I. Use the selected attack layout for Shift codes too. Each key must follow within 27 simulation ticks.
 
@@ -32,7 +52,7 @@ For the full-resolution Windows textures, clone the complete repository and keep
 
 ## Combat controls
 
-Each fighter has four basic attacks and 52 combinations. Press **L** at the roster or **F1** in a fight for the selected fighter’s moves. Use **Page Up / Page Down** to switch pages. Use the arrow keys or click to highlight a row. Press **Enter** from the roster guide to preview the action in the Armory. In practice, Enter queues it against the dummy. Esc closes the guide.
+Each fighter has four basic attacks, 52 additional techniques and three linked attacks. The guide groups 14 moves per page in two columns of seven. Cover describes protection included in a move. None means no automatic guard. Press **L** at the roster or **F1** in a fight for the selected fighter’s moves. Use **Page Up / Page Down** to switch pages. Use the arrow keys or click to highlight a row. Press **Enter** from the roster guide to preview the action in the Armory. In practice, Enter queues it against the dummy. Esc closes the guide.
 
 | Control | Action |
 | --- | --- |
@@ -66,9 +86,9 @@ Select both fighters, then choose a mode.
 
 When testing melee against a distance fighter, start with **Close** and compare against **Open**. Each new film uses a fresh seed. Trials and films use different rules and neither gives a historical win probability.
 
-P pauses, R starts a fresh simulation and Esc returns to selection. During a fight in the desktop player F10 requests 3840 × 2160 fullscreen with high quality. Actual output depends on the display and hardware. O cycles the normal quality presets.
+P pauses, R starts a fresh simulation and Esc returns to selection. During Arcade or Simulation, F10 requests 3840 × 2160 with 4× multisampling and a 4096-pixel shadow map. Shift+F10 requests the same resolution with 2× multisampling and a 3072-pixel shadow map. Both retain full character maps. At selection, F10 still opens the Nations group. Actual output depends on the display and hardware. O cycles the normal quality presets.
 
-F5 starts a perspective sequence. With Auto selected, Simulation renders at the window resolution with UHD materials, a 4096 shadow map and 4× MSAA. F12 switches between that setting and an internal 3840 × 2160 image. Select 4K UHD before starting the fight to use that target from the opening shot. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
+F5 starts a perspective sequence. Auto 60 starts Simulation at window resolution with UHD materials and 4x MSAA. After two slow seconds it reduces shadows, lights, contact shading and multisampling, retaining full body maps. It restores the higher tier after sustained recovery. Explicit UHD and the timed verification runs have fixed quality. F12 switches between that setting and an internal 3840 × 2160 image. Select 4K UHD before starting the fight to use that target from the opening shot. The camera moves through establishing shots, shoulder views, high angles and tighter coverage before following the outcome. A dedicated decision loop evaluates reach, openings, fatigue, injuries, guard and armor, using shared attack data and animation tracks. The fighters can counter, link attacks and disengage. The profiles are estimates and the fight is fictional.
 
 F5 and K use independent positions on a circular floor. Circling changes measured range, turning and the space left for a retreat. The visible poses and equipment determine whether a possible hit connects. The fighter's training, reach, agility, preferred guard, and the other fighter's movement influence which technique is attempted. A fighter can continue a successful attack while an opening lasts. Each follow-up is chosen at the next opportunity, with no preset arcade chain or damage bonus. W retains the Arcade rules for comparison.
 
@@ -84,6 +104,7 @@ The F5 simulation uses weapon reach, counter opportunities, stance, fatigue and 
 
 Each fighter has a stance and timing profile plus three melee tracks and a defensive track. The 456 excerpts come from 56 recordings. Excerpts can overlap and the 20 underlying skeletons are shared. The movement is adapted to the existing grip and foot constraints. These are interpretations, not documentary performances by specialists in all 114 fighting traditions.
 
+- [Paired pull and balance windows](../work/unity/PairedPulls.csv) lists both performers, frame boundaries and source hashes for eight motion segments from the [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/), supported by NSF #0196217. The new pivot, stumble and rising movements contribute weight transfer. They remain adaptations of general partner motion. Place the sixteen matching BVH files from the conversion listed below in a single directory. Run **node work/unity/BakePairedPull.cjs path/to/directory --check** to verify the captures.
 - [Paired responses](../work/unity/PairedResponses.csv) identifies the two additional CMU recordings of subjects 22 and 23. Take 12 provides the weight shift of a stumble and catch. Take 17 provides resistance and separation during an arm contest. Four short windows drive the root, torso and elbow on both sides of a confirmed close contact. The existing rigs govern hand placement, weapons and throws. These are adapted interactions, not complete duel performances. Place 22_12.bvh, 23_12.bvh, 22_17.bvh and 23_17.bvh from the same CMU conversion in one directory. Use **node work/unity/BakePairedResponses.cjs path/to/directory --check** to verify the sample keys and source hashes. Omit --check to regenerate.
 - [Motion index](../work/unity/CinemaTakes.csv) identifies each assignment, center frame at 120 Hz and active hand (R/L) or foot (F/G). Source material comes from the [CMU Graphics Lab](https://mocap.cs.cmu.edu/) via [Bruce Hahne's BVH conversion](https://github.com/una-dinosauria/cmu-mocap). From the repo root, use **node work/unity/BakeCinemaTakes.cjs path/to/data --check** to verify the derived channels. Omit --check to regenerate. The source recordings are not included.
 - The six [Poly Haven](https://polyhaven.com/license) CC0 surfaces are [park sand](https://polyhaven.com/a/park_sand), [forest ground](https://polyhaven.com/a/forest_ground_04), [snow](https://polyhaven.com/a/snow_02), [cobblestone](https://polyhaven.com/a/grassy_cobblestone), [stone](https://polyhaven.com/a/stone_floor) and [planks](https://polyhaven.com/a/weathered_planks). Run **node work/unity/BakeDuelGround.cjs folder** with the 2K JPG diff, nor_gl and arm files together. The player loads a pair of packed maps for the current venue.
@@ -101,7 +122,7 @@ The Windows `-courtStill` check needs a windowed player. It captures the final i
 
 Select **Gladiators > Build expanded roster** to write **Builds/RosterPreview/Gladiators.exe**. The roster includes the 112 main entries and keeps the Nubian Spearman and Onna-bugeisha in Bonus. The English Billman occupies the former longbow slot. Internal publication numbers keep the roster order stable. The selection screen displays all 114 portraits in six rows. Hover to see a full name and region. Gold marks the player, blue marks the opponent. Choosing the other side’s current fighter exchanges the two.
 
-Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offline. Choose **Nations** to filter the list to these 15 fighters. Select **Read full profile** for continuous reading or browse one chapter at a time. Select a fighter and choose **View poses** to see guard and attack images captured in the Windows game. The original 20 entries have **View fighter** for the standing view. Select **Match trials** to compare the results of repeated simulations. **Arenas** shows the 18 venues from the Windows run. Each uses a side-view backdrop with lights, ground treatment and atmospheric effects.
+Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offline. Choose **Nations** to filter the list to these 15 fighters. Select **Read full profile** for continuous reading or browse one chapter at a time. **Larger text** keeps the selected reading size when switching chapters. Enter name words in any order and press Enter to open the first result. Escape clears both filters in the search field. Select a fighter and choose **View poses** to see guard and attack images captured in the Windows game. The original 20 entries have **View fighter** for the standing view. Select **Match trials** to compare the results of repeated simulations. **Arenas** shows the 18 venues from the Windows run. Each uses a side-view backdrop with lights, ground treatment and atmospheric effects.
 
 | On the selection screen | Action |
 | --- | --- |
@@ -111,7 +132,7 @@ Open **FieldGuide.html** alongside **Gladiators.exe** to review the roster offli
 | F1 through F10 (Shift+F5 for Martial Arts), or Page Up and Page Down | Jump to the first fighter of a group |
 | L or X | Show moves or compare attributes |
 | F12 | Toggle the 3840 × 2160 render target |
-| Left click or right click | Select the player or the opponent |
+| Left click or right click | Choose for the active side or the other side. Tab switches them. |
 | P | Read the selected fighter's profile |
 | V | Open the Armory and preview individual attacks |
 | J or comma | Next or previous arena. You can also click the arrows on the arena name. |
@@ -140,6 +161,9 @@ Run the following from the repository root. The PowerShell tests use the .NET SD
 - **node work/unity/tests/CheckProfileCoverage.cjs** uses the full roster run and profile export to write **ProfileCoverage.csv**. The review columns distinguish editorial follow-up from keyword checks. A matching term cannot establish historical accuracy.
 - **Gladiators > Check anatomy** renders a targeted sample of guard poses. Use the full Windows **-testRoster** for the complete set of guards, arena captures and motion checks. The tests can detect a reflected rig and extreme joint values. Examine the frames for finger contact, clothing intersections and awkward transitions.
 - **node work/unity/tests/NationsContactSheet.cjs Unity/Builds/RosterPreview** assembles the 15 Windows guard captures and equipment labels into **Nations.jpg** after the full player test.
+- Supply the verified cast folder after the menu capture folder to add face and full stance views. For example, run `node work/unity/FieldGuide.cjs Unity/Builds/QualityPreview/FieldGuide.html Unity/Builds/QualityPreview/Checks Unity/Logs/QualityPreviewCast-YYYYMMDD-HHMMSSfff` with your current run folder.
+- For a practice edition, run `./work/unity/tests/CheckLive.ps1 --guide` and append `Unity/Logs/MoveGuide.json` to that export command. The practice section accepts your current six attack keys and shows single moves and three-hit chains separately. Validate it with `node work/unity/tests/CheckFieldGuide.cjs Unity/Builds/QualityPreview/FieldGuide.html --practice`.
+- Run `node work/unity/tests/CheckLauncher.cjs --installed` on Windows to test the launcher against damaged fixtures and the real installation. Use `node work/CheckFolder.cjs` and `node work/CheckTouch.cjs --folder` with the local Chromium path in CHROME and playwright-core available to check the three browser editions.
 - **node work/unity/tests/CheckFieldGuide.cjs** checks the Windows field guide data, chapter navigation, portrait uniqueness, stills, filtering and matchup controls using a minimal DOM.
 - **Gladiators > Test replacement models** renders the independent additions in the editor. The game still checks the complete profile and matchup tables.
 - **Gladiators > Test expanded roster** runs the Unity rendering checks. Review **Logs/Expansion** for contact, motion and garment issues before shipping.
@@ -226,8 +250,9 @@ For the attack and wardrobe refit, compare against the immediate pre-refit log w
 
 | Screen | Input | Action |
 | --- | --- | --- |
-| Roster | Arrows, Page Up/Down, left click | Select a fighter. Page keys switch groups. |
-| Roster | Q, right click | Pick the opponent. |
+| Roster | Arrows, Page Up/Down, left click | Select for the active side. Page keys switch groups. |
+| Roster | Q | Cycle opponents. |
+| Roster | Tab, right click | Tab switches sides. Right click assigns the side opposite the active one. |
 | Roster | X, V | Compare attributes and range, inspect the selected fighter. |
 | Roster or Armory | Enter, T | Start a first-to-two CPU match or practice. |
 | Armory | Drag, Z or mouse wheel, N | Rotate, change zoom, cycle lighting. |

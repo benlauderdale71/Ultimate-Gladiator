@@ -4,7 +4,7 @@ const shader=fs.readFileSync(path.resolve(__dirname,'../../../Unity/Assets/Resou
 for(const p of [
  'if(_ContactQuality<.5)return 1','float2 margin=.5/screenSize',
  'min(tap-margin,1-margin-tap)*screenSize','smoothstep(0,2,min(edge.x,edge.y))',
- 'float2 safeTap=clamp(tap,margin,1-margin)','float4(safeTap,0,0)',
+ 'float2 safeTap=tap','if(!interior)','freeSpace>=.062*invMetric','safeTap=clamp(tap,margin,1-margin)','float4(safeTap,0,0)',
  'occ+=valid*max(0','return max(.436,1-occ*.128)'
 ])assert.ok(shader.includes(p),'Missing contact AO invariant: '+p);
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -20,6 +20,9 @@ for(const [w,h] of [[320,240],[640,480],[1280,720],[1920,1080],[900,1600],[2560,
    const delta=ray.map(v=>(.89+j*1.02)*v/197),tap=[x+delta[0]/unit[0],y+delta[1]/unit[1]];
    const edge=tap.map((v,i)=>Math.min(v-margin[i],1-margin[i]-v)*size[i]);
    const valid=smooth(0,2,Math.min(...edge));
+   const clear=[x,y].every((v,i)=>Math.min(v,1-v)-margin[i]-2/size[i]>=.062/unit[i]);
+   if(clear)assert.equal(valid,1,'Fast path cannot cross a feathered edge');
+   assert(Math.hypot(...delta)<.062,'Contact kernel escaped the fast path bound');
    const safe=tap.map((v,i)=>clamp(v,margin[i],1-margin[i]));
    assert.ok(safe.every((v,i)=>v>=margin[i]&&v<=1-margin[i]));
    if(tap.some((v,i)=>v<margin[i]||v>1-margin[i])){unsafe++;assert.equal(valid,0)}

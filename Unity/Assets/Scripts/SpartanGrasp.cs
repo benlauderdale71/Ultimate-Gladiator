@@ -23,6 +23,7 @@ namespace Gladiators {
         readonly Vector3[] elbowPlane=new Vector3[2],palmAxis=new Vector3[2];
         readonly float[] contactError=new float[2],fingertipGap=new float[10];
         SkinSite[] sites;
+        FittedTangents anatomyFrame;
         Color32[] localShade;
         int[] stitch;
         Vector3 footBounds;
@@ -64,6 +65,7 @@ namespace Gladiators {
                 for(int i=0;i<stitch.Length;i++)stitch[i]=r.ReadInt32();
                 anatomy=new Mesh{name="Hoplite articulated limbs"};anatomy.MarkDynamic();
                 anatomy.vertices=muscle;anatomy.uv=uv;anatomy.SetUVs(2,surfaceChart);anatomy.SetTriangles(triangles,0,false);
+                anatomyFrame=new FittedTangents(uv,triangles);
                 anatomy.bounds=new Bounds(Vector3.up,Vector3.one*5);
             }
             athleteSkin=DesktopAssets.ImageMap(Resources.Load<TextAsset>("Desktop/AthleteSkin").bytes);
@@ -462,14 +464,14 @@ namespace Gladiators {
             }
             anatomy.SetVertices(muscle);anatomy.RecalculateNormals();
             anatomy.GetNormals(normalBuffer);
-            for(int i=0;i<2*n;i++)skinNormals[i]=normalBuffer[i];
+            normalBuffer.CopyTo(skinNormals);
             for(int offset=0;offset<2*n;offset+=n){
                 for(int i=0;i<stitch.Length;i+=2){
                     int a=offset+stitch[i],b=offset+stitch[i+1];
                     skinNormals[a]=skinNormals[b]=(skinNormals[a]+skinNormals[b]).normalized;
                 }
             }
-            anatomy.SetColors(localShade);anatomy.SetNormals(skinNormals);anatomy.RecalculateTangents();
+            anatomy.SetColors(localShade);anatomy.SetNormals(skinNormals);anatomyFrame.Update(anatomy,muscle,skinNormals);
         }
         readonly System.Collections.Generic.List<Vector3> normalBuffer=new System.Collections.Generic.List<Vector3>();
     }

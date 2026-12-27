@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Gladiators
 {
@@ -339,9 +340,13 @@ namespace Gladiators
             refined=new Mesh{name=fighter.title+" articulated surface"};
             if(count>65535)refined.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
             refined.MarkDynamic();
-            refined.vertices=surfacePoints;refined.normals=surfaceNormals;
-            refined.uv=uv;refined.colors32=colors;
-            refined.SetUVs(1,surfacePoints);refined.SetUVs(2,surfaceNormals);refined.SetUVs(3,field);
+            var attributes=new SurfaceBind[count];
+            for(int i=0;i<count;i++)attributes[i]=new SurfaceBind{
+                color=colors[i],uv=uv[i],position=surfacePoints[i],normal=surfaceNormals[i],field=field[i]};
+            refined.SetVertexBufferParams(count,SurfaceLayout);
+            refined.SetVertexBufferData(surfacePoints,0,0,count,0);
+            refined.SetVertexBufferData(surfaceNormals,0,0,count,1);
+            refined.SetVertexBufferData(attributes,0,0,count,2);
             refined.SetTriangles(faces,0,false);
             refined.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
         }
@@ -402,7 +407,7 @@ namespace Gladiators
             }
             surfaceWorkers=splits.Length>=20000?meshWorkers:1;
             if(surfaceWorkers==1)ResolveRange(0);
-            else System.Threading.Tasks.Parallel.For(0,surfaceWorkers,surfaceTask??(surfaceTask=ResolveRange));
+            else meshTeam.For(surfaceWorkers,surfaceTask??(surfaceTask=ResolveRange));
             // Each split interpolates two original vertices. The sole cross-range
             // dependency is the shared position of a duplicated UV edge.
             foreach(int j in linkedSplits){
@@ -439,14 +444,15 @@ namespace Gladiators
         void ResolveRange(int batch){
             int n=points.Length,stop=(batch+1)*splits.Length/surfaceWorkers;
             for(int j=batch*splits.Length/surfaceWorkers;j<stop;j++){
-                var e=splits[j];int i=n+j;
+                ref readonly var e=ref splits[j];int i=n+j;
                 // The cuff correction can rotate the shading normal. Use the
                 // original axis only where it differs from the shading axis.
                 ref readonly var a=ref normals[e.a];
                 ref readonly var b=ref normals[e.b];
                 float x=a.x+b.x,y=a.y+b.y,z=a.z+b.z;
                 float length=x*x+y*y+z*z;
-                var axis=length>1e-10f?new Vector3(x,y,z)/Mathf.Sqrt(length):Vector3.zero;
+                float invLength=length>1e-10f?1f/Mathf.Sqrt(length):0;
+                var axis=new Vector3(x*invLength,y*invLength,z*invLength);
                 ref readonly var sa=ref surfaceNormals[e.a];
                 ref readonly var sb=ref surfaceNormals[e.b];
                 bool same=length>1e-10f&&sa.x==a.x&&sa.y==a.y&&sa.z==a.z&&sb.x==b.x&&sb.y==b.y&&sb.z==b.z;

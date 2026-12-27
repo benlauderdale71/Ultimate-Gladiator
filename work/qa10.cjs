@@ -310,6 +310,24 @@ test('1 to 9 and 0 select the first ten',()=>{
  const g=setup()
  for(let i=9;i>=0;i--){g.tap(String((i+1)%10));assert.equal(g.state().pick,i);assert.notEqual(g.state().rival,i)}
 })
+test('Q works as a roster key and aliases F during play without duplicate specials',()=>{
+ const g=setup(),before=g.state().rival
+ g.tap('q');assert.notEqual(g.state().rival,before)
+ const [p]=g.select(3,1,true)
+ p.energy=100
+ g.down('q');g.down('f');g.up('q')
+ assert.equal(p.queue.length,1)
+ assert.equal(p.queue[0].key,'f')
+ assert(g.state().keys.f&&!g.state().keys.q)
+ g.up('f');g.frame(4)
+ assert.equal(p.atk.kind,'f')
+})
+test('interrupted input cannot attack on resume',()=>{
+ const g=setup(),[p]=g.select(3,1,true)
+ g.down('d');assert.equal(p.queue.length,1)
+ g.emit('blur');assert.equal(p.queue.length,0)
+ g.tap('p');g.frame(15);assert(!p.atk)
+})
 test('blur releases input, pause preserves queued attacks',()=>{
  const g=setup(),[p,o]=g.select(0,1,true)
  g.down('ArrowRight');g.frame(2);g.emit('blur');assert(g.state().pause);assert(!Object.values(g.state().keys).some(Boolean))
@@ -1456,8 +1474,10 @@ function cpuGeometry(){
     ;(part==='head'?heads:kits).add(id)
    }
   }
-  if([4,17].includes(rig.id)){
+  if(spec[rig.id].prop==='Bow'){
    assert.equal(rig.strings.length,2);assert(rig.arrow)
+  }else if([4,17].includes(rig.id)){
+   assert.equal(spec[rig.id].prop,rig.id===4?'Saber':'Spear');assert(!rig.arrow);assert.equal(rig.strings.length,0);assert(rig.weapon&&rig.shield)
   }
   for(const pair of rig.limbs)for(const part of ['thigh','shin','foot','arm','lower','hand'])assert(pair[part]?.isObject3D,'missing limb '+part)
   rig.root.traverse(obj=>{
@@ -2152,7 +2172,7 @@ function cpuGeometry(){
   const [p]=g.select(3,1,true);g.tap('f');g.frame(72)
   assert.equal(p.lastResult?.label,spec[3].specialName)
   assert(g.sheetDraws.has(3)&&g.sheetDraws.has(1))
-  g.emit('webglcontextrestored');g.tap('g');g.frame(7);assert(g.inspect('available3&&show3'))
+  g.emit('webglcontextrestored');g.frame(7);assert(g.inspect('available3&&show3'))
   assert.equal(calls.at(-1),2)
  })
  test('switching renderers mid combo preserves hits, timing, meter and damage',()=>{
@@ -2284,9 +2304,12 @@ function cpuGeometry(){
   const g=setup(18,true,gl),[p,o]=g.select(3,1,true)
   g.tap('f');g.frame(7)
   assert(g.inspect('show3'))
+  const age=p.atk.age
   g.emit('webglcontextlost');g.frame(74)
-  assert(!g.inspect('show3'));assert(g.sheetDraws.has(3));assert.equal(p.lastResult?.label,spec[3].specialName)
-  g.emit('webglcontextrestored');g.tap('g');g.frame(4)
+  assert(!g.inspect('show3'));assert(g.sheetDraws.has(3));assert(g.state().pause);assert.equal(p.atk.age,age)
+  g.tap('p');g.frame(74)
+  assert.equal(p.lastResult?.label,spec[3].specialName)
+  g.emit('webglcontextrestored');g.frame(4)
   assert(g.inspect('show3&&available3'));assert.equal(calls.at(-1),2)
  })
  test('WebGL2 shadow and contact maps bind before compositing and WebGL1 remains playable',()=>{

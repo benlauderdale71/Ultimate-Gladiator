@@ -2,6 +2,62 @@ using System;
 using UnityEngine;
 namespace Gladiators
 {
+    // Compile the harness into Duel's partial class to exercise the actual
+    // collector and adjudicator, without adding a production debug switch.
+    public sealed partial class Duel {
+        internal static void VerifyTrades(Fighter a,Fighter b,Action<bool,string> require){
+            CombatMove Find(Fighter f,ImpactKind kind){
+                for(int slot=0;slot<CombatBook.Count;slot++){
+                    var m=CombatBook.Get(f,slot);
+                    if(m.impact==kind&&!m.ranged)return m;
+                }
+                throw new Exception("Missing test technique "+kind+" / "+f.title);
+            }
+            var blade=Find(a,ImpactKind.Cut);
+            var reply=Find(b,ImpactKind.Cut);
+            int trades=0,mutual=0;
+            for(int mode=0;mode<2;mode++)for(int seed=0;seed<256;seed++){
+                bool film=mode==1;
+                float health=seed%3==0?1:100;
+                string reference=null;
+                for(int mirror=0;mirror<2;mirror++)for(int reverse=0;reverse<2;reverse++){
+                    Duel d=mirror==0?new Duel(a,b,seed):new Duel(b,a,seed);
+                    d.simulation=film;
+                    d.left.x=-.51f;d.right.x=.51f;
+                    var x=mirror==0?d.left:d.right;
+                    var y=mirror==0?d.right:d.left;
+                    x.hp=y.hp=health;
+                    BeginCommand(x,blade);BeginCommand(y,reply);
+                    x.attack.age=x.attack.hit;y.attack.age=y.attack.hit;
+                    d.Collect(x,y);d.Collect(y,x);
+                    require(d.contacts.Count==2,"Trade contact collection");
+                    if(reverse==1)d.contacts.Reverse();
+                    int events=0;string read="";
+                    d.OnContact+=h=>{
+                        require(x.hp<health&&y.hp<health,"Event escaped before trade committed");
+                        events++;read+=h.source.fighter.number+"/"+h.damage+"/"+h.zone+"/"+h.wound+" ";
+                    };
+                    d.ResolveContacts(2,film,false);
+                    require(events==2,"Dropped trade");
+                    read+=$"{x.hp},{y.hp},{x.stun},{y.stun},{x.armor},{y.armor},{x.bloodLoss},{y.bloodLoss},{x.hits},{y.hits}";
+                    if(reference==null)reference=read;
+                    require(read==reference,"Enumeration or side changed trade "+seed);
+                    if(health==1){
+                        require(x.hp==0&&y.hp==0,"Lost simultaneous knockout");mutual++;
+                    }
+                    trades++;
+                }
+            }
+            var shotDuel=new Duel(a,b,47);
+            var p=shotDuel.left;var o=shotDuel.right;
+            p.x=p.initialX=-1;o.x=o.initialX=0;
+            p.shots.Add(new Projectile{attack=new Attack{ranged=true,range=400},
+                x=-.6f,y=1.45f,startY=1.45f,direction=1,speed=140,kind="bullet"});
+            shotDuel.Collect(p,o);
+            require(shotDuel.contacts.Count==1&&p.shots.Count==0,"Fast projectile crossed both edges");
+            Console.WriteLine($"{trades} simultaneous trade variants, {mutual} mutual knockouts, both modes and reversed side/order.");
+        }
+    }
     // Replays device-independent key edges through Duel.Step. Expected commands
     // are written independently from StrokeBuffer so a changed mapping fails.
     static class CommandTest
@@ -325,6 +381,9 @@ namespace Gladiators
             Require(legacy.BlendStartup==9&&legacy.PreviousClip=='d'&&legacy.Chain==3,"Legacy blend changed");
             var roster=JsonUtility.FromJson<Roster>(Resources.Load<TextAsset>("Roster").text);
             var slots=Bloodlines.Load(roster).slots;
+            Duel.VerifyTrades(roster.fighters[slots[12]],roster.fighters[slots[16]],Require);
+            var remap=new InputFrame();remap.Capture("lif",7,1,true,"FLIKJH");
+            Require(remap.pressCount==3&&remap.ordered==(1|(2<<3))&&remap.modified==7,"Alternate layout order");
             InputAndWear(roster.fighters[slots[50]],roster.fighters[slots[48]]);
             Require(slots.Length==114&&Prefix.Length*4==CombatBook.Count,"Roster or controls changed");
             for(int i=0;i<slots.Length;i++){

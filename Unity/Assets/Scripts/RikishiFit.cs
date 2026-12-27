@@ -352,8 +352,34 @@ namespace Gladiators {
                 }
                 return q;
             }
+            // The 51 scan measures nearly 400 mm along each sole and 245 mm
+            // from wrist to fingertip. Resize about each fixed joint, following
+            // the actual asymmetry of the bind pose. Keep the underside on its
+            // original plane. Blend out before reaching the elbows and calves.
+            const float palmFit=.868f, soleFit=.799f;
+            Vector3 FitEnds(Vector3 p){
+                int side=p.x<0?0:1;
+                if(p.y<.204f){
+                    var offset=p-bind[leg[side]+2];
+                    float taper=Ramp(.204f,.089f,p.y)*(1-soleFit);
+                    p.x-=offset.x*taper;p.z-=offset.z*taper;
+                }else if(p.y>1.19f&&Mathf.Abs(p.x)>.615f){
+                    var wrist=bind[arm[side]+2];
+                    float taper=Ramp(.615f,.720f,Mathf.Abs(p.x))*(1-palmFit);
+                    p-=(p-wrist)*taper;
+                }
+                return p;
+            }
             void FitProportions(int[] triangles){
-                for(int i=0;i<source.Length;i++)world[i]=Proportions(source[i]);
+                for(int i=0;i<source.Length;i++)world[i]=FitEnds(Proportions(source[i]));
+                // Keep every finger pivot and the contact samples inside the
+                // refitted mesh. Their bind-space axes are unchanged.
+                for(int s=0;s<2;s++){
+                    int hand=arm[s]+2,foot=leg[s]+2;
+                    for(int k=1;k<=15;k++)bind[hand+k]=FitEnds(bind[hand+k]);
+                    bind[foot+1]=FitEnds(bind[foot+1]);
+                    holdPoint[s]*=palmFit;
+                }
                 CommitSculpt(triangles,true);
                 BindFlexions();
             }
@@ -465,7 +491,8 @@ namespace Gladiators {
                 internal int index,frame;
                 internal Vector3 upright, slope;
                 internal float rest, breathing, chest, belly, tension, crease, underarm;
-                internal float seat,pleat,gather;
+                internal float seat,pleat,gather,roll,ridge,binding,diagonal;
+                internal float lapUnder,lapEdge;
             }
             KnitEdge[] knitEdges;
             KnitPoint[] knitPoints;
@@ -723,11 +750,31 @@ namespace Gladiators {
                 // as the indigo wrap in the material.
                 float lip=RoundPatch((band-.651f)/.011f)+RoundPatch((band-.778f)/.012f);
                 float turns=Mathf.Cos((band-.65f+.002f*Mathf.Sin(p.x*11))*184.8f);
-                float trim=waist*(.0047f+.00375f*lip+.00165f*turns)*width;
+                // Tension spreads out from an offset tuck. Precompute the
+                // run of the warp and its gradient in the same bind space
+                // as the turns so highlights follow each compressed edge.
+                float tuckLine=band-.713f+.061f*p.x+.005f*Mathf.Sin(22*p.x);
+                float panel=front*waist*width;
+                float roll=panel*Mathf.Sin(tuckLine*122f);
+                float ridge=panel*Mathf.Cos(tuckLine*122f)*.183f;
+                // Four layers stand clear of the shirt. Keep the lower fold
+                // softer where the thighs press into the weave.
+                // The narrow crease where the thighs meet has no room for
+                // another layer. Ease the added thickness onto the outer shell.
+                float room=Ramp(.176f,.282f,x)+Ramp(.095f,.18f,Mathf.Abs(p.z-.026f));
+                room=Mathf.Clamp01(room)*Ramp(.663f,.703f,band)*(.46f+.54f*Mathf.Max(front,flank));
+                float trim=waist*(.0047f+.00375f*lip+.00165f*turns
+                    +room*(.0027f+.00205f*lip+.00105f*turns))*width;
+                // Diagonal overlap and rolled welt at the tucked end. Shape
+                // across a broad patch so the crease remains weld-safe.
+                float bias=band-.714f+.148f*p.x+.007f*Mathf.Sin(15*p.x);
+                float binding=waist*width*(.48f+.52f*front);
+                float diagonal=RoundPatch((bias-.012f)/.027f)-.65f*RoundPatch((bias+.018f)/.024f);
+                trim+=binding*((.00125f+.00255f*room)*diagonal+(.0006f+.0005f*room)*lip);
                 // A bound edge and the recessed join between successive wraps.
                 float seam=band-.706f+.014f*Mathf.Sin(9*p.x+.6f);
-                trim+=.0049f*apron+width*waist*(.0024f*RoundPatch((seam-.013f)/.014f)
-                    -.0017f*RoundPatch((seam+.006f)/.012f));
+                trim+=(.0049f+.0013f*room)*apron+width*waist*((.0024f+.0008f*room)*RoundPatch((seam-.013f)/.014f)
+                    -(.0017f+.0007f*room)*RoundPatch((seam+.006f)/.012f));
                 // Knit binding at the neck and the rolled arm openings.
                 // Gather along diagonal lines from the loaded armpit, and
                 // spread into broader folds over the waist.
@@ -745,18 +792,35 @@ namespace Gladiators {
                 // The back panel gathers toward the side seams under the belt.
                 float rearLine=y-.95f+.28f*x-.012f*Mathf.Sin(13*p.x);
                 float rear=(1-front)*width*(RoundPatch(rearLine/.029f)-.63f*RoundPatch((rearLine+.041f)/.024f));
-                float ripple=.0051f*rear+(.0088f*tuck+.0087f*pull)*front+.0062f*slack+.0053f*fan;
+                float ripple=.0051f*rear+(.0088f*tuck+.0087f*pull)*front+.0078f*slack+.0067f*fan;
+                // Weight above a stiff waist turn collects into a rounded fold.
+                // The fitting follows the seated abdominal curve at the flank.
+                float rollLine=band-.851f+.015f*Mathf.Sin(16*p.x+6*p.z);
+                ripple+=width*(.0068f*RoundPatch(rollLine/.031f)
+                    -.0032f*RoundPatch((rollLine+.031f)/.020f));
                 float chest=Ramp(.836f,1.27f,y);
                 float belly=Ramp(.77f,.934f,band)*Ramp(1.225f,1.016f,y)*(.22f+.78f*front)*width;
                 float collar=Ramp(1.306f,1.478f,y)*Ramp(.121f,.192f,x)*Ramp(.32f,.263f,x);
                 radial.y=.68f*collar;
                 float foldY=band-.839f-.022f*Mathf.Sin(10*p.x);
                 float press=front*width*Ramp(.59f,.64f,band)*Ramp(1.03f,.93f,band);
+                // Bias-cut folds wrap around the hip and compress independently
+                // on each loaded leg. Bake the rest relief with the normals.
+                float wrap=press*RoundPatch((band-.842f)/.128f);
+                float wrapLine=foldY+.046f*x+.005f*Mathf.Sin(27*p.x);
+                ripple+=wrap*(.0056f*RoundPatch((wrapLine+.014f)/.017f)
+                    -.0031f*RoundPatch((wrapLine-.004f)/.012f)+.0028f*RoundPatch((wrapLine-.032f)/.018f));
                 return new KnitPoint{
                     upright=radial.normalized, chest=chest,
-                    seat=Ramp(-.19f,.19f,p.x),
+                    seat=Ramp(-.19f,.19f,p.x),roll=roll,ridge=ridge,
+                    binding=binding,diagonal=diagonal,
+                    // The exposed end of each lap rides on the turn below.
+                    // Precompute their independent compression and slope in
+                    // the welded hip frame, off the narrow inner-thigh seam.
+                    lapUnder=room*binding*RoundPatch((band-.698f)/.079f)*(1-turns)*.5f,
+                    lapEdge=room*binding*Mathf.Sin((band-.65f+.002f*Mathf.Sin(p.x*11))*184.8f),
                     gather=press*RoundPatch((band-.695f)/.123f),
-                    pleat=press*(.0055f*RoundPatch((foldY-.021f)/.035f)-.0029f*RoundPatch((foldY+.022f)/.024f)),
+                    pleat=press*(.0092f*RoundPatch((foldY-.021f)/.035f)-.0038f*RoundPatch((foldY+.022f)/.024f)),
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
                     rest=trim+fabric*(.004f+.0043f*tape+ripple),
                     belly=belly,
@@ -795,7 +859,13 @@ namespace Gladiators {
                 ref readonly var belt=ref transform[hips];
                 ref readonly var torso=ref transform[chest];
                 float leftLift=falling?0:HipLoad(leg[0]), rightLift=falling?0:HipLoad(leg[1]);
-                var beltLift=belt.MultiplyVector(Vector3.up)*.014f;
+                var beltUp=belt.MultiplyVector(Vector3.up);
+                var beltLift=beltUp*.014f;
+                // Counter-rotation tightens one flank while releasing the
+                // other. Measure the signed twist in the moving pelvic frame.
+                float twist=falling?0:Mathf.Clamp(Vector3.Dot(belt.MultiplyVector(Vector3.right),
+                    torso.MultiplyVector(Vector3.forward))*2.1f,-1,1);
+                float brace=falling?0:Mathf.Clamp01(.45f*effort+.23f*breath+lag.y*18f+.24f);
                 for(int k=0;k<knitPoints.Length;k++){
                     ref readonly var cut=ref knitPoints[k];
                     int i=cut.index;
@@ -830,15 +900,24 @@ namespace Gladiators {
                     float gather=Mathf.Clamp01(compression);
                     relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
                     relief+=.0018f*cut.belly*breath*(1-gather);
+                    float tension=Mathf.Min(1,brace+.60f*gather);
+                    relief+=.0015f*cut.roll*tension;
+                    float loaded=twist*(2*cut.seat-1);
+                    relief+=cut.binding*(.00075f*cut.diagonal*tension-.0011f*loaded);
+                    // Unlike an elastic stripe, the exposed turn stays proud
+                    // while the recess yields under a raised thigh or a brace.
+                    float squeeze=.61f*gather+.25f*brace+.14f*Mathf.Abs(loaded);
+                    relief-=.00165f*squeeze*cut.lapUnder;
+                    relief+=cut.belly*(.0026f*brace-.0022f*gather-.0014f*loaded);
                     // Compress the shirt underneath a tucked elbow instead
                     // of letting the torso bulge through the upper arm.
                     if(cut.underarm>0&&!falling){
                         float d2=Mathf.Min((portrait[i]-a).sqrMagnitude,(portrait[i]-b).sqrMagnitude);
                         if(d2<.041f)relief-=.048f*cut.underarm*Ramp(.201f,.086f,Mathf.Sqrt(d2));
                     }
-                    portrait[i]+=axis*relief+lag*cut.belly+beltLift*(compression*cut.gather);
-                    shading[i]=(shading[i]-slope*(1+.12f*breath+.11f*pull)).normalized;
-                    if(falling)portrait[i].y=Mathf.Max(.004f-v.floorY,portrait[i].y);
+                    portrait[i]+=axis*relief+lag*cut.belly+beltLift*(compression*cut.gather)
+                        +beltUp*(cut.binding*(.0032f*loaded+.0024f*gather)+.00085f*cut.lapUnder*loaded);
+                    shading[i]=(shading[i]-slope*(1+.12f*breath+.11f*pull)-beltUp*(cut.ridge*tension-.11f*squeeze*cut.lapEdge)).normalized;
                 }
             }
         }

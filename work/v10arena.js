@@ -3,7 +3,7 @@ const venues=['Valley of Ash','Jade Gate','Raven Fjord','Red Amphitheatre']
 const venueLights=[[0,.811,.585],[-.48,.81,.44],[.74,.69,.35],[-.74,.84,.38]]
 const venuePhoto=()=>arenaIndex?document.getElementById('view'+arenaIndex):art[20]
 function roomKey(k){
- if(k==='h')goreLevel=(goreLevel+2)%3
+ if(k==='h'){goreLevel=(goreLevel+2)%3;if(typeof saveOptions10==='function')saveOptions10()}
  if(k==='j'&&(mode==='select'||practice||pause))arenaIndex=(arenaIndex+1)%4
  if(k==='x'&&mode==='select'&&!modelView)showStats=!showStats
 }

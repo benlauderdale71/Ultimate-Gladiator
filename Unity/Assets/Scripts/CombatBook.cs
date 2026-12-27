@@ -581,6 +581,27 @@ namespace Gladiators
             int mass=(s.strength-75)/8;
             int skill=signature?1:0;
             int reach=board?133+(s.strength-79)/4:m.weapon?Math.Max(123,s.length+m.reach):m.reach;
+            // Preserve the lead and weight transfer of the fighter on
+            // directional entries, including lower-body actions. A compact
+            // stance commits less distance and can return to guard sooner.
+            bool angled=path>=1&&path<=9&&s.kit!=Kit.Bare&&slot%4!=1;
+            bool outside=(s.shift<0)^(a.shift<0);
+            int stride=Limit((s.agility-78)/5+Math.Abs(s.shift)/6,0,5);
+            if(angled){
+                int angle=Math.Abs(s.roll);
+                string entry=angle>=8?(outside?"Arc out":"Arc in"):
+                    stride>=3?(outside?"Long outside":"Long inside"):
+                    outside?"Short outside":"Short inside";
+                if(path==1||path==2||path==5||path==6){
+                    label=entry+" / "+stroke.Substring(split+1);
+                }
+                int rotation=Limit(s.roll/3,-3,3);
+                if(path==3||path==4||path==7||path==8){
+                    string pressure=s.strength>=86?"Drive":s.skill>=94?"Probe":"Step";
+                    label=pressure+(rotation<0?" left / ":rotation>0?" right / ":" straight / ")+label;
+                }
+                reach+=stride-(outside?2:0)+(outside?-rotation:rotation);
+            }
             int yaw=m.yaw+a.turn+s.roll/3;
             int pitch=m.pitch+a.pitch;
             int lean=m.lean+a.lean;
@@ -627,6 +648,14 @@ namespace Gladiators
                     if(path==1||path==7||m.leg!=0){weight+=2;wind--;}
                     pitch+=2;lean++;delay++;break;
             }
+            if(angled){
+                int lead=outside?-1:1;
+                side+=lead*(3+stride)+s.shift/3;
+                yaw+=lead*(1+Math.Abs(s.roll)/4);
+                lean+=stride>=3?1:-1;
+                delay+=stride>=3?1:-1;
+                if(outside&&stride>=2)wind++;
+            }
             if(m.weapon&&slot%4==1&&path>=2&&path<=9){
                 // Off-hand side and loaded shoulder determine the short path.
                 // A cut across the guard takes more commitment than the return.
@@ -640,6 +669,43 @@ namespace Gladiators
                 yaw+=s.roll/4;
                 impulse+=entry?2*turn:-turn;
             }
+            // On a short blade the lead shoulder and the rear step govern
+            // how far the point travels. Crossing the lead costs time on
+            // entry. A loaded return recovers that time on the way out.
+            if((s.kit==Kit.Knife||s.kit==Kit.Dagger)&&slot>=4){
+                // A short blade gives up reach in return for a shorter
+                // recovery path. A light-footed fighter can change line sooner.
+                if(s.length<156&&s.agility>=90){delay-=3;wind--;}
+                if(s.habit==Habit.Spring&&a.step>0)wind--;
+                int hand=(slot&1)==0?1:-1;
+                int cross=hand*Math.Sign(s.shift);
+                int roll=Limit(s.roll*hand,-9,9);
+                int load=Limit((s.strength-s.agility)/6,-2,2);
+                int travel=Limit((s.shift*hand+roll)/3,-5,5);
+                int reachBias=a.step<0?-travel:travel;
+                reach+=reachBias;side+=hand*load;lean+=reachBias/2;
+                pitch+=roll/3;yaw+=cross+roll/4;
+                if(cross<0&&a.step>=0)wind++;
+                if(a.step!=0)delay+=Limit((roll+load*2)/5,-2,2);
+                if(m.leg==0&&a.step>0)impulse+=load+reachBias/2;
+                if(path==3||path==7){
+                    int separator=label.IndexOf(" / ",StringComparison.Ordinal);
+                    if(separator>=0)label=(cross<0?"Cross step":roll>=5?"Turn in":"Lead step")+label.Substring(separator);
+                }
+            }
+            if((path==2||path==6)&&!grapple){
+                // Wide stances pivot over the planted foot. A narrow base
+                // can turn the trunk first, followed by the near shoulder.
+                bool wide=Math.Abs(s.shift)>=6;
+                bool deep=Math.Abs(s.roll)>=6;
+                int direction=(path==2?1:-1)*Math.Sign(s.roll);
+                int extra=wide?2:1;
+                yaw+=direction*(deep?4:2);side+=direction*extra;
+                lean+=deep?1:-1;reach+=(wide?1:-1)*extra;
+                if(deep)delay++;else if(!wide)wind--;
+                string pivot=wide?(deep?"Long pivot":"Plant and turn"):(deep?"Hip turn":"Short pivot");
+                label=pivot+(path==2?" in / ":" out / ")+stroke.Substring(split+1);
+            }
             if(m.weapon&&!board)weight+=2;
             if(m.finish)weight-=2;
             if(n==51||n==52||n==54||n==59){
@@ -647,7 +713,50 @@ namespace Gladiators
                 if(n==51&&m.leg==0&&!grapple){impulse+=18;weight+=2;}
             }
             if((n==50||n==55||n==56||n==60)&&m.leg!=0)weight+=2;
+            // Describe and animate the foot placement of side entries. Preserve
+            // the name of the actual strike and its damage and active window.
+            if(path>0&&path<13&&s.kit!=Kit.Bare&&!grapple){
+                int lateral=Limit((s.shift*2+a.shift+s.roll)/5,-6,6);
+                side+=lateral;
+                yaw+=Limit(lateral/2,-3,3);
+                lean+=Math.Abs(lateral)>=4?1:0;
+                // The leading side and turn depth qualify the original footwork
+                // cue, including the deliberate reverse on a withdrawal.
+                int separator=label.LastIndexOf(" / ",StringComparison.Ordinal);
+                if(separator>0){
+                    // Alternate between a shoulder-led turn and a step led by
+                    // the hips. The direction follows the side actually loaded.
+                    bool shoulder=(slot&1)==0;
+                    int turn=shoulder?s.roll:s.shift;
+                    int angle=Limit(turn/3,-4,4);
+                    yaw+=angle;
+                    pitch+=shoulder?Math.Abs(angle):-Math.Abs(angle);
+                    string lead=Math.Abs(turn)<3?"Square":Math.Abs(turn)<7?
+                        (turn<0?"Left":"Right"):(turn<0?"Wide left":"Wide right");
+                    string cue=label.Substring(0,separator);
+                    // Retain the prior entry and pivot distinctions. Compact
+                    // direction cues prevent long descriptions hiding the strike.
+                    if(cue.Contains(" left")||cue.Contains(" right"))
+                        lead=shoulder?"Shoulder":"Hip";
+                    label=lead+" "+cue.ToLowerInvariant()+label.Substring(separator);
+                }
+            }
             if(n==58&&m.leg!=0){weight-=3;power=Math.Min(4,power);}
+            // Distinct weight transfers on the two closest pairs of kits.
+            // Keep the basic attack timings and authored combination inputs.
+            if(slot>=4&&s.kit!=Kit.Bare&&n==97){
+                // Committed diagonal entry. The return takes another beat
+                // after a long step, while a withdrawal gives up reach.
+                int sign=a.step<0?-1:1;
+                side+=sign*6;yaw+=sign*3;lean+=sign*2;
+                reach+=sign*3;delay+=sign;wind+=a.step>0?1:0;
+            }
+            if(slot>=4&&s.kit==Kit.Bare&&n==60&&!grapple){
+                // Short close-range entries, with more rotation on the
+                // planted side and a longer reset after a knee or kick.
+                if(m.leg==0){reach-=3;lean+=2;wind--;yaw+=Math.Sign(yaw)*2;}
+                else {side+=5;pitch+=2;delay+=2;lean--;}
+            }
             if(n>=61&&n<=100&&guard==GuardKind.Check)weight++;
             int pose=m.leg!=0?5:board?4:m.weapon||(!grapple&&m.kind==ImpactKind.Blunt&&m.power>=10)?6:4;
             int damage=Limit(power,3,22);
@@ -664,6 +773,9 @@ namespace Gladiators
         {
             int i=slot-52;
             bool firearm=s.impact==ImpactKind.Shot;
+            // A sidearm can clear the guard sooner than a shouldered long arm.
+            // Leave reload cooldowns, range and projectile damage unchanged.
+            bool compact=firearm&&s.projectile.IndexOf("pistol",StringComparison.OrdinalIgnoreCase)>=0;
             bool heavy=i==1;
             int step=i==2?-1:i==3?1:0;
             int wind=i==0?-3:i==1?5:i==2?1:3;
@@ -672,7 +784,7 @@ namespace Gladiators
             string intent=i==0?"Quick":i==1?"Set high":i==2?"Falling back":"Advancing";
             return new CombatMove(slot,intent+" / "+s.projectile,s.impact,i==2?GuardKind.Retreat:GuardKind.None,
                 line,step,Math.Max(4,s.force+force),s.reach*(i==0?78:i==1?100:i==2?82:91)/100,
-                Math.Max(8,s.wind+wind),s.delay+(heavy?4:i==2?2:0),18+s.force+force,13+(heavy?4:0),6,
+                Math.Max(8,s.wind+wind-(compact?7:0)),s.delay+(heavy?4:i==2?2:0)-(compact?5:0),18+s.force+force,13+(heavy?4:0),6,
                 s.roll/2+(i==1?-5:i==2?6:i==3?-3:1),i==1?7:i==2?-6:firearm?0:4,
                 step*3+(heavy?1:0),s.shift+step*8,Limit(4+(s.habit==Habit.Exit&&i==2?3:0)+
                 (s.habit==Habit.Press&&i==3?3:0)+(s.habit==Habit.Brace&&heavy?3:0),1,10),

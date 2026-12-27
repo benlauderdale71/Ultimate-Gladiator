@@ -25,8 +25,23 @@ function getStage3(){
   const T=THREE,canvas=document.createElement('canvas')
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false})
   renderer.setClearColor(0,0)
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();turnOff3()})
-  canvas.addEventListener('webglcontextrestored',()=>{forge=null;available3=true})
+  let restoreModels=false
+  canvas.addEventListener('webglcontextlost',e=>{
+   e.preventDefault()
+   restoreModels=show3
+   onblur()
+   turnOff3()
+   if(typeof warmIllustrations10==='function')warmIllustrations10()
+  })
+  canvas.addEventListener('webglcontextrestored',()=>{
+   // Reuse the renderer rebuilt by Three. Do not leak the old context,
+   // dispose the active players or silently unpause a match on restore.
+   if(forge?.canvas!==canvas)return
+   forge.displayed=null
+   available3=true
+   show3=restoreModels
+   resetClock10()
+  })
   const camera=new T.OrthographicCamera(-640,640,360,-360,20,3000)
   camera.position.z=1500
   const scene=new T.Scene(),models=new Map(),H=makeForge(T)
@@ -71,7 +86,7 @@ function setFraming(f,rig,preview){
     const chest=rig.chest.localToWorld(new H.T.Vector3(0,.27,.04))
     if(rig.hero9?.mesh.visible){
       const [a,b,c,d,e]=eyes10[rig.id],q=rig.head.quaternion
-      const src=heritage9[rig.id].joints,top=src.find(v=>v[0]==='Head')[2]
+      const src=rig.hero9.frameJoints,top=src.find(v=>v[0]==='Head')[2]
       const mid=clamp((src.find(v=>v[0]==='LeftArm')[2]+src.find(v=>v[0]==='RightArm')[2])*.5-.461,.865,.968)
       const pt=new H.T.Vector3((a+b)*.0005,c*.001-clamp(top,mid+.563,mid+.624)-.117,(d+e)*.0005-src.find(v=>v[0]==='Head')[3]-.024)
       head.copy(rig.head.localToWorld(pt))
@@ -320,9 +335,9 @@ function handleView(k){
   }
   if(k==='k'){previewLoop=false;modelPose=(modelPose+1)%3;return}
  }
- if(practice&&!pause&&(mode==='intro'||mode==='fight')){
+ if(practice&&(mode==='intro'||mode==='fight')){
   if(k==='b')trainBlock=!trainBlock
-  if(k==='l')trainSlow=!trainSlow
+  if(k==='l'||k==='-')trainSlow=!trainSlow
  }
  if(k==='g'){
   if(!available3)return
@@ -338,7 +353,7 @@ function handleView(k){
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
  let k=e.key.toLowerCase()
- if(['h','j','x'].includes(k)||k==='g'||k==='v'||k==='c'||practice&&(k==='b'||k==='l')||modelView&&['z','k','n','r','u'].includes(k)){e.preventDefault();handleView(k);return}
+ if(['h','j','x'].includes(k)||k==='g'||k==='v'||k==='c'||practice&&(k==='b'||k==='l'||k==='-')||modelView&&['z','k','n','r','u'].includes(k)){e.preventDefault();handleView(k);return}
  if(!modelView)return
  if(['escape','enter','t'].includes(k))modelView=false
  if(['a','s','d','f','e'].includes(k))demoAttack(k)

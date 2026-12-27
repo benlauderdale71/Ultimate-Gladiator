@@ -52,7 +52,10 @@ function embers(menu=false){
 }
 function paintCel(p,pose,x,y,opacity=1,flash=false){
  const idx=p.id,source=pose<12?art[idx]:art[26+Math.floor(idx/3)]
- if(!source||source.complete===false||source.naturalWidth===0)return
+ if(!source||source.complete===false||source.naturalWidth===0){
+   if(typeof requestCel10==='function')requestCel10(pose<12?idx:26+Math.floor(idx/3))
+   return
+ }
  const [left,top,w,h,ax,ay,ratio]=pose<12?anchor[idx][pose]:motion[idx][pose-12],size=styles[idx].stature*ratio
  c.save();c.translate(x,y);c.scale(p.dir*size,size);c.globalAlpha=opacity
  const parts=pieces[idx+':'+pose]

@@ -18,9 +18,11 @@ namespace Gladiators {
             var pixel=new Texture2D(1,1,TextureFormat.RGBA32,false);
             var archive=new List<(Renderer,bool)>();
             var names=new Dictionary<string,long>();
-            var shape=RenderTexture.GetTemporary(1920,1080,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
-            var thin=RenderTexture.GetTemporary(1920,1080,24,RenderTextureFormat.ARGB32);
-            var flat=RenderTexture.GetTemporary(1920,1080,0,RenderTextureFormat.ARGB32);
+            bool cinema=Array.IndexOf(Environment.GetCommandLineArgs(),"-studyUhd")>=0;
+            int width=cinema?3840:1920,height=cinema?2160:1080;
+            var shape=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
+            var thin=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32);
+            var flat=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
             var old=eye.targetTexture;var prevActive=RenderTexture.active;
             var ms=QualitySettings.antiAliasing;var lights=QualitySettings.pixelLightCount;
             var cascades=QualitySettings.shadowCascades;
@@ -47,13 +49,18 @@ namespace Gladiators {
             try{
                 Application.runInBackground=true;fx.muted=true;
                 player=book.slots[12];cpu=book.slots[16];grade=0;Choose();ApplyQuality();
-                StartMatch(false);intro=0;eye.enabled=false;
+                if(cinema){
+                    UnityEngine.Random.InitState(7139);
+                    StartMatch(false,true,false,true,7139);
+                    if(output)output.GetComponent<Camera>().enabled=false;
+                }else StartMatch(false);
+                intro=0;eye.enabled=false;
                 for(int i=0;i<180;i++){
                     Present(Tick);yield return null;
                     if(i>5&&left.FullMaps&&right.FullMaps)break;
                 }
                 for(int frame=0;frame<96;frame++){
-                    input=new InputFrame{right=duel.right.x-duel.left.x>1.31f,a=frame==25,d=frame==61,s=frame==94};
+                    if(!cinema)input=new InputFrame{right=duel.right.x-duel.left.x>1.31f,a=frame==25,d=frame==61,s=frame==94};
                     TickDuel();accumulator=Tick;clock+=Tick;LightRig();Present(Tick);
                     if(frame%10==0)yield return null;
                 }
@@ -67,7 +74,19 @@ namespace Gladiators {
                     archive.Add((r,false));
                 }
                 Debug.Log("STAGE_GPU geometry "+string.Join(" ",names));
+                Probe("warm");yield return null;
                 Probe("full");yield return null;
+                var lens=eye.GetComponent<FilmLens>();
+                if(lens&&lens.enabled){
+                    lens.enabled=false;Probe("without lens");lens.enabled=true;yield return null;
+                }
+                foreach(var item in archive){
+                    if(item.Item1.sharedMaterial.shader.name=="Gladiators/Sculpt")item.Item1.forceRenderingOff=true;
+                }
+                Probe("without sculpt");Hide("all");yield return null;
+                Shader.SetGlobalFloat("_ContactQuality",0);
+                Probe("without contact detail");
+                Shader.SetGlobalFloat("_ContactQuality",1);yield return null;
                 foreach(var actor in new[]{left,right}){
                     actor.root.gameObject.SetActive(false);
                     Probe(actor==left?"right only":"left only");

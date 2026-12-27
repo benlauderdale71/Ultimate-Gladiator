@@ -38,3 +38,25 @@ for(const d of [0,.05,.25,.5,.75,1,1.5,2,3.141593,4,6]){
  }
 }
 console.log(`Hair highlights: ${lobeCases} lobe samples, ${energyCases} integrated-energy checks, ${patternCases} patterned-fibre samples; all pass. Unity render validation required.`);
+
+// Reject masked roots after the derivatives, before texture reads. Sample
+// every corner of the scanned alpha range and the fade from root to tip.
+assert.ok(shader.indexOf('if(cutout)discard')>shader.indexOf('axisU=ddx(cardLocal)'));
+assert.ok(shader.indexOf('if(cutout)discard')<shader.indexOf('tex2Dgrad(_StudioStrands'));
+assert.match(shader,/1-taper\*\(\.055\+\.30\*\(1-card\.a\)\+\.12\*\(1-grain\)\)/);
+{
+ let count=0;
+ for(let a=0;a<=16;a++)for(let g=0;g<=16;g++){
+    let previous=1;
+    for(let i=0;i<=128;i++){
+       const t=i/128,alpha=a/16,grain=g/16;
+       const taper=smooth(.24,.86,t);
+       const coverage=(1-.58*smooth(.64,1,t))*(1-taper*(.055+.30*(1-alpha)+.12*(1-grain)))*(.76+.24*alpha);
+       assert.ok(coverage>=0 && coverage<=previous+1e-12);
+       const contrast=1+(.19*(alpha-.5)+.085*(grain-.5))*(.44+.56*smooth(.48,.98,t));
+       assert.ok(contrast>=.86 && contrast<=1.14);
+       previous=coverage;count++;
+    }
+ }
+ console.log('Long beard root-to-tip coverage samples',count);
+}

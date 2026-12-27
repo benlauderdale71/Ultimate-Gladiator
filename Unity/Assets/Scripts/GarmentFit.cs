@@ -81,11 +81,12 @@ namespace Gladiators {
                         p.x=Mathf.Lerp(p.x,bind[leg[p.x<0?0:1]+2].x,.12f*Ramp(.145f,.07f,p.y));continue;
                     }
                     float x=Mathf.Abs(p.x);
-                    // Keep the exact bind surface for the belt, including the
-                    // fade above its trim. Only the influences change.
+                    // The lower trim is carried by the hips. Give it the
+                    // same curved binding as the rendered garment so a raised
+                    // thigh cannot drag a narrow strip into the groin.
+                    float wrapBand=p.y-.106f*x+.015f*Mathf.Cos(10*p.x);
                     if(x<=.425f&&p.y>=.32f&&p.y<=1.04f){
-                        float band=p.y-.106f*x+.015f*Mathf.Cos(10*p.x);
-                        float height=Ramp(.61f,.654f,band)*Ramp(.812f,.776f,band);
+                        float height=Ramp(.61f,.654f,wrapBand)*Ramp(.812f,.776f,wrapBand);
                         var radial=new Vector3(p.x*.87f,0,p.z-.048f).normalized;
                         p+=radial*(.014f*height);
                     }
@@ -116,7 +117,7 @@ namespace Gladiators {
                     if(x>.425f||p.y<.32f||p.y>1.04f)continue;
                     float center=Ramp(.176f,.062f,x);
                     float tie=center*Ramp(.42f,.59f,p.y);
-                    float waistband=Ramp(.578f,.785f,p.y);
+                    float waistband=Mathf.Max(Ramp(.578f,.785f,p.y),.95f*Ramp(.52f,.667f,wrapBand));
                     float support=Mathf.Max(tie,waistband);
                     if(support<.002f)continue;
                     int off=4*i;

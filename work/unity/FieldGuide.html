@@ -52,18 +52,118 @@ footer{color:#9b9189;font-size:12px;margin:27px 0;max-width:95ch}
 #reading h3{margin-bottom:12px}
 #reading .refs{margin-top:12px;display:flex;gap:14px;flex-wrap:wrap}
 @media(min-width:781px){aside{position:sticky;top:10px;align-self:start}#list{min-height:160px;max-height:calc(100vh - 225px)}}
+button,input,select{min-height:44px}
+:focus-visible{outline:3px solid #ffe0ac;outline-offset:2px}
+#scope{line-height:1.55;margin:0 0 18px;color:#d7c6b5;font-size:15px}
+#reset-index{display:block;color:var(--accent);padding:6px 2px}
+#reset-index[hidden]{display:none}
+#list button,.row span,.hero h2,.prose,.note{overflow-wrap:anywhere}
+#list button{min-height:54px}
+#list{scroll-padding:6px}
+#reading.large .prose{font-size:24px;line-height:1.65}
+#reading.large .note{font-size:18px}
+.paging,nav,.tally{flex-wrap:wrap}
+#larger{font-size:15px}
+#larger[aria-pressed=true]{background:#604327;color:#fff}
+@media(max-width:540px){nav{display:grid;grid-template-columns:1fr 1fr}.hero>div,main{min-width:0}.row{grid-template-columns:minmax(0,1fr) 78px minmax(0,1fr)}#result{padding:12px}.numbers div{padding:10px}.numbers span{display:block}.counts button{min-width:44px;padding:6px}.duo div{min-width:0}.paging{gap:5px}.paging .over{width:100%}input,select{font-size:16px}#list button{font-size:13px}.pair{gap:8px}}
+
+#lessons{border-block:1px solid #756041;padding:16px 0;margin:1.2rem 0}
+#lessons[hidden]{display:none}
+#lessons summary{cursor:pointer;color:#ffda99;font-weight:700;font-size:1.08em}
+#lessons .practice{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 10px}
+#lessons label{display:grid;gap:6px;color:#e1c699;min-width:0;font-size:.93em}
+#lessons select,#lessons input{min-width:0;width:100%;font-size:1em}
+#lessons .wide{grid-column:1/-1}
+#lessons kbd{display:inline-block;min-width:1.8em;padding:.24em .42em;text-align:center;border:1px solid #ae8954;background:#2b2924;color:#ffe4b5;border-radius:5px;font-weight:bold}
+#lessons h3{margin:.5em 0;line-height:1.2}
+#lessons p{margin:.5em 0;line-height:1.55;overflow-wrap:anywhere}
+#lesson{padding:16px;border-left:3px solid #d3b16e;background:#131e27;overflow-wrap:anywhere}
+#lesson li{margin:.6em 0}
+#lesson ol{padding-left:1.5em}
+@media(max-width:560px){#lessons .practice{grid-template-columns:1fr}}
+#even{border:1px solid #bc9556;color:#ffe0a4;margin:12px 0;padding:9px 16px;border-radius:3px}
+#choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px;margin-top:12px}
+#choices>div{padding:15px;background:#1c2228;border-left:2px solid #d1ab6b;overflow-wrap:anywhere;line-height:1.55}
+#choices b{display:block;color:#f8d69e}#choices small{font-size:.91em;color:#dfd9cf}
 </style></head>
 <body><header><div><p>Bloodlines of War</p><h1>GLADIATORS</h1><span>Field guide &amp; match trials</span></div></header>
-<div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><div id="list" aria-label="Fighters"></div></aside>
+<div class="wrap"><aside><label for="search" class="over">Fighter index <span id="total" aria-live="polite"></span></label><input id="search" type="search" placeholder="Search name, origin or weapon"><select id="group" aria-label="Filter fighter group"></select><button id="reset-index" hidden>Clear search and group</button><div id="list" aria-label="Fighters"></div></aside>
 <main><nav><button id="bio" class="on">Fighter profile</button><button id="nation-list">Nations</button><button id="vs">Match trials</button><button id="arenas">Arenas</button></nav>
-<section id="profile"><div id="banner" class="hero"></div><div id="scores" class="numbers"></div>
-<div class="paging"><span class="over" id="place"></span><button id="all-pages" aria-pressed="false">Read full profile</button></div><div class="chapter" id="page-nav"><button id="back" aria-label="Previous chapter">‹</button><select aria-label="Chapter" id="chapters"></select><button id="next" aria-label="Next chapter">›</button></div><article id="reading" aria-live="polite"></article></section>
+<section id="profile"><div id="banner" class="hero"></div><p id="scope"></p><div id="scores" class="numbers"></div>
+<details style="border-block:1px solid #756041;margin:16px 0;padding:15px 0;line-height:1.6">
+<summary style="color:#ffda99;cursor:pointer;font-weight:bold">Start a duel, inspect a hit or repeat a simulation</summary>
+<p>Pick a fighter. Press <b>Tab</b> to choose an opponent, then <b>Enter</b> to fight. Press <b>Space</b> on the roster for a short lesson. In combat, the left and right arrows move, Down guards, Up dashes and Space jumps.</p>
+<p>Press <b>T</b> for practice. Use <b>F1</b> to see techniques and <b>Tab</b> for chains. Press <b>Minus</b> to slow the action or pause with <b>P</b> and tap <b>Period</b> to advance one tick. After the first step both fighters stay visible. Change the opponent’s guard with <b>B</b> or resume with <b>P</b>.</p>
+<p>Press <b>W</b> to run 64 Arcade trials. Press <b>Esc</b> while the counter advances to cancel. The replay is a median-duration example. These estimates describe the Arcade computer players.</p>
+<p>Press <b>F5</b> for one cinematic duel or <b>K</b> for a first-to-two series. During a simulation, press <b>F9</b> for a stable wide camera. <b>P</b> shows hit counts and the starting seed. <b>F7</b> on the result screen replays the completed fight or series from recorded contact decisions. Leaving or restarting clears the recording. <b>F8</b> repeats the starting conditions. <b>R</b> starts fresh.</p>
+<p>Auto 60 adjusts lighting, shadows and antialiasing during sustained slowdowns. Use <b>O</b> to change quality or <b>F12</b> for a fixed 4K target. In Arcade or Simulation, <b>F10</b> requests 4K with 4× antialiasing. <b>Shift + F10</b> requests the same resolution with 2× antialiasing and a 3072-pixel shadow map to reduce GPU load. For the tested Direct3D 12 path launch <b>Play-Gladiators.cmd --dx12</b>. Press <b>I</b> to see the frame rate. In a menu, guide or pause panel, use <b>Ctrl + arrows</b> to magnify labels.</p>
+</details>
+<details id="evidence" style="border-bottom:1px solid #756041;padding:0 0 13px;margin:12px 0;line-height:1.55;overflow-wrap:anywhere">
+<summary style="font-weight:bold;color:#ffda99;cursor:pointer">Read the stance notes and sources</summary><div id="evidence-body"></div>
+</details>
+<details id="lessons" hidden><summary>Practice a move or link three attacks</summary>
+<p>At fighter selection, press T to enter practice. During practice, press F1 for moves and Tab for chains. Hold Shift to enter a technique. Release it to link attacks. The first two strikes must land.</p>
+<details><summary>Change the Windows controls</summary>
+<p>At fighter selection, use Home for six attacks, Insert for movement or End for ten controller buttons. Follow the prompts, then press Enter to save. Backspace corrects one entry. Esc cancels. Delete restores the defaults for that group.</p>
+<p>Enter your six attack keys below in this order. Light upper, heavy upper, light lower, heavy lower, distance and special. Your guide settings only change these instructions.</p>
+</details>
+<div class="practice">
+<label>Practice<select id="type"><option value="single">One move with Shift</option><option value="chain">Three attacks in sequence</option></select></label>
+<label>Attack keys in game order<input id="bindings" maxlength="6" value="ASDFEQ" spellcheck="false" autocomplete="off" aria-describedby="mapping"></label>
+<label class="wide">Technique<select id="technique"></select></label>
+</div>
+<p id="mapping">Use the six keys shown in the game. This guide changes its instructions only. Home edits the in-game layout.</p>
+<div id="lesson" aria-live="polite"></div></details>
+<div class="paging"><span class="over" id="place"></span><button id="larger" aria-pressed="false">Larger text</button><button id="all-pages" aria-pressed="false">Read full profile</button></div><div class="chapter" id="page-nav"><button id="back" aria-label="Previous chapter">‹</button><select aria-label="Chapter" id="chapters"></select><button id="next" aria-label="Next chapter">›</button></div><article id="reading" aria-live="polite"></article></section>
 <section hidden id="study"><div class="over">Computer versus computer</div><h2>Match trials</h2><p class="muted">Choose a pairing to explore the results of the game’s first-to-two-wins matches. The sample size selects a subset of the recorded trials.</p>
 <div class="pair"><label><small>First fighter</small><select id="left"></select></label><label><small style="color:#a6c5cc">Second fighter</small><select id="right"></select></label></div>
-<div class="counts"><span class="muted">Matches</span><span id="counts"></span><button class="swap" id="swap">Swap sides</button></div><div id="result" aria-live="polite"></div><div class="table" id="table"></div><p class="note">These trials measure the game’s rules, equipment settings and computer decisions. They cannot establish who would win in history. Each pair of trials repeats a random seed with the fighters on opposite sides. The arenas omit formations, terrain, mission objectives and many forms of grappling.</p></section>
+<div class="counts"><span class="muted">Matches</span><span id="counts"></span><button class="swap" id="swap">Swap sides</button></div><div id="result" aria-live="polite"></div><button type="button" id="even">Find an even matchup</button>
+<div id="balance" class="muted" aria-live="polite"></div>
+<section id="sim-panel" style="margin-top:20px;padding:14px;border:1px solid #766342;border-radius:6px;overflow-wrap:anywhere">
+<div class="over">Simulation · separate from Arcade</div>
+<p id="sim-result" aria-live="polite"></p>
+<p id="sim-special" hidden></p>
+<button id="sim-find" type="button"></button>
+<p class="note">Reference sample from Q10c. Each measured pairing uses two sets of 180 simulated duels, including both sides at three distances. The suggestion favors matching primary weapons and small win gaps in both sets. The Arcade sample selector does not change these figures.</p>
+</section>
+<div id="choices"></div><div class="table" id="table"></div><p class="note">These trials measure the game’s rules, equipment settings and computer decisions. They cannot establish who would win in history. Each pair of trials repeats a random seed with the fighters on opposite sides. The arenas omit formations, terrain, mission objectives and many forms of grappling.</p></section>
 <footer>Gladiators · Bloodlines of War &nbsp; / &nbsp; Windows roster study<br>Ratings are game values. The historical entries describe roles and traditions, with further reading where available. The trials were computed offline using the combat code. No account or network is required to read this guide.</footer>
 </main></div><dialog id="inspection" aria-labelledby="shot-title"><div class="bar"><strong id="shot-title"></strong><button id="close-shot" aria-label="Close image viewer">Close</button></div><img id="shot" alt=""><div hidden class="chapter" id="stage-nav"><button id="earlier" aria-label="Previous arena">&lsaquo;</button><select id="stage-picker" aria-label="Choose arena"></select><button id="later" aria-label="Next arena">&rsaquo;</button></div><div class="choices" id="shot-choices"></div></dialog><script>
-const {roster,trials,venues}=@DATA@;
+const {roster,trials,venues,simulation}=@DATA@;
+const simPeers=roster.map(()=>[]);
+for(const [a,b,w,l,x,y] of simulation.matches){
+ simPeers[a-1].push({j:b-1,w:w+x,l:l+y,gap:Math.max(Math.abs(w-l),Math.abs(x-y))});
+ simPeers[b-1].push({j:a-1,w:l+y,l:w+x,gap:Math.max(Math.abs(w-l),Math.abs(x-y))});
+}
+function simulationCard(){
+ const rivals=simPeers[first],current=rivals.find(item=>item.j===second);
+ const panel=el('sim-panel');
+ panel.hidden=!rivals.length;
+ if(panel.hidden)return;
+ const description=el('sim-result');
+ description.textContent=current?
+  names[first]+' won '+current.w+' of 360 duels. '+names[second]+' won '+current.l+'. Draws accounted for '+(360-current.w-current.l)+'.':
+  'This pair has no comparable equipment sample. The Arcade results above still apply.';
+ const extra=el('sim-special');
+ extra.hidden=!((first===85&&second===108)||(first===108&&second===85));
+ extra.textContent='';
+ if(!extra.hidden){
+  const {overall:s,ranges}=simulation.special;
+  extra.textContent='In a separate 3,000-duel check, the Seminole Warrior dealt the first damage '+s.first[1].toLocaleString('en-US')+' times and won '+s.converted[1]+' of those fights. KSK won '+s.converted[0].toLocaleString('en-US')+' of its '+s.first[0].toLocaleString('en-US')+' openings. KSK averaged '+s.melee[0]+' melee damage against '+s.melee[1]+'. Ranged damage was closer at '+s.ranged[0]+' against '+s.ranged[1]+'. Use B on the roster to compare starts. KSK won '+ranges.map((r,i)=>(r.wins[0]/10).toFixed(1)+'% at '+['open','middle','close'][i]+' range').join(', ')+'.';
+ }
+ // Only prefer identical primary weapons among reasonably close rivals.
+ // If no such set exists, still expose the closest result and its sample.
+ function cost(r){
+  const same=roster[first].weapon===roster[r.j].weapon;
+  return (same&&r.gap<=36?0:1000000)+r.gap*1000+Math.abs(r.w-r.l);
+ }
+ let best;
+ for(const r of rivals)if(!best||cost(r)<cost(best))best=r;
+ const button=el('sim-find');
+ button.hidden=!best||best.j===second;
+ button.textContent='Compare with '+names[best.j]+' · '+best.w+' wins for '+names[first]+' in 360';
+ button.onclick=()=>{second=best.j;compare()};
+}
 const el=id=>document.getElementById(id);
 const clean=x=>String(x||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const option=(i,s)=>'<option value="'+i+'">'+clean(s)+'</option>';
@@ -81,14 +181,19 @@ const aliases={
  'OSAGE WARRIOR':'Wahzhazhe',
  'NEZ PERCE WARRIOR':'Nimiipuu'
 };
-const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f’'꞉:]/g,'').trim().toLowerCase();
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f’'꞉:]/g,'').trim().toLowerCase().replace(/æ/g,'ae').replace(/ø/g,'o').replace(/ß/g,'ss').replace(/ł/g,'l').replace(/jager/g,'jaeger');
 const searchIndex=roster.map((f,i)=>fold([names[i],f.origin,f.weapon,aliases[names[i]]].join(' ')));
+const matches=(i,needle)=>needle?(/[a-z0-9]/i.test(needle)&&
+ needle.replace(/[-/]+/g,' ').trim().split(/\s+/).every(word=>searchIndex[i].includes(word))):!el('search').value.trim();
+let visible=[];
 function index(){
+ visible=[];
+ el('reset-index').hidden=!el('search').value&&el('group').value==='-1';
  const needle=fold(el('search').value),group=el('group').value;
  let total=0;
  el('list').innerHTML=roster.map((f,i)=>{
-  if((group!='-1'&&group!=f.group)||!searchIndex[i].includes(needle))return '';
-  total++;
+  if((group!='-1'&&group!=f.group)||!matches(i,needle))return '';
+  visible.push(i);total++;
   return '<button data-i="'+i+'" class="'+(first===i?'on':'')+'">'+clean(names[i])+'<span>'+clean(f.origin)+'</span></button>';
  }).join('')||'<p>No fighter matches. Try another group or name.</p>';
  el('total').textContent=total+' / '+roster.length;
@@ -98,6 +203,25 @@ function see(i){
  first=i;chapter=0;refresh()
 }
 let full=false;
+// Use the chapter type, never the fighter's slot. In particular, an
+// initial or possessive inside a historical passage is not a key binding.
+function chapterScope(r){
+ if(['Simulation assumptions','From history to the arena','Fighting style','Decisions under pressure','Effort and recovery','Moves and timing','Combat ratings'].includes(r.title))return 'Game mechanics';
+ if(['Awareness and experience','Judgment under pressure','Experience and stamina','Awareness and timing','Success and setbacks'].includes(r.title)||/^(Reconstruction|Assessment |Historical interpretation|An inference)/i.test(r.notes))return 'Interpretation';
+ return 'Historical context and reconstruction';
+}
+function lessonKeys(){
+ const keys=el('bindings').value.toUpperCase()||'ASDFEQ';
+ return keys.length===6&&new Set(keys).size===6&&/^[ASDFEQJKL;UIYZNTVXW0-9]+$/.test(keys)?keys:null;
+}
+function chapterKeys(text,scope){
+ if(scope!=='Game mechanics'||!roster[first].commands)return text;
+ const keys=lessonKeys();
+ // Only match command columns and the prompts used in combat notes.
+ // Replace once so swapped bindings never remap a second time.
+ return text.replace(/(^|\/ +|\+ +)([ASDFEQ])(?= {3,})|\b([SE])(?= (?:uses|throws|sends|closes|and concede)\b)|((?:Use |and |on |\. ))([ASDFEQ])(?= and [SF] | for (?:upper|lower)| reaches |\. The game| uses a full meter)/gm,
+  (_,prefix,col,verb,lead,word)=>(prefix||lead||'')+(keys?keys['ASDFEQ'.indexOf(col||verb||word)]:'[key?]'));
+}
 function read(){
  const f=roster[first].story,n=f.chapters.length;
  el('chapters').value=chapter;
@@ -105,15 +229,15 @@ function read(){
  el('all-pages').textContent=full?'Read by chapter':'Read full profile';
  el('all-pages').setAttribute('aria-pressed',String(full));
  el('place').textContent=full?n+' chapters':'Chapter '+(chapter+1)+' of '+n;
- const links=[f.reference,f.additional].filter(v=>/^https:\/\//.test(v)).map((l,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+clean(l)+'">'+(i===0?'Primary reading':'Further reading')+' &nbsp; / &nbsp; '+clean(new URL(l).hostname)+'</a>');
+ const links=[f.reference,f.additional].filter(v=>/^https:\/\//.test(v)).map((l,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+clean(l)+'">'+(i===0?'Source link':'Further reading')+' &nbsp; / &nbsp; '+clean(new URL(l).hostname)+'</a>');
  const rows=full?f.chapters:[f.chapters[chapter]];
  el('reading').innerHTML=rows.map((r,i)=>{
-  const pos=full?i:chapter;
   const note=r.notes.replace(/   \/     Use the source button.*$/,'');
   const repeat=full&&i>0&&note===rows[i-1].notes.replace(/   \/     Use the source button.*$/,'');
-  const cite=(!full||i===0)&&pos<n-5&&links.length?'<div class="refs">'+links.join('')+'</div>':'';
-  const info=repeat?'':'<div class="note">'+clean(note)+cite+'</div>';
-  return '<section><div class="over">'+clean(r.section)+'</div><h3>'+clean(r.title)+'</h3><div class="prose">'+clean(r.body)+'</div>'+info+'</section>';
+  const scope=chapterScope(r);
+  const cite=(!full||i===0)&&scope!=='Game mechanics'&&links.length?'<div class="refs">'+links.join('')+'</div>':'';
+  const info=repeat?'':'<div class="note">'+clean(chapterKeys(note,scope))+cite+'</div>';
+  return '<section><div class="over">'+clean(scope)+' · '+clean(r.section)+'</div><h3>'+clean(r.title)+'</h3><div class="prose">'+clean(chapterKeys(r.body,scope))+'</div>'+info+'</section>';
  }).join('');
 }
 el('all-pages').onclick=()=>{full=!full;read()};
@@ -154,6 +278,54 @@ function inspectFighter(f){
  display(0);el('inspection').showModal();
 }
 el('close-shot').onclick=()=>el('inspection').close();
+// Use the whole sample for recommendations even when the visible
+// comparison is showing only the first few bouts.
+function trialSpread(i,j){
+ const a=Math.max(i,j),b=Math.min(i,j);
+ const tape=trials[a*(a-1)/2+b];
+ let margin=0,half=0,draws=0;
+ for(let k=0;k<tape.length;k++){
+   if(tape[k]==='d')draws++;
+   else margin+=tape[k]==='a'?1:-1;
+   if(k===31)half=margin;
+ }
+ return {gap:Math.abs(margin),swings:Math.abs(half)+Math.abs(margin-half),draws};
+}
+el('even').onclick=()=>{
+ let best;
+ for(let j=0;j<roster.length;j++){
+   if(j===first)continue;
+   const {gap,swings,draws}=trialSpread(first,j);
+   // Compare wins first. Break ties by consistency across the halves,
+   // then favor a result with more decisive fights.
+   const score=gap*10000+swings*100+draws;
+   if(!best||score<best.score)best={score,j};
+ }
+ second=best.j;count=64;compare();
+};
+function matchupCards(a,b){
+ const box=el('choices');
+ box.hidden=!a.commands||!b.commands;
+ if(box.hidden)return;
+ function optionFor(f,other){
+   const moves=f.commands.moves;
+   // Prefer an action that distinguishes this fighter at the same input.
+   const score=(m,i)=>{
+     const rival=other.commands.moves[i];
+     return (m.defense!==rival.defense?8:0)+(m.kind!==rival.kind?5:0)+
+       (m.target!==rival.target?3:0)+Math.min(4,Math.abs(m.range-rival.range)/20)+
+       Math.min(5,Math.abs(m.recovery-rival.recovery)/2);
+   };
+   let best=0;
+   for(let i=1;i<moves.length;i++)if(score(moves[i],i)>score(moves[best],best))best=i;
+   const move=moves[best],keys=lessonKeys();
+   const code=keys?'Shift + '+move.code.replace(/[ASDFEQ]/g,k=>keys['ASDFEQ'.indexOf(k)]):'Check your attack keys';
+   return '<div><b>'+clean(f.story.title)+'</b>'+clean(move.name)+'<br>'+clean(code)+
+   '<br><small>'+clean(move.kind)+' · '+clean(move.target)+' · '+move.damage+' damage<br>'+
+   'Hit frame '+move.hit+' · '+move.recovery+' recovery frames<br>Move protection · '+clean(move.defense)+'</small></div>';
+ }
+ box.innerHTML=optionFor(a,b)+optionFor(b,a);
+}
 function compare(){
  const a=Math.max(first,second),b=Math.min(first,second);
  const runs=trials[a*(a-1)/2+b].slice(0,count).split('').map(c=>first===a||c==='d'?c:c==='a'?'b':'a');
@@ -161,26 +333,91 @@ function compare(){
  const tally=(i,k)=>'<div><small>'+clean(names[i])+'</small><strong>'+(k*100/count).toFixed(1)+'%</strong></div>';
  el('left').value=first;el('right').value=second;
  for(const key of ['left','right'])for(const op of el(key).options)op.disabled=+op.value===(key==='left'?second:first);
- el('counts').innerHTML=[8,16,32,64].map(n=>'<button data-n="'+n+'" class="'+(count===n?'on':'')+'">'+n+'</button>').join('');
+ el('counts').innerHTML=[8,16,32,64].map(n=>'<button aria-pressed="'+(count===n)+'" data-n="'+n+'" class="'+(count===n?'on':'')+'">'+n+'</button>').join('');
  el('result').innerHTML='<div class="duo">'+tally(first,l)+tally(second,r)+'</div><div class="bar"><i style="width:'+l*100/count+'%"></i><i style="width:'+r*100/count+'%"></i></div><div class="tally"><span>'+l+' wins</span><span>'+(count-l-r)+' draws</span><span>'+r+' wins</span></div><div class="blocks">'+runs.map((k,j)=>'<i class="'+k+'" title="Match '+(j+1)+' · '+clean(k==='d'?'Draw':names[k==='a'?first:second])+'"></i>').join('')+'</div><div class="muted">Each tile represents one match. Gold favors the first fighter, blue the second. Gray indicates a draw.</div>';
  const x=roster[first],y=roster[second];
+ const difference=Math.abs(l-r);
+ el('balance').textContent=names[first]+' vs '+names[second]+' · '+difference+' win'+(difference===1?'':'s')+' apart across '+count+' games. The suggested opponent uses all 64 Arcade trials. Human results may differ.';
+ matchupCards(x,y);
+ simulationCard();
  const row=(k,a,b)=>'<div class="row"><span>'+clean(a)+'</span><span>'+k+'</span><span>'+clean(b)+'</span></div>';
  el('table').innerHTML=row('Style',x.style,y.style)+row('Weapon',x.weapon,y.weapon)+['Strength','Agility','Skill','Armor'].map(k=>row(k,x.stats[k.toLowerCase()],y.stats[k.toLowerCase()])).join('')+row('Special',x.skill,y.skill);
 }
+function updateLesson(reset){
+ const kit=roster[first].commands;
+ el('lessons').hidden=!kit;
+ if(!kit)return;
+ const chain=el('type').value==='chain',list=chain?kit.chains:kit.moves;
+ if(reset){
+   el('technique').innerHTML=list.map((m,i)=>option(i,chain?kit.moves[m.slots[2]].name:m.name)).join('');
+   el('technique').value='0';
+ }
+ const keys=lessonKeys();
+ if(!keys){
+   el('lesson').textContent='Enter six different attack keys. Use letters from ASDFEQ, JKL;UI, YZNTVXW or digits 0 to 9.';
+   return;
+ }
+ const code=s=>s.replace(/[ASDFEQ]/g,c=>keys['ASDFEQ'.indexOf(c)]);
+ const buttons=s=>code(s).split('').map(k=>'<kbd>'+clean(k)+'</kbd>').join(' ');
+ const m=list[Number(el('technique').value)];
+ if(chain){
+   const strokes=m.input.split(' > ');
+   el('lesson').innerHTML='<div class="over">Linked attacks</div><h3>'+clean(m.intent)+'</h3>'+
+   '<p>Release Shift. Start the first attack, then time the next two presses with the previous strikes.</p><ol>'+
+   m.slots.map((n,i)=>'<li>'+buttons(strokes[i])+' &nbsp; '+clean(kit.moves[n].name)+'</li>').join('')+'</ol>';
+ }else{
+   const cover=m.defense==='None'?'No automatic cover.':'Cover during the move is '+clean(m.defense.toLowerCase())+'.';
+   el('lesson').innerHTML='<div class="over">One technique</div><h3>'+clean(m.name)+'</h3>'+
+     '<p>Hold <kbd>Shift</kbd> and type '+buttons(m.code)+'. Release Shift.</p>'+
+     '<p>Allow at most 0.45 seconds between presses. The three keys call one move.</p>'+
+     '<p>'+clean(m.target)+' target · '+m.damage+' base damage · '+m.hit+' ticks to hit · '+m.recovery+' ticks to recover.</p>'+
+     '<p>'+cover+' A counter takes a separate action.</p>';
+ }
+}
+el('type').onchange=()=>updateLesson(true);
+el('technique').onchange=()=>updateLesson(false);
+el('bindings').oninput=()=>{updateLesson(false);read()};
 function refresh(){
  index();el('study').hidden=!isTrial;el('profile').hidden=isTrial;
  el('bio').className=isTrial?'':'on';el('vs').className=isTrial?'on':'';
  if(isTrial){compare();return}
  const f=roster[first],s=f.story;
+ const proof=f.evidence;
+ el('evidence').hidden=!proof;
+ if(proof){
+   const scope={Analogy:'A related role or practice informed this reconstruction.',Depiction:'An image or written account records a particular moment.',Manual:'Instructions describe a specific practice and setting.',Equipment:'The object informs the kit. Movement is inferred.'};
+   el('evidence-body').innerHTML='<div class="over" style="margin-top:15px">'+clean(proof.type)+' &nbsp; / &nbsp; '+clean(s.title)+'</div>'+
+     '<p>'+clean(scope[proof.type])+'</p><p>'+clean(proof.context)+'</p>'+
+     '<div class="over">How the game interprets it</div><p>'+clean(proof.animation)+'</p>'+
+     '<p class="note">The first source informs the stance. The chapter notes identify the historical context. The timing, damage and matchup estimates are game values.</p>'+
+     '<ol>'+proof.docs.map(d=>'<li><a target="_blank" rel="noopener noreferrer" href="'+clean(d.url)+'">'+clean(d.name)+' · '+clean(new URL(d.url).hostname)+'</a></li>').join('')+'</ol>';
+ }
+ updateLesson(true);
+ el('scope').textContent=(first>=60&&first<100?
+ 'This fighter represents a unit or role. Individual service records and combat experience are unknown. ':
+ 'This fighter represents a historical role. ')+
+ 'Ratings, techniques and trial results describe the game.';
  el('banner').innerHTML='<div><div class="over">'+clean(f.group)+' &nbsp; / &nbsp; '+clean(f.origin)+'</div><h2>'+clean(s.title)+'</h2><p>'+clean(s.period)+'</p></div>'+(f.cover?'<button type="button" class="still" id="inspect" aria-label="View '+clean(s.title)+' in game"><img src="data:image/jpeg;base64,'+f.cover+'" alt="">'+(f.frames?.length?'View poses':'View fighter')+'</button>':'');
  if(f.cover)el('inspect').onclick=()=>inspectFighter(f);
  el('scores').innerHTML=['Strength','Agility','Skill','Armor'].map(k=>'<div><b>'+f.stats[k.toLowerCase()]+'</b><span>'+k+'</span></div>').join('');
  el('chapters').innerHTML=s.chapters.map((c,i)=>option(i,c.title)).join('');read()
 }
 el('search').oninput=index;
+el('reset-index').onclick=()=>{el('search').value='';el('group').value='-1';index();el('search').focus()};
+el('search').onkeydown=e=>{
+ if(e.isComposing)return;
+ if(e.key==='Enter'&&visible.length){e.preventDefault();see(visible[0]);}
+ if(e.key==='Escape'){e.preventDefault();el('reset-index').onclick()}
+};
+el('larger').onclick=()=>{
+ const large=el('reading').className!=='large';
+ el('reading').className=large?'large':'';
+ el('larger').setAttribute('aria-pressed',String(large));
+ el('larger').textContent=large?'Standard text':'Larger text';
+};
 el('group').onchange=()=>{
  const g=el('group').value,t=fold(el('search').value);
- const pick=roster.findIndex((f,i)=>(g==='-1'||f.group===g)&&searchIndex[i].includes(t));
+ const pick=roster.findIndex((f,i)=>(g==='-1'||f.group===g)&&matches(i,t));
  if(pick>=0&&g!=='-1')see(pick);else index();
 };
 el('nation-list').onclick=()=>{
