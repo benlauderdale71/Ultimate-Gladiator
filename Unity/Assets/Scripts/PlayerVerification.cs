@@ -285,7 +285,7 @@ namespace Gladiators
             Tap(KeyCode.Escape);
             Tap(KeyCode.Home);Assert(!editMotion&&bindingDraft=="","attack editor");
             Tap(KeyCode.Escape);
-            Assert(ValidMotion("10429")&&!ValidMotion("11111")&&!ValidMotion("A9362"),"movement validation");
+            Assert(ValidMotion("10429")&&ValidMotion("WZNYT")&&!ValidMotion("WP123")&&!ValidMotion("11111")&&!ValidMotion("A9362"),"movement validation");
             Tap(KeyCode.Slash);query="?!";RefreshFind();Assert(MatchId==-1,"punctuation");
             Tap(KeyCode.Escape);
             for(int i=0;i<roster.fighters.Length;i++){

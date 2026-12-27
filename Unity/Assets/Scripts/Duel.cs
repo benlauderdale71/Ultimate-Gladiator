@@ -470,8 +470,11 @@ namespace Gladiators
                     // equipment, vary recognition and execution together instead
                     // of compounding the same base skill at every decision.
                     if(FreeFloor&&CombatBook.Comparable(left.fighter,right.fighter)){
-                        first.readiness=first.intent*1.65f;
-                        second.readiness=second.intent*1.65f;
+                        // Telegraphs are easier to read with familiar kit.
+                        // A prepared fighter anticipates the angle sooner. A poor
+                        // read leaves the same guard more exposed.
+                        first.readiness=first.intent*2.35f;
+                        second.readiness=second.intent*2.35f;
                     }
                     first.shield=CombatBook.Get(left.fighter,0).defense==GuardKind.Shield;
                     second.shield=CombatBook.Get(right.fighter,0).defense==GuardKind.Shield;
@@ -750,7 +753,7 @@ namespace Gladiators
             // spacing loop until a second attack arrives.
             bool answerOpening=FreeFloor&&p.hp<100&&c.exchanges==0&&p.stun==0&&
                 (o.attack==null||o.attack.age>o.attack.hit+2);
-            if(answerOpening){c.retreat=c.wait=c.fakeTotal=0;c.counter=Math.Max(3,c.counter);}
+            if(answerOpening){c.retreat=c.wait=c.fakeTotal=c.defend=0;c.counter=Math.Max(3,c.counter);}
             Observe(p,o,c,gap);
             if(c.defend>0){
                 c.defend--;p.blocking=true;p.guardAge++;
@@ -812,7 +815,8 @@ namespace Gladiators
                 if(filmTick>9){
                     float advance=gap>target+67?1.20f:gap>target+20?.92f:.53f;
                     if(c.holding&&c.wait>0)advance*=.55f;
-                    if(FreeFloor&&c.regather>0&&c.fatigue<.48f&&o.attack==null&&gap>target+12)
+                    // Re-enter once the other weapon has passed the strike window.
+                    if(FreeFloor&&c.regather>0&&c.fatigue<.48f&&(o.attack==null||deferContact&&o.attack.age>o.attack.hit+2)&&gap>target+12)
                         advance=Math.Max(advance,gap>target+65?1.34f:1.04f);
                     // Step inside the weapon's reach while its owner recovers.
                     if(FreeFloor&&f.unarmed&&!o.fighter.unarmed&&(exposed||c.counter>0)&&!o.Down)
@@ -1070,10 +1074,10 @@ namespace Gladiators
                 c.retreat=(c.fade?22:13)+random.Next(12);
                 // A failed physical trace already requested a closer line. Respect
                 // that cue inside nominal reach too, but never rush a live attack.
-                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&
+                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&(o.attack==null||deferContact&&o.attack.age>o.attack.hit+2)&&
                    (gap>c.measure||deferContact&&c.closeNext)){
                     // A clean miss outside measure needs a fresh entry, not another long retreat.
-                    c.regather=deferContact?36:30;
+                    c.regather=deferContact?40:30;
                     c.retreat=Math.Min(c.retreat,2);
                     c.wait=Math.Min(c.wait,deferContact?6:8);
                     c.closeNext=true;
@@ -1140,6 +1144,10 @@ namespace Gladiators
                     int stun=Math.Min(25,6+damage);
                     if(a.technique!=null)stun=Math.Max(stun,disarm?22:
                         a.technique.impact==ImpactKind.Throw?29:Math.Min(19,a.technique.stun-3));
+                    // Keep a fresh defender on their feet after a glancing opener.
+                    // Heavy blows and grapples still get their full stun.
+                    if(FreeFloor&&def.exchanges==0&&damage<24&&o.clinch==0)
+                        stun=Math.Min(stun,7+damage/5);
                     o.initialStun=o.stun=stun;def.defend=0;
                 }
                 def.retreat=damage>11?16:damage>7&&!def.holding?9:0;p.hits++;

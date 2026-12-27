@@ -756,13 +756,13 @@ namespace Gladiators {
                 // on each loaded leg. Bake the rest relief with the normals.
                 float wrap=press*RoundPatch((band-.842f)/.128f);
                 float wrapLine=foldY+.046f*x+.005f*Mathf.Sin(27*p.x);
-                ripple+=wrap*(.0038f*RoundPatch((wrapLine+.014f)/.017f)
-                    -.0024f*RoundPatch((wrapLine-.004f)/.012f)+.0028f*RoundPatch((wrapLine-.032f)/.018f));
+                ripple+=wrap*(.0056f*RoundPatch((wrapLine+.014f)/.017f)
+                    -.0031f*RoundPatch((wrapLine-.004f)/.012f)+.0028f*RoundPatch((wrapLine-.032f)/.018f));
                 return new KnitPoint{
                     upright=radial.normalized, chest=chest,
                     seat=Ramp(-.19f,.19f,p.x),
                     gather=press*RoundPatch((band-.695f)/.123f),
-                    pleat=press*(.0074f*RoundPatch((foldY-.021f)/.035f)-.0038f*RoundPatch((foldY+.022f)/.024f)),
+                    pleat=press*(.0092f*RoundPatch((foldY-.021f)/.035f)-.0038f*RoundPatch((foldY+.022f)/.024f)),
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
                     rest=trim+fabric*(.004f+.0043f*tape+ripple),
                     belly=belly,

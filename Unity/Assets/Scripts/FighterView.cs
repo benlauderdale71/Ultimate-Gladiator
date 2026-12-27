@@ -409,13 +409,23 @@ namespace Gladiators
                   pairSpine.x+=ease*(work.hold?1.5f:work.trip?2.6f:4.1f*lead)*(controls?-1:1);
             }
         }
+        // Shared monotone tangents preserve the sample at every key. A
+        // direction change settles before reversing. Neither actor reads
+        // across the next take at its first or last frame.
+        internal static float PullChannel(int row,int frame,int channel,float u){
+            float a=pullKeys[row,channel], b=pullKeys[row+1,channel], step=b-a;
+            if(step==0)return a;
+            float Slope(float side)=>side*step<=0?0:2*side*step/(side+step);
+            float start=frame==0?0:Slope(a-pullKeys[row-1,channel]);
+            float end=frame==15?0:Slope(pullKeys[row+2,channel]-b);
+            return a+u*(start+u*(3*step-2*start-end+u*(start+end-2*step)));
+        }
         static void ReadPull(PairWork work,bool controls,out Vector3 hip,out Vector3 spine,out float elbow){
             float key=work.pullTime*16;
             int frame=Mathf.Min(15,(int)key),row=17*work.pullTake+frame;
             int actor=controls?0:7;
             float mirror=work.pullReverse?-1:1;
-            float Sample(int channel)=>Mathf.Lerp(pullKeys[row,actor+channel],
-                pullKeys[row+1,actor+channel],key-frame)*work.load;
+            float Sample(int channel)=>PullChannel(row,frame,actor+channel,key-frame)*work.load;
             hip=.001f*new Vector3(Sample(0),Sample(1),mirror*Sample(2));
             spine=.01f*new Vector3(Sample(3),mirror*Sample(4),mirror*Sample(5));
             elbow=.001f*Sample(6);
@@ -670,15 +680,35 @@ namespace Gladiators
                     // can obscure the nearest radial point while leaving a
                     // reachable site on the near side of the same segment.
                     var facing=Vector3.ProjectOnPlane(shoulder-start,axis).normalized;
-                    for(int j=0;j<121;j++){
-                        int lane=j%11, arc=j/11;
-                        float shift=lane==0?0:(lane%2==1?1:-1)*((lane+1)/2)*.13f;
-                        var site=start+axis*(arc==9?0:arc==10?1:Mathf.Clamp01(projection+shift));
-                        // At a sleeve end the nearest surface is the rounded cap.
-                        var outward=arc>=9?Vector3.Lerp((shoulder-site).normalized,radial,lane*.1f).normalized:
-                            arc==0?radial:arc==1?facing:arc==2?(radial+facing).normalized:
-                            arc<5?(radial+Vector3.Cross(axis.normalized,radial)*(arc==3?.56f:-.56f)).normalized:
-                            (facing+Vector3.Cross(axis.normalized,facing)*((arc%2==1?1:-1)*(arc<7?.65f:1.3f))).normalized;
+                    // If the regular rays cannot reach the sleeve, sample the
+                    // remaining surface around the bend and both hemispheres.
+                    // Radial offsets keep the original bone lengths, elbow
+                    // travel and wrist angle limits. Skip this on a good fit.
+                    var direction=axis.normalized;
+                    var lateral=Vector3.Cross(direction,facing);
+                    var lowerDirection=(end-elbow).normalized;
+                    for(int j=0;j<121+224;j++){
+                        if(j>=121&&best<=.0035f)break;
+                        Vector3 site,outward;
+                        if(j<121){
+                            int lane=j%11, arc=j/11;
+                            float shift=lane==0?0:(lane%2==1?1:-1)*((lane+1)/2)*.13f;
+                            site=start+axis*(arc==9?0:arc==10?1:Mathf.Clamp01(projection+shift));
+                            // At a sleeve end the nearest surface is the rounded cap.
+                            outward=arc>=9?Vector3.Lerp((shoulder-site).normalized,radial,lane*.1f).normalized:
+                                arc==0?radial:arc==1?facing:arc==2?(radial+facing).normalized:
+                                arc<5?(radial+Vector3.Cross(axis.normalized,radial)*(arc==3?.56f:-.56f)).normalized:
+                                (facing+Vector3.Cross(axis.normalized,facing)*((arc%2==1?1:-1)*(arc<7?.65f:1.3f))).normalized;
+                        }else{
+                            int k=j-121;
+                            float angle=k*2.39996323f;
+                            var normal=facing*Mathf.Cos(angle)+lateral*Mathf.Sin(angle);
+                            float u=(k+.5f)/224;
+                            float axial=Mathf.Clamp((u-.5f)*4,-1,1);
+                            site=start+axis*(.5f+.5f*axial);
+                            float cap=(u<.25f?4*u-1:u>.75f?4*u-3:0);
+                            outward=normal*Mathf.Sqrt(1-cap*cap)+direction*cap;
+                        }
                         var goal=site+outward*(sleeve+.047f);
                         for(int pass=0;pass<3;pass++)if(!Resolve(ref goal,.046f))break;
                         var ray=end+Vector3.ClampMagnitude(goal-end,travel)-shoulder;
@@ -691,11 +721,11 @@ namespace Gladiators
                         var bend=Mathf.Sqrt(Mathf.Max(0,outer*outer-t*t));
                         var tangent=Vector3.Cross(axisTo,pole);
                         // Rotate the bend plane, without lengthening either bone.
-                        for(int attempt=0;attempt<5;attempt++){
-                            float slope=attempt==0?0:(attempt%2==1?1:-1)*(attempt<3?.24f:.52f);
+                        for(int attempt=0;attempt<(j>=121?9:5);attempt++){
+                            float slope=attempt==0?0:(attempt%2==1?1:-1)*(attempt<3?.24f:attempt<5?.52f:attempt<7?.82f:1.32f);
                             var e=circle+(pole+slope*tangent).normalized*bend;
                             if((e-elbow).sqrMagnitude>.0324f)continue;
-                            var a=(end-elbow).normalized;
+                            var a=lowerDirection;
                             var b=(shoulder+d*axisTo-e).normalized;
                             float cosine=Vector3.Dot(a,b);
                             if(cosine<.72f)continue;

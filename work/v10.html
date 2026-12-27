@@ -19,7 +19,12 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
  #touchDeck button.active,#touchDeck button:active{background:#ffd58b;color:#20130c}
  #touchDeck select{grid-column:span 3;touch-action:auto}
  #touchDeck .main{background:#64311e}
- #touchDeck [hidden]{display:none}
+ #touchDeck :focus-visible{outline:3px solid #ffdf91;outline-offset:-3px}
+ #touchDeck button[data-move]::after{content:attr(data-move);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4dde9;font-size:clamp(10px,2vw,13px);font-weight:500;line-height:1.15}
+ #touchDeck button[data-move].active::after{color:#36210d}
+ #touchDeck button[data-ready="yes"]{border:2px solid #ffd988;color:#ffd988;background:#553719}
+ #touchDeck button[data-ready="yes"].active{color:#20130c;background:#ffd58b}
+ #touchDeck [hidden],#touchBrief{display:none}
  #touchDeck output{grid-column:1/-1;font-size:13px;text-align:center;font-weight:400}
  @media (orientation:landscape){
    #touchDeck output{display:none}
@@ -40,6 +45,15 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
    canvas{width:100vw}
    #touchDeck{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
    #touchDeck button,#touchDeck select{min-height:49px}
+   @media(min-height:650px){
+     #touchDeck{padding:14px 4vw max(14px,env(safe-area-inset-bottom));gap:10px;font-size:clamp(15px,4.3vw,18px);background:linear-gradient(#151b24,#090d13);border-top:1px solid #896641}
+     #touchDeck button,#touchDeck select{min-height:clamp(49px,calc((100dvh - 56.25vw - 184px)/4),88px);padding-inline:7px}
+     #touchDeck button[data-move]::after{font-size:clamp(12px,3.5vw,16px)}
+     #touchDeck output{font-size:15px}
+     #touchBrief{display:grid;gap:6px;grid-column:1/-1;text-align:center;padding:4px 0 0}
+     #touchBrief strong{letter-spacing:.04em;font:700 clamp(19px,5.6vw,29px)/1.15 Georgia,serif}
+     #touchBrief span{font:500 14px/1.3 system-ui;color:#cee1ef}
+   }
  }
 }
 </style></head>
@@ -82,7 +96,7 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
   hint.textContent='If this is a file preview, download the complete HTML and open it in Chrome or Edge. The game works offline.'
  }
  window.gameBoot8={issue,show:n=>{
-  if(!failed){bar.value=n;status.textContent=n===9?'Opening the roster…':'Loading fighters and arenas…'}
+  if(!failed){bar.value=n;status.textContent=n===9?'Opening the roster.':'Loading fighters and arenas  '+n+' / 9'}
  }}
  status.textContent='Reading the offline game. Keep this tab open.'
  window.addEventListener('error',()=>issue('The browser could not start the game.'))
@@ -101,6 +115,7 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
 /*GAME*/
 </script>
 <section id="touchDeck" aria-label="Touch controls">
+ <div id="touchBrief"><strong></strong><span></span></div>
  <output id="touchStatus" aria-live="polite"></output>
  <select aria-label="Your fighter"></select><select aria-label="Opponent"></select>
 </section>
@@ -145,18 +160,41 @@ if(typeof window.matchMedia==='function'&&document.getElementById('touchDeck')){
    el.onchange=()=>{const id=Number(el.value);if(i){if(id===pick)pick=rival;rival=id}else{if(id===rival)rival=pick;pick=id}sync()}
    el.onkeydown=e=>e.stopPropagation()
  })
+ let previous=''
  function sync(){
-   if(!media.matches){reset();return}
+   if(!media.matches){previous='';reset();return}
    const view=mode==='select'?(modelView?'model':'pick'):mode==='end'?'end':'play'
-   if(deck.dataset.view!==view)deck.dataset.view=view
+   const power=view==='play'&&typeof players!=='undefined'&&players?.[0]?.energy>=100
+   const state=[view,pick,rival,pause,power,practice,arenaIndex].join('/')
+   if(previous===state)return
+   previous=state
+   if(deck.dataset.view!==view){reset();deck.dataset.view=view}
+   const kit=styles[pick]
+   const brief=document.getElementById('touchBrief')
+   brief.firstElementChild.textContent=portraitNames9[pick]
+   brief.lastElementChild.textContent=view==='pick'?kit.style+'  ·  '+kit.distance.name:
+     view==='end'?'Against '+portraitNames9[rival]:
+     'Combos  '+kit.combos.map(c=>c.keys.toUpperCase().split('').join(' ')).join('   or   ')
    for(const b of buttons){
      const group=b.dataset.group
      b.hidden=!(group===view||group==='all'&&view!=='end'||group==='strike'&&(view==='model'||view==='play'))
+     const slot='asd'.indexOf(b.dataset.key)
+     if(slot>=0){
+       const name=kit.moves[slot]
+       b.dataset.move=name
+       b.setAttribute('aria-label',b.textContent)
+       b.setAttribute('aria-description',name)
+     }
+     if(b.dataset.key==='f'){
+       b.dataset.ready=power?'yes':'no'
+       b.setAttribute('aria-description',power?'Special ready':'Build a full meter to use your special')
+     }
+     if(b.dataset.key==='e')b.setAttribute('aria-description',kit.distance.name)
      if(b.dataset.key==='p'&&b.textContent!==(pause?'Resume':'Pause'))b.textContent=pause?'Resume':'Pause'
    }
-   selectors.forEach((el,i)=>{el.hidden=view!=='pick';el.value=String(i?rival:pick)})
+   selectors.forEach((el,i)=>{el.hidden=view!=='pick';const value=String(i?rival:pick);if(el.value!==value)el.value=value})
    const status=document.getElementById('touchStatus')
-   const msg=view==='pick'?'Choose both fighters. Turn sideways for a wider view.':view==='model'?'Drag the fighter to rotate. Tap an attack to preview.':view==='end'?'Match complete':pause?'Paused':'Hold a direction and tap an attack.'
+   const msg=view==='pick'?'Choose fighters. Arena · '+venues[arenaIndex]:view==='model'?'Drag the fighter to rotate. Tap an attack to preview.':view==='end'?'Match complete':pause?'Paused':power?'Special ready. Tap Special.':practice?'Practice · Hold a direction and tap an attack.':'Hold a direction and tap an attack.'
    if(status.textContent!==msg)status.textContent=msg
  }
  sync();setInterval(sync,165)

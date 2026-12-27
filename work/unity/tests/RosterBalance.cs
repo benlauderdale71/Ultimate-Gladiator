@@ -57,7 +57,7 @@ namespace Gladiators {
             }
             Console.WriteLine($"{pairs} comparable pairs, {total} duels, >=80% {dominant}, >=90% {extreme}, single damage {one}, missing attack {blank}.");
             if(pairs!=935||total!=168300)throw new Exception("Comparable pool changed. Review the comparison baseline.");
-            if(seedBase==111111&&(dominant>=149||extreme>12||one>1375||blank>151))
+            if((seedBase==111111||seedBase==575757)&&(dominant>20||extreme>0||one>5||blank>20))
                 throw new Exception("Balance regression on reference seeds");
         }
     }

@@ -613,6 +613,20 @@ Shader "Gladiators/FieldPortrait" {
           portraitSurface(bind,faceMM,headFrame.pixel,exposed,eye,metal,fabric,hair,_Effort,dye,rough,stitchSlope,float3(_Blink,_FocusOffset));
           fieldCostume(_Uniform,bind,faceMM,headFrame.pixel,textile,hide,metal,exposed,hair,eye,
                        v.visibility,ridge,wear,threadNoise,dye,rough,stitchSlope);
+          [branch] if(abs(_Uniform-51)<.5){
+              // Wrap follows the hip in bind space. Stagger the overlapping
+              // turns and feather the woven edges at distance.
+              float waist=bind.y-.11*abs(bind.x)+.012*cos(14*bind.x);
+              float band=rikishiFabric*smoothstep(.688,.709,waist)*(1-smoothstep(.808,.831,waist));
+              float turn=frac(waist*28+.07*sin(21*bind.x))-.5;
+              float rib=1-smoothstep(.026,.165,abs(turn));
+              float border=smoothstep(.046,.056,abs(waist-.76));
+              float detail=1-smoothstep(.004,.012,headFrame.pixel);
+              float fold=smoothstep(.11,.16,abs(bind.x))*(1-smoothstep(.165,.19,abs(bind.x)));
+              dye*=1+band*(-.34+.44*border-.16*fold+detail*(.19*turn-.26*rib));
+              stitchSlope.y+=band*.28*detail*sign(turn)*rib;
+              rough=lerp(rough,.71,.56*band);
+          }
           [branch] if(_Uniform==74){
               // Raised rows follow the fitted vest with a contrast edge
               // and breaks for the two straps. Keep the glove and face clean.
@@ -624,7 +638,15 @@ Shader "Gladiators/FieldPortrait" {
               float vStitch=smoothstep(.41,.49,abs(frac(bind.x*18)-.5));
               float edge=1-smoothstep(.028,.111,abs(abs(u)-.284));
               dye*=1+carrier*(.17*vStitch-.22*edge+.07-.27*smoothstep(.27,.4,abs(u)));
-              stitchSlope.y+=carrier*sign(u)*.21*edge;
+              stitchSlope.y+=carrier*sign(u)*.26*edge;
+              float strap=abs(bind.x)-(.118+.082*(bind.y-1.21));
+              float harness=front*smoothstep(1.08,1.15,bind.y)*(1-smoothstep(1.43,1.51,bind.y))
+                  *(1-smoothstep(.026,.035,abs(strap)))*(1-saturate(exposed+metal+hair+palm));
+              float seam=smoothstep(.018,.022,abs(strap));
+              float welt=1-smoothstep(.003,.012,abs(abs(strap)-.018));
+              dye*=1+harness*(-.32+.31*welt-.14*seam);
+              stitchSlope.x+=harness*.22*sign(strap*bind.x)*seam;
+              rough=lerp(rough,.76,harness*.45);
           }
           // The edge of the saffron robe folds back over itself. Keep the
           // stitch length in metres and fade the stitches before they alias.
@@ -689,7 +711,10 @@ Shader "Gladiators/FieldPortrait" {
               float broad=sin(.15*combX+.6*groove);
               float visibility=whiskers*(1-smoothstep(.002,.005,headFrame.pixel));
               bundles+=visibility*(.29*groove+.21*broad);
-              dye*=1-.13*visibility;
+              // Low-frequency locks remain readable at the distance
+              // at which individual fibres converge into a pixel.
+              dye*=1+whiskers*(-.25+.13*broad+.07*groove);
+              stitchSlope.x+=.16*visibility*groove;
           }
           dye*=1+(.63*bundles-.06)*wisp;
           normal=normalize(normal+rotate10(headFrame,float3(.22,.057,-.064))*bundles*wisp);

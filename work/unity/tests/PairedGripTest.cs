@@ -125,6 +125,23 @@ namespace Gladiators {
             actor.SetValue(a,new Fighter{stature=1.69f,stats=new Stats{strength=62}});
             actor.SetValue(b,new Fighter{stature=1.92f,stats=new Stats{strength=89}});
             for(int take=0;take<4;take++){
+                double priorVelocityJump=0,newVelocityJump=0;
+                for(int ch=0;ch<14;ch++)for(int key=0;key<16;key++){
+                    int row=17*take+key;
+                    float Sample(float u)=>FighterView.PullChannel(row,key,ch,u);
+                    var from=Sample(0);var to=Sample(1);
+                    for(int k=1;k<16;k++){
+                        float point=Sample(k/16f);
+                        Check(point>=Math.Min(from,to)-.001f&&point<=Math.Max(from,to)+.001f,"Paired motion overshoot");
+                    }
+                    if(key==0)continue;
+                    float Previous(float u)=>FighterView.PullChannel(row-1,key-1,ch,u);
+                    Check(Math.Abs(Previous(1)-from)<.001f,"Discontinuous pull key");
+                    priorVelocityJump+=Math.Abs((to-from)-(from-Previous(0)));
+                    newVelocityJump+=Math.Abs((Sample(.01f)-from)-(from-Previous(.99f)))*100;
+                }
+                Console.WriteLine($"Take {take} key slope change sum {priorVelocityJump:F2} to {newVelocityJump:F2}");
+                Check(newVelocityJump<=.2*priorVelocityJump,"Paired key velocity regression");
                 Vector3 lastA=Vector3.zero,lastB=Vector3.zero;
                 float distanceA=0,distanceB=0;
                 for(int i=0;i<=64;i++){
@@ -304,7 +321,7 @@ namespace Gladiators {
                 }
             }
             Console.WriteLine($"Largest half-degree sleeve shift {1000*maxStep:F3} mm.");
-            Check(liveGap<1300&&released<2400,"Paired grip reach regressed");
+            Check(liveGap<=174&&released<=235,"Paired grip reach regressed");
             Check(maxStep<.01f,"Sleeve anchor discontinuity");
         }
     }

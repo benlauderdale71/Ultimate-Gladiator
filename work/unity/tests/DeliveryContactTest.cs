@@ -111,34 +111,46 @@ namespace Gladiators {
                 s.PrepareLinks();
                 return view;
             }
-            int attempts=0,slowest=0;
-            for(int k=0;k<baseCast.Length;k++){
-                var first=baseCast[k];var second=baseCast[(k+7)%baseCast.Length];
-                var duel=new Duel(first,second,1300+k){simulation=true,deferContact=true};
-                duel.left.rangeCooldown=duel.right.rangeCooldown=2000;
-                var a=Make(first,duel.right,Vector3.left);
-                var b=Make(second,duel.left,Vector3.right);
-                int contacts=0,landed=0,missed=0;
-                duel.OnContact+=h=>{contacts++;if(!h.blocked)landed++;};
-                for(int t=0;t<360;t++){
-                    duel.Watch();
-                    if(duel.PendingFilmHit){missed++;duel.SettleFilmHits(a,b);}
+            // Keep the reference openings separate from a much wider seed
+            // sweep so a good average cannot hide slow reacquisition.
+            void Sweep(int start, int blocks, int maximum, int lateBudget){
+                int attempts=0,slowest=0,late=0;
+                for(int block=0;block<blocks;block++)
+                for(int k=0;k<baseCast.Length;k++){
+                    var first=baseCast[k];var second=baseCast[(k+7)%baseCast.Length];
+                    int seed=start+100*block+k;
+                    var duel=new Duel(first,second,seed){simulation=true,deferContact=true};
+                    duel.left.rangeCooldown=duel.right.rangeCooldown=2000;
+                    var a=Make(first,duel.right,Vector3.left);
+                    var b=Make(second,duel.left,Vector3.right);
+                    int contacts=0,landed=0,missed=0;
+                    duel.OnContact+=h=>{contacts++;if(!h.blocked)landed++;};
+                    for(int t=0;t<360;t++){
+                        duel.Watch();
+                        if(duel.PendingFilmHit){missed++;duel.SettleFilmHits(a,b);}
+                    }
+                    if(missed==0||contacts!=0||duel.finished)
+                        throw new Exception($"Invalid miss-only opening {k}, active={missed} contacts={contacts}");
+                    attempts+=missed;
+                    a=Make(first,duel.right,Vector3.left*.039f);
+                    b=Make(second,duel.left,Vector3.right*.039f);
+                    int recovery=0;
+                    while(landed==0&&recovery<600&&!duel.finished){
+                        duel.Watch();
+                        if(duel.PendingFilmHit)duel.SettleFilmHits(a,b);
+                        recovery++;
+                    }
+                    if(landed==0)throw new Exception($"No recovery after misses {first.title}/{second.title}");
+                    if(recovery>maximum)throw new Exception($"Slow return after miss {first.title}/{second.title} seed {seed} took {recovery} ticks");
+                    if(recovery>60)late++;
+                    slowest=Math.Max(slowest,recovery);
                 }
-                if(missed==0||contacts!=0||duel.finished)
-                    throw new Exception($"Invalid miss-only opening {k}, active={missed} contacts={contacts}");
-                attempts+=missed;
-                a=Make(first,duel.right,Vector3.left*.039f);
-                b=Make(second,duel.left,Vector3.right*.039f);
-                int recovery=0;
-                while(landed==0&&recovery<600&&!duel.finished){
-                    duel.Watch();
-                    if(duel.PendingFilmHit)duel.SettleFilmHits(a,b);
-                    recovery++;
-                }
-                if(landed==0)throw new Exception($"No recovery after misses {first.title}/{second.title}");
-                slowest=Math.Max(slowest,recovery);
+                if(late>lateBudget)throw new Exception($"Seed group {start} had {late} returns over 60 ticks (budget {lateBudget}).");
+                Console.WriteLine($"{baseCast.Length*blocks} miss-recovery trials from {start}, {attempts} empty contact ticks, slowest reacquisition {slowest} ticks, {late} over 60.");
             }
-            Console.WriteLine($"{baseCast.Length} miss-recovery pairs passed, {attempts} empty contact ticks, slowest reacquisition {slowest} ticks.");
+            Sweep(1300,1,46,0);
+            Sweep(21000,20,112,17);
+            Sweep(41000,40,177,39);
         }
     }
 }

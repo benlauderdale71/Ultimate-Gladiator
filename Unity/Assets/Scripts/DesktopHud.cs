@@ -73,8 +73,8 @@ namespace Gladiators
             }
             Line(0,"LEFT / RIGHT CLICK","Pick your fighter with left click and your opponent with right click.");
             Line(1,"TAB     /     ARROWS","Tab switches the keyboard side. Use / to search and Enter to assign.");
-            Line(2,"Y     /     N","Y finds a close arcade trial. N cycles similar equipment.");
-            Line(3,"T     /     ENTER","Start in practice with T. Enter starts an arcade match.");
+            Line(2,"Y     /     N","Y suggests a close trial. W runs 64 matches. N compares gear.");
+            Line(3,"T     /     ENTER","T opens practice. Enter starts Arcade. P pauses. Esc returns.");
             Line(4,"LEFT   RIGHT   DOWN","Move left or right. Hold Down to guard. Up dashes. Space jumps.");
             Line(5,ctx.Layout,"Upper pair, lower pair, distance, then special at full meter.");
             Line(6,"L     /     F1","Open moves here with L or during play with F1. Tab shows chains.");
@@ -82,7 +82,7 @@ namespace Gladiators
             Line(8,"B     /     SHIFT + F5","B changes film range. Shift + F5 opens Martial Arts.");
             Line(9,"HOME     /     INSERT","Edit attacks or movement. Delete resets that group. Enter saves.");
             Line(10,"=     /     BACKSLASH","Change text size or switch attack layout. P pauses a fight.");
-            Line(11,"MOVEMENT   0–9",ctx.motionKeys.Length==5?"Left, right, guard, dash, jump     "+string.Join(" ",ctx.motionKeys.ToCharArray()):"Optional number keys. Arrows and Space always work.");
+            Line(11,"MOVE KEYS",ctx.motionKeys.Length==5?"Left, right, guard, dash, jump     "+string.Join(" ",ctx.motionKeys.ToCharArray()):"Use W X Y Z N T V or 0–9. Arrows and Space always work.");
         }
         static void Chronicle(){
             var pages=ctx.account.chapters;
@@ -228,7 +228,10 @@ namespace Gladiators
             Paint(0,y,width,2,Bronze);Paint(x,y+52,1560,1,Bronze);
             for(int i=0;i<4;i++){
                 bool active=i==0?p.clip==1:i==1?p.dash>0:i==2?p.blocking:p.y>0;
-                Key(movement[i],x+129*i,y+13,65,active?Gold:Bronze);
+                var aliases=ctx.motionKeys;
+                string key=aliases.Length!=5?movement[i]:i==0?aliases[0]+" / "+aliases[1]:
+                    aliases[i==1?3:i==2?2:4].ToString();
+                Key(key,x+129*i,y+13,65,active?Gold:Bronze);
                 Type(meaning[i],x+129*i+68,y+11,58,31,16,active?Gold:Parchment);
             }
             for(int i=0;i<6;i++){

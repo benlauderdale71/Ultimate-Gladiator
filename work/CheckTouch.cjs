@@ -6,7 +6,7 @@ const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
 const editions = ['Gladiators-Classic.html', 'Gladiators-Bloodlines-of-War-v0.10.html']
-const screens = [[320,568], [390,844], [430,932], [568,320], [844,390], [1024,768]]
+const screens = [[320,568], [390,844], [430,932], [360,650], [600,800], [768,1024], [568,320], [844,390], [1024,768]]
 
 async function checkLayout(page, view) {
   for (const [width, height] of screens) {
@@ -43,11 +43,38 @@ async function verify(browser, file) {
   await page.goto(pathToFileURL(path.resolve('outputs',file)).href, {timeout:120000})
   await page.waitForFunction(() => typeof mode === 'string' && document.querySelector('#touchDeck button'))
   console.log(file)
+  // Check the published manual against the loaded build, including the
+  // selectable techniques and routes. A valid web build can still ship
+  // outdated advice if only the game data is checked.
+  const manual = require('node:fs').readFileSync('Fighters.md','utf8')
+  const rows = manual.split(/\r?\n/).filter(line => line.startsWith('| '))
+    .slice(1).map(line => line.slice(1,-1).split('|').map(value => value.trim()))
+  const actual = await page.evaluate(() => styles.map(s => [
+    s.title, s.style, s.moves.join(' / '), s.distance.name, s.specialName,
+    s.combos.map(c => c.keys.toUpperCase()).join(' or ')
+  ]))
+  assert.equal(rows.length,20)
+  assert.deepEqual(rows,actual)
+  console.log('Guide verified against 20 browser loadouts')
   const deck = page.locator('#touchDeck')
   const button = name => deck.getByRole('button', {name,exact:true})
   const tap = name => button(name).tap()
   const select = (name,id) => page.getByLabel(name,{exact:true}).selectOption(String(id))
   const picks = () => page.evaluate(() => [pick,rival])
+  // Verify the actual accessible names on every role change. An unchanged
+  // fighter or stale selector can otherwise look right on the default pair.
+  for (let id=0;id<20;id++) {
+    await select('Your fighter',id)
+    await select('Opponent',(id+1)%20)
+    await page.waitForFunction(i => pick===i && rival===(i+1)%20 &&
+      document.querySelector('#touchBrief strong').textContent===portraitNames9[i] &&
+      document.querySelector('#touchBrief span').textContent.includes(styles[i].distance.name) &&
+      ['a','s','d'].every((key,k) =>
+        document.querySelector('#touchDeck [data-key="'+key+'"]').getAttribute('aria-description')===styles[i].moves[k]),
+      id)
+    assert.deepEqual(await picks(),[id,(id+1)%20])
+  }
+  console.log('All 20 role pairs and live move descriptions verified')
   await select('Your fighter',3)
   await select('Opponent',4)
   assert.deepEqual(await picks(),[3,4])
@@ -61,10 +88,23 @@ async function verify(browser, file) {
   await tap('Pose')
   await tap('Roster')
   await page.waitForFunction(() => !modelView)
+  await page.waitForFunction(() => document.querySelector('#touchBrief strong').textContent===portraitNames9[pick])
   await checkLayout(page,'pick')
+  await page.setViewportSize({width:390,height:844})
   await tap('Practice')
   await page.waitForFunction(() => mode === 'fight' && practice)
   await checkLayout(page,'play')
+  assert(await page.evaluate(() => styles[pick].combos.every(c =>
+    document.querySelector('#touchBrief span').textContent.includes(c.keys.toUpperCase().split('').join(' ')))))
+  const moves = await page.evaluate(() => styles[pick].moves.slice(0,3))
+  for (const [i,key] of ['A','S','D'].entries()) {
+    assert.equal(await button(key).getAttribute('data-move'),moves[i])
+    assert.equal(await button(key).getAttribute('aria-description'),moves[i])
+  }
+  await tap('Pause')
+  await page.waitForFunction(() => pause)
+  await tap('Resume')
+  await page.waitForFunction(() => !pause)
   const point = async (name,id) => {
     const box = await button(name).boundingBox()
     return {x:box.x+box.width/2,y:box.y+box.height/2,id}

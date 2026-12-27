@@ -2,7 +2,11 @@
 
 For all 114 fighters in the [expanded Unity edition](Unity/README.md), open a profile with **P** on the roster, then use **[** and **]** to change fighters.
 
-## Original browser fighter guide
+## Browser fighter guide for both offline editions
+
+On a touch screen, choose P1 and CPU from the lists. Choosing the other side’s fighter swaps the two slots. Turn the phone sideways for a wider stage. Hold a direction with one thumb and tap an attack with the other. The three strike buttons show the selected fighter’s moves. The Special button lights up when the meter fills.
+
+On Windows, use **Insert** at the roster to assign five movement keys in order. Choose from W, X, Y, Z, N, T, V and the number row. Press **Home** to assign six attacks. A key cannot belong to both custom groups. The arrow keys and Space remain available.
 
 Each fighter has two combo strings. Tap the letters in sequence after the opening strike connects. F uses special meter. E launches the listed projectile. Use T for practice and B to toggle the training guard. Press L to slow time and R to reset.
 

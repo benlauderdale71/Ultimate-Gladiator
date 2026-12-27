@@ -669,6 +669,39 @@ namespace Gladiators
                 yaw+=s.roll/4;
                 impulse+=entry?2*turn:-turn;
             }
+            // On a short blade the lead shoulder and the rear step govern
+            // how far the point travels. Crossing the lead costs time on
+            // entry. A loaded return recovers that time on the way out.
+            if((s.kit==Kit.Knife||s.kit==Kit.Dagger)&&slot>=4){
+                int hand=(slot&1)==0?1:-1;
+                int cross=hand*Math.Sign(s.shift);
+                int roll=Limit(s.roll*hand,-9,9);
+                int load=Limit((s.strength-s.agility)/6,-2,2);
+                int travel=Limit((s.shift*hand+roll)/3,-5,5);
+                int reachBias=a.step<0?-travel:travel;
+                reach+=reachBias;side+=hand*load;lean+=reachBias/2;
+                pitch+=roll/3;yaw+=cross+roll/4;
+                if(cross<0&&a.step>=0)wind++;
+                if(a.step!=0)delay+=Limit((roll+load*2)/5,-2,2);
+                if(m.leg==0&&a.step>0)impulse+=load+reachBias/2;
+                if(path==3||path==7){
+                    int separator=label.IndexOf(" / ",StringComparison.Ordinal);
+                    if(separator>=0)label=(cross<0?"Cross step":roll>=5?"Turn in":"Lead step")+label.Substring(separator);
+                }
+            }
+            if((path==2||path==6)&&!grapple){
+                // Wide stances pivot over the planted foot. A narrow base
+                // can turn the trunk first, followed by the near shoulder.
+                bool wide=Math.Abs(s.shift)>=6;
+                bool deep=Math.Abs(s.roll)>=6;
+                int direction=(path==2?1:-1)*Math.Sign(s.roll);
+                int extra=wide?2:1;
+                yaw+=direction*(deep?4:2);side+=direction*extra;
+                lean+=deep?1:-1;reach+=(wide?1:-1)*extra;
+                if(deep)delay++;else if(!wide)wind--;
+                string pivot=wide?(deep?"Long pivot":"Plant and turn"):(deep?"Hip turn":"Short pivot");
+                label=pivot+(path==2?" in / ":" out / ")+stroke.Substring(split+1);
+            }
             if(m.weapon&&!board)weight+=2;
             if(m.finish)weight-=2;
             if(n==51||n==52||n==54||n==59){

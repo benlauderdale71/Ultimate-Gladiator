@@ -36,11 +36,18 @@ namespace Gladiators {
             var comboFighters=new HashSet<int>();
             int lateral=0,quarter=0;float peak=0;
             int preset=Array.IndexOf(args,"--close")>=0?2:Array.IndexOf(args,"--mid")>=0?1:0;
+            // --audit uses the fixed release sample. Default and ad hoc
+            // runs keep the original seed schedule and produce no report.
+            bool audit=Array.IndexOf(args,"--audit")>=0;
+            using var evidence=audit?new System.IO.StreamWriter($"Unity/Logs/DuelAudit-{preset}.csv"):null;
+            evidence?.WriteLine("First,Second,Seed,Winner,DamageEvents,Ticks,LeftMask,RightMask,LeftStarts,RightStarts,FirstContact,FirstDrop");
             int Run(int a,int b,int seed,bool count,bool report=false){
                 var f=roster.fighters[book.slots[a-1]];var g=roster.fighters[book.slots[b-1]];
                 var film=new Duel(f,g,seed){simulation=true};
                 film.SetFilmDistance(preset);
                 Check(Math.Abs((film.right.x-film.left.x)*110-(preset==1?264:preset==2?146:510))<.01,"Wrong start");
+                ulong leftMask=0,rightMask=0;
+                int leftStarts=0,rightStarts=0;
                 int hits=0,history=0,last=-1,loss=0;
                 float low=0,high=0,depth=0;
                 firstDrop=firstContact=0;
@@ -87,6 +94,8 @@ namespace Gladiators {
                                 Check(p.attack.linkBeat==0,"Scripted arcade route in cinema");
                                 if(p.attack.Chain==2)linked++;
                                 if(p.attack.Chain>=3){closing++;comboFighters.Add(p.fighter.number);}
+                                if(p==film.left){leftMask|=1UL<<m.slot;leftStarts++;}
+                                else{rightMask|=1UL<<m.slot;rightStarts++;}
                                 seen.Add(p.fighter.number*100+m.slot);slots.Add(m.slot);}
                         }
                         if(count&&p.LastDefense!=GuardKind.None)guards.Add(p.LastDefense);
@@ -101,6 +110,7 @@ namespace Gladiators {
                     if(depth>.25f)lateral++;
                     if(high-low>=90)quarter++;
                     peak=Math.Max(peak,high-low);
+                    evidence?.WriteLine($"{a},{b},{seed},{film.winner},{hits},{film.FilmFrame},{leftMask},{rightMask},{leftStarts},{rightStarts},{firstContact},{firstDrop}");
                     bouts++;allHits+=hits;durations.Add(film.FilmFrame);
                     if(hits==1)single++;
                     if(f.unarmed&&g.unarmed){unarmed++;if(hits==1)oneUnarmed++;}
@@ -112,7 +122,7 @@ namespace Gladiators {
                 if(report)Console.WriteLine($"End {film.FilmFrame} winner {film.winner}");
                 return unchecked(history*1537+film.winner*2+film.FilmFrame*3);
             }
-            if(args.Length==3){
+            if(!audit&&args.Length==3){
                 int x=int.Parse(args[0]),y=int.Parse(args[1]),request=int.Parse(args[2]);
                 if(request>=0){Run(x,y,request,false,true);return;}
                 for(int t=1;t<=-request;t++){
@@ -123,7 +133,7 @@ namespace Gladiators {
             }
             bool mirrored=Array.IndexOf(args,"--mirrored")>=0;
             for(int a=2;a<=114;a++)for(int b=1;b<a;b++){
-                int seed=111*a+b;
+                int seed=audit?936091+119*a+b:111*a+b;
                 int digest=Run(a,b,seed,true);
                 if(mirrored){
                     int reverse=Run(b,a,seed,true);

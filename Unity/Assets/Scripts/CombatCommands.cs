@@ -429,6 +429,7 @@ namespace Gladiators {
                     // A fresh defender can turn away from the first contact. A
                     // committed counter or a controlled hold still gets full force.
                     bool fresh=o.hp>=99&&o.injuries==0&&o.stun==0&&!clinched;
+                    bool sizingUp=o.hp>=99&&o.injuries==0&&p.hp>=99&&p.injuries==0&&!clinched;
                     float turn=fresh&&!hit.attack.riposte?(o.attack==null?.68f:.84f):1;
                     float force=load*alignment*extension*commitment*turn;
                     float severity=(bullet?35:11)+impact.raw*(bullet?1.18f:1.48f);
@@ -437,13 +438,17 @@ namespace Gladiators {
                     if(!low&&!arm){
                         float vital=bullet?.18f:m.impact==ImpactKind.Thrust?.118f:.075f;
                         float opening=Clamp((force-.48f)*1.7f,0,1);
-                        if(random.NextDouble()<vital*(fresh&&p.hp>=99?.015f:fresh?.12f:1)*(head?1.95f:1)*opening*opening*
+                        if(random.NextDouble()<vital*(sizingUp?.003f:fresh?.12f:1)*(head?1.95f:1)*opening*opening*
                             Clamp(impact.raw/22f,.32f,1.07f))damage=100;
                     }
-                    // A first clean strike may be decisive through accurate natural
-                    // damage. Reserve the strongest force for a loaded follow-up.
-                    if(fresh&&p.hp>=99&&!hit.attack.riposte&&damage<100)
-                        damage=Math.Max(normal,Round(damage*.91f));
+                    // When neither fighter has been hurt, an alert target can
+                    // roll with a heavy blow. Apply the same continuous loss
+                    // of force above and below 100. A fully committed strike
+                    // can still finish, as can a controlled hold.
+                    if(sizingUp){
+                        float over=Math.Max(0,damage-70);
+                        damage=Math.Max(normal,Round(.91f*damage-.67f*over));
+                    }
                     o.bloodLoss=Math.Min(7,o.bloodLoss+Math.Max(.55f,damage*.041f));
                     o.lastInjury=filmTick;
                 }

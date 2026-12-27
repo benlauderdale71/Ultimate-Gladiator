@@ -463,7 +463,11 @@ namespace Gladiators {
                     // Break the broad jaw into two swept, tapered locks.
                     float jaw=Ramp(-55,-138,y);
                     float cleft=Ramp(23,3,x)*jaw;
-                    dx-=Mathf.Sign(p.x)*jaw*side*8;
+                    // Bring the cheek shelf into the lower mandible. Fade the
+                    // adjustment below the lip, clear of the eye and ear.
+                    float temple=Ramp(-32,-67,y)*Ramp(-184,-121,y);
+                    dx-=Mathf.Sign(p.x)*side*(jaw*10+temple*8);
+                    dy+=temple*side*5;
                     dy+=jaw*(side*9+3.2f*lockHeight)+6*cleft;
                     dz+=jaw*(5*side-1.7f*lockHeight)+4*cleft;
                 }
@@ -483,7 +487,7 @@ namespace Gladiators {
                 float gain=.001f*shape.build*mask;
                 shoulder*=1f+.035f*shape.jaw;
                 if(id>=71&&id<=100)
-                    shoulder+=Mathf.Clamp(.048f*shape.cheek,-.17f,.17f)*Zone((x-.189f)/.069f,(y+.025f)/.057f);
+                    shoulder+=Mathf.Clamp(.071f*shape.cheek,-.25f,.25f)*Zone((x-.189f)/.069f,(y+.025f)/.057f);
                 ribs*=1f+.045f*shape.cheek;
                 neck*=1f+.04f*shape.length;
                 // Ease from the neck into the clavicle and blade of the scapula.

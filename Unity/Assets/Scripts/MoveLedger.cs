@@ -216,7 +216,7 @@ namespace Gladiators
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
             Type("Try one move     Hold SHIFT, type "+ctx.Code(current)+" within 0.45 s per key, then release.     TAB shows linked attacks.",
                 x+32,y+755,1476,36,20,Parchment,body,TextAnchor.MiddleLeft);
-            Type("Cover is automatic during part of the move. None means no automatic guard.",
+            Type("Cover protects part of a move. None means no auto-guard. Try blocking, then counter with "+ctx.Button(0)+".",
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
             if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);
             else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);
