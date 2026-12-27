@@ -138,7 +138,7 @@ namespace Gladiators {
             Console.WriteLine($"{bouts} pairs, {replays} matched replays, {failed} stalls, {stops} draws, {single} one-damage-event, {allHits} damaging contacts. Median {durations[bouts/2]} ticks, max {durations[bouts-1]}");
             Console.WriteLine($"{seen.Count} distinct fighter actions started, {slots.Count} command slots, {guards.Count} defenses, {blocks} blocks, {shots} ranged contacts, {wounds} wounds, {bleed} loss ticks, {exhausted} later stops, {disarms} disarms, {finish} finishing holds.");
             Console.WriteLine($"Single damaging contact by equipment: unarmed {oneUnarmed}/{unarmed}, firearms {oneFirearm}/{firearm}, remaining {oneMelee}/{melee}.");
-            Check(failed==0&&slots.Count==56&&disarms>0&&wounds>0&&guards.Count==7&&bleed>0&&single>0,"Simulation coverage incomplete");
+            Check(failed==0&&slots.Count==56&&disarms>0&&wounds>0&&guards.Count==7&&bleed>0&&single*500<=bouts,"Simulation coverage incomplete");
             Run(49,17,42,false,true);
         }
     }

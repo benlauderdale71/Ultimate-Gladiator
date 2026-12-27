@@ -36,8 +36,13 @@ const scenery='ArenaPlate CinemaScenery FilmLens FilmStage Guardian Sparks WetFl
 let passes=0;
 for(const file of [...arcade.concat(scenery).map(x=>assets+x+'.shader'),atlas]){
     const programs=[...read(file).matchAll(/CGPROGRAM([\s\S]*?)ENDCG/g)];
-    const sculpt=file===assets+'Sculpt.shader';
-    assert.equal(programs.length,file===atlas?atlasStages.length:sculpt?2:1,file);
+    const sculpt=file===assets+'Sculpt.shader',portrait=file===assets+'FieldPortrait.shader';
+    if(portrait){
+        assert.match(programs[0][1],/#pragma fragment depthOnly/);
+        assert.match(programs[1][1],/#pragma fragment portrait/);
+        assert.match(read(file),/ColorMask 0 ZWrite On ZTest LEqual[\s\S]*ZWrite Off ZTest Equal/);
+    }
+    assert.equal(programs.length,file===atlas?atlasStages.length:(sculpt||portrait)?2:1,file);
     if(file===atlas){
         const stages=programs.map(([,body])=>['vertex','fragment'].map(stage=>{
             const directives=[...body.matchAll(new RegExp('^\\s*#pragma\\s+'+stage+'\\s+(\\w+)','gm'))];

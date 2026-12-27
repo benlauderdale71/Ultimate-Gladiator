@@ -581,6 +581,27 @@ namespace Gladiators
             int mass=(s.strength-75)/8;
             int skill=signature?1:0;
             int reach=board?133+(s.strength-79)/4:m.weapon?Math.Max(123,s.length+m.reach):m.reach;
+            // Preserve the lead and weight transfer of the fighter on
+            // directional entries, including lower-body actions. A compact
+            // stance commits less distance and can return to guard sooner.
+            bool angled=path>=1&&path<=9&&s.kit!=Kit.Bare&&slot%4!=1;
+            bool outside=(s.shift<0)^(a.shift<0);
+            int stride=Limit((s.agility-78)/5+Math.Abs(s.shift)/6,0,5);
+            if(angled){
+                int angle=Math.Abs(s.roll);
+                string entry=angle>=8?(outside?"Arc out":"Arc in"):
+                    stride>=3?(outside?"Long outside":"Long inside"):
+                    outside?"Short outside":"Short inside";
+                if(path==1||path==2||path==5||path==6){
+                    label=entry+" / "+stroke.Substring(split+1);
+                }
+                int rotation=Limit(s.roll/3,-3,3);
+                if(path==3||path==4||path==7||path==8){
+                    string pressure=s.strength>=86?"Drive":s.skill>=94?"Probe":"Step";
+                    label=pressure+(rotation<0?" left / ":rotation>0?" right / ":" straight / ")+label;
+                }
+                reach+=stride-(outside?2:0)+(outside?-rotation:rotation);
+            }
             int yaw=m.yaw+a.turn+s.roll/3;
             int pitch=m.pitch+a.pitch;
             int lean=m.lean+a.lean;
@@ -626,6 +647,14 @@ namespace Gladiators
                 case Habit.Spring:
                     if(path==1||path==7||m.leg!=0){weight+=2;wind--;}
                     pitch+=2;lean++;delay++;break;
+            }
+            if(angled){
+                int lead=outside?-1:1;
+                side+=lead*(3+stride)+s.shift/3;
+                yaw+=lead*(1+Math.Abs(s.roll)/4);
+                lean+=stride>=3?1:-1;
+                delay+=stride>=3?1:-1;
+                if(outside&&stride>=2)wind++;
             }
             if(m.weapon&&slot%4==1&&path>=2&&path<=9){
                 // Off-hand side and loaded shoulder determine the short path.

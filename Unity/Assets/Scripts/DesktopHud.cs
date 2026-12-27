@@ -56,8 +56,33 @@ namespace Gladiators
             Type(s.material,x+16,y+115,w-32,27,17,Parchment,serif);
             Type("Head "+s.head+"   /   Body "+s.torso+"   /   Legs "+s.legs,x+12,y+146,w-24,25,16,Sand);
             body.wordWrap=true;
-            Type("E    "+f.distance.name+"   /   "+f.distance.range+" reach   /   "+f.distance.damage+" power",x+15,y+173,w-30,54,16,accent,body);
+            Type(ctx.Button(4)+"    "+f.distance.name+"   /   "+f.distance.range+" reach   /   "+f.distance.damage+" power",x+15,y+173,w-30,54,16,accent,body);
             body.wordWrap=false;
+        }
+        static void QuickStart(){
+            float x=(width-1300)/2,y=(height-804)/2;
+            Paint(0,0,width,height,Black);
+            Plate(x,y,1300,804,RGB(24,22,21),Bronze);
+            Type("YOUR FIRST DUEL",x+54,y+19,915,69,42,Gold,serif,TextAnchor.MiddleLeft);
+            Chip(x+1004,y+37,246,"SPACE     BACK",KeyCode.Space);
+            void Line(int n,string key,string desc){
+                float top=y+99+56*n;
+                if(n%2==0)Paint(x+32,top,1236,56,RGB(42,36,32));
+                Type(key,x+56,top,310,56,21,Gold,bold,TextAnchor.MiddleLeft);
+                Type(desc,x+377,top,870,56,21,Parchment,body,TextAnchor.MiddleLeft);
+            }
+            Line(0,"LEFT / RIGHT CLICK","Pick your fighter with left click and your opponent with right click.");
+            Line(1,"TAB     /     ARROWS","Tab switches the keyboard side. Use / to search and Enter to assign.");
+            Line(2,"Y     /     N","Y finds a close arcade trial. N cycles similar equipment.");
+            Line(3,"T     /     ENTER","Start in practice with T. Enter starts an arcade match.");
+            Line(4,"LEFT   RIGHT   DOWN","Move left or right. Hold Down to guard. Up dashes. Space jumps.");
+            Line(5,ctx.Layout,"Upper pair, lower pair, distance, then special at full meter.");
+            Line(6,"L     /     F1","Open moves here with L or during play with F1. Tab shows chains.");
+            Line(7,"F5     /     K     /     W","Watch one simulation, a first-to-two series or a 64-match arcade trial.");
+            Line(8,"B     /     SHIFT + F5","B changes film range. Shift + F5 opens Martial Arts.");
+            Line(9,"HOME     /     INSERT","Edit attacks or movement. Delete resets that group. Enter saves.");
+            Line(10,"=     /     BACKSLASH","Change text size or switch attack layout. P pauses a fight.");
+            Line(11,"MOVEMENT   0–9",ctx.motionKeys.Length==5?"Left, right, guard, dash, jump     "+string.Join(" ",ctx.motionKeys.ToCharArray()):"Optional number keys. Arrows and Space always work.");
         }
         static void Chronicle(){
             var pages=ctx.account.chapters;
@@ -68,10 +93,10 @@ namespace Gladiators
             Plate(x,y,1510,840,RGB(24,22,21),Bronze);
             Paint(x+3,y+3,1504,82,RGB(73,24,22));
             Type(ctx.account.title,x+30,y+10,365,66,Mathf.Min(41,560/Mathf.Max(1,ctx.account.title.Length)),Parchment,serif,TextAnchor.MiddleLeft);
-            Type(ctx.account.period,x+416,y+12,539,62,20,Gold,bold,TextAnchor.MiddleLeft);
-            Chip(x+970,y+26,138,"[   PREV FIGHTER",KeyCode.LeftBracket);
-            Chip(x+1116,y+26,144,"NEXT FIGHTER   ]",KeyCode.RightBracket);
-            Chip(x+1272,y+26,206,"ESC    RETURN",KeyCode.Escape);
+            Type(ctx.account.period,x+416,y+12,486,62,20,Gold,bold,TextAnchor.MiddleLeft);
+            Chip(x+914,y+26,179,"[  PREV FIGHTER",KeyCode.LeftBracket);
+            Chip(x+1101,y+26,180,"NEXT FIGHTER  ]",KeyCode.RightBracket);
+            Chip(x+1290,y+26,188,"ESC   RETURN",KeyCode.Escape);
             Paint(x+398,y+110,1,691,Bronze);
             float step=700f/pages.Length;
             for(int j=0;j<pages.Length;j++){
@@ -88,9 +113,10 @@ namespace Gladiators
             Type(page.title,x,y+144,986,68,51,Parchment,serif,TextAnchor.MiddleLeft);
             Paint(x,y+219,1018,1,Bronze);
             body.wordWrap=true;
-            Type(page.body,x,y+244,1016,425,25,Parchment,body,TextAnchor.UpperLeft);
             bool historySource=i<pages.Length-5&&!string.IsNullOrEmpty(ctx.account.reference);
-            Type(page.notes,x,y+685,historySource?750:1016,67,18,Sand,body,TextAnchor.MiddleLeft);
+            bool tips=page.title=="Decisions under pressure"||page.title=="Moves and timing"||page.title=="Fighting style"||i==pages.Length-1;
+            Type(tips?ctx.Instructions(page.body):page.body,x,y+244,1016,historySource?392:425,25,Parchment,body,TextAnchor.UpperLeft);
+            Type(tips?ctx.Instructions(page.notes):page.notes,x,y+685,historySource?750:1016,67,18,Sand,body,TextAnchor.MiddleLeft);
             if(historySource){
                 Chip(x+765,y+697,241,"O    READ SOURCE",KeyCode.O);
                 if(!string.IsNullOrEmpty(ctx.account.additional))Chip(x+765,y+645,241,"B    SECOND SOURCE",KeyCode.B);
@@ -104,8 +130,13 @@ namespace Gladiators
         static void Armory(Fighter f){
             float cx=width*.5f,top=height*.5f-251,right=width-364;
             Paint(0,0,width,130,Black,shade);
-            Type("THE ARMORY",cx-265,12,530,62,44,Gold,serif);
-            Type(f.title,cx-272,73,544,44,29,Parchment,serif);
+            if(ctx.zoom==2){
+                Paint(cx-296,0,592,59,Black);
+                Type("ARMORY    /    "+f.title,cx-286,3,572,51,29,Gold,serif);
+            }else{
+                Type("THE ARMORY",cx-265,12,530,62,44,Gold,serif);
+                Type(f.title,cx-272,73,544,44,29,Parchment,serif);
+            }
             Plate(40,top,320,499,RGB(26,24,25),Bronze);
             Type(f.style,56,top+12,288,38,23,Gold,serif);
             Type(f.prop,56,top+51,288,30,20,Parchment);
@@ -190,7 +221,7 @@ namespace Gladiators
                 string hint=ctx.practice?"SHIFT + "+ctx.Code(ctx.guideSlot)+"    "+pinned.name:live.name;
                 Type(hint,x+533,height-52,505,48,21,Gold);
                 Type(ctx.practice&&!string.IsNullOrEmpty(ctx.Readout)?ctx.Readout:
-                    "DEFENSE   "+live.defense+"    /    "+live.damage+" DMG    /    `   MORE",x+1055,height-52,492,48,18,Steel);
+                    (live.defense==GuardKind.None?"NO AUTO GUARD":"COVER   "+live.defense)+"    /    "+live.damage+" DMG    /    `   MORE",x+1055,height-52,492,48,18,Steel);
                 return;
             }
             Paint(0,y,width,105,RGB(10,10,13,233));

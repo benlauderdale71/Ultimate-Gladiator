@@ -188,6 +188,19 @@ namespace Gladiators {
                 return outer.ToArray();
             }
             baseIndex=mesh.triangles;detailIndex=refined.triangles;
+            if(sashVertices!=null){
+                bool IsTrim(int i)=>i<sashVertices.Length?sashVertices[i]:sashVertices[splits[i-sashVertices.Length].a];
+                int[] Bare(int[] faces){
+                    var kept=new System.Collections.Generic.List<int>(faces.Length);
+                    for(int i=0;i<faces.Length;i+=3){
+                        if(IsTrim(faces[i])&&IsTrim(faces[i+1])&&IsTrim(faces[i+2]))continue;
+                        kept.Add(faces[i]);kept.Add(faces[i+1]);kept.Add(faces[i+2]);
+                    }
+                    return kept.ToArray();
+                }
+                hiddenBase=Bare(baseIndex);hiddenDetail=Bare(detailIndex);
+                sashVertices=null;
+            }
             cutIndex=Keep(baseIndex);detailCut=Keep(detailIndex);
         }
         // Keep the shorts/leggings behind the split, flaring hem. The top
@@ -487,11 +500,12 @@ namespace Gladiators {
         void UpdateClothes(){
             clothing.enabled=!classic&&!illustrated&&!gearHidden;
             bool cuffs=clothing.enabled&&ShowCuffs;
-            if(clothing.enabled!=cutApplied||armCutApplied!=cuffs){
+            if(clothing.enabled!=cutApplied||armCutApplied!=cuffs||concealedOrnament!=gearHidden){
+                concealedOrnament=gearHidden;
                 armCutApplied=cuffs;
                 cutApplied=clothing.enabled;
-                mesh.SetTriangles(cuffs?sleevedBase:cutApplied?cutIndex:baseIndex,0,false);
-                refined.SetTriangles(cuffs?sleevedDetail:cutApplied?detailCut:detailIndex,0,false);
+                mesh.SetTriangles(cuffs?sleevedBase:cutApplied?cutIndex:gearHidden&&hiddenBase!=null?hiddenBase:baseIndex,0,false);
+                refined.SetTriangles(cuffs?sleevedDetail:cutApplied?detailCut:gearHidden&&hiddenDetail!=null?hiddenDetail:detailIndex,0,false);
             }
             FitSpartan();
             if(!clothing.enabled)return;

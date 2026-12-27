@@ -1,5 +1,5 @@
 'use strict'
-// node work/release10.cjs [all|1,3,...] [output.html]
+// node work/release10.cjs [all|classic|1,3,...] [output.html]
 // BASE9 overrides the source HTML. TEXTURE9 overrides only the WebP directory.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -10,10 +10,11 @@ const version = n => local('../outputs/Gladiators-Bloodlines-of-War-v0.' + n + '
 const baseFile = process.env.BASE9 || local('base9.html')
 const textures = process.env.TEXTURE9 || local('ten/maps')
 const desktop=process.env.PC10==='1'
-const outFile = process.argv[3] || (desktop?local('ten/Game/index.html'):version(10))
+const compact = process.argv[2]==='classic'
+const outFile = process.argv[3] || (compact?local('../outputs/Gladiators-Classic.html'):null) || (desktop?local('ten/Game/index.html'):version(10))
 const arg = process.argv[2]?.trim() || 'all'
 const roster = Array.from({length: 20}, (_, i) => String(i))
-const ids = new Set(arg === 'all' ? roster : arg.split(',').map(s => s.trim()))
+const ids = new Set(compact?[]:arg === 'all' ? roster : arg.split(',').map(s => s.trim()))
 for (const id of ids) {
   if (!roster.includes(id)) throw Error('Expected fighter ID 0 to 19, got ' + JSON.stringify(id))
 }
@@ -97,7 +98,7 @@ function write(part) {
   size += data.length
 }
 function emit() {
-  write(head)
+  write(compact?head.replace('Reading the offline game. Keep this tab open.','Reading the classic edition.').replace('Twenty Warriors','Classic · Twenty Warriors'):head)
   for (const image of images) {
     write(image)
     write('\n')

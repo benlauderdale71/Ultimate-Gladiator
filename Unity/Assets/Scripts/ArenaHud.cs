@@ -109,11 +109,11 @@ namespace Gladiators
             Content.text = text;
             style.alignment = anchor;
             var bounds = Box(x, y, w, h);
-            int px = Mathf.Max(8, Mathf.RoundToInt(size * scale * (ctx!=null&&ctx.largeType&&size<=23?1.24f:1f)));
+            int px = Mathf.Max(8, Mathf.RoundToInt(size * scale * (ctx!=null&&ctx.largeType&&size<=25?1.24f:1f)));
             style.fontSize = px;
             var measured = style.wordWrap ? new Vector2(bounds.width,style.CalcHeight(Content,bounds.width)) : style.CalcSize(Content);
             float fit = Mathf.Min(bounds.width / Mathf.Max(1, measured.x), bounds.height / Mathf.Max(1, measured.y));
-            if (fit < 1) style.fontSize = Mathf.Max(6, Mathf.FloorToInt(px * fit));
+            if (fit < 1) style.fontSize = Mathf.Max(ctx!=null&&ctx.largeType?Mathf.Min(px,10):6, Mathf.FloorToInt(px * fit));
             if (shadow)
             {
                 style.normal.textColor = Color.black;
@@ -177,6 +177,7 @@ namespace Gladiators
             {
                 Prepare();
                 GUI.contentColor = Color.white;
+                if(game.helpOpen){QuickStart();return;}
                 if(game.guideOpen){MoveGuide(roster.fighters[player],match==null,practice);return;}
                 if(game.history>=0){Chronicle();return;}
                 if (game.armory) Armory(roster.fighters[player]);

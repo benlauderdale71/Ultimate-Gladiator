@@ -130,12 +130,15 @@ namespace Gladiators {
                 for(int i=0;i<=64;i++){
                     var work=new PairWork{pullTake=take,pullTime=i/64f,load=1,turn=1};
                     a.Pair(b,work,true);b.Pair(a,work,false);
+                    Check(Math.Abs(a.pairElbow)<.055f&&Math.Abs(b.pairElbow)<.055f,"Elbow offset exceeded 55 mm");
+                    float liftA=a.pairElbow,liftB=b.pairElbow;
                     float moveA=(a.pairHip-lastA).magnitude,moveB=(b.pairHip-lastB).magnitude;
                     Check(moveA<.01f&&moveB<.01f,"Pelvis discontinuity");
                     distanceA+=moveA;distanceB+=moveB;
                     lastA=a.pairHip;lastB=b.pairHip;
                     work.pullReverse=true;
                     a.Pair(b,work,true);b.Pair(a,work,false);
+                    Check(a.pairElbow==liftA&&b.pairElbow==liftB,"Mirroring changed elbow height");
                     Check(a.pairHip.x==lastA.x&&a.pairHip.z==-lastA.z&&b.pairHip.x==lastB.x&&b.pairHip.z==-lastB.z,"Reversed throw");
                 }
                 Check(distanceA>.005f&&distanceB>.005f,"Missing paired motion");

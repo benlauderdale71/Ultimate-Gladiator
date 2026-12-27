@@ -303,7 +303,7 @@ namespace Gladiators {
             }
             if(c.comboIndex<c.route.Length)c.comboIndex++;
             int load=FreeFloor&&!follow&&!counter?Round((1-c.intent)*(m.ranged?2:1)):0;
-            int hit=Math.Max(5,m.hit+load+Round(4*c.fatigue+3*(m.lower?p.mobilityLoss:p.armLoss))-(counter||follow?1:0));
+            int hit=Math.Max(5,m.hit+load+Round(-3*c.readiness+4*c.fatigue+3*(m.lower?p.mobilityLoss:p.armLoss))-(counter||follow?1:0));
             p.attack=new Attack{move=Parameters(m),technique=m,key=key,passage=intent,line=m.line,linkBeat=beat,
                 step=m.step,range=m.range,hit=hit,total=hit+m.recovery+Round(c.fatigue*5),
                 path=c.comboIndex==0?"":c.route.Substring(0,c.comboIndex),origin=p.x,
@@ -426,16 +426,24 @@ namespace Gladiators {
                     float extension=hit.attack.ranged?1:Clamp(1-.44f*Clamp(
                         (gap-m.range+19)/24,0,1),.62f,1);
                     float commitment=hit.attack.riposte||clinched||o.stun>0?1.13f:1;
-                    float force=load*alignment*extension*commitment;
+                    // A fresh defender can turn away from the first contact. A
+                    // committed counter or a controlled hold still gets full force.
+                    bool fresh=o.hp>=99&&o.injuries==0&&o.stun==0&&!clinched;
+                    float turn=fresh&&!hit.attack.riposte?(o.attack==null?.68f:.84f):1;
+                    float force=load*alignment*extension*commitment*turn;
                     float severity=(bullet?35:11)+impact.raw*(bullet?1.18f:1.48f);
                     float region=head?1.46f:low?.54f:arm?.58f:1;
                     damage=Math.Max(normal,Round(severity*force*region));
                     if(!low&&!arm){
                         float vital=bullet?.18f:m.impact==ImpactKind.Thrust?.118f:.075f;
                         float opening=Clamp((force-.48f)*1.7f,0,1);
-                        if(random.NextDouble()<vital*(head?1.95f:1)*opening*opening*
+                        if(random.NextDouble()<vital*(fresh&&p.hp>=99?.015f:fresh?.12f:1)*(head?1.95f:1)*opening*opening*
                             Clamp(impact.raw/22f,.32f,1.07f))damage=100;
                     }
+                    // A first clean strike may be decisive through accurate natural
+                    // damage. Reserve the strongest force for a loaded follow-up.
+                    if(fresh&&p.hp>=99&&!hit.attack.riposte&&damage<100)
+                        damage=Math.Max(normal,Round(damage*.91f));
                     o.bloodLoss=Math.Min(7,o.bloodLoss+Math.Max(.55f,damage*.041f));
                     o.lastInjury=filmTick;
                 }

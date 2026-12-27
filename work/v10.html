@@ -9,6 +9,39 @@
 body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 44%,#282732,#080a0f 71%);font-family:Georgia,serif}
 canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px 65px #000b;touch-action:none;user-select:none;outline:0}
 #loading{position:absolute;font-size:clamp(15px,2.3vw,42px);letter-spacing:.13em;text-align:center}
+#touchDeck{display:none}
+@media(max-width:740px),(pointer:coarse){
+ html,body{height:auto;min-height:100%;overflow:auto}
+ body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100dvh}
+ canvas{width:min(100vw,calc((100dvh - 112px)*1.77778));flex-shrink:0}
+ #touchDeck{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;width:min(100%,840px);padding:7px 8px max(8px,env(safe-area-inset-bottom));background:#090d13;color:#ffe7b8;font:600 14px system-ui;touch-action:manipulation;user-select:none}
+ #touchDeck button,#touchDeck select{min-height:44px;width:100%;min-width:0;border:1px solid #826944;color:inherit;background:#202029;border-radius:6px;font:inherit;padding:3px;touch-action:none}
+ #touchDeck button.active,#touchDeck button:active{background:#ffd58b;color:#20130c}
+ #touchDeck select{grid-column:span 3;touch-action:auto}
+ #touchDeck .main{background:#64311e}
+ #touchDeck [hidden]{display:none}
+ #touchDeck output{grid-column:1/-1;font-size:13px;text-align:center;font-weight:400}
+ @media (orientation:landscape){
+   #touchDeck output{display:none}
+   #touchDeck{padding:5px 8px;max-height:107px}
+   body:has(#touchDeck[data-view="play"]){position:relative}
+   body:has(#touchDeck[data-view="play"]) canvas{width:min(calc(100vw - 198px),177.77778dvh)}
+   #touchDeck[data-view="play"]{position:absolute;inset:0;margin:auto;max-height:none;width:100%;padding:7px;grid-template-columns:86px 1fr 86px;grid-template-rows:repeat(6,minmax(42px,1fr));background:none;pointer-events:none}
+   #touchDeck[data-view="play"] button{pointer-events:auto;grid-column:1}
+   #touchDeck[data-view="play"] button:nth-of-type(n+7){grid-column:3}
+   #touchDeck[data-view="play"] button:nth-of-type(6n+1){grid-row:1}
+   #touchDeck[data-view="play"] button:nth-of-type(6n+2){grid-row:2}
+   #touchDeck[data-view="play"] button:nth-of-type(6n+3){grid-row:3}
+   #touchDeck[data-view="play"] button:nth-of-type(6n+4){grid-row:4}
+   #touchDeck[data-view="play"] button:nth-of-type(6n+5){grid-row:5}
+   #touchDeck[data-view="play"] button:nth-of-type(6n+6){grid-row:6}
+ }
+ @media (orientation:portrait){
+   canvas{width:100vw}
+   #touchDeck{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+   #touchDeck button,#touchDeck select{min-height:49px}
+ }
+}
 </style></head>
 <body>
 <section id="loading" role="status" aria-live="polite">
@@ -51,9 +84,9 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
  window.gameBoot8={issue,show:n=>{
   if(!failed){bar.value=n;status.textContent=n===9?'Opening the roster…':'Loading fighters and arenas…'}
  }}
- status.textContent='Reading the game file…'
+ status.textContent='Reading the offline game. Keep this tab open.'
  window.addEventListener('error',()=>issue('The browser could not start the game.'))
- setTimeout(()=>{if(!failed)issue('The game is taking longer than expected.')},15000)
+ setTimeout(()=>{if(!failed&&document.getElementById('loading'))hint.textContent='Still loading local artwork. Keep this tab open.'},15000)
 })()
 </script>
 <canvas width="1920" height="1080" id="stage" tabindex="0" aria-label="Gladiators: Bloodlines of War. Select any of 20 fighters using arrows or click a portrait. Q changes opponents. Enter starts a match. T starts practice. V opens the 3D Armory. Z changes the view. C toggles motion capture. N changes portrait lighting. E fires a distance attack. J changes arena. X compares fighters. H cycles gore, blood only, and clean combat.">
@@ -66,4 +99,66 @@ canvas{display:block;width:min(100vw,177.777778vh);height:auto;box-shadow:0 14px
 <!--ART-->
 <script>
 /*GAME*/
+</script>
+<section id="touchDeck" aria-label="Touch controls">
+ <output id="touchStatus" aria-live="polite"></output>
+ <select aria-label="Your fighter"></select><select aria-label="Opponent"></select>
+</section>
+<script>
+if(typeof window.matchMedia==='function'&&document.getElementById('touchDeck')){
+ const deck=document.getElementById('touchDeck'),selectors=deck.querySelectorAll('select')
+ const media=window.matchMedia('(max-width:740px),(pointer:coarse)')
+ const held=new Map(),buttons=[]
+ const send=(key,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key:key,code:key===' '?'Space':'',cancelable:true}))
+ function release(id){
+   const b=held.get(id)
+   if(!b)return
+   held.delete(id)
+   if([...held.values()].includes(b))return
+   b.classList.remove('active');send(b.dataset.key,false)
+ }
+ function reset(){for(const id of [...held.keys()])release(id)}
+ for(const event of ['blur','pagehide'])window.addEventListener(event,reset)
+ document.addEventListener('visibilitychange',reset)
+ const controls=[
+  ['ArrowLeft','Left','all'],['ArrowDown','Guard','play'],['ArrowRight','Right','all'],
+  ['ArrowUp','Dash','play'],[' ','Jump','play'],['p','Pause','play'],
+  ['a','A','strike'],['s','S','strike'],['d','D','strike'],['f','Special','strike'],['e','Range','strike'],
+  ['Escape','Roster','play'],['v','Armory','pick'],['j','Arena','pick'],['t','Practice','pick'],['Enter','Fight','pick'],
+  ['z','Zoom','model'],['k','Pose','model'],['Escape','Roster','model'],['Enter','Rematch','end'],['Escape','Roster','end']
+ ]
+ for(const [key,title,group] of controls){
+   const b=document.createElement('button')
+   b.type='button';b.textContent=title;b.dataset.key=key;b.dataset.group=group
+   if(key==='Enter'||key==='t')b.classList.add('main')
+   b.addEventListener('pointerdown',e=>{
+     e.preventDefault();b.setPointerCapture(e.pointerId)
+     if(![...held.values()].includes(b))send(key,true)
+     held.set(e.pointerId,b);b.classList.add('active')
+   })
+   for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,e=>release(e.pointerId))
+   b.addEventListener('click',e=>{if(e.detail===0){send(key,true);send(key,false)}})
+   deck.appendChild(b);buttons.push(b)
+ }
+ selectors.forEach((el,i)=>{
+   portraitNames9.forEach((n,j)=>el.add(new Option((i?'CPU':'P1')+' · '+n,j)))
+   el.onchange=()=>{const id=Number(el.value);if(i){if(id===pick)pick=rival;rival=id}else{if(id===rival)rival=pick;pick=id}sync()}
+   el.onkeydown=e=>e.stopPropagation()
+ })
+ function sync(){
+   if(!media.matches){reset();return}
+   const view=mode==='select'?(modelView?'model':'pick'):mode==='end'?'end':'play'
+   if(deck.dataset.view!==view)deck.dataset.view=view
+   for(const b of buttons){
+     const group=b.dataset.group
+     b.hidden=!(group===view||group==='all'&&view!=='end'||group==='strike'&&(view==='model'||view==='play'))
+     if(b.dataset.key==='p'&&b.textContent!==(pause?'Resume':'Pause'))b.textContent=pause?'Resume':'Pause'
+   }
+   selectors.forEach((el,i)=>{el.hidden=view!=='pick';el.value=String(i?rival:pick)})
+   const status=document.getElementById('touchStatus')
+   const msg=view==='pick'?'Choose both fighters. Turn sideways for a wider view.':view==='model'?'Drag the fighter to rotate. Tap an attack to preview.':view==='end'?'Match complete':pause?'Paused':'Hold a direction and tap an attack.'
+   if(status.textContent!==msg)status.textContent=msg
+ }
+ sync();setInterval(sync,165)
+}
 </script></body></html>

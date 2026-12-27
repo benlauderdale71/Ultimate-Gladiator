@@ -32,6 +32,7 @@ function Invoke-PlayerVerification([bool]$Cast) {
         '-noaudio','-gladiatorsVerify','-logFile',('"' + $log + '"'))
     if($Cast){$options+='-verifyCast'}
     Write-Output "Checking $name in $dir"
+    $startedUtc=[DateTime]::UtcNow
     $player=Start-Process -FilePath $exe -WorkingDirectory $build -ArgumentList $options -WindowStyle Hidden -PassThru
     $timer=[Diagnostics.Stopwatch]::StartNew()
     $mark=0
@@ -66,19 +67,12 @@ function Invoke-PlayerVerification([bool]$Cast) {
         throw "Player verification failed with exit $($player.ExitCode). See $log"
     }
     if($Cast){
-        $ids=@($lines | ForEach-Object {if($_ -match '^CAST_OK (\d+) hits=[1-9]\d* winner=-?\d+$'){[int]$Matches[1]}})
-        if($ids.Count -ne 114 -or (Compare-Object (1..114) ($ids|Sort-Object -Unique))){Write-VerificationProgress 'failed';throw "Missing publication IDs in $log"}
-        $folders=@("CastProof")
-        if($RequireFaces -or (Test-Path (Join-Path $dir 'FaceProof'))){$folders+="FaceProof"}
-        foreach($id in $ids){
-          foreach($folder in $folders){
-            $proof=Join-Path $dir ("$folder/{0:D3}.jpg" -f $id)
-            if(!(Test-Path -LiteralPath $proof) -or (Get-Item -LiteralPath $proof).Length -lt 1000){
-                $last="Missing render for fighter $id"
-                Write-VerificationProgress 'failed'
-                throw "Missing render $proof"
-            }
-          }
+        try {
+            & "$PSScriptRoot/CheckCastEvidence.ps1" -Folder $dir -StartedUtc $startedUtc -RequireFaces:$RequireFaces
+        }catch{
+            $last=$_.Exception.Message
+            Write-VerificationProgress 'failed'
+            throw
         }
     }
     $last=if($Cast){'114 roster entries and images verified'}else{'20 reference fighters verified'}

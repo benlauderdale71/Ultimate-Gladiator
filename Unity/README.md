@@ -3,8 +3,10 @@
 
 Run `Builds/QualityPreview/Gladiators.exe` from the Unity folder. Check the QualityPreview ID above the right portrait against `Builds/QualityPreview/build.txt`. The file includes the UTC build time. Older preview folders are separate builds.
 
+- At selection, press Space to open or close the quick start. In a duel Space jumps.
+- Insert edits five optional number keys in order for left, right, guard, dash and jump. Use Enter to save or Delete to clear only this set. Arrow keys, Space and numpad controls stay available. Digits assigned to attacks are excluded.
 - At selection, press Home and enter six distinct keys for the two upper attacks, two lower attacks, distance and special. Press Enter to save, Backspace to correct, Esc to cancel or Delete to reset. Choose from ASDFEQJKL, semicolon, UIYZNTVXW and digits 0–9. Backslash switches between standard and alternate or saved keys.
-- At the selector, use N for a similar opponent and Q for unrestricted cycling. If no equivalent kit exists, the header flags the closest alternative. Weapon and armor rules stay active. Tab changes sides. Selecting the other side’s current fighter swaps the two assignments.
+- At the selector, press Y for an opponent with a close result in 64 mirrored arcade trials. It shows your win count. W runs the trial with a replay. This is a game estimate, and cinematic outcomes can differ. N cycles similar equipment. Q cycles any opponent. If no equivalent kit exists, the header flags the closest alternative. Weapon and armor rules stay active. Tab changes sides. Selecting the other side’s current fighter swaps the two assignments.
 - With a controller, use the stick for selection or movement. Button 0 starts a fight, 4 switches sides, and 6 returns. During combat, buttons 0–5 are the six attacks in order, 7 pauses, 8 is the command modifier, 9 jumps, stick up dashes and down guards. Button numbering follows Unity’s joystick mapping. Hardware layouts vary.
 - In Armory, Z cycles views. The head view starts with equipment hidden. W restores it independently. In practice, F1 opens single moves and Tab switches to linked attacks. Backquote toggles the compact footer. Equals changes text size.
 - From the repo root run `./work/unity/tests/VerifyPlayer.ps1 -ExpectedBuild <short-commit>`. Each verification folder in Unity/Logs contains progress.json and player.log. Run the player with `-courtStill -courtStudy -screen-fullscreen 0` to capture selector, guide, gear and practice screens at 1280 × 720 under Checks.
@@ -32,7 +34,7 @@ For the full-resolution Windows textures, clone the complete repository and keep
 
 ## Combat controls
 
-Each fighter has four basic attacks and 52 combinations. Press **L** at the roster or **F1** in a fight for the selected fighter’s moves. Use **Page Up / Page Down** to switch pages. Use the arrow keys or click to highlight a row. Press **Enter** from the roster guide to preview the action in the Armory. In practice, Enter queues it against the dummy. Esc closes the guide.
+Each fighter has four basic attacks, 52 additional techniques and three linked attacks. The guide groups 14 moves per page in two columns of seven. Cover describes protection included in a move. None means no automatic guard. Press **L** at the roster or **F1** in a fight for the selected fighter’s moves. Use **Page Up / Page Down** to switch pages. Use the arrow keys or click to highlight a row. Press **Enter** from the roster guide to preview the action in the Armory. In practice, Enter queues it against the dummy. Esc closes the guide.
 
 | Control | Action |
 | --- | --- |

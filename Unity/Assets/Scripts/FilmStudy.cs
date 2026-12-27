@@ -1,11 +1,14 @@
-#if UNITY_EDITOR
+#if UNITY_EDITOR || UNITY_STANDALONE_WIN
 using System.Collections;
 using System.IO;
 using UnityEngine;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 
 namespace Gladiators {
     public sealed partial class BattleArena {
+#if UNITY_EDITOR
         const string FilmStudyKey="Gladiators.FilmStudy";
         [MenuItem("Gladiators/Review simulated contacts %&F10")]
         static void ReviewSimulatedContacts(){
@@ -272,6 +275,7 @@ namespace Gladiators {
             }
         }
 #endif
+#endif
         IEnumerator StudyFights(bool quick=false){
             int[,] pairs={{3,1},{1,3},{26,32},{48,53},{17,18},{0,5},{book.slots[89],book.slots[76]},{book.slots[49],book.slots[55]}};
             const int w=480,h=270;
@@ -282,6 +286,8 @@ namespace Gladiators {
                 Debug.Log("FILM_START "+folder);
             }
             using var sample=quick?new StreamWriter(Path.Combine(folder,"clearance.csv")):null;
+            using var endings=quick?new StreamWriter(Path.Combine(folder,"clearance.csv.ends")):null;
+            endings?.WriteLine("pair,tick,finished,samples,landed");
             sample?.WriteLine("pair,tick,number,bodyMm,guardMm,steelMm,crossed");
             var sheet=new Texture2D(w*3,h*3,TextureFormat.RGB24,false);
             var frame=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32);
@@ -356,19 +362,27 @@ namespace Gladiators {
                     }
                     if((full&&(!duel.finished||landed==0))||other!=0||largestGap>.049f||deep>samples*.02f)errors++;
                     sample?.Flush();
+                    endings?.WriteLine($"{pair},{tick},{(duel.finished?1:0)},{samples},{landed}");
+                    endings?.Flush();
                     Debug.Log($"FILM_TEST {pair} {left.fighter.title}/{right.fighter.title} ticks={tick} finished={duel.finished} swings={swings} landed={landed} blocked={blocks} other={other} samples={samples} deep={deep} throughShield={pierced} worst={worst:F3} maxContactGap={largestGap:F3}");
                     yield return null;
                 }
                 if(quick)yield break;
+#if UNITY_EDITOR
                 bool all=SessionState.GetBool(FilmStudyKey+".cast",false);
                 SessionState.EraseBool(FilmStudyKey+".cast");
                 yield return StudyCast(folder,all);
+#endif
             }finally{
                 Application.logMessageReceived-=Fault;
                 eye.targetTexture=oldTarget;eye.aspect=aspect;
                 Destroy(sheet);RenderTexture.ReleaseTemporary(frame);
                 Debug.Log($"FILM_END errors={errors+faults}");
+#if UNITY_EDITOR
                 if(!quick)EditorApplication.ExitPlaymode();
+#else
+                Application.Quit(errors+faults==0?0:1);
+#endif
             }
         }
     }

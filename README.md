@@ -1,5 +1,7 @@
 # Gladiators: Bloodlines of War
 
+Use **Play-Gladiators.cmd** in this folder to open the current local Windows quality preview. It checks for the player, its data and the build label. Press **Space** at selection for help, **Y** for an opponent selected by trial results, **N** for similar equipment or **T** for practice.
+
 The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build quality preview** in Unity, then launch `Unity/Builds/QualityPreview/Gladiators.exe`. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
 
 In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 52 additional single techniques, four basics and three linked routes. Press Tab in the move guide to compare them.
@@ -8,7 +10,7 @@ The seven [art source packages](ArtPackages/README.md) are preserved separately 
 
 ## Browser edition v0.10
 
-The original browser edition contains 20 fighters. Its controls and launch steps are below.
+The browser edition contains 20 fighters. On a phone, choose the two fighters with the lists below the stage. In landscape, hold a direction with one thumb and tap an attack with the other. Touch controls support practice, fighting, pause, rematch and the Armory. Some options still use the on-screen HUD. For the smaller offline package, run `node work/release10.cjs classic` and open `outputs/Gladiators-Classic.html`. Classic omits the optional detailed map packs.
 
 **From a fresh clone**, run `node work/release10.cjs` at the repository root. Open [the generated HTML](#build-the-browser-game) locally in Chrome or Edge. The build needs Node.js and the files in this repository. It runs offline without installing npm packages.
 
@@ -90,6 +92,14 @@ The resulting `outputs/Gladiators-Bloodlines-of-War-v0.10-Windows-x64.zip` inclu
 | `work/capture7/` and `work/move8/` | Source URLs and checksums for the motion data adapted in `work/v10capture.js`. |
 
 For optional edits, run `npm install` once. Run `node work/heroes9/process.cjs 3` to regenerate the Viking’s rig and browser maps or `node work/ten/textures.cjs --pc 3` to replace its desktop textures. Omit the numeric IDs to regenerate all fighters. The texture converter accepts `--browser` for browser-only output. Run `node work/matter9/design.cjs` to recreate the surface atlas. These steps overwrite the corresponding generated inputs. Rebuild the relevant game version afterward.
+
+## Local release checks
+
+Build the detailed and Classic files with `node work/release10.cjs all` and `node work/release10.cjs classic`. Run `node work/qa10.cjs outputs/Gladiators-Bloodlines-of-War-v0.10.html` for the browser regression checks.
+
+For an optional phone layout and input check, make `playwright-core` available on the Node module path and set `CHROME` to a local Chrome executable. Run `node work/CheckTouch.cjs` from the repository root. It exercises both offline editions with six emulated screens and two simultaneous touch points. Test physical phones separately.
+
+On Windows, run `work/unity/tests/CheckRivalTable.ps1` after changes to Arcade logic. After building QualityPreview run `work/unity/tests/VerifyPlayer.ps1 -RequireFaces` to check the cast and reference fighters. Keep the current run's progress file and player log with its face and body images. The verification rejects incomplete, stale and truncated proof sets.
 
 ## Scope and credits
 

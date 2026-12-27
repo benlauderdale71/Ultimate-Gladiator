@@ -100,6 +100,16 @@ Shader "Gladiators/FieldPortrait" {
               float rim=1-smoothstep(.002,.006,abs(abs(rail)-.017));
               map.w+=vest*(.115*panel-.15*rim+.058*panel*thread);
               map.x+=vest*.098*sign(p.x*rail)*rim;
+              // Bar tacks interrupt the horizontal rows of load-bearing tape.
+              // Fade the thread and the wider tape at different distances.
+              float webY=frac((p.y+.09*abs(p.x))*25)-.5;
+              float webX=abs(frac(p.x*19)-.5);
+              float web=vest*(1-smoothstep(.15,.20,abs(p.x)))*(1-smoothstep(.009,.019,frame.pixel));
+              float hem=1-smoothstep(.028,.105,abs(abs(webY)-.29));
+              float tack=smoothstep(.411,.472,webX)*(1-smoothstep(.31,.4,abs(webY)));
+              map.w+=web*(.089-.14*hem+.132*tack-.106*smoothstep(.28,.36,abs(webY)));
+              map.y+=web*.154*sign(webY)*hem;
+              response+=web*(.041*tack-.025*hem);
               map.w+=layer*(.099*tactical+.141*gi);
               map.xy+=strand*(.044*tactical+.091*gi)*projected*cloth;
               response+=.063*cloth*relief-.038*cloth*max(0,ridge);
@@ -335,9 +345,12 @@ Shader "Gladiators/FieldPortrait" {
               float weave=fibreField(bind.xy*329+bind.z*97);
               float trim=(1-smoothstep(.001,.004,abs(edge-.661)))+(1-smoothstep(.001,.004,abs(edge-.771)));
               float3 dyed=float3(.036,.051,.091)*(.94+.32*weave-.45*rib);
+              float ridgeY=frac((bind.y+.012*sin(12*bind.x))*97)-.5;
+              float tape=(1-smoothstep(.002,.006,clothPixel))*smoothstep(.29,.49,abs(ridgeY));
+              dyed*=1.05-.18*tape;
               dyed=lerp(dyed,float3(.39,.26,.105),trim*.72);
               a=lerp(a,dyed,wrap*.95);
-              s.xy=lerp(s.xy,float2(.036*weave,.09*row),wrap*.77);
+              s.xy=lerp(s.xy,float2(.05*weave,.09*row+.083*sign(ridgeY)*tape),wrap*.77);
               mr.gb=lerp(mr.gb,float2(.78,.0),wrap);
               relief*=1-.46*wrap;
               // Keep the material on the torso continuous across the old
@@ -600,6 +613,19 @@ Shader "Gladiators/FieldPortrait" {
           portraitSurface(bind,faceMM,headFrame.pixel,exposed,eye,metal,fabric,hair,_Effort,dye,rough,stitchSlope,float3(_Blink,_FocusOffset));
           fieldCostume(_Uniform,bind,faceMM,headFrame.pixel,textile,hide,metal,exposed,hair,eye,
                        v.visibility,ridge,wear,threadNoise,dye,rough,stitchSlope);
+          [branch] if(_Uniform==74){
+              // Raised rows follow the fitted vest with a contrast edge
+              // and breaks for the two straps. Keep the glove and face clean.
+              float vestY=bind.y+.06*abs(bind.x);
+              float front=smoothstep(.063,.144,-bind.z)*(1-smoothstep(.15,.206,abs(bind.x)));
+              float carrier=front*smoothstep(1.01,1.08,vestY)*(1-smoothstep(1.34,1.41,vestY))
+                  *(1-saturate(exposed+metal+hair+palm))*(1-smoothstep(.004,.01,headFrame.pixel));
+              float u=frac(vestY*24)-.5;
+              float vStitch=smoothstep(.41,.49,abs(frac(bind.x*18)-.5));
+              float edge=1-smoothstep(.028,.111,abs(abs(u)-.284));
+              dye*=1+carrier*(.17*vStitch-.22*edge+.07-.27*smoothstep(.27,.4,abs(u)));
+              stitchSlope.y+=carrier*sign(u)*.21*edge;
+          }
           // The edge of the saffron robe folds back over itself. Keep the
           // stitch length in metres and fade the stitches before they alias.
           // Derive coverage from the finished cloth so the slate lining,
@@ -657,6 +683,14 @@ Shader "Gladiators/FieldPortrait" {
           // The broad phase is useful on long head hair but repeated as
           // dark parallel bars on cropped beards. Break it up at two scales.
           bundles=lerp(bundles,.35*tuft+.07*locks+.41*threadNoise+.28*fineGrain-.04,whiskers);
+          [branch] if(_Uniform==24){
+              float combX=faceMM.x*(1-.002*faceMM.y)+3.7*sin(.09*faceMM.y+.037*faceMM.x);
+              float groove=sin(.39*combX+.85*threadNoise)+.44*sin(.91*combX+.041*faceMM.y);
+              float broad=sin(.15*combX+.6*groove);
+              float visibility=whiskers*(1-smoothstep(.002,.005,headFrame.pixel));
+              bundles+=visibility*(.29*groove+.21*broad);
+              dye*=1-.13*visibility;
+          }
           dye*=1+(.63*bundles-.06)*wisp;
           normal=normalize(normal+rotate10(headFrame,float3(.22,.057,-.064))*bundles*wisp);
           dye*=1-.32*knot*wisp;

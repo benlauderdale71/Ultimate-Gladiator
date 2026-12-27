@@ -75,6 +75,8 @@ namespace Gladiators
             altKeys=PlayerPrefs.GetInt("altKeys",0)!=0;
             string saved=PlayerPrefs.GetString("personalKeys","");
             personalKeys=ValidLayout(saved)?saved:"";
+            string savedMotion=PlayerPrefs.GetString("motionKeys","");
+            motionKeys=ValidMotion(savedMotion)?savedMotion:"";
             loadedPrefs=true;
         }
         internal bool largeType;
@@ -83,13 +85,32 @@ namespace Gladiators
         static readonly KeyCode[] standard={KeyCode.A,KeyCode.S,KeyCode.D,KeyCode.F,KeyCode.E,KeyCode.Q};
         internal string bindingDraft,bindNotice;
         static readonly string[] bindingLabels={"LIGHT UPPER","HEAVY UPPER","LIGHT LOWER","HEAVY LOWER","DISTANCE","SPECIAL"};
-        internal string BindingPrompt=>bindingDraft==null?"":bindingDraft.Length==6?
+        internal bool helpOpen;
+        internal string motionKeys="";
+        bool editMotion;
+        int BindingCount=>editMotion?5:6;
+        static readonly string[] directions={"LEFT","RIGHT","GUARD","DASH","JUMP"};
+        static readonly KeyCode[] travel={KeyCode.LeftArrow,KeyCode.RightArrow,KeyCode.DownArrow,KeyCode.UpArrow,KeyCode.Space};
+        static bool ValidMotion(string keys){
+            if(keys==null||keys.Length!=5)return false;
+            for(int i=0;i<5;i++)if(keys[i]<'0'||keys[i]>'9'||keys.IndexOf(keys[i])!=i)return false;
+            return true;
+        }
+        bool MotionKey(KeyCode key,bool held){
+            if(motionKeys.Length!=5||duel==null||paused||guideOpen||duel.simulation||watched!=null)return false;
+            int index=System.Array.IndexOf(travel,key);
+            if(index<0)return false;
+            var alias=BindingKey(motionKeys[index]);
+            return held?Input.GetKey(alias):Input.GetKeyDown(alias);
+        }
+        internal string BindingPrompt=>bindingDraft==null?"":bindingDraft.Length==BindingCount?
             "ENTER   SAVE   /   "+bindingDraft+"   /   BACKSPACE   EDIT   /   ESC   CANCEL":
-            (bindingDraft.Length+1)+"/6   "+bindingLabels[bindingDraft.Length]+"     "+bindingDraft+"    /    "+(bindNotice??"TYPE A KEY    ESC   CANCEL");
+            (bindingDraft.Length+1)+"/"+BindingCount+"   "+(editMotion?directions:bindingLabels)[bindingDraft.Length]+"     "+bindingDraft+"    /    "+(bindNotice??(editMotion?"USE 0-9    ESC CANCEL":"TYPE A KEY    ESC CANCEL"));
         static KeyCode BindingKey(char c)=>c==';'?KeyCode.Semicolon:(KeyCode)char.ToLowerInvariant(c);
         bool BindControls(){
             if(bindingDraft==null){
-                if(duel!=null||armory||guideOpen||history>=0||query!=null||!Press(KeyCode.Home))return false;
+                if(duel!=null||armory||guideOpen||history>=0||query!=null||(!Press(KeyCode.Home)&&!Press(KeyCode.Insert)))return false;
+                editMotion=Press(KeyCode.Insert);
                 bindingDraft="";bindNotice=null;return true;
             }
             if(Press(KeyCode.Escape)){bindingDraft=null;return true;}
@@ -98,18 +119,25 @@ namespace Gladiators
                 bindNotice=null;return true;
             }
             if(Press(KeyCode.Delete)){
+                if(editMotion){motionKeys="";PlayerPrefs.DeleteKey("motionKeys");bindingDraft=null;PlayerPrefs.Save();return true;}
                 personalKeys="";altKeys=false;PlayerPrefs.DeleteKey("personalKeys");
                 PlayerPrefs.SetInt("altKeys",0);bindingDraft=null;return true;
             }
-            if(Press(KeyCode.Return)&&ValidLayout(bindingDraft)){
+            if(Press(KeyCode.Return)&&editMotion&&ValidMotion(bindingDraft)){
+                motionKeys=bindingDraft;bindingDraft=null;
+                PlayerPrefs.SetString("motionKeys",motionKeys);PlayerPrefs.Save();return true;
+            }
+            if(Press(KeyCode.Return)&&!editMotion&&ValidLayout(bindingDraft)){
                 personalKeys=bindingDraft;altKeys=true;bindingDraft=null;
                 PlayerPrefs.SetString("personalKeys",personalKeys);PlayerPrefs.SetInt("altKeys",1);PlayerPrefs.Save();
                 return true;
             }
-            if(bindingDraft.Length<6&&Input.anyKeyDown){
-                bindNotice="USE "+Bindable;
+            if(bindingDraft.Length<BindingCount&&Input.anyKeyDown){
+                bindNotice=editMotion?"USE 0-9":"USE "+Bindable;
                 foreach(char c in Bindable)if(Input.GetKeyDown(BindingKey(c))){
-                    if(bindingDraft.IndexOf(c)>=0)bindNotice="ALREADY USED";
+                    if(editMotion&&!char.IsDigit(c))continue;
+                    if((editMotion?personalKeys:motionKeys).IndexOf(c)>=0)bindNotice="USED BY OTHER LAYOUT";
+                    else if(bindingDraft.IndexOf(c)>=0)bindNotice="ALREADY USED";
                     else {bindingDraft+=c;bindNotice=null;}
                     break;
                 }
@@ -118,17 +146,14 @@ namespace Gladiators
         }
         int padX,padY,moveX,moveY;
         void PollStick(){
-            // The stock Unity axes also map WASD. Exclude those keys so a
-            // keyboard attack can never become a stick command.
-            float x=Input.GetKey(KeyCode.A)||Input.GetKey(KeyCode.D)?0:Input.GetAxisRaw("Horizontal");
-            float y=Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.W)?0:Input.GetAxisRaw("Vertical");
+            float x=Input.GetAxisRaw("Horizontal"),y=Input.GetAxisRaw("Vertical");
             int Axis(float value,int previous)=>Mathf.Abs(value)>(previous==0?.56f:.35f)?(value>0?1:-1):0;
             int hx=Axis(x,padX),hy=Axis(y,padY);
             moveX=hx!=padX?hx:0;moveY=hy!=padY?hy:0;padX=hx;padY=hy;
         }
         // Keep the number pad available alongside the arrow keys. While
         // searching, leave its digits available for text entry.
-        bool DirectionHeld(KeyCode k)=>Input.GetKey(k)||Input.GetKey(
+        bool DirectionHeld(KeyCode k)=>MotionKey(k,true)||Input.GetKey(k)||Input.GetKey(
             k==KeyCode.LeftArrow?KeyCode.Keypad4:k==KeyCode.RightArrow?KeyCode.Keypad6:KeyCode.Keypad2);
         bool Press(KeyCode k){
             if(query==null&&bindingDraft==null&&(
@@ -137,7 +162,7 @@ namespace Gladiators
                 k==KeyCode.UpArrow&&Input.GetKeyDown(KeyCode.Keypad8)||
                 k==KeyCode.DownArrow&&Input.GetKeyDown(KeyCode.Keypad2)||
                 k==KeyCode.Space&&Input.GetKeyDown(KeyCode.Keypad0)))return true;
-            if(click==k)return true;
+            if(click==k||MotionKey(k,false))return true;
             if(k==KeyCode.RightArrow&&moveX>0||k==KeyCode.LeftArrow&&moveX<0||
                k==KeyCode.DownArrow&&moveY<0||k==KeyCode.UpArrow&&moveY>0)return true;
             if(k==KeyCode.Escape&&Input.GetKeyDown(KeyCode.JoystickButton6))return true;
@@ -378,6 +403,7 @@ namespace Gladiators
         void RefreshFind(){
             results.Clear();matchCursor=0;
             string key=SearchKey(query);
+            if(query.Length>0&&key.Length==0)return;
             var buckets=new System.Collections.Generic.List<int>[4];
             for(int k=0;k<4;k++)buckets[k]=new System.Collections.Generic.List<int>();
             for(int i=0;i<roster.fighters.Length;i++){
@@ -421,8 +447,30 @@ namespace Gladiators
             }
             return choice;
         }
+        // Generated by RivalTable. Index by publication number, independent of roster order.
+        internal static readonly byte[] trialPeers={
+            2,32,1,32,4,32,3,32,101,36,31,35,5,36,30,27,113,28,24,32,
+            12,37,11,27,113,31,24,28,33,39,10,30,35,32,25,35,21,29,41,35,
+            19,35,103,33,113,31,14,36,18,29,107,29,29,27,105,34,27,37,6,36,
+            6,29,37,28,8,34,35,37,34,27,110,33,32,36,44,29,48,32,39,30,
+            20,29,38,37,47,37,21,30,112,30,26,29,43,27,47,32,58,33,52,33,
+            59,35,49,29,59,35,50,33,56,33,55,31,54,28,57,30,60,31,55,31,
+            66,30,68,37,93,36,67,27,63,35,64,28,61,31,62,27,68,28,78,37,
+            76,31,97,31,90,31,87,32,98,33,99,35,91,37,94,32,75,28,89,35,
+            96,30,84,36,73,28,82,28,79,36,85,37,74,32,71,35,81,36,100,35,
+            72,31,83,34,92,31,86,27,39,37,80,36,88,37,45,33,76,29,90,29,
+            5,28,10,33,114,35,12,33,112,31,23,35,26,35,46,35,62,36,114,36,
+            107,28,45,34,23,33,103,29
+        };
         void Controls(float dt){
             ReadLayout();PollStick();
+            if(helpOpen){
+                if(Press(KeyCode.Escape)||Press(KeyCode.Space)||Press(KeyCode.Return))helpOpen=false;
+                return;
+            }
+            if(duel==null&&!armory&&query==null&&history<0&&!guideOpen&&bindingDraft==null&&Press(KeyCode.Space)){
+                helpOpen=true;return;
+            }
             if(BindControls())return;
             if(GuideControls()||FindFighter()||Browse())return;
             if(Press(KeyCode.BackQuote)){compact=!compact;PlayerPrefs.SetInt("compactGuide",compact?1:0);}
@@ -481,6 +529,15 @@ namespace Gladiators
                 }
                 for(int i=0;i<Mathf.Min(10,PageSize);i++)
                     if(Press((KeyCode)((int)KeyCode.Alpha0+(i+1)%10)))Select(At(i),!armory&&opponentCursor);
+                if(!armory&&Press(KeyCode.Y)){
+                    int ix=(roster.fighters[player].number-1)*2;
+                    int rival=System.Array.FindIndex(roster.fighters,f=>f.number==trialPeers[ix]);
+                    if(rival>=0){
+                        if(rival!=cpu)Select(rival,true);
+                        peerMessage="ARCADE     /     P1 WON "+trialPeers[ix+1]+" OF 64     /     W   RUN TRIAL";
+                        peerUntil=Time.unscaledTime+4;
+                    }
+                }
                 if(!armory&&Press(KeyCode.N)){
                     int peer=Peer(cpu);
                     if(peer!=cpu)Select(peer,true);

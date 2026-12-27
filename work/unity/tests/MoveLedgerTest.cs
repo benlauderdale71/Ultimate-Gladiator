@@ -43,8 +43,8 @@ namespace Gladiators
         internal static void CheckPage(BattleArena menu,Fighter f,int page){
             text.Clear();rows.Clear();ctx=menu;
             MoveGuide(f,true,false);
-            if(rows.Count!=28)throw new Exception("Incorrect number of rows");
-            for(int slot=28*page;slot<28*(page+1);slot++){
+            if(rows.Count!=14)throw new Exception("Incorrect number of rows");
+            for(int slot=14*page;slot<14*(page+1);slot++){
                 var m=CombatBook.Get(f,slot);
                 if(!rows.Contains(slot)||!text.Contains(StrokeBuffer.Label(slot))||!text.Contains(m.name))
                     throw new Exception("Missing command "+f.number+"/"+slot);
@@ -89,11 +89,14 @@ namespace Gladiators
             Require(arena.TranslateKeys("Down > In  +  A")=="Down > In  +  J","Direction letters");
             Require(!ValidLayout("ASDFEA")&&!ValidLayout("ASDFE")&&!ValidLayout("ASD!EQ")&&ValidLayout("ZYX123"),"Custom key validation");
             arena.personalKeys="ZYX123";
+            Require(arena.Instructions("Use A and S. D and F. E uses Q. A warrior.")==
+                "Use Z and Y. X and 1. 2 uses 3. A warrior.","Profile remapping");
+            Require(arena.Instructions("Down > In  +  A     Strike")=="Down > In  +  Z     Strike","Profile command");
             mapped.Clear();
             for(int n=0;n<56;n++)Require(mapped.Add(arena.Code(n))&&arena.Code(n).Trim('Z','Y','X','1')=="","Custom move mapping");
             Require(arena.Button(4)=="2"&&arena.Button(5)=="3","Custom specials");
             Console.WriteLine("All 114 disarm substitutions and 56 alternate and custom codes passed.");
-            Console.WriteLine("228 pages, 6,384 Armory commands, 6,384 practice commands, 114 profiles and live pause/restore checks passed.");
+            Console.WriteLine("456 pages, 6,384 Armory commands, 6,384 practice commands, 114 profiles and live pause/restore checks passed.");
         }
         void CheckFighter(Fighter f){
             left.fighter=f;duel=null;armory=practice=paused=false;guideSlot=0;
@@ -102,10 +105,14 @@ namespace Gladiators
             press=KeyCode.None;query=null;
             Tap(KeyCode.L);Require(guideOpen,"Roster L");
             ArenaHud.CheckPage(this,f,0);
-            Tap(KeyCode.PageDown);Require(guideSlot==28,"Page down");
-            ArenaHud.CheckPage(this,f,1);
+            for(int page=1;page<=3;page++){
+                Tap(KeyCode.PageDown);Require(guideSlot==page*14,"Page down");
+                ArenaHud.CheckPage(this,f,page);
+            }
+            Tap(KeyCode.PageDown);Require(guideSlot==0,"Page wrap");
+            Tap(KeyCode.PageDown);
             Tap(KeyCode.PageUp);Tap(KeyCode.UpArrow);Require(guideSlot==55,"Wrap up");
-            Tap(KeyCode.DownArrow);Tap(KeyCode.RightArrow);Require(guideSlot==14,"Second column");
+            Tap(KeyCode.DownArrow);Tap(KeyCode.RightArrow);Require(guideSlot==7,"Second column");
             Tap(KeyCode.LeftArrow);Require(guideSlot==0,"First column");
             var story=ReadAccount(f.id);
             var controls=story.chapters[f.id<20?story.chapters.Length-1:story.chapters.Length-2];

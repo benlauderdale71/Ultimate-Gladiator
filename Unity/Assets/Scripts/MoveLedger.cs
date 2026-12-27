@@ -15,6 +15,13 @@ namespace Gladiators
         internal string ActiveKeys=>altKeys?(personalKeys.Length==6?personalKeys:"JKL;UI"):"ASDFEQ";
         internal string Button(int slot)=>ActiveKeys[slot].ToString();
         internal string Code(int slot)=>TranslateKeys(StrokeBuffer.Code(slot));
+        // Translate isolated control tokens in arena instructions only. Keep
+        // historical chapters, proper nouns and the article "A" intact.
+        internal string Instructions(string value){
+            if(!altKeys||string.IsNullOrEmpty(value))return value;
+            return System.Text.RegularExpressions.Regex.Replace(value,@"\b([SDFEQ]|A(?=  | and S|,| \+| to | for | uses | opens | is ))\b",
+                m=>Button("ASDFEQ".IndexOf(m.Value[0])));
+        }
         internal string TranslateKeys(string value){
             if(!altKeys)return value;
             var text=value.ToCharArray();
@@ -103,11 +110,12 @@ namespace Gladiators
                 if(Press(KeyCode.End))seriesIndex=2;
                 return true;
             }
-            if(Press(KeyCode.PageUp)||Press(KeyCode.PageDown))guideSlot=(guideSlot+28)%56;
+            if(Press(KeyCode.PageUp))guideSlot=(guideSlot+42)%56;
+            if(Press(KeyCode.PageDown))guideSlot=(guideSlot+14)%56;
             if(Press(KeyCode.UpArrow))guideSlot=(guideSlot+55)%56;
             if(Press(KeyCode.DownArrow))guideSlot=(guideSlot+1)%56;
-            if(Press(KeyCode.LeftArrow))guideSlot=(guideSlot+42)%56;
-            if(Press(KeyCode.RightArrow))guideSlot=(guideSlot+14)%56;
+            if(Press(KeyCode.LeftArrow))guideSlot=(guideSlot+49)%56;
+            if(Press(KeyCode.RightArrow))guideSlot=(guideSlot+7)%56;
             if(Press(KeyCode.Home))guideSlot=0;
             if(Press(KeyCode.End))guideSlot=55;
             return true;
@@ -155,14 +163,14 @@ namespace Gladiators
             else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);
         }
         static void MoveGuide(Fighter fighter,bool roster,bool practice){
-            int current=ctx.guideSlot,page=current/28;
+            int current=ctx.guideSlot,page=current/14;
             float x=(width-1540)*.5f,y=(height-858)*.5f;
             Paint(0,0,width,height,RGB(5,7,10,232));
             Plate(x,y,1540,858,RGB(24,22,21),Bronze);
             Paint(x+3,y+3,1534,75,RGB(73,24,22));
             Type(fighter.title,x+25,y+5,490,68,36,Parchment,serif,TextAnchor.MiddleLeft);
             if(ctx.showCombinations){SeriesGuide(fighter,x,y,roster,practice);return;}
-            Type("MOVES   "+(page+1)+" / 2",x+506,y+8,188,62,22,Gold,serif);
+            Type("MOVES   "+(page+1)+" / 4",x+506,y+8,188,62,22,Gold,serif);
             if(!ctx.GuideDisarmed)Chip(x+698,y+23,217,"TAB    LINKED ATTACKS",KeyCode.Tab);
             else Type("DISARMED",x+698,y+8,217,62,20,Gold);
             Chip(x+928,y+23,182,"PGUP    PREVIOUS",KeyCode.PageUp);
@@ -179,25 +187,25 @@ namespace Gladiators
                 }
                 Cell("INPUT",10,152,120,Sand,true,15);
                 Cell("CODE",166,63,120,Gold,true,15);
-                Cell("TECHNIQUE",230,233,120,Sand,true,15);
+                Cell("SHIFT + CODE",240,194,120,Gold,true,15);
                 Cell("INTENT",467,90,120,Sand,false,15);
                 Cell("DMG",562,53,120,Sand,false,15);
-                Cell("DEFENSE",623,102,120,Sand,false,15);
+                Cell("COVER",623,102,120,Sand,false,15);
                 Paint(l,y+156,738,1,Bronze);
-                for(int row=0;row<14;row++){
-                    int slot=page*28+side*14+row;
+                for(int row=0;row<7;row++){
+                    int slot=page*14+side*7+row;
                     CombatMove m=ctx.GuideDisarmed?CombatBook.Disarmed(fighter,slot):CombatBook.Get(fighter,slot);
-                    float top=159+row*38;
-                    bool active=current==slot,hover=Hot(l,y+top,738,37);
-                    if(active||hover||row%2==0)Paint(l,y+top,738,37,active?RGB(103,53,26):hover?RGB(64,50,37):RGB(36,33,31));
-                    if(active)Paint(l,y+top,3,37,Gold);
-                    Zone(l,y+top,738,37,KeyCode.None,-100-slot);
-                    Cell(ctx.TranslateKeys(StrokeBuffer.Label(slot)),10,152,top,Gold,true,17);
-                    Cell(ctx.Code(slot),166,65,top,Gold,true,16);
-                    Cell(m.name,230,233,top,Parchment,true,m.name.Length>26?14:16);
+                    float top=159+row*76;
+                    bool active=current==slot,hover=Hot(l,y+top,738,73);
+                    if(active||hover||row%2==0)Paint(l,y+top,738,73,active?RGB(103,53,26):hover?RGB(64,50,37):RGB(36,33,31));
+                    if(active)Paint(l,y+top,4,73,Gold);
+                    Zone(l,y+top,738,73,KeyCode.None,-100-slot);
+                    Cell(ctx.TranslateKeys(StrokeBuffer.Label(slot)),10,152,top,Gold,true,18);
+                    Cell(ctx.Code(slot),166,65,top,Gold,true,19);
                     Cell(m.impact.ToString(),467,90,top,Sand,false,17);
                     Cell(m.damage.ToString(),562,53,top,Parchment);
-                    Cell(m.defense==GuardKind.None?"-":m.defense.ToString(),623,102,top,Steel,false,17);
+                    Cell(m.defense==GuardKind.None?"None":m.defense.ToString(),623,102,top,Steel,false,17);
+                    Cell(m.name,10,708,top+33,Parchment,true,21);
                 }
             }
             Paint(x+23,y+701,1494,1,Bronze);
@@ -206,9 +214,9 @@ namespace Gladiators
             Type("SHIFT + "+ctx.Code(current)+"     "+selected.name,x+32,y+709,625,45,22,Gold,serif,TextAnchor.MiddleLeft);
             Type(target+"     /     Reach  "+selected.range+"     /     Impact  "+selected.hit+"f     /     Recovery  "+selected.recovery+"f",
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
-            Type("One technique     Hold SHIFT and type the CODE within 0.45 s per key.       Linked hits     Release SHIFT and open TAB.",
+            Type("Try one move     Hold SHIFT, type "+ctx.Code(current)+" within 0.45 s per key, then release.     TAB shows linked attacks.",
                 x+32,y+755,1476,36,20,Parchment,body,TextAnchor.MiddleLeft);
-            Type("Signature   "+fighter.specialName+"     /     "+fighter.styleTip,
+            Type("Cover is automatic during part of the move. None means no automatic guard.",
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
             if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);
             else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);

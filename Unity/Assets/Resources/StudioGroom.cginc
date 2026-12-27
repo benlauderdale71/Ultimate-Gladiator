@@ -6,6 +6,14 @@
 // separate lower-jaw region. A notch keeps the lower lip visible.
 float beardRegion(float id,float3 p){
     float mask=0;
+    [branch] if(id==24){
+        // The Billman's long jaw extends below the generic facial volume.
+        // Fade into the sideburns and clear the lips and padded collar.
+        float x=abs(p.x);
+        float upper=-76+39*smoothstep(17,63,x);
+        mask=(1-smoothstep(upper-14,upper+6,p.y))*smoothstep(-215,-170,p.y)
+            *(1-smoothstep(88,122,x))*smoothstep(-52,-15,p.z);
+    }
     [branch] if(id==9 || id==22){
         float x=abs(p.x);
         float y=p.y-22*smoothstep(12,38,x);

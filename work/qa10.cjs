@@ -1456,8 +1456,10 @@ function cpuGeometry(){
     ;(part==='head'?heads:kits).add(id)
    }
   }
-  if([4,17].includes(rig.id)){
+  if(spec[rig.id].prop==='Bow'){
    assert.equal(rig.strings.length,2);assert(rig.arrow)
+  }else if([4,17].includes(rig.id)){
+   assert.equal(spec[rig.id].prop,rig.id===4?'Saber':'Spear');assert(!rig.arrow);assert.equal(rig.strings.length,0);assert(rig.weapon&&rig.shield)
   }
   for(const pair of rig.limbs)for(const part of ['thigh','shin','foot','arm','lower','hand'])assert(pair[part]?.isObject3D,'missing limb '+part)
   rig.root.traverse(obj=>{

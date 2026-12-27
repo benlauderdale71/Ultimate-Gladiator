@@ -718,7 +718,18 @@ namespace Gladiators
             shadow.localScale=new Vector3((1.76f+fall)*scale*(1+.60f*spread),.195f*(1+.80f*spread),1);
             ShadowOpacity(shadow,Mathf.Lerp(.76f,.14f,spread));
         }
-        void OnGUI(){if(roster!=null)ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);}
+        void OnGUI(){
+            if(roster==null)return;
+            if(courtProof&&uhd&&Event.current.type==EventType.Repaint){
+                var old=RenderTexture.active;
+                try{
+                    courtLayers++;Graphics.Blit(uhd,courtProof);RenderTexture.active=courtProof;
+                    ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);
+                }finally{RenderTexture.active=old;}
+                return;
+            }
+            ArenaHud.Draw(this,roster,player,cpu,duel,arena,paused,practice);
+        }
         void OnDestroy()
         {
             ClearInjuries();

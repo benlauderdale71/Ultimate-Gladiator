@@ -386,7 +386,7 @@ namespace Gladiators
             public bool closeNext;
             public int regather;
             // Readiness varies by bout and affects commitment and reaction time.
-            public float intent;
+            public float intent,readiness;
             public float releaseStep;
             public Passage sequence;
             public int reactionTime, invitation, lastBait=-1;
@@ -466,6 +466,13 @@ namespace Gladiators
                 regroupAt=2+random.Next(3);
                 first.Prepare(left.fighter,random,FreeFloor);second.Prepare(right.fighter,random,FreeFloor);
                 if(!rehearsal){
+                    // Readiness varies independently of attributes. Against like
+                    // equipment, vary recognition and execution together instead
+                    // of compounding the same base skill at every decision.
+                    if(FreeFloor&&CombatBook.Comparable(left.fighter,right.fighter)){
+                        first.readiness=first.intent*1.65f;
+                        second.readiness=second.intent*1.65f;
+                    }
                     first.shield=CombatBook.Get(left.fighter,0).defense==GuardKind.Shield;
                     second.shield=CombatBook.Get(right.fighter,0).defense==GuardKind.Shield;
                 }
@@ -663,7 +670,7 @@ namespace Gladiators
             // Read an aiming motion before release. This only affects the
             // decision to move. A projectile still intersects normally.
             bool alert=FreeFloor&&c.exchanges==0&&p.attack==null&&p.stun==0;
-            if(FreeFloor)latency=Math.Max(3,latency-Round(c.intent*2)-(alert&&a.ranged?2:0));
+            if(FreeFloor)latency=Math.Max(3,latency-Round(c.intent*2+c.readiness*3)-(alert&&a.ranged?2:0));
             if(a.age<latency)return;
             bool familiar=c.read!=null&&c.read.key==a.key&&c.read.line==a.line;
             c.read=a;
@@ -673,7 +680,7 @@ namespace Gladiators
             bool danger=(p.fighter.unarmed||p.disarmed)&&a.technique?.weapon==true;
             double chance=.12+skill*.43+f.cpu.guard*.57+(c.holding?.08:0)
                 +(familiar?.08:0)-c.fatigue*.23;
-            if(FreeFloor)chance=Clamp((float)chance+.27f*c.intent+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
+            if(FreeFloor)chance=Clamp((float)chance+.27f*c.intent+.19f*c.readiness+.048f*(c.readCount-1)-.012f*Math.Abs(c.turnLag),.09f,.94f);
             if(FreeFloor&&danger&&a.hit-a.age>=4&&c.fatigue<.55f)chance=Math.Min(.95,chance+.22*skill);
             if(alert&&a.hit-a.age>=3)
                 chance=Math.Min(.95,chance+(a.ranged?.19:danger?.16:.09)*skill);
@@ -738,6 +745,12 @@ namespace Gladiators
                 if(edge>2.62f&&c.retreat>0){c.retreat=Math.Min(7,c.retreat);c.wait=Math.Min(c.wait,9);}
                 if(edge>3.02f){c.retreat=0;c.closeNext=true;}
             }
+            // Let a fighter who was caught during the initial read answer
+            // when the attacker is recovering, instead of resetting the
+            // spacing loop until a second attack arrives.
+            bool answerOpening=FreeFloor&&p.hp<100&&c.exchanges==0&&p.stun==0&&
+                (o.attack==null||o.attack.age>o.attack.hit+2);
+            if(answerOpening){c.retreat=c.wait=c.fakeTotal=0;c.counter=Math.Max(3,c.counter);}
             Observe(p,o,c,gap);
             if(c.defend>0){
                 c.defend--;p.blocking=true;p.guardAge++;
@@ -1055,11 +1068,14 @@ namespace Gladiators
                 ||c.point&&gap<c.measure-17||a.finisher!=null;
             if(breakAway&&o.hp>0){
                 c.retreat=(c.fade?22:13)+random.Next(12);
-                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&gap>c.measure){
+                // A failed physical trace already requested a closer line. Respect
+                // that cue inside nominal reach too, but never rush a live attack.
+                if(FreeFloor&&!a.connected&&c.fatigue<.54f&&!o.Down&&o.attack==null&&
+                   (gap>c.measure||deferContact&&c.closeNext)){
                     // A clean miss outside measure needs a fresh entry, not another long retreat.
-                    c.regather=30;
+                    c.regather=deferContact?36:30;
                     c.retreat=Math.Min(c.retreat,2);
-                    c.wait=Math.Min(c.wait,8);
+                    c.wait=Math.Min(c.wait,deferContact?6:8);
                     c.closeNext=true;
                 }
                 c.wait=Math.Max(c.wait,c.retreat+4);

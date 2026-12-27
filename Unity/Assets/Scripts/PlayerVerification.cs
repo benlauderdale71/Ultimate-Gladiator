@@ -202,39 +202,66 @@ namespace Gladiators
             UnityEditor.EditorApplication.EnterPlaymode();
         }
 #endif
+        // A hidden Windows swap chain can read back black. In the study
+        // harness only, composite the same UHD frame and the real menu into
+        // an offscreen target during Repaint, then read it at end of frame.
+        RenderTexture courtProof;
+        int courtLayers;
         System.Collections.IEnumerator PortraitProof(){
             Application.runInBackground=true;fx.muted=true;
             bool study=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-courtStudy")>=0;
             grade=3;ApplyQuality(study);
             if(study)Screen.SetResolution(1280,720,false);
+            if(study&&uhd){
+                for(int i=0;i<8;i++)yield return null;
+                courtProof=new RenderTexture(Screen.width,Screen.height,24);
+                courtProof.Create();
+            }
             for(int i=0;i<38;i++)yield return null;
             yield return new WaitForEndOfFrame();
             var texture=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
-            texture.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);texture.Apply();
+            void ReadFrame(){
+                var previous=RenderTexture.active;
+                try{
+                    if(courtProof)RenderTexture.active=courtProof;
+                    texture.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);texture.Apply();
+                }finally{RenderTexture.active=previous;}
+            }
+            ReadFrame();
             int bright=0;
             for(int y=10;y<texture.height;y+=19)for(int x=10;x<texture.width;x+=19)
                 if(texture.GetPixel(x,y).maxColorComponent>.33f)bright++;
-            if(bright<30){Debug.LogError("Menu proof requires a windowed player with a readable back buffer.");Destroy(texture);Application.Quit(2);yield break;}
+            if(bright<30){Debug.Log("COURT_DIAGNOSTIC size="+Screen.width+"x"+Screen.height+" composited="+(courtProof!=null)+" layers="+courtLayers);Debug.LogError("Menu proof requires a windowed player with a readable back buffer.");Destroy(texture);Application.Quit(2);yield break;}
             var folder=System.IO.Path.Combine(Application.dataPath,"..","Checks");
             System.IO.Directory.CreateDirectory(folder);
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,"FighterSelect.png"),texture.EncodeToPNG());
             Debug.Log("COURT "+texture.width+"x"+texture.height);
             if(study){
                 void Save(string file){
-                    texture.ReadPixels(new Rect(0,0,texture.width,texture.height),0,0);texture.Apply();
+                    ReadFrame();
                     System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,file+".png"),texture.EncodeToPNG());
                     Debug.Log("COURT_STUDY "+file+" "+Screen.width+"x"+Screen.height);
                 }
-                string[] pages={"Swap","NoMatches","Controls","Comparison","Techniques","Links","Armory","Guard","Compact"};
+                string[] pages={"Help","Swap","NoMatches","Punctuation","Controls","Comparison","Techniques","LargeMoves","Links","ProfileKeys","Armory","Guard","Compact"};
                 foreach(string page in pages){
                     switch(page){
-                        case "Swap":query=roster.fighters[cpu].title;RefreshFind();break;
+                        case "Help":helpOpen=true;break;
+                        case "Punctuation":
+                            query="?!.";RefreshFind();
+                            if(MatchId>=0)throw new System.Exception("Unexpected punctuation result");
+                            break;
+                        case "Swap":helpOpen=false;query=roster.fighters[cpu].title;RefreshFind();break;
                         case "NoMatches":query="zzzzz";RefreshFind();break;
                         case "Controls":query=null;bindingDraft="ZX";break;
                         case "Comparison":bindingDraft=null;compare=true;break;
                         case "Techniques":compare=false;guideOpen=true;break;
-                        case "Links":showCombinations=true;break;
-                        case "Armory":guideOpen=showCombinations=false;armory=true;zoom=2;headGearVisible=false;angle=ReviewAngle;break;
+                        case "LargeMoves":largeType=true;guideSlot=55;break;
+                        case "Links":largeType=false;showCombinations=true;break;
+                        case "ProfileKeys":
+                            guideOpen=showCombinations=false;largeType=altKeys=true;
+                            personalKeys="ZYX123";OpenProfile(73);
+                            ReadPage(account.chapters.Length-2);break;
+                        case "Armory":history=-1;largeType=altKeys=false;guideOpen=showCombinations=false;armory=true;zoom=2;headGearVisible=false;angle=ReviewAngle;break;
                         case "Guard":zoom=0;angle=ReviewAngle;break;
                         case "Compact":compact=largeType=true;StartMatch(true);intro=0;guideSlot=5;break;
                     }
@@ -243,10 +270,50 @@ namespace Gladiators
                     Save(page);
                 }
             }
+            if(courtProof){courtProof.Release();Destroy(courtProof);courtProof=null;}
             Destroy(texture);Application.Quit(0);
         }
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+        // Exercise the actual menu dispatcher without a visible swap chain.
+        System.Collections.IEnumerator AuditControls(){
+            yield return null;
+            void Tap(KeyCode key){click=key;try{Controls(0);}finally{click=KeyCode.None;}}
+            void Assert(bool ok,string label){if(!ok){Debug.LogError("CONTROL_FAILED "+label);faults++;}}
+            Tap(KeyCode.Space);Assert(helpOpen,"open help");
+            Tap(KeyCode.Escape);Assert(!helpOpen,"close help");
+            Tap(KeyCode.Insert);Assert(editMotion&&bindingDraft=="","movement editor");
+            Tap(KeyCode.Escape);
+            Tap(KeyCode.Home);Assert(!editMotion&&bindingDraft=="","attack editor");
+            Tap(KeyCode.Escape);
+            Assert(ValidMotion("10429")&&!ValidMotion("11111")&&!ValidMotion("A9362"),"movement validation");
+            Tap(KeyCode.Slash);query="?!";RefreshFind();Assert(MatchId==-1,"punctuation");
+            Tap(KeyCode.Escape);
+            for(int i=0;i<roster.fighters.Length;i++){
+                var f=roster.fighters[i];
+                query=f.title;RefreshFind();Assert(MatchId==i,"title "+f.number);query=null;
+                int ix=(f.number-1)*2;
+                var peer=System.Array.Find(roster.fighters,r=>r.number==trialPeers[ix]);
+                Assert(peer!=null&&peer!=f&&peer.unarmed==f.unarmed,"trial "+f.number);
+            }
+            Tap(KeyCode.Y);
+            Assert(roster.fighters[cpu].number==trialPeers[(roster.fighters[player].number-1)*2],"opponent shortcut");
+            Tap(KeyCode.L);Assert(guideOpen,"guide");
+            guideSlot=0;
+            for(int i=1;i<=4;i++){Tap(KeyCode.PageDown);Assert(guideSlot==i*14%56,"page "+i);}
+            Tap(KeyCode.Escape);
+            Debug.Log("CONTROL_END roster="+roster.fighters.Length+" errors="+faults);
+            Application.Quit(faults==0?0:1);
+        }
+#endif
         int verifyFighter=-1;
         void Start(){
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            bool controls=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-auditControls")>=0;
+            if(controls||System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-contactProof")>=0){
+                verifying=true;Application.runInBackground=true;fx.muted=true;
+                StartCoroutine(controls?AuditControls():StudyFights(true));return;
+            }
+#endif
 #if UNITY_EDITOR
             if(UnityEditor.SessionState.GetBool(FilmStudyKey,false)){
                 UnityEditor.SessionState.EraseBool(FilmStudyKey);

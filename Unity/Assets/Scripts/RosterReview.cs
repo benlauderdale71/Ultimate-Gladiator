@@ -34,9 +34,15 @@ namespace Gladiators {
             if(!Application.isPlaying||!EditorApplication.isPlayingOrWillChangePlaymode)return;
             const string file="Logs/Review.once";
             const string menu="Logs/CourtReview.once";
-            if(!File.Exists(file)&&!File.Exists(menu))return;
+            const string menus="Logs/ReviewScreens.once";
+            if(!File.Exists(file)&&!File.Exists(menu)&&!File.Exists(menus))return;
             var game=FindAnyObjectByType<BattleArena>();
             if(!game||game.fx==null||!game.enabled||game.roster==null)return;
+            if(File.Exists(menus)&&!game.verifying&&game.duel==null){
+                File.Delete(menus);
+                game.StartCoroutine(game.ReviewScreens());
+                return;
+            }
             if(File.Exists(menu)){
                 File.Delete(menu);
                 // Primitive call counts in CinemaSets.cs at ce8df14, using
@@ -49,6 +55,56 @@ namespace Gladiators {
             string requested=File.ReadAllText(file).Trim();
             File.Delete(file);
             game.StartCoroutine(game.ReviewRoster(requested));
+        }
+        // Editor-only screen study. Use in a disposable Play session.
+        // Read the interactive Game view at its actual resolution.
+        IEnumerator ReviewScreens(){
+            string folder=Path.Combine("Logs","Menus-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            Directory.CreateDirectory(folder);
+            var before=Application.runInBackground;
+            Application.runInBackground=true;
+            var selection=(player,cpu,headGearVisible,account,query,guideOpen,helpOpen);
+            var prior=(fx.muted,largeType,altKeys,personalKeys,guideSlot,history,armory,zoom,angle,compare);
+            reviewing=verifying=true;fx.muted=true;
+            Debug.Log("MENU_BEGIN "+folder);
+            try{
+                foreach(string page in new[]{"Selection","Help","Match","Punctuation","Guide","Last","Profile","Helmet","Hidden","Shown"}){
+                    switch(page){
+                        case "Help":helpOpen=true;break;
+                        case "Match":helpOpen=false;query="Samurai";RefreshFind();break;
+                        case "Punctuation":query="?!";RefreshFind();break;
+                        case "Guide":query=null;guideOpen=true;guideSlot=0;break;
+                        case "Last":largeType=true;guideSlot=55;break;
+                        case "Profile":
+                            guideOpen=false;altKeys=true;personalKeys="ZYX123";
+                            OpenProfile(73);ReadPage(account.chapters.Length-2);break;
+                        case "Helmet":
+                            history=-1;largeType=altKeys=false;armory=true;zoom=2;headGearVisible=false;
+                            angle=ReviewAngle;LightRig();break;
+                        case "Hidden":
+                            player=Array.FindIndex(roster.fighters,f=>f.number==38);
+                            Choose();angle=ReviewAngle;break;
+                        case "Shown":headGearVisible=true;break;
+                    }
+                    for(int j=0;j<5;j++){Present(Tick);yield return null;}
+                    yield return new WaitForEndOfFrame();
+                    var image=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
+                    var previous=RenderTexture.active;
+                    try{
+                        RenderTexture.active=null;
+                        image.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0,false);
+                        File.WriteAllBytes(Path.Combine(folder,page+".png"),image.EncodeToPNG());
+                        Debug.Log("MENU_STUDY "+page+" "+Screen.width+"x"+Screen.height);
+                    }finally{RenderTexture.active=previous;Destroy(image);}
+                }
+            }finally{
+                Application.runInBackground=before;
+                (fx.muted,largeType,altKeys,personalKeys,guideSlot,history,armory,zoom,angle,compare)=prior;
+                (player,cpu,headGearVisible,account,query,guideOpen,helpOpen)=selection;
+                reviewing=verifying=false;
+                Choose();LightRig();
+                Debug.Log("MENU_END "+folder);
+            }
         }
         IEnumerator ReviewCourt(){
             yield return new WaitForEndOfFrame();

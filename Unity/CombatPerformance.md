@@ -1,6 +1,6 @@
 # Windows combat preview
 
-Use **Gladiators > Build combat preview** in the main Unity project. Run `Builds/CombatPreview/Gladiators.exe` with its data folder beside it. The ordinary Windows launch lets Unity choose the graphics API. The GTX 1080 Ti test system chose Direct3D 12. Forcing Direct3D 11 made the Viking pairing substantially slower during development.
+Use **Gladiators > Build quality preview** in the main Unity project. Run `Builds/QualityPreview/Gladiators.exe` with its data folder beside it. The ordinary Windows launch lets Unity choose the graphics API. The GTX 1080 Ti test system chose Direct3D 12. Forcing Direct3D 11 made the Viking pairing substantially slower during development.
 
 ## What to try
 
