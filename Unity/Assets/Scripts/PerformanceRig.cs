@@ -420,7 +420,7 @@ namespace Gladiators
             return Mathf.Min(Mathf.Max(.016f,(moveContactTick-.5f)/60),Mathf.Clamp(blend,.051f,.124f));
         }
         void Sample(int next,float phase,float dt){
-            if(steps.weight>0&&(next==0||next==1)){
+            if(steps.weight>0&&(next==0||next==1||backDash&&next==10)){
                 // A walking capture crosses one foot past the other. Keep
                 // the guard over our advancing or retreating fencing stance.
                 next=0;
@@ -470,6 +470,9 @@ namespace Gladiators
             int span=spans[sampleTrack],width=frame.Length;
             float cursor=legCommand?Mathf.Repeat(stanceTime*60,span):
                 Cadence(next,Mathf.Clamp01(phase)*span,span);
+            if(engaged&&!sourcePose&&!classic&&!PairedWeapons&&currentMove!=null&&!legCommand&&!currentMove.ranged&&
+                currentMove.impact!=ImpactKind.Disarm&&next>=4&&next<=6)
+                cursor=CommandCursor(cursor,fighter.normals.Get("asd"[next-4]).hit,span,linked);
             if(engaged&&!sourcePose&&!legCommand)cursor=HandTime(next,cursor);
             // A follow-up inherits the preceding extension. Skip the return
             // to guard and rejoin the strike with unit speed at contact.

@@ -1,4 +1,4 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview')][string]$Variant='QualityPreview',
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','Q15Final')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
     [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
@@ -67,6 +67,10 @@ function Invoke-PlayerVerification([bool]$Cast) {
         throw "$last ($log)"
     }
     $lines=Get-Content -LiteralPath $log
+    if($lines -match '^Could not allocate memory:|^OutOfMemoryException:'){
+        Write-VerificationProgress 'out-of-memory'
+        throw "Player ran out of memory at $last. Check concurrent jobs and available Windows commit space. See $log"
+    }
     $lines | Select-String 'CAST_COMPLETE|GLADIATORS_VERIFY|Exception|failed:|Shader error'
     $marker=if($Cast){'^CAST_COMPLETE count=114 errors=0$'}else{'^GLADIATORS_VERIFY_COMPLETE errors=0$'}
     if($player.ExitCode -ne 0 -or !($lines -match $marker) -or ($lines -match '^Shader error|Exception:|^Gladiators verification failed')){
@@ -85,5 +89,12 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $last=if($Cast){'114 roster entries and images verified'}else{'20 reference fighters verified'}
     Write-VerificationProgress 'passed'
 }
+. "$PSScriptRoot/PlayerTestGate.ps1"
+$playerGate=Enter-GladiatorsPlayerTest
+try {
 if(!$LegacyOnly){Invoke-PlayerVerification $true}
 if(!$CastOnly){Invoke-PlayerVerification $false}
+} finally {
+    $playerGate.ReleaseMutex()
+    $playerGate.Dispose()
+}

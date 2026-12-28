@@ -161,6 +161,13 @@ namespace Gladiators {
                 var studio=(Vector3[])source.Clone();
                 var jointsBefore=(Vector3[])bind.Clone();
                 var palmBefore=(Vector3[])holdPoint.Clone();
+                for(int s=0;s<2;s++){
+                    var hinge=bind[leg[s]+1];
+                    var reference=KneeCentre(Mathf.Sign(hinge.x));
+                    float error=Mathf.Abs(reference.y-hinge.y);
+                    Console.WriteLine($"Side {s} vertical knee sculpt registration: {Mathf.Abs(.417f-hinge.y)*1000:F2} mm to {error*1000:F2} mm.");
+                    Check(error<.001f && Mathf.Abs(Mathf.Abs(hinge.x)-reference.x)<.001f,"Knee contour off hinge");
+                }
                 FitProportions(triangles);
                 for(int side=0;side<2;side++){
                     int hand=arm[side]+2,foot=leg[side]+2;

@@ -1474,6 +1474,34 @@ namespace Gladiators
             }
             battleBelt=Bake("Cartridge belt",root,true);
         }
+        // Shared rings give stuffed webbing a continuous normal. The cap
+        // shares the rolled edge, with no detached trim around the corners.
+        void PaddedKit(int dye,Vector3 center,float width,float height,float depth,float lean=0){
+            const int sides=24,levels=12;
+            int start=vertices.Count;
+            var tris=Face(dye);
+            float Round(float x)=>Mathf.Sign(x)*Mathf.Pow(Mathf.Abs(x),.53f);
+            for(int row=0;row<=levels;row++){
+                float y=2f*row/levels-1;
+                float end=Mathf.Abs(y);
+                float taper=1-.055f*y*y-.17f*Mathf.Pow(end,12);
+                for(int i=0;i<sides;i++){
+                    float angle=Tau*i/sides;
+                    float x=Round(C(angle)),z=Round(S(angle));
+                    float pleat=.031f*S(13*y+3*x)+.024f*S(8*y-6*x);
+                    float face=taper*(1+pleat*(1-x*x)+.048f*(1-y*y));
+                    Vertex(center+V(.5f*width*x*taper,.5f*height*y,.5f*depth*z*face-lean*y));
+                    if(row==0)continue;
+                    int a=start+(row-1)*sides+i,b=start+(row-1)*sides+(i+1)%sides;
+                    Tri(tris,a,a+sides,b);Tri(tris,b,a+sides,b+sides);
+                }
+            }
+            int top=start+levels*sides;
+            for(int i=1;i<sides-1;i++){
+                Tri(tris,start,start+i,start+i+1);
+                Tri(tris,top,top+i+1,top+i);
+            }
+        }
         void NavalKit(Transform root){
             int web=clothTint;
             const int rubber=0x171e24, tape=0x738080, lens=0x29525e;
@@ -1493,6 +1521,13 @@ namespace Gladiators
                 Rod(Iron,p(.83f),p(1.05f),.03f,.03f,24);
                 Rod(lens,p(1.05f),p(1.06f),.024f,.024f,24);
                 Rod(Obsidian,p(-.06f),a,.019f,.019f,24);
+                // Recessed eyepiece, focus ring, retaining hinge and pivot cap.
+                Rod(rubber,p(-.082f),p(-.064f),.021f,.022f,24);
+                Rod(lens,p(-.087f),p(-.083f),.016f,.016f,24);
+                Rod(Iron,p(.35f),p(.39f),.028f,.028f,24);
+                Rod(rubber,p(.65f),p(.71f),.028f,.028f,24);
+                Rod(web,V(.064f*s,1.792f,.15f),V(.078f*s,1.792f,.15f),.014f,.012f,16);
+                Rod(Iron,V(.078f*s,1.792f,.15f),V(.08f*s,1.792f,.15f),.006f,.006f,8);
                 Block(web,V(.109f*s,1.713f,.03f),.02f,.028f,.135f);
                 for(int i=-2;i<=2;i++)Block(rubber,V(.119f*s,1.714f,.032f+i*.022f),.006f,.021f,.012f);
             }
@@ -1545,16 +1580,29 @@ namespace Gladiators
             // Split shoulder pads, lock bars, a radio with a routed lead and
             // a low-profile hydration pack. Keep the rifle pocket clear.
             const int field=0x505441,khaki=0x827956;
-            Block(web,V(0,1.285f,-.185f),.249f,.357f,.117f);
-            Block(field,V(0,1.285f,-.24f),.224f,.306f,.052f);
-            for(int i=0;i<5;i++)Block(web,V(0,1.185f+i*.051f,-.267f),.208f,.022f,.006f);
+            PaddedKit(web,V(0,1.285f,-.173f),.254f,.357f,.145f,.011f);
+            PaddedKit(field,V(0,1.285f,-.229f),.227f,.301f,.078f,.011f);
+            // Compression bands follow the curved rear pocket and tuck
+            // into the side panels, instead of floating on a flat box.
+            for(int i=0;i<5;i++){
+                float y=1.185f+i*.051f;
+                for(int k=-5;k<5;k++){
+                    Vector3 At(int j,float dh){
+                        float u=j*.2f;
+                        return V(u*.112f,y+dh-.004f*(1-u*u),-.276f+.038f*Mathf.Pow(u,4)+(y-1.285f)*.073f);
+                    }
+                    Panel(web,At(k,-.011f),At(k+1,-.011f),At(k+1,.011f),At(k,.011f));
+                }
+            }
             for(int s=-1;s<=1;s+=2){
                 float x=.118f*s;
-                Rod(field,V(x,1.322f,.158f),V(.134f*s,1.48f,.106f),.027f,.033f);
+                PaddedKit(field,V(.126f*s,1.401f,.133f),.069f,.177f,.057f,-.026f);
+                for(int j=-1;j<=1;j+=2)
+                    Rod(web,V(x+j*.025f,1.329f,.174f),V(.134f*s+j*.025f,1.474f,.125f),.0034f,-1,8);
                 Rod(field,V(.134f*s,1.48f,.106f),V(x,1.476f,-.145f),.033f);
                 Block(rubber,V(x,1.389f,.153f),.064f,.063f,.031f,13);
                 for(int k=-1;k<=1;k++)Block(k==0?khaki:web,V(x,1.39f+k*.022f,.17f-k*.005f),.051f,.009f,.007f,13);
-                Block(field,V(.153f*s,1.198f,.127f),.073f,.148f,.08f);
+                PaddedKit(field,V(.153f*s,1.198f,.127f),.073f,.148f,.08f);
                 Block(web,V(.153f*s,1.225f,.168f),.074f,.063f,.021f);
                 Block(rubber,V(.153f*s,1.19f,.177f),.029f,.034f,.014f);
             }

@@ -34,7 +34,19 @@ namespace Gladiators
         internal int OriginalFaces {get;private set;}
         internal int Contours=>features.Length;
         internal bool Refined=>bodyFilter.sharedMesh==refined;
-        internal Vector3 DrawPoint(int i)=>Refined?surfacePoints[i]:points[i];
+        bool deferDonorSurface,deferredSurface;
+        // Scars and inspection may sample the invisible control body. Keep
+        // its current subdivision on demand, once per pose, even with many
+        // marks on the same fighter. Visible meshes are always resolved.
+        void EnsureDonorSurface(){
+            if(!deferredSurface)return;
+            ResolveSurface();
+            deferredSurface=false;
+        }
+        internal Vector3 DrawPoint(int i){
+            EnsureDonorSurface();
+            return Refined?surfacePoints[i]:points[i];
+        }
 
         // All coordinates below are millimetres at 64 mm pupil spacing.
         // Avoid changing helmet ridges, covered mouths and the jaguar mask.
@@ -365,6 +377,77 @@ namespace Gladiators
             float volume=Mathf.Abs(Vector3.Dot(Vector3.Cross(x/a,y/b),z/c));
             return volume>.001f;
         }
+        // In the wide 4K view a millimetre is less than one screen pixel.
+        // Keep the captured head, fingers, strongly curved edges and every
+        // garment cut. Both UV copies of a physical edge share one decision.
+        int[] distanceFaces,distanceSource,distanceWork;
+        bool[] distanceKeep;
+        bool distanceActive,distanceBound;
+        internal int DistanceFaces=>distanceActive?distanceFaces.Length/3:0;
+        internal int DistanceSplits=>distanceActive?distanceWork.Length:0;
+        void PrepareDistance(){
+            distanceActive=(wideSurface||wideShot)&&FullSurface&&fieldBody==null&&!sourcePose&&
+                !classic&&!illustrated&&!gearHidden&&!HeroOn;
+            if(!distanceActive)return;
+            var src=ShowCuffs?sleevedDetail:detailCut;
+            if(distanceSource==src)return;
+            int n=rest.Length;
+            var keep=new bool[splits.Length];
+            // detailCut and sleevedDetail are ordered subsets of detailIndex.
+            // A partially covered parent must retain its exact cut triangles.
+            var masks=new byte[detailIndex.Length/12];
+            int cursor=0;
+            for(int j=0;j<detailIndex.Length;j+=3){
+                if(cursor>=src.Length||src[cursor]!=detailIndex[j]||
+                    src[cursor+1]!=detailIndex[j+1]||src[cursor+2]!=detailIndex[j+2])continue;
+                masks[j/12]|=(byte)(1<<((j/3)%4));cursor+=3;
+            }
+            if(cursor!=src.Length)throw new InvalidOperationException("Garment topology order");
+            void Protect(int index){if(index>=n)keep[splits[index-n].source-n]=true;}
+            foreach(var f in features)Protect(f.vertex);
+            foreach(var item in headAdjustments)Protect(item.vertex);
+            for(int j=0;j<splits.Length;j++){
+                var e=splits[j];
+                var p=(rest[e.a]+rest[e.b])*.5f;
+                if(p.y>eyePoint.y-.205f||Mathf.Abs(p.x)>.50f||Mathf.Abs(e.bulge)>.00155f||
+                   (rest[e.a]-rest[e.b]).sqrMagnitude>.005625f)Protect(j+n);
+            }
+            for(int k=0;k<masks.Length;k++)if(masks[k]!=0&&masks[k]!=15){
+                for(int j=9;j<12;j++)Protect(detailIndex[12*k+j]);
+            }
+            var result=new List<int>(src.Length);
+            void Tri(int a,int b,int c){result.Add(a);result.Add(b);result.Add(c);}
+            bool Keep(int i)=>keep[splits[i-n].source-n];
+            // Rotate so the retained edge is AB (one split) or the two
+            // retained edges meet at B. Do not introduce T-junctions.
+            void One(int a,int b,int c,int ab){Tri(a,ab,c);Tri(ab,b,c);}
+            void Two(int a,int b,int c,int ab,int bc){Tri(ab,b,bc);Tri(a,ab,bc);Tri(a,bc,c);}
+            for(int k=0;k<masks.Length;k++){
+                if(masks[k]==0)continue;
+                int j=k*12;
+                int a=detailIndex[j],b=detailIndex[j+4],c=detailIndex[j+8];
+                int x=detailIndex[j+9],y=detailIndex[j+10],z=detailIndex[j+11];
+                int mask=(Keep(x)?1:0)|(Keep(y)?2:0)|(Keep(z)?4:0);
+                switch(mask){
+                    case 0:Tri(a,b,c);break;
+                    case 1:One(a,b,c,x);break;
+                    case 2:One(b,c,a,y);break;
+                    case 4:One(c,a,b,z);break;
+                    case 3:Two(a,b,c,x,y);break;
+                    case 6:Two(b,c,a,y,z);break;
+                    case 5:Two(c,a,b,z,x);break;
+                    default:
+                        for(int i=0;i<4;i++)if((masks[k]&(1<<i))!=0){
+                            int p=j+3*i;Tri(detailIndex[p],detailIndex[p+1],detailIndex[p+2]);
+                        }
+                        break;
+                }
+            }
+            var work=new List<int>();
+            for(int j=0;j<splits.Length;j++)if(Keep(n+j))work.Add(j);
+            distanceKeep=keep;
+            distanceWork=work.ToArray();distanceFaces=result.ToArray();distanceSource=src;
+        }
         void ResolveSurface(){
             int n=points.Length;
             Array.Copy(points,surfacePoints,n);Array.Copy(normals,surfaceNormals,n);
@@ -442,8 +525,10 @@ namespace Gladiators
         int surfaceWorkers;
         System.Action<int> surfaceTask;
         void ResolveRange(int batch){
-            int n=points.Length,stop=(batch+1)*splits.Length/surfaceWorkers;
-            for(int j=batch*splits.Length/surfaceWorkers;j<stop;j++){
+            int n=points.Length,count=distanceActive?distanceWork.Length:splits.Length;
+            int stop=(batch+1)*count/surfaceWorkers;
+            for(int index=batch*count/surfaceWorkers;index<stop;index++){
+                int j=distanceActive?distanceWork[index]:index;
                 ref readonly var e=ref splits[j];int i=n+j;
                 // The cuff correction can rotate the shading normal. Use the
                 // original axis only where it differs from the shading axis.

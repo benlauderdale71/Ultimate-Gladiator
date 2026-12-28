@@ -396,6 +396,27 @@ namespace Gladiators {
                 // and lips moving shadows. Keep the beard volume independent.
                 float furrow=Zone((x-18+.41f*(y+37))/5,(y+51)/16);
                 h-=.47f*shape.crease*furrow+.29f*shape.brow*Zone(x/5,(y-13)/13);
+                // Eye-space millimetres. Separate the alar wing, cheek
+                // transition and lower eyelid using the fitted face profile.
+                // The orbital mask and lip seal remain the registration frame.
+                float wing=Zone((x-13)/7,(y+33)/6);
+                float ala=Zone((x-17)/4,(y+35)/9);
+                float trough=Zone((x-29)/16,(y+12+.13f*(x-29))/4.8f);
+                float lift=Zone((x-36)/19,(y+17)/7);
+                float fullness=Mathf.Clamp(.76f+.072f*shape.bridge,.38f,1.33f);
+                // Separate the lower lip, chin pad and masseter plane. Shape
+                // parameters are sampled from this fighter's fitted profile.
+                float fold=Zone(x/15,(y+71+.012f*x*x)/5.5f);
+                float pad=Zone(x/19,(y+82)/10);
+                float angle=Zone((x-47)/13,(y+62-.35f*(x-45))/17);
+                float templeHollow=Zone((x-54)/9,(y-8)/21);
+                float jawScale=Mathf.Clamp(1+.066f*shape.jaw,.53f,1.45f);
+                dx+=jawScale*(1.28f*angle-.92f*templeHollow);
+                h+=front*jawScale*(1.45f*pad-.95f*fold-.61f*templeHollow+.74f*angle);
+                dy-=front*.59f*jawScale*pad;
+                dx+=front*(.94f*fullness*wing-.51f*ala);
+                h+=front*(1.44f*fullness*wing-.86f*ala+(.47f+.046f*shape.cheek)*lift
+                    -(.51f+.059f*shape.crease)*trough);
                 if(whisker){
                     float beard=Ramp(-29,-68,y)*Ramp(99,55,x);
                     h=Mathf.Lerp(h,.6f*shape.chin-.16f*shape.crease*hollow,beard);

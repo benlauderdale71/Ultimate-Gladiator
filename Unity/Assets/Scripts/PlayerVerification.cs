@@ -288,6 +288,14 @@ namespace Gladiators
                 Assert(StickAxis(sign*.36f,sign)==sign&&StickAxis(sign*.34f,sign)==0,"stick release");
                 Assert(StickAxis(-sign*.46f,sign)==0,"stick reversal");
             }
+            Assert(ConnectedPads(new[]{"",null,"Pad A","   ","Pad B"})==2,"ignore empty pad entries");
+            foreach(int x in new[]{-1,0,1}){
+                InputFrame sample=default;
+                Assert(!PadEvade(ref sample,x,-1,false,true)&&!PadEvade(ref sample,x,0,true,true)&&
+                    !PadEvade(ref sample,x,-1,true,false)&&!sample.dash,"ordinary buttons retained");
+                Assert(PadEvade(ref sample,x,-1,true,true)&&sample.dash&&sample.guard&&!sample.jump&&
+                    sample.left==(x<0)&&sample.right==(x>0),"single stick evade");
+            }
             PollStick();
             var previousKeys=personalKeys;bool useKeys=altKeys;
             altKeys=true;personalKeys="ZYX123";
@@ -399,6 +407,14 @@ namespace Gladiators
             HandleFocus(false);
             Assert(paused&&!input.guard&&!input.jump&&!input.left,"focus loss clears held inputs");
             HandleFocus(true);Assert(paused,"focus return stays paused");
+            ReadStick(.91f,-.82f);Assert(padX==0&&padY==0&&moveY==0,"stick held on focus return");
+            ReadStick(.1f,-.11f);ReadStick(.66f,0);
+            Assert(padX==1&&moveX==1,"stick rearms after neutral");
+            paused=false;padInUse=true;input.guard=true;previousPads=2;
+            Assert(!CheckPads(1)&&!paused,"second pad remains");
+            Assert(CheckPads(0)&&paused&&!input.guard&&padX==0,"active pad disconnect");
+            Assert(!CheckPads(1)&&paused,"no automatic resume after reconnect");
+            ReadStick(0,0);previousPads=-1;peerUntil=0;
             int beforeStep=intro;
             bool priorDummy=dummyGuard,priorSpeed=slow;
             Tap(MenuShortcut(1));Tap(MenuShortcut(2));Tap(MenuShortcut(0));
@@ -525,7 +541,11 @@ namespace Gladiators
                 StartMatch(true);
                 int countdown=intro;
                 input.Capture("a",1,0,false,"ASDFEQ");click=KeyCode.R;
+                Duel.QueueCommand(duel.left,CombatBook.Get(duel.left.fighter,1));
+                duel.left.mobility=6;
                 padX=moveY=1;SuspendFight();RecoverDisplay();AdvanceFightClock(1);
+                if(duel.left.buttons.Count!=0||duel.left.mobility!=0)
+                    throw new System.Exception("Suspended command or dash survived");
                 if(!paused||input.pressCount!=0||padX!=0||moveY!=0||click!=KeyCode.None||intro!=countdown)
                     throw new System.Exception("Stale input after suspension");
                 Tap(KeyCode.P);
@@ -544,6 +564,31 @@ namespace Gladiators
                 AdvanceFightClock(Tick);
                 if(practiceStepped||intro!=countdown-3)throw new System.Exception("Double or lost tick");
                 Debug.Log("PRACTICE_OK pause=1 guard=1 speed=1 steps=2 resume=1");
+                Tap(KeyCode.F1);Tap(KeyCode.Tab);
+                for(int page=0;page<16;page++){
+                    if(!guideOpen||!showCombinations||seriesPage!=page)
+                        throw new System.Exception("Missing combo page "+page);
+                    Tap(KeyCode.PageDown);
+                }
+                Tap(KeyCode.PageUp);Tap(KeyCode.Home);
+                var expected=CombatBook.Page(duel.left.fighter,0,15);
+                Tap(KeyCode.Return);
+                if(guideOpen||duel.left.buttons.Count!=3||duel.left.buttons[2].closing!=expected)
+                    throw new System.Exception("Practice queue did not match combo page");
+                int quick=0;
+                foreach(var f in roster.fighters){
+                    for(int axis=-1;axis<=2;axis++)for(int key=0;key<4;key++){
+                        var battle=new Duel(f,duel.right.fighter,135);
+                        var cmd=new InputFrame();
+                        cmd.AddPress(key,0);
+                        cmd.directions=axis==2?6:axis+2;
+                        battle.Step(cmd,default);
+                        int slot=(axis<0?8:axis==0?0:axis==1?28:36)+key;
+                        if(battle.left.attack?.technique?.slot!=slot)throw new System.Exception("Key-down direction lost");
+                        quick++;
+                    }
+                }
+                Debug.Log("FLOW_OK quick="+quick+" pages=16 queue=1");
                 foreach(int hz in new[]{30,60,120,144}){
                     StartMatch(false);
                     for(int frame=0;frame<hz;frame++){

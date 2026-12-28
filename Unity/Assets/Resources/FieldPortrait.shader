@@ -375,10 +375,25 @@ Shader "Gladiators/FieldPortrait" {
               // Keep the material on the torso continuous across the old
               // atlas. It had a shadowed seam through the sternum and wrists.
               float limb=saturate(bareLimbs+smoothstep(.475,.589,abs(bind.x)));
+              // Match the replacement pigment under the cuffs to the face.
+              // The old strong blue sleeves were suppressed by erasing nearly
+              // all of the underlying relief. Restore the broad volume and
+              // keep circulation confined to the actual bends of the limbs.
+              float x=abs(bind.x);
+              float hingeY=bind.x>0?.483:.492;
+              float elbow=gauss11(float2((x-.541)/.059,(bind.y-1.375)/.154));
+              float knee=gauss11(float2((x-.244)/.129,(bind.y-hingeY)/.065));
+              float ankle=gauss11(float2((x-.245)/.107,(bind.y-.121)/.053));
+              float bends=saturate(elbow+knee+.66*ankle);
+              float mottled=fibreField(float2(24*bind.x+11*bind.z,21*bind.y-15*bind.z));
+              float pale=smoothstep(.17,.39,a.r);
+              float circulation=limb*bareLimbs;
+              a*=1+circulation*(float3(-.18,-.081,-.046)*pale+
+                      float3(.14,.22,.26)*mottled+float3(.026,-.125,-.148)*bends);
               s.xy*=1-.87*limb;
               s.z=lerp(s.z,1,limb);
-              relief*=1-.67*limb;
-              shelter*=1-.26*limb;
+              relief*=1-.37*limb;
+              shelter*=1-.12*limb;
               mr.gb=lerp(mr.gb,float2(.53,0),limb);
           }
           float cuff=0;
@@ -607,6 +622,7 @@ Shader "Gladiators/FieldPortrait" {
           rough=lerp(rough,clamp(.49+.19*mr.g+.083*wear-.094*ridge,.36,.74),hide);
           rough=lerp(rough,.53-.117*bridge+.041*cheek-.25*mask*scan.b,.79*faceSkin);
           float ao=contact10(n,v.screen,v.view)*shelterFromOpponent(v.view,n);
+          ao*=1-v.cover*(.35+.65*ao);
           float diffuseAccess=clamp(1-.39*shelter-.27*relief+.058*max(0,ridge),.47,1.04);
           ao*=lerp(diffuseAccess,sqrt(diffuseAccess),.46*exposed);
           rough=clamp(rough+.14*relief-.081*max(0,ridge)+.076*fleck*fabric,.26,.94);
@@ -628,6 +644,18 @@ Shader "Gladiators/FieldPortrait" {
               float lip=gauss11(float2(faceMM.x/20,(faceMM.y+49)/6));
               dye*=1+fade*(lip*float3(.051,-.089,-.068)-.157*orbit);
               rough-=.07*lip*fade;
+              // Soft tissue changes colour and gloss independently. Use eye
+              // spacing as the scale so the highlights track a turning head.
+              float ax=abs(faceMM.x);
+              float malar=gauss11(float2((ax-39)/20,(faceMM.y+24)/14));
+              float browOil=gauss11(float2(ax/44,(faceMM.y-26)/17));
+              float hollows=gauss11(float2((ax-47)/17,(faceMM.y+42)/21));
+              float jawRoll=gauss11(float2(ax/49,(faceMM.y+89)/12));
+              float perfusion=fade*malar*(.54+.46*saturate(_Effort));
+              dye*=1+perfusion*float3(.082,-.042,-.049)
+                     -fade*(.116*hollows+.18*jawRoll);
+              rough=clamp(rough+fade*(.053*hollows-.077*browOil-.043*malar
+                    +.033*microSkin.y),.28,.91);
           }
           fieldDressing(headFrame,bind,bindN,exposed,hide,fabric,metal,relief,ridge,wear,dye,rough,normal);
           // Resolve the body of a fold at gameplay distance. Hem and ridge
@@ -672,6 +700,13 @@ Shader "Gladiators/FieldPortrait" {
               dye*=1+band*clamp(-.10+.12*border-.075*fold+press+bend,-.58,.39);
               stitchSlope.y+=band*(.78*press+detail*(.28*(lip-pocket)+.061*threadNoise));
               stitchSlope.x+=band*(.13*press+detail*sign(bind.x)*(.083*fold+.034*rib));
+              // Shallow compression wrinkles terminate at the outer hip.
+              // Filter both ridges as their wavelength approaches one pixel.
+              float crease=abs(lapLine+.102*abs(bind.x)-.014-.003*threadNoise);
+              float gatherFold=(exp2(-18600*crease*crease)-.43*exp2(-3100*crease*crease))
+                              *smoothstep(.04,.126,abs(bind.x))*frontTurn*detail;
+              dye*=1-.31*gatherFold*band;
+              stitchSlope.y+=.19*band*gatherFold;
               rough=lerp(rough,.77,.62*band);
           }
           [branch] if(_Uniform==74){
@@ -767,7 +802,10 @@ Shader "Gladiators/FieldPortrait" {
               // Low-frequency locks remain readable at the distance
               // at which individual fibres converge into a pixel.
               dye*=1+whiskers*(-.25+.13*broad+.07*groove);
-              stitchSlope.x+=.16*visibility*groove;
+              // This is after the final stitch normal was applied. Push
+              // these locks in their own tangent plane, not into a dead
+              // slope accumulator.
+              normal=normalize(normal+rotate10(headFrame,float3(.16,.025,0))*visibility*groove);
           }
           dye*=1+(.63*bundles-.06)*wisp;
           normal=normalize(normal+rotate10(headFrame,float3(.22,.057,-.064))*bundles*wisp);
@@ -844,6 +882,7 @@ Shader "Gladiators/FieldPortrait" {
           float luminance=dot(col,levels);
           col/=1+max(luminance-.39,0)*(.32*softSkin+.125*fabric);
           col+=reflection*ao*shadow*float3(.86,.926,1);
+          col=shapeLight(col,dye,n,normal,view10,key10(),worldAxis(float3(0,1,0)),ao,shadow,softSkin,metal,fabric,eye);
           col+=saturate(_Impact)*dye*.17;
           #if defined(GLADIATORS_REVIEW)
               // The editor can isolate the source atlas, material masks and

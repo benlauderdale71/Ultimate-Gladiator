@@ -9,8 +9,20 @@ namespace Gladiators
     internal sealed partial class FighterView
     {
         public bool capture=true, classic, illustrated, high, ultra, gearHidden;
+        internal bool motionSurface,wideSurface,wideShot;
+        bool wideBound;
         public int cel;
         public float blood,weaponBlood,integrity=1,velocity;
+        void LightFittedBody(){
+            if(bindPoints==null||!visual.enabled)return;
+            Vector3 Mark(int i)=>PoseAnchor(Joint(i),landmarks[i],bindPoints[i]);
+            TorsoShelter(Mark(0),Mark(3),FaceCenter,.99f);
+            for(int side=0;side<2;side++){
+                int i=6+side*6;
+                LimbShelter(side,Mark(i),Mark(i+1),Mark(i+2),Mark(i+3),Mark(i+4),1);
+            }
+            skin.SetVectorArray(BodyShelterName,shelterVolumes);
+        }
         public Vector3 FaceCenter => PoseAnchor(pose[headIndex].MultiplyPoint3x4(eyePoint),headIndex,eyePoint);
         public Vector3 Tip => fighter.unarmed?sockets[1].position:gear.Tip;
         public bool FullMaps => fieldBody!=null?fieldBody.MapsReady:streamed==3;
@@ -250,8 +262,15 @@ namespace Gladiators
                 if(old==null)old=new ClassicView(root,fighter.Rig);
                 old.Pose(frame,classicOffset,blood,effort);return false;
             }
-            var selected=ultra&&detailShader?detailShader:basicShader;
-            if(skin.shader!=selected){skin.shader=selected;BindSurface();boundMapCount=-1;}
+            var selected=ultra&&detailShader?
+                (motionSurface&&motionShader?motionShader:detailShader):basicShader;
+            bool changedSurface=skin.shader!=selected;
+            if(changedSurface){skin.shader=selected;BindSurface();boundMapCount=-1;}
+            if(selected==motionShader&&(changedSurface||wideBound!=wideSurface)){
+                if(wideSurface)skin.EnableKeyword("ARCADE_DISTANCE");
+                else skin.DisableKeyword("ARCADE_DISTANCE");
+                wideBound=wideSurface;
+            }
             if(trimShader!=selected){
                 CostumeFinish.Bind(skin,fighter.number);
                 trimShader=selected;

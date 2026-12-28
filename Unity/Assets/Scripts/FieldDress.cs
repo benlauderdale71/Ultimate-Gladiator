@@ -480,6 +480,7 @@ namespace Gladiators {
             }
             panelEdges=joints.ToArray();
             pieces=layout.ToArray();clothVertices=new Vector3[pieces.Length];
+            garmentNormals=new PoseNormals(pieces.Length,stitch,meshWorkers);
             suit=new Mesh{name=cut.name};suit.MarkDynamic();suit.vertices=clothVertices;
             suit.SetUVs(0,uv);suit.SetUVs(1,panel);suit.SetColors(dyes);suit.SetTriangles(stitch,0,false);
             finish=new Material(Resources.Load<Shader>("Wardrobe"));
@@ -500,14 +501,15 @@ namespace Gladiators {
         void UpdateClothes(){
             clothing.enabled=!classic&&!illustrated&&!gearHidden;
             bool cuffs=clothing.enabled&&ShowCuffs;
-            if(clothing.enabled!=cutApplied||armCutApplied!=cuffs||concealedOrnament!=gearHidden){
+            if(distanceBound!=distanceActive||clothing.enabled!=cutApplied||armCutApplied!=cuffs||concealedOrnament!=gearHidden){
                 concealedOrnament=gearHidden;
                 armCutApplied=cuffs;
                 cutApplied=clothing.enabled;
                 mesh.SetTriangles(cuffs?sleevedBase:cutApplied?cutIndex:gearHidden&&hiddenBase!=null?hiddenBase:baseIndex,0,false);
-                refined.SetTriangles(cuffs?sleevedDetail:cutApplied?detailCut:gearHidden&&hiddenDetail!=null?hiddenDetail:detailIndex,0,false);
+                distanceBound=distanceActive;
+                refined.SetTriangles(distanceActive?distanceFaces:cuffs?sleevedDetail:cutApplied?detailCut:gearHidden&&hiddenDetail!=null?hiddenDetail:detailIndex,0,false);
             }
-            FitSpartan();
+            MarkCost(1);FitSpartan();MarkCost(2);
             if(!clothing.enabled)return;
             bool hoplite=HeroOn;
             if(hoplite)SeatBronze();
@@ -534,14 +536,36 @@ namespace Gladiators {
                     outward[i]=Vector3.Lerp(radial.normalized,normal,.22f).normalized;
                 }
             }
-            for(int k=0;k<pieces.Length;k++){
-                var p=pieces[k];int i=p.i,j=p.j;
-                Vector3 SampleGrid(Vector3[] g)=>Vector3.LerpUnclamped(Vector3.LerpUnclamped(g[i],g[j],p.u),
-                    Vector3.LerpUnclamped(g[i+AroundBody],g[j+AroundBody],p.u),p.v);
-                var n=SampleGrid(outward);
-                float baseMotion=Vector3.Dot(n,new Vector3(flow,0,turnLag));
+            // The support grid and lag ring are frozen for the entire chart.
+            // Only after all disjoint ranges finish may panels push each other.
+            MarkCost(3);clothWorkers=pieces.Length>=12000?meshWorkers:1;
+            if(clothWorkers==1)SampleClothes(0);
+            else meshTeam.For(clothWorkers,clothJob??(clothJob=SampleClothes));
+            MarkCost(4);if(hoplite){SwingStrips();PoseCollar();}else {stripsLive=false;SeatLayers();}
+            MarkCost(5);
+        }
+        void PublishClothes(){
+            const UnityEngine.Rendering.MeshUpdateFlags flags=UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds;
+            garmentNormals.Solve(clothVertices,meshTeam);
+            suit.SetVertices(clothVertices,0,clothVertices.Length,flags);
+            suit.SetNormals(garmentNormals.result,0,clothVertices.Length,flags);
+            suit.bounds=new Bounds(Vector3.up,Vector3.one*5);
+            finish.SetFloat("_Wear",1-integrity);
+        }
+        int clothWorkers;
+        Action<int> clothJob;
+        static Vector3 SampleGrid(Vector3[] g,int i,int j,float u,float v)=>
+            Vector3.LerpUnclamped(Vector3.LerpUnclamped(g[i],g[j],u),
+                Vector3.LerpUnclamped(g[i+AroundBody],g[j+AroundBody],u),v);
+        void SampleClothes(int laneIndex){
+            int end=(laneIndex+1)*pieces.Length/clothWorkers;
+            var motion=new Vector3(flow,0,turnLag);
+            for(int k=laneIndex*pieces.Length/clothWorkers;k<end;k++){
+                ref readonly var p=ref pieces[k];int i=p.i,j=p.j;
+                var n=SampleGrid(outward,i,j,p.u,p.v);
+                float baseMotion=Vector3.Dot(n,motion);
                 float extension=p.loose*Mathf.Clamp(-.02f*baseMotion+.012f*flight+.009f*landingPulse,-.01f,.039f);
-                var v=SampleGrid(grid)+n*(p.height+extension);
+                var v=SampleGrid(grid,i,j,p.u,p.v)+n*(p.height+extension);
                 if(p.loose>0){
                     int lane=i%AroundBody;
                     var shear=Vector3.Lerp(tabLag[lane],tabLag[(lane+1)%AroundBody],p.u);
@@ -550,9 +574,6 @@ namespace Gladiators {
                 }
                 clothVertices[k]=v;
             }
-            if(hoplite){SwingStrips();PoseCollar();}else {stripsLive=false;SeatLayers();}
-            suit.SetVertices(clothVertices);suit.RecalculateNormals();suit.bounds=new Bounds(Vector3.up,Vector3.one*5);
-            finish.SetFloat("_Wear",1-integrity);
         }
         internal bool DressedOK(){
             if(!suit||!finish||!finish.shader.isSupported||pieces.Length<450)return false;

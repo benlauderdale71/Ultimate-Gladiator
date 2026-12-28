@@ -22,7 +22,12 @@ namespace Gladiators {
                         var row=CombatBook.Combination(f,i);
                         combinations.Add(new {row.input,intent=row.Intent,slots=new[]{row.first.slot,row.second.slot,row.last.slot}});
                     }
-                    entries.Add(new {f.title,f.number,book.entries[f.number-1].origin,f.style,f.specialName,
+                    var routes=new List<object>();
+                    for(int page=0;page<16;page++)for(int row=0;row<3;row++){
+                        var line=CombatBook.Page(f,row,page);
+                        routes.Add(new {line.input,intent=line.Intent,slots=new[]{line.first.slot,line.second.slot,line.last.slot}});
+                    }
+                    entries.Add(new {f.title,f.number,book.entries[f.number-1].origin,f.style,f.specialName,routes,
                         equipment=f.unarmed?"Unarmed":f.prop,distance=f.distance.name,moves,combinations});
                 }
                 System.IO.File.WriteAllText("Unity/Logs/MoveGuide.json",System.Text.Json.JsonSerializer.Serialize(entries));return;

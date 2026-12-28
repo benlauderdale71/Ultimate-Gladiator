@@ -19,8 +19,10 @@ namespace Gladiators {
             var archive=new List<(Renderer,bool)>();
             var names=new Dictionary<string,long>();
             bool cinema=Array.IndexOf(Environment.GetCommandLineArgs(),"-studyUhd")>=0;
-            int width=cinema?3840:1920,height=cinema?2160:1080;
-            var shape=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,4);
+            bool arcade=Array.IndexOf(Environment.GetCommandLineArgs(),"-studyArcade")>=0;
+            bool plains=Array.IndexOf(Environment.GetCommandLineArgs(),"-studyPlains")>=0;
+            int width=cinema||arcade?3840:1920,height=cinema||arcade?2160:1080;
+            var shape=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Default,arcade?2:4);
             var thin=RenderTexture.GetTemporary(width,height,24,RenderTextureFormat.ARGB32);
             var flat=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32);
             var old=eye.targetTexture;var prevActive=RenderTexture.active;
@@ -49,7 +51,13 @@ namespace Gladiators {
             try{
                 Application.runInBackground=true;fx.muted=true;
                 player=book.slots[12];cpu=book.slots[16];grade=0;Choose();ApplyQuality();
-                if(cinema){
+                if(arcade){
+                    player=book.slots[plains?100:12];cpu=book.slots[plains?101:13];
+                    grade=3;motionUhd=true;filmAtDisplay=false;Choose();ApplyQuality(true);
+                    UnityEngine.Random.InitState(7139);
+                    StartMatch(false,true,false,false,7139);
+                    if(output)output.GetComponent<Camera>().enabled=false;
+                }else if(cinema){
                     UnityEngine.Random.InitState(7139);
                     StartMatch(false,true,false,true,7139);
                     if(output)output.GetComponent<Camera>().enabled=false;
@@ -76,6 +84,14 @@ namespace Gladiators {
                 Debug.Log("STAGE_GPU geometry "+string.Join(" ",names));
                 Probe("warm");yield return null;
                 Probe("full");yield return null;
+                if(arcade){
+                    Debug.Log($"STAGE_PAIR {left.fighter.number}/{right.fighter.number} size={width}x{height} msaa={shape.antiAliasing} maps={left.FullMaps&&right.FullMaps}");
+                    var shadowMode=lamps[0].shadows;
+                    lamps[0].shadows=LightShadows.None;Probe("only shadows off");
+                    lamps[0].shadows=shadowMode;
+                    eye.targetTexture=thin;eye.allowMSAA=false;Probe("only MSAA off");
+                    eye.targetTexture=shape;eye.allowMSAA=true;Probe("full repeat");yield return null;
+                }
                 var lens=eye.GetComponent<FilmLens>();
                 if(lens&&lens.enabled){
                     lens.enabled=false;Probe("without lens");lens.enabled=true;yield return null;

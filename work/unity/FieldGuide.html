@@ -93,6 +93,14 @@ button,input,select{min-height:44px}
 <details style="border-block:1px solid #756041;margin:16px 0;padding:15px 0;line-height:1.6">
 <summary style="color:#ffda99;cursor:pointer;font-weight:bold">Start a duel, inspect a hit or repeat a simulation</summary>
 <p>Pick a fighter. Press <b>Tab</b> to choose an opponent, then <b>Enter</b> to fight. Press <b>Space</b> on the roster for a short lesson. In combat, the left and right arrows move, Down guards, Up dashes and Space jumps.</p>
+<p><b>Q12 · 16 immediate attacks.</b> Try A, S, D and F from a standstill. Hold forward to drive in, back to counter or Down to change stance, then press a strike. The four move labels follow your stance. With two direction taps the full motion takes priority.</p>
+<p><b>Recorded technique practice.</b> With Muay Thai, tap A for the lead jab or S for the rear straight. Press Down, then toward your opponent + D for the teep. Try it just out of range and watch the return to the supporting foot.</p>
+<p><b>Grip and release.</b> At close range, try Judo's A sleeve grip and S lapel pull. F uses an outer reap. Switch to Sumo and press Down, then toward + A for a rising shove or Down, then away + S for a pull down.</p>
+<p><b>Weapon timing.</b> Use S with the Viking and Samurai to compare an axe stroke with a diagonal cut. The Viking's A checks with the round shield. The Samurai's A uses a close guard.</p>
+<p><b>4K motion.</b> Shift + F10 keeps the full 4K target and simplifies distant body surfaces in Arcade and selected wide cinematic shots. F10 selects maximum detail.</p>
+<p><b>Q18 gamepad defense.</b> First hold the stick down. Hold Combo and tap Jump. Angle down and away to evade a low strike, down and toward the opponent to break a grab, or straight down to slip an upper strike. Return the stick to neutral after switching windows. Resume a paused fight manually.</p>
+<p><b>Read the target.</b> Hold Down to guard first, then tap Up just before impact. Use no sideways arrow to slip a head or body strike, including a high kick. Add the arrow away from your opponent to pull your lead leg clear of a low attack. Add the arrow toward your opponent to escape a grab. Each attempt costs 20 guard. Aim for contact on ticks 2 through 7. Attack immediately after a successful read. Guess wrong and you lose your block. Projectiles, specials, disarms and finishers bypass all three reads.</p>
+<p><b>Make them miss.</b> Press back and Up together to retreat. Tap Down early in a normal attack to feint for 16 guard points. To parry a regular hit, press Down on impact or up to two ticks before. Hold through contact. You need at least 12 guard and no cooldown. A held block alone does not repeat that window.</p>
 <p>Press <b>T</b> for practice. Use <b>F1</b> to see techniques and <b>Tab</b> for chains. Press <b>Minus</b> to slow the action or pause with <b>P</b> and tap <b>Period</b> to advance one tick. After the first step both fighters stay visible. Change the opponent’s guard with <b>B</b> or resume with <b>P</b>.</p>
 <p>Press <b>W</b> to run 64 Arcade trials. Press <b>Esc</b> while the counter advances to cancel. The replay is a median-duration example. These estimates describe the Arcade computer players.</p>
 <p>Press <b>F5</b> for one cinematic duel or <b>K</b> for a first-to-two series. During a simulation, press <b>F9</b> for a stable wide camera. <b>P</b> shows hit counts and the starting seed. <b>F7</b> on the result screen replays the completed fight or series from recorded contact decisions. Leaving or restarting clears the recording. <b>F8</b> repeats the starting conditions. <b>R</b> starts fresh.</p>
@@ -102,7 +110,7 @@ button,input,select{min-height:44px}
 <summary style="font-weight:bold;color:#ffda99;cursor:pointer">Read the stance notes and sources</summary><div id="evidence-body"></div>
 </details>
 <details id="lessons" hidden><summary>Practice a move or link three attacks</summary>
-<p>At fighter selection, press T to enter practice. During practice, press F1 for moves and Tab for chains. Hold Shift to enter a technique. Release it to link attacks. The first two strikes must land.</p>
+<p>At fighter selection, press T to enter practice. Use F1, then Tab and PgUp or PgDn to browse all 48 chains. Start with any of the first three buttons. For each of the next two strikes, tap any of the four attack buttons without Shift or a direction. A miss or block denies the finish.</p>
 <details><summary>Change the Windows controls</summary>
 <p>At fighter selection, use Home for six attacks, Insert for movement or End for ten controller buttons. Follow the prompts, then press Enter to save. Backspace corrects one entry. Esc cancels. Delete restores the defaults for that group.</p>
 <p>Enter your six attack keys below in this order. Light upper, heavy upper, light lower, heavy lower, distance and special. Your guide settings only change these instructions.</p>
@@ -349,7 +357,7 @@ function updateLesson(reset){
  if(!kit)return;
  const chain=el('type').value==='chain',list=chain?kit.chains:kit.moves;
  if(reset){
-   el('technique').innerHTML=list.map((m,i)=>option(i,chain?kit.moves[m.slots[2]].name:m.name)).join('');
+   el('technique').innerHTML=list.map((m,i)=>option(i,chain?'Page '+(1+Math.floor(i/3))+'  /  '+m.input+'  /  '+kit.moves[m.slots[2]].name:m.name)).join('');
    el('technique').value='0';
  }
  const keys=lessonKeys();
@@ -362,12 +370,14 @@ function updateLesson(reset){
  const m=list[Number(el('technique').value)];
  if(chain){
    const strokes=m.input.split(' > ');
-   el('lesson').innerHTML='<div class="over">Linked attacks</div><h3>'+clean(m.intent)+'</h3>'+
+   el('lesson').innerHTML='<div class="over">Chain '+(Number(el('technique').value)+1)+' of 48</div><h3>'+clean(m.intent)+'</h3>'+
    '<p>Release Shift. Start the first attack, then time the next two presses with the previous strikes.</p><ol>'+
    m.slots.map((n,i)=>'<li>'+buttons(strokes[i])+' &nbsp; '+clean(kit.moves[n].name)+'</li>').join('')+'</ol>';
  }else{
    const cover=m.defense==='None'?'No automatic cover.':'Cover during the move is '+clean(m.defense.toLowerCase())+'.';
-   el('lesson').innerHTML='<div class="over">One technique</div><h3>'+clean(m.name)+'</h3>'+
+   const slot=Number(el('technique').value),row=slot-(slot%4);
+   const short=[0,8,28,36].includes(row)?'<p><b>Quick input</b>  '+({0:'',8:'Back + ',28:'Forward + ',36:'Down + '})[row]+clean(keys[slot%4])+'</p>':'';
+   el('lesson').innerHTML='<div class="over">One technique</div><h3>'+clean(m.name)+'</h3>'+short+
      '<p>Hold <kbd>Shift</kbd> and type '+buttons(m.code)+'. Release Shift.</p>'+
      '<p>Allow at most 0.45 seconds between presses. The three keys call one move.</p>'+
      '<p>'+clean(m.target)+' target · '+m.damage+' base damage · '+m.hit+' ticks to hit · '+m.recovery+' ticks to recover.</p>'+

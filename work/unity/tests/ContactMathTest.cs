@@ -22,6 +22,16 @@ namespace Gladiators {
         internal void FilmJoints(Vector3[] dst,bool pre){joints.CopyTo(dst,0);}
         internal void Read(){baseline.Read(this);surface.Read(this);}
     }
+    // The standalone Mono runner lacks Unity's native AngleAxis call.
+    // Supply only the unit Y rotation used by the final escape fan.
+    // Keep the quaternion/vector multiplication in Unity's managed code.
+    static class Quaternion {
+        internal static UnityEngine.Quaternion AngleAxis(float degrees,Vector3 axis){
+            if(!axis.Equals(Vector3.up))throw new ArgumentException("Expected floor rotation");
+            double half=degrees*Math.PI/360;
+            return new UnityEngine.Quaternion(0,(float)Math.Sin(half),0,(float)Math.Cos(half));
+        }
+    }
     static class Queries {
         static System.Random rng=new System.Random(87688);
         static float R(float n)=>(float)(2*rng.NextDouble()-1)*n;
@@ -119,6 +129,38 @@ namespace Gladiators {
             Require(s.BoardContact(board.surface,false,false).gap>1,"Stowed shield still struck");
             Console.WriteLine("17 directed sweep tests passed.");
         }
+        static void BladeExitCases(){
+            int checkedCases=0;
+            var blade=new FighterView();
+            var defender=new FighterView{unarmed=true};
+            foreach(float depth in new[]{.007743f,.012206f,.021f,.041f}){
+                for(int i=0;i<24;i++){
+                    Vector3 axis=Quaternion.AngleAxis(15*i,Vector3.up)*Vector3.right;
+                    blade.position=-axis*.8f;defender.position=Vector3.zero;
+                    for(int k=0;k<18;k++){blade.joints[k]=blade.position;defender.joints[k]=defender.position;}
+                    defender.Read();
+                    blade.FilmGrip=blade.position;
+                    blade.Tip=-axis*.25f;
+                    blade.mid=Vector3.Lerp(blade.FilmGrip,blade.Tip,.77f);blade.Read();
+                    var l=blade.surface;var r=defender.surface;
+                    var start=l.FittedTouch(r);
+                    Require(start.kind==FilmSurface.Kind.Body&&start.gap>0,"Body fixture");
+                    Require(!l.TryBladeExit(r,out _),"Moved clear weapon");
+                    blade.Tip+=axis*(start.gap+depth);
+                    blade.mid=Vector3.Lerp(blade.FilmGrip,blade.Tip,.77f);blade.Read();
+                    Require(Math.Abs(l.FittedTouch(r).gap+depth)<.000002f,"Depth mismatch");
+                    bool success=l.TryBladeExit(r,out var step);
+                    Require(success==(depth<.036f),"Exit reach");
+                    if(success){
+                        Require(step.y==0&&step.magnitude<=.01801f,"Foot moved outside cap");
+                        Require(l.FittedGap(r,step*2,0)>=0,"Blade remained inside");
+                        Require(r.TryBladeExit(l,out var other)&&r.FittedGap(l,other*2,0)>=0,"Reverse exit failed");
+                    }
+                    checkedCases++;
+                }
+            }
+            Console.WriteLine($"{checkedCases} final blade constraints including 7.743 and 12.206 mm passed.");
+        }
         static void FineGuardCases(){
             var blade=new FighterView();
             var board=new FighterView{LiveShield=true,unarmed=true};
@@ -178,7 +220,7 @@ namespace Gladiators {
             Require(rikishi.surface.BodyRadius(0)==.135f,"Face unaffected by body width");
             rikishi.surface.BeginSweep();
             Require(rikishi.surface.Previous.BodyRadius(2)==rikishi.surface.BodyRadius(2),"Swept waist");
-            GripCases();SweepCases();FineGuardCases();
+            GripCases();SweepCases();FineGuardCases();BladeExitCases();
             var l=new FighterView();var r=new FighterView();
             int tests=0;
             for(int i=0;i<160;i++){

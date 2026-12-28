@@ -60,7 +60,10 @@ namespace Gladiators
             if(rows.Count!=14)throw new Exception("Incorrect number of rows");
             for(int slot=14*page;slot<14*(page+1);slot++){
                 var m=CombatBook.Get(f,slot);
-                if(!rows.Contains(slot)||!text.Contains(StrokeBuffer.Label(slot))||!text.Contains(m.name))
+                string key="ASDF"[slot%4].ToString();
+                string entry=slot/4==2?"Back + "+key:slot/4==7?"Forward + "+key:
+                    slot/4==9?"DOWN + "+key:StrokeBuffer.Label(slot);
+                if(!rows.Contains(slot)||!text.Contains(entry)||!text.Contains(m.name))
                     throw new Exception("Missing command "+f.number+"/"+slot);
             }
         }
@@ -110,6 +113,8 @@ namespace Gladiators
             mapped.Clear();
             for(int n=0;n<56;n++)Require(mapped.Add(arena.Code(n))&&arena.Code(n).Trim('Z','Y','X','1')=="","Custom move mapping");
             Require(arena.Button(4)=="2"&&arena.Button(5)=="3","Custom specials");
+            Require(arena.InputLabel(8)=="Back + Z"&&arena.InputLabel(29)=="Forward + Y"&&
+                arena.InputLabel(39)=="DOWN + 1","Custom held attack hints");
             Console.WriteLine("All 114 disarm substitutions and 56 alternate and custom codes passed.");
             Console.WriteLine("456 pages, 6,384 Armory commands, 6,384 practice commands, 114 profiles and live pause/restore checks passed.");
         }

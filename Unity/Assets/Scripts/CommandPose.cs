@@ -5,7 +5,7 @@ namespace Gladiators {
         internal bool lostWeapon;
         float palmDistance;
         int palmPartner;
-        int moveContactTick;
+        int moveContactTick,moveRecoveryTicks;
         // One supporting ankle per lower move. Both mesh paths arrive here
         // after setting the stance width for this body. Store the active
         // anchor in the arena lane, not relative to the shifting pelvis.
@@ -48,7 +48,10 @@ namespace Gladiators {
             float priorTime=moveTime;
             var priorMove=currentMove;
             currentMove=a?.technique;
+            if(currentMove!=null&&priorMove!=currentMove)PreparePhrasing(currentMove);
+            previousStroke=a?.transfer;
             moveContactTick=currentMove==null?0:a.hit;
+            moveRecoveryTicks=currentMove==null?0:a.total-a.hit;
             linkBeat=a?.linkBeat??0;
             enteredHold=a?.connected==true;
             moveTime=currentMove==null?0:Mathf.Clamp(age<=a.hit?age/Mathf.Max(1,a.hit):
@@ -58,9 +61,15 @@ namespace Gladiators {
         }
         // Partition one stroke between the planted foot, the bent chamber
         // and the extended ankle. The same weights drive both rig families.
-        const float kneeLead=.66f;
+        // Feed enough of the ankle displacement in early that short checks
+        // never have to snap the shin straight in the last two frames.
+        // Weapon vs weapon in Simulation uses continuous swept contacts.
+        // Its two weapon arcs are calibrated to the original hip and leg
+        // curves. Use the same clock on both sides for the entire exchange.
+        bool PairedWeapons=>filmOpponent!=null&&!fighter.unarmed&&!filmOpponent.fighter.unarmed;
+        float kneeLead=>PairedWeapons?.66f:.28f;
         static float LegProgress(float phase)=>Ramp(0,1,phase<=1?phase:(2-phase)/.98f);
-        static float LegLoad(float p)=>p*(1+kneeLead*(1-p));
+        float LegLoad(float p)=>p*(1+kneeLead*(1-p));
         static float Bell(float x,float start,float peak,float hold,float end){
             return Mathf.SmoothStep(0,1,Mathf.InverseLerp(start,peak,x))*Mathf.SmoothStep(0,1,Mathf.InverseLerp(end,hold,x));
         }
@@ -82,7 +91,18 @@ namespace Gladiators {
             // The support solver supplies a measured leg length. Work in
             // fractions of that length and preserve a bend at full extension.
             bool sweep=m.impact==ImpactKind.Sweep;
-            float across=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.44f,1.36f,moveTime));
+            // Match angular speed through contact in seconds. The windup
+            // and recovery normally have different numbers of simulation
+            // ticks so a single curve in normalized phase kinks at impact.
+            float mark=Ramp(.44f,1.36f,1);
+            float approach=.8f*Mathf.Max(1,moveContactTick>0?moveContactTick:m.hit);
+            float release=.62f*Mathf.Max(1,moveRecoveryTicks>0?moveRecoveryTicks:m.recovery);
+            float crossingSpeed=.85f*Mathf.Min(mark/approach,(1-mark)/release);
+            float u=Mathf.InverseLerp(.2f,1,moveTime);
+            float v=Mathf.InverseLerp(1,1.62f,moveTime);
+            float across=moveTime<=1?mark*u*u*(3-2*u)-crossingSpeed*approach*u*u*(1-u):
+                mark+(1-mark)*v*v*(3-2*v)+crossingSpeed*release*v*(1-v)*(1-v);
+            if(PairedWeapons)across=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.44f,1.36f,moveTime));
             float start=.48f,end=1.61f,turn=.15f,travel=.96f;
             float contactY=.16f,chamberY=-.31f,toeY=.36f,guideY=.155f;
             switch(m.legPath){
@@ -120,7 +140,7 @@ namespace Gladiators {
             // blend by LegLoad, the tip has weight p*(1-lag*(1-p)) and the
             // chamber has (kneeLead+lag)*p*(1-p). Both end at the exact hit.
             float speed=Mathf.Clamp(balance.cadence-.98f,-.20f,.20f);
-            float lag=Mathf.Clamp((moveTime<=1?start:end-1)*.80f+.024f*m.step+.23f*speed,.26f,.59f);
+            float lag=(PairedWeapons?1f:.46f)*Mathf.Clamp((moveTime<=1?start:end-1)*.80f+.024f*m.step+.23f*speed,.26f,.59f);
             float remaining=1-LegProgress(moveTime);
             float open=(1-lag*remaining)/(1+kneeLead*remaining);
             float z=m.side*.001f+sign*turn*(.71f-across);
@@ -176,6 +196,10 @@ namespace Gladiators {
         }
         void CommandMotion(ref Motion pose){
             var m=currentMove;
+            if(!PairedWeapons){
+                ExpressStroke(ref pose,m);
+                if(previousStroke!=null)RelayStroke(ref pose,m,previousStroke);
+            }
             float wind=Bell(moveTime,0,.46f,.49f,.9f);
             float hit=Bell(moveTime,.39f,1,1.11f,1.87f);
             float through=Bell(moveTime,.82f,1.23f,1.26f,1.9f);
@@ -192,8 +216,6 @@ namespace Gladiators {
             partial void CommandLeg(FighterView owner,int side,Vector3 origin,float sign,ref Vector3 hinge,
                 ref Vector3 target,ref Quaternion facingFoot){
                 if(owner.currentMove.leg!=side+1){
-                    if(identity==51&&!owner.currentMove.lower)
-                        owner.SumoPushOff(side,origin,toeLine[side],bind[leg[side]+2].y,ref target,ref facingFoot);
                     if(!owner.currentMove.lower)return;
                     owner.BraceFoot(ref target,ref hinge);
                     float angle=owner.SupportTurn(sign);

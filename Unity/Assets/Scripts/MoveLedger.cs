@@ -14,6 +14,14 @@ namespace Gladiators
         }
         internal string ActiveKeys=>altKeys?(personalKeys.Length==6?personalKeys:"JKL;UI"):"ASDFEQ";
         internal string Button(int slot)=>ActiveKeys[slot].ToString();
+        internal string InputLabel(int slot){
+            switch(slot/4){
+                case 2:return "Back + "+Button(slot%4);
+                case 7:return "Forward + "+Button(slot%4);
+                case 9:return GuardKey+" + "+Button(slot%4);
+                default:return TranslateKeys(StrokeBuffer.Label(slot));
+            }
+        }
         internal string Code(int slot)=>TranslateKeys(StrokeBuffer.Code(slot));
         // Translate isolated control tokens in arena instructions only. Keep
         // historical chapters, proper nouns and the article "A" intact.
@@ -35,7 +43,7 @@ namespace Gladiators
         bool pausedBeforeGuide;
         internal bool showCombinations;
         internal bool GuideDisarmed=>duel!=null&&duel.left.disarmed;
-        internal int seriesIndex;
+        internal int seriesIndex,seriesPage;
         internal CombatBook.Series demoSeries;
         void PreviewSeries(CombatBook.Series series,int beat,float carry=0){
             if(beat==0){
@@ -68,7 +76,7 @@ namespace Gladiators
             demoTotal=demonstrator.attack.total;
         }
         void ReplayMove(){
-            if(demoSeries!=null)PreviewSeries(CombatBook.Combination(left.fighter,demoSeries.first.slot),0);
+            if(demoSeries!=null)PreviewSeries(demoSeries,0);
             else if(demoSlot>=0)PreviewCommand(demoSlot);
             else Demo(demoClip);
         }
@@ -78,7 +86,7 @@ namespace Gladiators
             bool toggle=list?Press(KeyCode.L)&&(query==null||click==KeyCode.L):Press(KeyCode.F1);
             if(!guideOpen){
                 if(!toggle)return false;
-                query=null;rotating=false;showCombinations=false;
+                query=null;rotating=false;showCombinations=false;seriesPage=0;
                 guideOpen=true;pausedBeforeGuide=paused;
                 if(duel!=null){paused=true;input=default;}
                 return true;
@@ -92,20 +100,22 @@ namespace Gladiators
                         armory=true;illustrated=false;zoom=pose=0;
                         angle=ReviewAngle;still=1.6f;hideGear=repeat=false;
                     }
-                    if(showCombinations)PreviewSeries(CombatBook.Combination(left.fighter,seriesIndex),0);
+                    if(showCombinations)PreviewSeries(CombatBook.Page(left.fighter,seriesIndex,seriesPage),0);
                     else PreviewCommand(guideSlot);
                 }else if(play){
                     var actor=duel.left;
                     actor.buttons.Clear();
-                    if(showCombinations)Duel.QueueSeries(actor,CombatBook.Combination(actor.fighter,seriesIndex));
+                    if(showCombinations)Duel.QueueSeries(actor,CombatBook.Page(actor.fighter,seriesIndex,seriesPage));
                     else Duel.QueueCommand(actor,GuideDisarmed?CombatBook.Disarmed(actor.fighter,guideSlot):CombatBook.Get(actor.fighter,guideSlot));
                     paused=false;
                 }
                 return true;
             }
             if(showCombinations){
-                if(Press(KeyCode.UpArrow)||Press(KeyCode.LeftArrow)||Press(KeyCode.PageUp))seriesIndex=(seriesIndex+2)%3;
-                if(Press(KeyCode.DownArrow)||Press(KeyCode.RightArrow)||Press(KeyCode.PageDown))seriesIndex=(seriesIndex+1)%3;
+                if(Press(KeyCode.PageUp))seriesPage=(seriesPage+15)%16;
+                if(Press(KeyCode.PageDown))seriesPage=(seriesPage+1)%16;
+                if(Press(KeyCode.UpArrow)||Press(KeyCode.LeftArrow))seriesIndex=(seriesIndex+2)%3;
+                if(Press(KeyCode.DownArrow)||Press(KeyCode.RightArrow))seriesIndex=(seriesIndex+1)%3;
                 if(Press(KeyCode.Home))seriesIndex=0;
                 if(Press(KeyCode.End))seriesIndex=2;
                 return true;
@@ -125,16 +135,18 @@ namespace Gladiators
     public static partial class ArenaHud
     {
         static void SeriesGuide(Fighter f,float x,float y,bool roster,bool practice){
-            Type("LINKED ATTACKS",x+522,y+7,308,64,27,Gold,serif);
+            Type("CHAINS   "+(ctx.seriesPage+1)+" / 16",x+503,y+7,259,64,23,Gold,serif);
+            Chip(x+744,y+23,64,"<",KeyCode.PageUp);
+            Chip(x+814,y+23,64,">",KeyCode.PageDown);
             Chip(x+901,y+23,323,"TAB    SINGLE TECHNIQUES",KeyCode.Tab);
             Chip(x+1250,y+23,258,"ESC    RETURN",KeyCode.Escape);
-            Type("Tap the buttons in order. Land both opening strikes to earn the third. Blocking or evading can break the combination.",
+            Type("48 combinations    /    PgUp and PgDn change pages. Choose a row with the arrows. Land both opening hits to earn the finish.",
                 x+33,y+88,1475,43,20,Parchment,body,TextAnchor.MiddleLeft);
             string[] titles={"OPENING","FOLLOW-UP","FINISH"};
             for(int beat=0;beat<3;beat++)
                 Type(titles[beat],x+319+beat*398,y+146,379,37,17,Gold,bold,TextAnchor.MiddleLeft);
             for(int i=0;i<3;i++){
-                var row=CombatBook.Combination(f,i);
+                var row=CombatBook.Page(f,i,ctx.seriesPage);
                 float top=y+191+i*166;
                 bool active=ctx.seriesIndex==i;
                 bool hover=Hot(x+21,top,1498,152);
@@ -159,7 +171,7 @@ namespace Gladiators
                 }
             }
             Paint(x+23,y+701,1494,1,Bronze);
-            Type("Release Shift. Land each hit to continue. A block or miss stops the chain. Use Enter in practice to try it.",
+            Type("Release directions and Shift. Land each hit to continue. A block or miss stops the chain. Use Enter in practice to try it.",
                 x+33,y+720,1482,46,20,Gold,serif,TextAnchor.MiddleLeft);
             Type(roster?"The armory shows the complete motion. In a fight, each strike must reach its target.":
                 practice?"Start within striking distance of your practice opponent.":"Reactions, spacing and fatigue affect the outcome.",
@@ -182,7 +194,7 @@ namespace Gladiators
             Chip(x+1120,y+23,182,"PGDN    NEXT",KeyCode.PageDown);
             Chip(x+1312,y+23,202,"ESC    RETURN",KeyCode.Escape);
             Type(ctx.GuideDisarmed?"Empty-hand alternatives     /     Weapon unavailable":
-                ctx.Button(0)+"  "+ctx.Button(1)+"    Upper body        "+ctx.Button(2)+"  "+ctx.Button(3)+"    Lower body        "+ctx.Button(4)+"    "+fighter.distance.name+"        "+ctx.Button(5)+"    "+fighter.specialName+"   (full meter)",
+                "Hold forward, back or "+ctx.GuardKey+" with "+ctx.Button(0)+" "+ctx.Button(1)+" "+ctx.Button(2)+" "+ctx.Button(3)+" for 12 more attacks.    "+ctx.Button(4)+"    "+fighter.distance.name+"       "+ctx.Button(5)+"    "+fighter.specialName+"   (full meter)",
                 x+32,y+83,1476,36,19,Parchment);
             Paint(x+770,y+133,1,558,Bronze);
             for(int side=0;side<2;side++){
@@ -205,7 +217,7 @@ namespace Gladiators
                     if(active||hover||row%2==0)Paint(l,y+top,738,73,active?RGB(103,53,26):hover?RGB(64,50,37):RGB(36,33,31));
                     if(active)Paint(l,y+top,4,73,Gold);
                     Zone(l,y+top,738,73,KeyCode.None,-100-slot);
-                    Cell(ctx.TranslateKeys(StrokeBuffer.Label(slot)),10,152,top,Gold,true,18);
+                    Cell(ctx.InputLabel(slot),10,152,top,Gold,true,18);
                     Cell(ctx.Code(slot),166,65,top,Gold,true,19);
                     Cell(m.impact.ToString(),467,90,top,Sand,false,17);
                     Cell(m.damage.ToString(),562,53,top,Parchment);
@@ -221,7 +233,7 @@ namespace Gladiators
                 x+666,y+709,838,45,20,Parchment,bold,TextAnchor.MiddleRight);
             Type("Hold Shift and type "+ctx.Code(current)+" within 0.45 s per key. Release Shift for chains. Ctrl + arrows zooms a label.",
                 x+32,y+755,1476,36,20,Parchment,body,TextAnchor.MiddleLeft);
-            Type("Hold "+ctx.GuardKey+" to block. Auto cover applies only during the move. None means no automatic defense.",
+            Type("Press "+ctx.GuardKey+" just before impact and hold through the hit to parry. Press early in your attack to feint.",
                 x+32,y+796,1110,37,17,Steel,body,TextAnchor.MiddleLeft);
             if(roster||practice)Chip(x+1148,y+797,359,roster?"ENTER    PREVIEW IN ARMORY":"ENTER    TRY IN PRACTICE",KeyCode.Return,true);
             else Type("F1    RETURN TO MATCH",x+1148,y+797,359,34,17,Gold);

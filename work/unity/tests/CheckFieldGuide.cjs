@@ -27,7 +27,7 @@ const images=new Set(),titles=new Set();let poses=0,chapters=0;
 const castImages={FaceProof:new Set(),CastProof:new Set()};
 for(let [i,f] of roster.entries()){
     see(i);
-    assert.ok(f.evidence?.docs?.length && !el('evidence').hidden, 'Missing evidence '+f.title);
+    assert.ok(new Set(f.evidence.docs.map(d=>d.url.split('#')[0])).size>=2 && !el('evidence').hidden, 'Missing second source '+f.title);
     for(const doc of f.evidence.docs)assert.ok(doc.name && /^https?:$/.test(new URL(doc.url).protocol) && el('evidence-body').innerHTML.includes(new URL(doc.url).hostname), 'Source link '+f.title);
     assert(el('banner').innerHTML.includes('class="still"'));
     assert(el('banner').innerHTML.includes(f.cover));
@@ -40,7 +40,7 @@ for(let [i,f] of roster.entries()){
         for(const kind of ['single','chain']){
             set.value=kind;set.onchange();
             const items=kind==='chain'?f.commands.chains:f.commands.moves;
-            assert.equal(items.length,kind==='chain'?3:56);
+            assert.equal(items.length,kind==='chain'?48:56);
             for(let j=0;j<items.length;j++){
                 picker.value=String(j);picker.onchange();
                 const html=el('lesson').innerHTML;

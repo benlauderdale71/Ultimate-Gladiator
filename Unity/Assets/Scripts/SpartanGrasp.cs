@@ -43,7 +43,7 @@ namespace Gladiators {
                 for(int j=0;j<5;j++){digitRoots[j]=Read3();toeRoots[j]=Read3();}
                 footBounds=Read3();
                 sites=new SkinSite[n];localShade=new Color32[n*2];stitch=new int[2*pairs];
-                muscle=new Vector3[2*n];skinNormals=new Vector3[2*n];
+                muscle=new Vector3[2*n];
                 var surfaceChart=new Vector4[n*2];
                 var uv=new Vector2[n*2];var triangles=new int[indexCount*2];
                 for(int i=0;i<n;i++){
@@ -66,6 +66,7 @@ namespace Gladiators {
                 anatomy=new Mesh{name="Hoplite articulated limbs"};anatomy.MarkDynamic();
                 anatomy.vertices=muscle;anatomy.uv=uv;anatomy.SetUVs(2,surfaceChart);anatomy.SetTriangles(triangles,0,false);
                 anatomyFrame=new FittedTangents(uv,triangles);
+                limbNormals=new PoseNormals(2*n,triangles,1);skinNormals=limbNormals.result;
                 anatomy.bounds=new Bounds(Vector3.up,Vector3.one*5);
             }
             athleteSkin=DesktopAssets.ImageMap(Resources.Load<TextAsset>("Desktop/AthleteSkin").bytes);
@@ -355,124 +356,163 @@ namespace Gladiators {
             for(int j=start;j<start+9;j++)
                 thighEnvelope[j]=Mathf.Clamp(thighEnvelope[j],.064f,.116f);
         }
-        void SkinAthlete(){
-            int n=sites.Length;
-            for(int side=0;side<2;side++){
-                int k=side*JointCount;
-                var center=hands[side].localPosition;var shaft=GraspAxis(side).normalized;
-                var cuff=wristCenter[side]-elbows[side];var length2=Mathf.Max(.00001f,cuff.sqrMagnitude);
-                var wide=OnPlane(shaft,cuff.normalized,handNormal[side]);
-                var grip=gear.Contact(side,center);
-                var obstacle=gear.OtherHandle(side);
-                float radius=side==0?gear.HandleRadius+.00065f:grip.radius+.00065f;
-                var shin=knees[side]-articulatedAnkle[side];float shin2=Mathf.Max(.00001f,shin.sqrMagnitude);
-                float closed=side==0?1-gear.OpenGrip:1;
-                for(int digit=0;digit<5;digit++)fingertipGap[5*side+digit]=1;
-                float flexion=Ramp(.32f,-.58f,Vector3.Dot(cuff.normalized,(elbows[side]-armRoots[side]).normalized));
-                for(int i=0;i<n;i++){
-                    ref var site=ref sites[i];
-                    int bone=site.a.id;
-                    var v=jointsAtPose[k+bone].MultiplyPoint3x4(site.a.offset)*site.a.weight;
-                    if(site.b.weight>0)v+=jointsAtPose[k+site.b.id].MultiplyPoint3x4(site.b.offset)*site.b.weight;
-                    if(site.c.weight>0)v+=jointsAtPose[k+site.c.id].MultiplyPoint3x4(site.c.offset)*site.c.weight;
-                    if(site.d.weight>0)v+=jointsAtPose[k+site.d.id].MultiplyPoint3x4(site.d.offset)*site.d.weight;
-                    float shade=1,flush=0,nailBed=0;
-                    if(bone==0){
-                        float height=site.a.offset.z/restLengths[0];
-                        shade=.44f+.56f*Ramp(.155f,.38f,height);
-                        shade*=1-.21f*flexion*Ramp(.71f,.97f,height);
-                        float peak=Ramp(.22f,.492f,height)*Ramp(.79f,.52f,height);
-                        float lightSide=Ramp(-.066f,.02f,site.a.offset.y);
-                        float tendon=Bell((height-.763f)/.114f)*lightSide;
-                        shade*=1-.105f*tendon-.14f*Bell((height-.27f)/.074f);
-                        var centerLine=Vector3.Lerp(armRoots[side],elbows[side],height);
-                        // Soft separation between the elbow flexors and the
-                        // lateral triceps, tapering away from both insertions.
-                        float lateral=Ramp(.008f,.048f,Mathf.Abs(site.a.offset.x));
-                        float sulcus=Bell((site.a.offset.y-.012f+.020f*(height-.48f))/.012f)*lateral*peak;
-                        float extensor=Bell((height-.414f)/.198f)*Ramp(-.004f,-.045f,site.a.offset.y);
-                        shade*=1-.14f*sulcus;
-                        v+=(v-centerLine)*(.094f*extensor-.091f*sulcus);
-                        v+=(v-centerLine)*(.206f*peak*flexion*lightSide-.067f*tendon+.055f*Bell((height-.341f)/.141f)*(1-lightSide));
-                    }
-                    if(bone==19)shade=.59f+.41f*Ramp(.32f,.72f,site.a.offset.z/restLengths[19]);
-                    if(bone>=21)shade=.64f+.36f*Ramp(.004f,.043f,site.a.offset.y-footBounds.x);
-                    if(bone<4){
-                        float s=Vector3.Dot(v-elbows[side],cuff)/length2;
-                        if(bone!=0)shade*=1-.37f*Ramp(.356f,.471f,s)*Ramp(.94f,.847f,s);
-                        if(s>.19f&&s<1.173f&&bone!=0){
-                            // Preserve wrist volume when pronation twists the two
-                            // forearm bind frames in opposite directions. Shape
-                            // the cross section across the styloids and glide
-                            // under the two folded ends of the wrist guard.
-                            var axis=elbows[side]+cuff*s;
-                            var d=v-axis;
-                            float r=d.magnitude;
-                            
-                            float aspect=Vector3.Dot(wide,d)/Mathf.Max(.0001f,r);
-                            float joint=.026f+.006f*aspect*aspect;
-                            float support=Mathf.Lerp(.0425f,joint,Ramp(.48f,.985f,s));
-                            float radiusAtBand=GuardRadius(s);
-                            float cover=Ramp(.396f,.454f,s)*Ramp(.932f,.867f,s);
-                            float cap=radiusAtBand*(.896f+.034f*aspect*aspect)-.0022f;
-                            float natural=r+Mathf.Max(0,support-r)*.89f;
-                            float shaped=Mathf.Lerp(natural,Mathf.Min(natural,cap),cover);
-                            if(r>.00001f)v+=d*((shaped/r-1)*Ramp(.19f,.478f,s)*Ramp(1.173f,1.05f,s));
-                        }
-                    }
-                    if(bone==20&&site.a.offset.z<restLengths[20]-.007f){
-                        float t=Vector3.Dot(v-articulatedAnkle[side],shin)/shin2;
-                        if(t>.016f&&t<.98f){
-                            var d=v-articulatedAnkle[side]-shin*t;
-                            float rad=d.magnitude;
-                            float cap=.0325f+.009f*Ramp(.095f,.23f,t)+.020f*Ramp(.36f,.61f,t);
-                            if(rad>cap)v-=d*((1-cap/rad)*Ramp(.016f,.052f,t)*Ramp(.98f,.86f,t)*Ramp(.009f,.033f,restLengths[20]-site.a.offset.z));
-                        }
-                    }
-                    if(bone>=3&&bone<19){
-                        var delta=v-center;
-                        var normal=delta-shaft*Vector3.Dot(delta,shaft);
-                        float d=normal.magnitude;
-                        if(d<radius&&d>.000001f){
-                            v+=normal*((radius-d)/d*closed);
-                            d=Mathf.Lerp(d,radius,closed);
-                        }
-                        shade*=1-.31f*closed*Ramp(radius+.014f,radius,d);
-                        if(bone>=4){
-                            flush=.25f+.65f*Ramp(.015f,.002f,site.a.offset.z);
-                            // The nail plate lies on the flat face of each distal
-                            // phalanx. Keep this mask in bind space during release.
-                            if((bone-4)%3==2){
-                                var q=site.a.offset;
-                                float face=bone==6?-q.x:q.x;
-                                float width=bone==6?.0082f:bone==18?.0051f:.0063f;
-                                float u=(q.y-(bone==6?.0015f:-.0007f))/width;
-                                float h=(q.z/restLengths[bone]-.691f)/.292f;
-                                nailBed=Ramp(.001f,.0037f,face)*Ramp(1.31f,.66f,h*h+u*u);
-                            }
-                            int digit=side*5+(bone-4)/3;
-                            fingertipGap[digit]=Mathf.Min(fingertipGap[digit],Mathf.Abs(d-radius));
-                        }
-                    }
-                    localShade[side*n+i]=new Color32((byte)(shade*255),(byte)(flush*255),(byte)(nailBed*255),255);
-                    if(bone==1||bone==2)v=grip.ClearArm(obstacle.ClearArm(v,wristCenter[side],elbows[side]),wristCenter[side],elbows[side]);
-                    muscle[side*n+i]=v;
+        // Capture prop sockets on the main thread. Both halves write
+        // separate skin, tint, contact and thigh arrays, with a join before
+        // the shared instep and normal smoothing passes.
+        struct AthleteContact {
+            internal Vector3 center,shaft;
+            internal HandleSection grip,obstacle;
+            internal float radius,closed;
+        }
+        readonly AthleteContact[] athleteContacts=new AthleteContact[2];
+        System.Action<int> athleteTask;
+        void SkinAthleteSide(int side){
+            int n=sites.Length,k=side*JointCount;
+            ref readonly var sample=ref athleteContacts[side];
+            var center=sample.center;var shaft=sample.shaft;
+            var grip=sample.grip;var obstacle=sample.obstacle;
+            float radius=sample.radius;
+            var cuff=wristCenter[side]-elbows[side];var length2=Mathf.Max(.00001f,cuff.sqrMagnitude);
+            var wide=OnPlane(shaft,cuff.normalized,handNormal[side]);
+            var shin=knees[side]-articulatedAnkle[side];float shin2=Mathf.Max(.00001f,shin.sqrMagnitude);
+            float closed=sample.closed;
+            for(int digit=0;digit<5;digit++)fingertipGap[5*side+digit]=1;
+            float flexion=Ramp(.32f,-.58f,Vector3.Dot(cuff.normalized,(elbows[side]-armRoots[side]).normalized));
+            for(int i=0;i<n;i++){
+                ref var site=ref sites[i];
+                int bone=site.a.id;
+                var v=jointsAtPose[k+bone].MultiplyPoint3x4(site.a.offset)*site.a.weight;
+                if(site.b.weight>0)v+=jointsAtPose[k+site.b.id].MultiplyPoint3x4(site.b.offset)*site.b.weight;
+                if(site.c.weight>0)v+=jointsAtPose[k+site.c.id].MultiplyPoint3x4(site.c.offset)*site.c.weight;
+                if(site.d.weight>0)v+=jointsAtPose[k+site.d.id].MultiplyPoint3x4(site.d.offset)*site.d.weight;
+                float shade=1,flush=0,nailBed=0;
+                if(bone==0){
+                    float height=site.a.offset.z/restLengths[0];
+                    shade=.44f+.56f*Ramp(.155f,.38f,height);
+                    shade*=1-.21f*flexion*Ramp(.71f,.97f,height);
+                    float peak=Ramp(.22f,.492f,height)*Ramp(.79f,.52f,height);
+                    float lightSide=Ramp(-.066f,.02f,site.a.offset.y);
+                    float tendon=Bell((height-.763f)/.114f)*lightSide;
+                    shade*=1-.105f*tendon-.14f*Bell((height-.27f)/.074f);
+                    var centerLine=Vector3.Lerp(armRoots[side],elbows[side],height);
+                    // Soft separation between the elbow flexors and the
+                    // lateral triceps, tapering away from both insertions.
+                    float lateral=Ramp(.008f,.048f,Mathf.Abs(site.a.offset.x));
+                    float sulcus=Bell((site.a.offset.y-.012f+.020f*(height-.48f))/.012f)*lateral*peak;
+                    float extensor=Bell((height-.414f)/.198f)*Ramp(-.004f,-.045f,site.a.offset.y);
+                    shade*=1-.14f*sulcus;
+                    v+=(v-centerLine)*(.094f*extensor-.091f*sulcus);
+                    v+=(v-centerLine)*(.206f*peak*flexion*lightSide-.067f*tendon+.055f*Bell((height-.341f)/.141f)*(1-lightSide));
                 }
-                MeasureThigh(side);FitLeather(side);
-                contactError[side]=0;
-                for(int j=0;j<5;j++)contactError[side]=Mathf.Max(contactError[side],fingertipGap[5*side+j]);
+                if(bone==19)shade=.59f+.41f*Ramp(.32f,.72f,site.a.offset.z/restLengths[19]);
+                if(bone>=21)shade=.64f+.36f*Ramp(.004f,.043f,site.a.offset.y-footBounds.x);
+                if(bone<4){
+                    float s=Vector3.Dot(v-elbows[side],cuff)/length2;
+                    if(bone!=0)shade*=1-.37f*Ramp(.356f,.471f,s)*Ramp(.94f,.847f,s);
+                    if(s>.19f&&s<1.173f&&bone!=0){
+                        // Preserve wrist volume when pronation twists the two
+                        // forearm bind frames in opposite directions. Shape
+                        // the cross section across the styloids and glide
+                        // under the two folded ends of the wrist guard.
+                        var axis=elbows[side]+cuff*s;
+                        var d=v-axis;
+                        float r=d.magnitude;
+
+                        float aspect=Vector3.Dot(wide,d)/Mathf.Max(.0001f,r);
+                        float joint=.026f+.006f*aspect*aspect;
+                        float support=Mathf.Lerp(.0425f,joint,Ramp(.48f,.985f,s));
+                        float radiusAtBand=GuardRadius(s);
+                        float cover=Ramp(.396f,.454f,s)*Ramp(.932f,.867f,s);
+                        float cap=radiusAtBand*(.896f+.034f*aspect*aspect)-.0022f;
+                        float natural=r+Mathf.Max(0,support-r)*.89f;
+                        float shaped=Mathf.Lerp(natural,Mathf.Min(natural,cap),cover);
+                        if(r>.00001f)v+=d*((shaped/r-1)*Ramp(.19f,.478f,s)*Ramp(1.173f,1.05f,s));
+                    }
+                }
+                if(bone==20&&site.a.offset.z<restLengths[20]-.007f){
+                    float t=Vector3.Dot(v-articulatedAnkle[side],shin)/shin2;
+                    if(t>.016f&&t<.98f){
+                        var d=v-articulatedAnkle[side]-shin*t;
+                        float rad=d.magnitude;
+                        float cap=.0325f+.009f*Ramp(.095f,.23f,t)+.020f*Ramp(.36f,.61f,t);
+                        if(rad>cap)v-=d*((1-cap/rad)*Ramp(.016f,.052f,t)*Ramp(.98f,.86f,t)*Ramp(.009f,.033f,restLengths[20]-site.a.offset.z));
+                    }
+                }
+                if(bone>=3&&bone<19){
+                    var delta=v-center;
+                    var normal=delta-shaft*Vector3.Dot(delta,shaft);
+                    float d=normal.magnitude;
+                    if(d<radius&&d>.000001f){
+                        v+=normal*((radius-d)/d*closed);
+                        d=Mathf.Lerp(d,radius,closed);
+                    }
+                    shade*=1-.31f*closed*Ramp(radius+.014f,radius,d);
+                    if(bone>=4){
+                        flush=.25f+.65f*Ramp(.015f,.002f,site.a.offset.z);
+                        // The nail plate lies on the flat face of each distal
+                        // phalanx. Keep this mask in bind space during release.
+                        if((bone-4)%3==2){
+                            var q=site.a.offset;
+                            float face=bone==6?-q.x:q.x;
+                            float width=bone==6?.0082f:bone==18?.0051f:.0063f;
+                            float u=(q.y-(bone==6?.0015f:-.0007f))/width;
+                            float h=(q.z/restLengths[bone]-.691f)/.292f;
+                            nailBed=Ramp(.001f,.0037f,face)*Ramp(1.31f,.66f,h*h+u*u);
+                        }
+                        int digit=side*5+(bone-4)/3;
+                        fingertipGap[digit]=Mathf.Min(fingertipGap[digit],Mathf.Abs(d-radius));
+                    }
+                }
+                localShade[side*n+i]=new Color32((byte)(shade*255),(byte)(flush*255),(byte)(nailBed*255),255);
+                if(bone==1||bone==2)v=grip.ClearArm(obstacle.ClearArm(v,wristCenter[side],elbows[side]),wristCenter[side],elbows[side]);
+                muscle[side*n+i]=v;
             }
-            anatomy.SetVertices(muscle);anatomy.RecalculateNormals();
-            anatomy.GetNormals(normalBuffer);
-            normalBuffer.CopyTo(skinNormals);
+            MeasureThigh(side);
+            contactError[side]=0;
+            for(int j=0;j<5;j++)contactError[side]=Mathf.Max(contactError[side],fingertipGap[5*side+j]);
+        }
+        bool athletePending;
+        System.Action<int> surfaceJob;
+        void SkinAthlete(){
+            for(int side=0;side<2;side++){
+                var center=hands[side].localPosition;
+                var grip=gear.Contact(side,center);
+                athleteContacts[side]=new AthleteContact{
+                    center=center,shaft=GraspAxis(side).normalized,grip=grip,obstacle=gear.OtherHandle(side),
+                    radius=side==0?gear.HandleRadius+.00065f:grip.radius+.00065f,
+                    closed=side==0?1-gear.OpenGrip:1
+                };
+            }
+            if(meshWorkers>1)meshTeam.For(2,athleteTask??(athleteTask=SkinAthleteSide));
+            else {SkinAthleteSide(0);SkinAthleteSide(1);}
+            // Read the frozen skin in parallel with the sandals and skirt.
+            // The cape can reuse the lane only after FinishAthlete joins it.
+            if(meshWorkers>1){
+                (poseLane??(poseLane=new MeshLane(0))).Begin(surfaceJob??(surfaceJob=SolveAthleteSurface));
+                athletePending=true;
+            }else {SolveAthleteSurface(0);PublishAthlete();}
+            FitLeather(0);FitLeather(1);
+        }
+        void SolveAthleteSurface(int unused){
+            int n=sites.Length;
+            limbNormals.Solve(muscle,meshTeam);
             for(int offset=0;offset<2*n;offset+=n){
                 for(int i=0;i<stitch.Length;i+=2){
                     int a=offset+stitch[i],b=offset+stitch[i+1];
                     skinNormals[a]=skinNormals[b]=(skinNormals[a]+skinNormals[b]).normalized;
                 }
             }
-            anatomy.SetColors(localShade);anatomy.SetNormals(skinNormals);anatomyFrame.Update(anatomy,muscle,skinNormals);
+            anatomyFrame.Solve(muscle,skinNormals);
         }
-        readonly System.Collections.Generic.List<Vector3> normalBuffer=new System.Collections.Generic.List<Vector3>();
+        void FinishAthlete(){
+            if(!athletePending)return;
+            var failure=poseLane.Wait();athletePending=false;
+            if(failure!=null)throw new System.InvalidOperationException("Limb surface failed",failure);
+            PublishAthlete();
+        }
+        void PublishAthlete(){
+            anatomy.SetVertices(muscle,0,muscle.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+            anatomy.SetColors(localShade);anatomy.SetNormals(skinNormals);anatomyFrame.Publish(anatomy);
+        }
     }
 }

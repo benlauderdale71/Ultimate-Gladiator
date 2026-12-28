@@ -35,7 +35,24 @@ function warmIllustrations10(){
 // A rig becomes visible to the renderer only after all three pieces arrive.
 // The loom is shared across fighters. Keep a single request in flight per ID.
 const packMaps10=[],pendingFighters10=new Map(),failedFighters10=new Set()
-let weaveReady10
+let weaveReady10,surfaceReady10
+// Shared 3D maps are never sampled by the roster or illustrated mode.
+// Keep the original data URLs for file:// canvas capture and WebGL.
+const surfaceIds10=['skinAtlas','reliefAtlas','material9','bronze','rough','bump']
+window.installSurfaces10=maps=>{
+ if(!surfaceIds10.every(id=>typeof maps?.[id]==='string'&&maps[id].startsWith('data:image/')))return
+ for(const id of surfaceIds10)document.getElementById(id).src=maps[id]
+}
+function requestSurfaces10(){
+ return surfaceReady10 ||= loadScript10(document.getElementById('material9').dataset.surfaces).then(()=>
+   Promise.all(surfaceIds10.map(id=>{
+     const img=document.getElementById(id)
+     if(!img.src||img.complete)return
+     return new Promise(resolve=>{
+       img.onload=img.onerror=()=>{img.onload=img.onerror=null;resolve()}
+     })
+   })))
+}
 function loadScript10(src){
  return new Promise(resolve=>{
    const script=document.createElement('script')
@@ -63,6 +80,7 @@ async function requestFighter10(id){
  const entry={}
  pendingFighters10.set(id,entry)
  try{
+   requestSurfaces10()
    weaveReady10 ||= loadScript10(loomName10)
    await Promise.all([weaveReady10,loadScript10(kitNames10[id]),loadScript10(packNames10[id])])
    if(!loomData10||!entry.rig||!entry.suit)throw Error('Incomplete fighter')

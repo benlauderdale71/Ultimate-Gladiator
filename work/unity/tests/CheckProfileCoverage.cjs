@@ -3,6 +3,8 @@
 const fs=require('fs'),assert=require('node:assert/strict'),path=require('path');
 const folder=process.argv[2]||'Unity/Builds/RosterPreview';
 const list=JSON.parse(fs.readFileSync('Unity/Logs/RosterGuide.json','utf8'));
+const moves=new Map(JSON.parse(fs.readFileSync('Unity/Logs/MoveGuide.json','utf8')).map(v=>[v.number,v.moves]));
+assert.equal(moves.size,114);
 const names=JSON.parse(fs.readFileSync('Unity/Assets/Resources/Bloodlines.json','utf8')).entries;
 const records=JSON.parse(fs.readFileSync('Unity/Assets/Resources/FieldRecords.json','utf8')).entries;
 const checks=path.join(folder,'Checks');
@@ -140,7 +142,15 @@ for(let [index,f] of list.entries()){
   assert.equal(c.length,r?10+extra:24);assert.equal(new Set(c.map(k=>k.title)).size,c.length);
   for(let k of c)assert(k.body.trim().length>=70&&k.section&&k.title&&k.notes&&!/\b(TODO|TBD|placeholder)\b/i.test(k.body),story.title);
   if(r){
-    for(let [i,key] of ['origin','practice','tactics','limits','judgment'].entries())assert.equal(c[i===4?i+extra:i].body,r[key]);
+    for(let [i,key] of ['origin','practice','tactics','limits'].entries())assert.equal(c[i].body,r[key]);
+    // FieldAccounts appends a combat comparison to the historical judgment.
+    // Verify both halves independently against their respective source data.
+    const [light,heavy]=moves.get(id);
+    const describe=m=>m.name+' ('+m.hit+' frames, reach '+m.range+')';
+    const tip=light.range>heavy.range?'Use the lighter attack to measure distance before closing.':
+      heavy.range>light.range?"Test the longer attack from just outside the shorter move's reach.":
+        'With equal reach, compare the recovery time after a miss.';
+    assert.equal(c[4+extra].body,r.judgment+'\n\nIn this game, compare '+describe(light)+' with '+describe(heavy)+'. '+tip);
     if(extra){
       assert.equal(new Set(c.slice(0,13).map(k=>k.body)).size,13);
       assert(c.slice(0,13).map(k=>k.body).join(' ').trim().split(/\s+/).length>=450, story.title);

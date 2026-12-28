@@ -11,21 +11,34 @@ namespace Gladiators {
         // geometry independently on the two legs at the crotch.
         // Resolve each support ring against the same bent thigh used by
         // the visible leg. Slide toward the outer edge, even with a high knee.
+        readonly Vector3[] skirtAxis=new Vector3[2];
+        readonly float[] skirtLength2=new float[2];
+        bool skirtFitted;
         Vector3 ClearThigh(Vector3 p,Vector3 outwards,int side,float margin=0){
-            var segment=knees[side]-legRoots[side];
-            float t=Mathf.Clamp01(Vector3.Dot(p-legRoots[side],segment)/Mathf.Max(.0001f,segment.sqrMagnitude));
-            var offset=p-Vector3.Lerp(legRoots[side],knees[side],t);
+            var segment=skirtAxis[side];
+            float t=Mathf.Clamp01(Vector3.Dot(p-legRoots[side],segment)/skirtLength2[side]);
+            var offset=p-(legRoots[side]+segment*t);
+            // Maximum measured thigh is 116 mm, analytical profile <=113 mm.
+            // Reject distant panels before evaluating the curved fit.
+            float max=.1161f+margin;
+            if(offset.sqrMagnitude>max*max)return p;
             float radius=.106f+margin-.033f*t+.007f*Bell((t-.42f)/.24f);
-            if(HeroOn)radius=Mathf.Lerp(radius,margin+LegClearance(side,t),.78f);
+            if(skirtFitted)radius=Mathf.Lerp(radius,margin+LegClearance(side,t),.78f);
             float distance=offset.magnitude;
             if(distance>=radius)return p;
-            var normal=Vector3.Lerp(outwards,offset.normalized,Ramp(.12f,.73f,Vector3.Dot(outwards,offset.normalized))).normalized;
+            var unit=distance>1e-5f?offset/distance:Vector3.zero;
+            var normal=Vector3.Lerp(outwards,unit,Ramp(.12f,.73f,Vector3.Dot(outwards,unit))).normalized;
             float along=Vector3.Dot(offset,normal);
             float depth=Mathf.Sqrt(Mathf.Max(0,along*along+radius*radius-distance*distance))-along;
             return p+normal*Mathf.Min(depth,.052f);
         }
         void FitSkirt(){
-            int join=HeroOn?6:7;
+            skirtFitted=HeroOn;
+            for(int side=0;side<2;side++){
+                skirtAxis[side]=knees[side]-legRoots[side];
+                skirtLength2[side]=Mathf.Max(.0001f,skirtAxis[side].sqrMagnitude);
+            }
+            int join=skirtFitted?6:7;
             for(int row=0;row<join;row++){
                 float t=(join-row)/(float)join;
                 var left=Vector3.Lerp(legRoots[0],knees[0],.56f*t);
@@ -51,7 +64,7 @@ namespace Gladiators {
                     var goal=center+radial;
                     goal.y+=Mathf.Lerp(.146f,-.011f,t)+side*half.y*.94f;
                     // The top is sewn into the belt and has no simulated slack.
-                    var wrap=Vector3.Lerp(grid[pin+i]-Vector3.up*(t*(HeroOn?.246f:.28f)),goal,Ramp(0,HeroOn?.97f:.82f,t));
+                    var wrap=Vector3.Lerp(grid[pin+i]-Vector3.up*(t*(skirtFitted?.246f:.28f)),goal,Ramp(0,skirtFitted?.97f:.82f,t));
                     var shell=ClearThigh(ClearThigh(wrap,ray,0),ray,1);
                     grid[row*AroundBody+i]=Vector3.Lerp(wrap,shell,Ramp(0,.45f,t));
                 }

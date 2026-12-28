@@ -1,9 +1,9 @@
 # Exercise the actual Windows player, including the menu trial and rendered combat.
 [CmdletBinding()]
-param([string]$ExpectedBuild='', [switch]$Complete, [string]$OutputDirectory='')
+param([ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','Q15Final')][string]$Variant='QualityPreview', [string]$ExpectedBuild='', [switch]$Complete, [string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-$build=Join-Path $root 'Unity/Builds/QualityPreview'
+$build=Join-Path $root "Unity/Builds/$Variant"
 $stamp=(Get-Content -LiteralPath "$build/build.txt" -Raw).Trim()
 if($ExpectedBuild -and ($stamp -split '  ',2)[0] -cne $ExpectedBuild){throw "Unexpected preview $stamp"}
 if(!$OutputDirectory){$OutputDirectory=Join-Path $root "Unity/Logs/Session-$(Get-Date -Format yyyyMMdd-HHmmssfff)"}
@@ -19,6 +19,7 @@ function Invoke-SessionCheck([string]$test){
     if($test -eq 'verifySession' -and !(Select-String -Path $log -Pattern '^SESSION_OK ' -Quiet)){throw "Missing session evidence in $log"}
     if($test -eq 'verifySession' -and !(Select-String -Path $log -Pattern '^PRACTICE_OK pause=1 guard=1 speed=1 steps=2 resume=1$' -Quiet)){throw "Missing practice evidence in $log"}
     if($test -eq 'verifySession' -and !(Select-String -Path $log -Pattern '^RECOVERY_OK stale_input=0 pause=1 resume=1$' -Quiet)){throw "Missing focus loss test in $log"}
+    if($Variant -ne 'QualityPreview' -and $test -eq 'verifySession' -and !(Select-String -Path $log -Pattern '^FLOW_OK quick=1824 pages=16 queue=1$' -Quiet)){throw "Missing Q12 input or chain startup in $log"}
     if($test -eq 'auditControls'){
         if(!(Select-String -Path $log -Pattern '^CONTROL_DETAIL assignments=16 armoryViews=128 focus=1 guard=1 padLogic=1 readerWrap=1$' -Quiet) -or
            !(Select-String -Path $log -Pattern '^CONTROL_END roster=114 errors=0$' -Quiet)){throw "Missing control or layout tests in $log"}
@@ -29,6 +30,9 @@ function Invoke-SessionCheck([string]$test){
     }
     Write-Output "Passed $test in $log"
 }
+. "$PSScriptRoot/PlayerTestGate.ps1"
+$playerGate=Enter-GladiatorsPlayerTest
+try {
 Write-Output $stamp
 Invoke-SessionCheck verifySession
 if($Complete){
@@ -40,4 +44,8 @@ if($Complete){
     node "$PSScriptRoot/CheckFullContacts.cjs" "$dest/completeContacts.log"
     if($LASTEXITCODE){throw 'Full contact checks failed'}
     Invoke-SessionCheck verifyRecording
+}
+} finally {
+    $playerGate.ReleaseMutex()
+    $playerGate.Dispose()
 }

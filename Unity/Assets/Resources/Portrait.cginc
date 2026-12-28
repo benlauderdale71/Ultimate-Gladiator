@@ -121,6 +121,19 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     float lipJoin=exp2(-.84*seamY*seamY)*(1-smoothstep(12,24,x));
     float furrow=falloff2(float2((x-6.7-.076*y)/1.73,(y-15)/9));
     float tissueFine=faceLOD*(1-smoothstep(.0009,.0034,f.pixel));
+    // The upper lid, outside brow and lower lid move at different rates
+    // in a wince. Resolve the broad compression even when the fine lines
+    // have fallen below the sampling footprint. Keep the iris uncovered.
+    float brace=saturate(.54*tighten+.52*_ExpressionPulse.w+.29*blink);
+    float bagY=arc+5.2-1.46*brace+.47*asymmetry;
+    float bag=falloff2(float2((x-36)/14.5,bagY/4.9));
+    float tailY=y-4.7-.31*(x-49)+2.5*brace;
+    float hoodFold=falloff2(float2((x-49)/8.8,tailY/3.9));
+    float squint=faceLOD*plane*(.38+.62*brace);
+    float2 eyeRidge=float2(.021*side*(x-36)*bag,.032*bagY*bag-.051*tailY*hoodFold);
+    n=normalize(n+rotate10(f,float3(eyeRidge,0))*squint);
+    albedo*=1-squint*(float3(.086,.113,.098)*bag+.145*hoodFold);
+    rough+=squint*(.048*bag-.037*hoodFold);
     albedo*=1+faceLOD*(.051*bite*hinge-.17*commissure)-tissueFine*(.19*lipJoin+.124*bite*furrow);
     // Resolve the small ridge above the nostril and a softer opposing
     // plane along the jaw. Both remain attached to the actor's eye frame.
@@ -264,6 +277,16 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     float redness=cheek*.44+bridge*.17+orbit*.21;
     color*=1+flesh*(redness*float3(.088,-.082,-.067)-orbit*float3(.075,.098,.079));
     roughness+=flesh*(.049*orbit-.064*bridge-.041*forehead);
+    // Medium shots must keep the broad circulation map after pores have
+    // faded. The same material coordinates stay attached to the animated
+    // skin rather than to the moving camera or a texture island.
+    float midDetail=1-smoothstep(.004,.011,frame.pixel);
+    [branch] if(midDetail<.002)return;
+    float mottling=grain3(local*38.7+seed*17.2)-.5;
+    float capillary=saturate(.54+cheek*.39+bridge*.24+forehead*.12);
+    float variation=skin*midDetail*mottling;
+    color*=1+variation*float3(.153,.223,.255)*capillary;
+    roughness+=variation*.081;
     [branch] if(nearDetail<.002)return;
     // Complexion mottling and fine stipple have different cell sizes.
     // Average the unresolved band toward zero independently so broad
@@ -275,13 +298,7 @@ void skinDetail(Frame10 frame,float3 local,float3 faceMM,float seed,float flesh,
     [branch] if(blotchKeep>0)blotch=(grain3(local*143+seed*39)-.5)*blotchKeep;
     [branch] if(stippleKeep>0)stipple=(grain3(local*351+seed*61)-.5)*stippleKeep;
     float strength=nearDetail*skin;
-    // Larger pigment variation stays anchored in bind space below
-    // the pore band. Low frequency differences survive a medium shot.
-    float mottling=grain3(local*38.7+seed*17.2)-.5;
-    float capillary=saturate(.35+cheek*.39+bridge*.24+forehead*.12);
-    color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083+
-        mottling*float3(.131,.195,.219)*capillary);
-    roughness+=strength*.076*mottling;
+    color*=1+strength*(blotch*float3(.107,.163,.157)+stipple*.083);
     roughness+=strength*(.092*stipple+.065*blotch);
     // Moisture gathers in discrete patches above the cheeks and along
     // the nose before moving into the forehead under exertion.
@@ -323,6 +340,16 @@ void garmentDetail(Frame10 frame,float3 local,float3 dxView,float3 dyView,
     float phase=lane*206+crosswise*33+1.7*sin(38*crosswise)+.87*warp;
     float seam=sin(phase);
     float crease=fibre*gathered*(.35+.65*bunch);
+    // Distinguish taut cloth from slack cloth. A crease at a loaded joint
+    // has a staggered shoulder and a narrower, darker side, which move in
+    // and out as the measured projected area changes.
+    float taut=fibre*saturate((area-1)*1.55);
+    float widePhase=lane*92+crosswise*31+sin(27*crosswise)+.54*warp;
+    float wave=sin(widePhase);
+    float shoulder=wave*(1-.43*abs(wave));
+    float pleat=crease*(.43+.57*bunch);
+    color*=1+pleat*(.19*shoulder-.105*max(0,-wave))+.055*taut;
+    roughness+=.048*pleat-.063*taut;
     float warpLOD=1-smoothstep(.00058,.0024,frame.pixel);
     float bias=sin(1459*lane+251*crosswise);
     float twill=sin(crosswise*1793+1.63*bias);
@@ -330,7 +357,7 @@ void garmentDetail(Frame10 frame,float3 local,float3 dxView,float3 dyView,
     float3 along=float3(arm*sign(local.x),1-arm,.114);
     float3 thread=float3(twill,bias,-.35*crimp)*(.043*fibre*warpLOD);
     color*=1+fibre*(.11*warp+.061*fleck+.075*crimp*warpLOD)-.127*crease*seam*seam;
-    n=normalize(n+rotate10(frame,along*(.159*crease*cos(phase))+thread));
+    n=normalize(n+rotate10(frame,along*(.159*crease*cos(phase)+.19*pleat*cos(widePhase))+thread));
     roughness+=.039*crease*(.32-seam)+.043*fibre*warpLOD*crimp;
     float polish=metal*lod*(1-sheltered);
     float burnish=sin(911*lane+39*crosswise+1.2*warp)*warpLOD;

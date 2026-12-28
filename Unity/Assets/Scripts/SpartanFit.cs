@@ -34,6 +34,11 @@ namespace Gladiators {
             }
             internal void Update(Mesh mesh,Vector3[] points,Vector3[] normals=null){
                 if(normals==null)mesh.GetNormals(buffer);
+                Solve(points,normals);
+                Publish(mesh);
+            }
+            internal void Publish(Mesh mesh)=>mesh.SetTangents(tangent);
+            internal void Solve(Vector3[] points,Vector3[] normals){
                 System.Array.Clear(sum,0,sum.Length);
                 for(int i=0;i<faces.Length;i++){
                     ref var face=ref faces[i];
@@ -53,7 +58,6 @@ namespace Gladiators {
                     t*=1/Mathf.Sqrt(t.sqrMagnitude);
                     tangent[i]=new Vector4(t.x,t.y,t.z,orientation[i]);
                 }
-                mesh.SetTangents(tangent);
             }
         }
         // The visible foot conforms to the last at the heel, ball and toe.

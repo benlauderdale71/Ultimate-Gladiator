@@ -20,6 +20,7 @@ let body=section(surface,'    vec3 geomN=normalize(N);','    gl_FragColor=')
  .replaceAll('relief9(frame,','relief9(restN,frame,')
  .replace('wounds10(col,','wounds10(vLocal,stains,col,')
  .replace('contact(geomN)','contact10(geomN,IN.screen,vPosition)')
+ .replace('    float ao=contact10(geomN,IN.screen,vPosition);','$&\n    ao*=1-IN.cover*(.35+.65*ao);')
  .replace('    skin*=1.-eye;',`
     // Filter the orbital shadow in the same physical coordinate space as
     // the eyelid. Preserve eye colour and suppress the painted white glare.
@@ -94,7 +95,7 @@ float4 fragment10(StageVertex IN):SV_Target {
 }
 `
 const file=path.resolve(__dirname,'../../Unity/Assets/Resources/WindowsSurface.cginc')
-const output=result
+const translated=result
  .replace('float2 lookupL=mapped+upUVL*deltaL;',`float2 lookupL=mapped+upUVL*deltaL;
       // Bound the brow-skin reprojection footprint just like gaze colour.
       // Fade only the displaced pigment, not the eyelid geometry or aperture.
@@ -354,5 +355,35 @@ const output=result
     col+=saturate(dot(n,normalize(float3(-.46,.72,.48))))*ao*sqrt(albedo)*(.049+.066*cloth);
     col=wounds10`)
  .replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n')
+// The authored Unity lighting and film camera work diverged from the
+// browser conversion. Keep those changes in a reviewable unified diff.
+// Verify every original line in each hunk before touching the live shader.
+// This is deliberately strict: rebase the patch after source reordering.
+function applyLighting(source){
+ const lines=source.split('\n'),out=[]
+ const patch=read('unity/WindowsSurface.patch').trimEnd().split('\n')
+ assert.equal(patch[0],'--- a/WindowsSurface.cginc')
+ assert.equal(patch[1],'+++ b/WindowsSurface.cginc')
+ let cursor=0,i=2
+ while(i<patch.length){
+  const header=/^@@ -(\d+),(\d+) \+(\d+),(\d+) @@/.exec(patch[i++])
+  assert(header,'Invalid Windows lighting patch header')
+  const [,a,count,b,size]=header.map(Number)
+  assert(a>cursor && a<=lines.length,'Overlapping lighting patch')
+  out.push(...lines.slice(cursor,a-1))
+  assert.equal(out.length,b-1)
+  cursor=a-1
+  while(i<patch.length&&!patch[i].startsWith('@@ ')){
+   const row=patch[i++],op=row[0]||' ',code=row.slice(1)
+   assert(' +-'.includes(op),'Invalid Windows lighting patch operation')
+   if(op!=='+')assert.equal(lines[cursor++],code,'Rebase WindowsSurface.patch at source line '+cursor)
+   if(op!=='-')out.push(code)
+  }
+  assert.equal(cursor,a+count-1)
+  assert.equal(out.length,b+size-1)
+ }
+ return out.concat(lines.slice(cursor)).join('\n')
+}
+const output=applyLighting(translated)
 if(process.argv.includes('--check'))assert.equal(fs.readFileSync(file,'utf8').replace(/\r/g,''),output)
 else fs.writeFileSync(file,output)

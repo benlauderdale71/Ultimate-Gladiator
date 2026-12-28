@@ -25,9 +25,9 @@ async function exportBook(){
      const c=commands[idx];
      if(c.number!==idx+1||c.title.toUpperCase()!==f.story.title.toUpperCase()
         ||c.moves.length!==56||new Set(c.moves.map(m=>m.code)).size!==56
-        ||c.combinations.length!==3||c.combinations.some(r=>r.slots.length!==3||r.slots.some(i=>!c.moves[i])))
+        ||c.routes.length!==48||new Set(c.routes.map(r=>r.input)).size!==48||c.routes.some(r=>r.slots.length!==3||r.slots.some(i=>!c.moves[i])))
        throw Error('Command order or content mismatch '+(idx+1));
-     f.commands={moves:c.moves,chains:c.combinations};
+     f.commands={moves:c.moves,chains:c.routes};
    }
    if(captures){
      const entry=book[idx];

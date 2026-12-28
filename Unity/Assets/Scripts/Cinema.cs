@@ -312,6 +312,11 @@ namespace Gladiators {
                         // step. Resolve the tangent at the weapon instead.
                         if(a.gap<0)left.Gear.SeatRim(left,right,a);
                         if(b.gap<0)right.Gear.SeatRim(right,left,r.FittedTouch(l));
+                        if(l.TryBladeExit(r,out var exit)){
+                            var plant=clearanceOffset;
+                            ShiftPair(plant+exit);
+                            clearanceOffset=plant;
+                        }
                     }
                 }
             }
