@@ -69,6 +69,31 @@ The initial Q20 and Q20b builds layered the Arcade transfer over Simulation's ci
 
 Q20d applies the new stance paths in Arcade. Simulation uses its previous paired movement. Fight lengths changed when this was corrected. The five complete fights produced 6,366 weapon samples with zero negative gaps or shield crossings. The entire clearance CSV matched Q19b byte-for-byte. This restores the baseline for those seeds. It does not cover arbitrary weapon trajectories.
 
+### Windows player results, December 28
+
+The Q20d player passed the standard 114-fighter cast run with all original maps, all 20 reference regressions, and the forced low-memory cast run with 20 base sets and 94 reserve sets. All 114 face and full-guard pairs were verified in each run. The control audit covered 16 assignments and 128 armory views. The player passed practice, focus recovery, eight pilot matchups, the complete contacts check and three recording replays. Four 300-frame Arcade captures preserved the order of all 50 reference contact events. The video export is separate from the timing runs.
+
+The benchmark used Direct3D 12 on one GTX 1080 Ti, driver 32.0.15.6094, and an i9-9900K. It drew offscreen at 3840 × 2160 with full maps and 2x MSAA. Starting CPU load is a one-second sample for each run. The sweep used 96 frames per pairing. Aggregate FPS uses the harmonic mean of the 57 reported rates. Simulation ran Viking versus Samurai for 90 seconds.
+
+| Build | Starting CPU, Arcade / Simulation | Arcade FPS | Late of 5,472 | Pairs at 60+ | No late frames | Simulation FPS | Simulation late |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Q19b | 19.9% / 21.5% | 99.17 | 82 | 56 | 53 | 73.67 | 231 / 6,631 |
+| Q20 | 83.8% / 100% | 99.49 | 75 | 56 | 50 | 49.94 | 2,777 / 4,496 |
+| Q20b | 65.1% / 56% | 90.73 | 288 | 55 | 42 | 65.25 | 1,120 / 5,873 |
+| Q20d | 37.2% / 30.8% | 99.25 | 89 | 56 | 52 | 68.25 | 477 / 6,143 |
+
+Q20 had a 2.49 second Simulation stall on a saturated host. Encoding overlapped part of Q20b Simulation. These are separate load conditions. Q20d missed 84 of 96 deadlines for Viking versus Crusader in the sweep. The strict pacing gate remains open.
+
+A consecutive comparison ran Q19b first for each test, then Q20d. No second GPU was available. The small differences do not establish a throughput gain.
+
+| Match | Q19b FPS | Q20d FPS | Q19b late | Q20d late | P95 ms, Q19b / Q20d |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Simulation, Viking / Samurai | 74.82 | 74.99 | 267 / 6,735 | 249 / 6,750 | 16.11 / 15.98 |
+| Arcade, Viking / Crusader | 61.58 | 61.58 | 90 / 360 | 86 / 360 | 17.08 / 17.14 |
+| Arcade, Nubian / Onna-Bugeisha | 63.65 | 63.68 | 2 / 360 | 4 / 360 | 16.35 / 16.33 |
+
+For the last two comparisons use MeasureRoster with `-FromPair 6 -LastPair 6 -Samples 360` or `-FromPair 50 -LastPair 50 -Samples 360`. Change both the expected stamp and the variant for an earlier build.
+
 ## Q19b Windows preview
 
 Run `node work/unity/BuildReserveMaps.cjs` once from the repository root with the original expansion assets installed and after changing those assets. This creates 94 smaller texture sets in Unity's local Library directory. In Unity choose **Gladiators > Build Q19b preview**. The Windows player goes to `Builds/QualityPreviewQ19b`. The default launcher looks for the newest installed build stamp. Verify it with `Play-Gladiators.cmd --check`. Use `--q18` to compare with Q18.
