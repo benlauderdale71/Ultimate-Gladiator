@@ -1,6 +1,12 @@
 # Serialise Windows player tests on one desktop. A second Unity process can
 # exhaust the commit budget while both decode large fighter texture maps.
 function Enter-GladiatorsPlayerTest {
+    param([string]$BuildName)
+    # Cancel queued work for a superseded preview before acquiring the gate.
+    # A cancelled job always raises an error, never a passing result.
+    if ($BuildName -and (Test-Path -LiteralPath "$PSScriptRoot/../../../Unity/Logs/$BuildName.cancel")) {
+        throw "Cancelled superseded $BuildName player test. Remove Unity/Logs/$BuildName.cancel to resume."
+    }
     $gate = [Threading.Mutex]::new($false, 'Local\Gladiators.WindowsPlayerTests')
     try {
         $timer = [Diagnostics.Stopwatch]::StartNew()

@@ -1,6 +1,6 @@
 # Exercise the actual Windows player, including the menu trial and rendered combat.
 [CmdletBinding()]
-param([ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','Q15Final')][string]$Variant='QualityPreview', [string]$ExpectedBuild='', [switch]$Complete, [string]$OutputDirectory='')
+param([ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','Q15Final')][string]$Variant='QualityPreview', [string]$ExpectedBuild='', [switch]$Complete, [string]$OutputDirectory='')
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $build=Join-Path $root "Unity/Builds/$Variant"
@@ -31,7 +31,7 @@ function Invoke-SessionCheck([string]$test){
     Write-Output "Passed $test in $log"
 }
 . "$PSScriptRoot/PlayerTestGate.ps1"
-$playerGate=Enter-GladiatorsPlayerTest
+$playerGate=Enter-GladiatorsPlayerTest -BuildName $Variant
 try {
 Write-Output $stamp
 Invoke-SessionCheck verifySession

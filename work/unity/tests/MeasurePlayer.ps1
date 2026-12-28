@@ -7,7 +7,7 @@ param(
     [switch]$MotionUhd,
     [switch]$ArcadeUhd,
     [ValidateRange(10,1800)] [int]$DurationSeconds,
-    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","QualityPreviewQ19","QualityPreviewQ19b","QualityPreviewQ20","QualityPreviewQ20b","QualityPreviewQ20c","Q15Final")][string]$Variant="CombatPreview"
+    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","QualityPreviewQ19","QualityPreviewQ19b","QualityPreviewQ20","QualityPreviewQ20b","QualityPreviewQ20c","QualityPreviewQ20d","Q15Final")][string]$Variant="CombatPreview"
 )
 # A hidden swap chain can skip draws. FrameTest renders explicitly into
 # an MSAA target and saves a proof frame after each timed interval.
@@ -16,7 +16,7 @@ $root=(Resolve-Path (Join-Path $PSScriptRoot "../../../Unity")).Path
 $build=Join-Path $root "Builds/$Variant"
 $exe=(Get-Item -LiteralPath (Join-Path $build "Gladiators.exe")).FullName
 . "$PSScriptRoot/PlayerTestGate.ps1"
-$playerGate=Enter-GladiatorsPlayerTest
+$playerGate=Enter-GladiatorsPlayerTest -BuildName $Variant
 try {
 $out=Join-Path $root ("Logs/FrameTest-"+(Get-Date -Format yyyyMMdd-HHmmssfff))
 [void](New-Item -ItemType Directory -Path $out)

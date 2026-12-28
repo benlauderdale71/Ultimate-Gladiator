@@ -360,7 +360,9 @@ namespace Gladiators {
                     float weight=Ramp(0,.4f,t)*Ramp(2,1.6f,t)*(action.Chain>1?.86f:1);
                     if(action.technique?.lower==true){
                         next=LegTransfer(action.technique,t,weight);
-                        TransferStance(ref next,1,t,weight*.68f);
+                        // Film already has a paired root track. An extra weight
+                        // shift during recovery can displace the following guard.
+                        if(!film)TransferStance(ref next,1,t,weight*.68f);
                         IndividualStrike(ref next,action,1,i,t,weight);
                         FinishExchange(ref next,action,t,weight);
                         break;
@@ -438,7 +440,7 @@ namespace Gladiators {
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;
                         next.elbow.z*=-1;next.offElbow.z*=-1;
                     }
-                    if(!action.ranged&&action.special==null&&action.finisher==null)TransferStance(ref next,slot,t,weight);
+                    if(!film&&!action.ranged&&action.special==null&&action.finisher==null)TransferStance(ref next,slot,t,weight);
                     Phrase(ref next,action,slot,i,t,weight);
                     IndividualStrike(ref next,action,slot,i,t,weight);
                     FinishExchange(ref next,action,t,weight);

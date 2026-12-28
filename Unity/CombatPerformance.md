@@ -1,14 +1,14 @@
 # Windows combat preview
 
-## Q20c Windows development preview, December 28
+## Q20d Windows development preview, December 28
 
-From the repository root with the large model files installed, run `node work/unity/BuildReserveMaps.cjs` before building. Choose **Gladiators > Build Q20c preview**. The build goes to `Unity/Builds/QualityPreviewQ20c`. Run `Play-Gladiators.cmd --check` to read the actual installed stamp, check the player files and look for missing or empty models and the 94 reserve packs. The launcher uses the latest installed stamp. Use `--q19 --check` or `--q18 --check` to compare versions. The selector still provides both modes. F5 starts a cinematic match. Assets, generated guides and Windows player binaries remain local.
+From the repository root with the large model files installed, run `node work/unity/BuildReserveMaps.cjs` before building. Choose **Gladiators > Build Q20d preview**. The build goes to `Unity/Builds/QualityPreviewQ20d`. Run `Play-Gladiators.cmd --check` to read the actual installed stamp, check the player files and look for missing or empty models and the 94 reserve packs. The launcher uses the latest installed stamp. Use `--q19 --check` or `--q18 --check` to compare versions. The selector still provides both modes. F5 starts a cinematic match. Assets, generated guides and Windows player binaries remain local.
 
 ### Changes in this preview
 
 - The paired solver can move a grip around the end of an obstructing sleeve. A rescue candidate can be up to 400 mm at the wrist and 500 mm at the elbow from a rejected pose. For an established grip, the solver follows the previous contact, tries nearby wrist positions, then tries anchoring the elbow first near full extension. The previous-pose correction only accepts a step at or below 50 mm. When that fails the independent pose can still jump. Hand contact, forearm clearance, and temporal continuity are separate checks.
 - The original 78,400-target sweep yielded 52,886 fully seated grips and zero elbow and mid-forearm proxy penetrations over 2 mm. The 216 mirrored motion passes are synthetic combinations. The same test now supports both directions and selectable angular steps.
-- The 114 profiles each have three individual stance paths. The tests compared 342 different paths over 82,422 points with the impact window protected. These paths are layered over the existing library of 52 recorded segments. No dedicated historical recordings were added.
+- In Arcade the 114 profiles each have three individual stance paths. Simulation retains the paired root track and individual cinematic timing. The tests compared 342 different paths over 82,422 points with the impact window protected. These paths are layered over the existing library of 52 recorded segments. No dedicated historical recordings were added.
 - Fitted facial and body contours changed on 93 expansion models. A comparison against Q19b found 138,081 vertex changes over 0.1 mm, including 40,929 in the head, with no new seam splits, inversions or shifted eye anchors. Sumo has separate heel, sleeve and compression changes. Tests exercised 33 foot pitches, 110,781 foot triangles and 1,207 bent arm triangles. These measurements cannot certify likeness or visual quality.
 - Eighteen cinematic sets received 130,800 additional skyline triangles in total, baked into the respective set meshes. CheckSetFloor checks triangle area and floor clearance. Distant background layers remain.
 - Motion rendering uses fewer interior shadow lookups and limits grazing-angle sampling at wide distance. A wide hair strip uses three triangles instead of five. All roots and tips remain. Close shots retain the original strips. Skinning reuses torso weights and avoids unused glove transforms. The cloth solver skips redundant interpolation within a single sheet.
@@ -16,11 +16,11 @@ From the repository root with the large model files installed, run `node work/un
 
 ### Reproduction
 
-Run the following from the repository root in PowerShell 7. A `<variant>.cancel` marker in an explicitly supplied VerifyPlayer log directory cancels a queued obsolete verification with an error. Use a separate evidence directory for each preview.
+Run the following from the repository root in PowerShell 7. A marker named Unity/Logs/<variant>.cancel stops a superseded preview before the test requests the shared player lock. Remove it to resume. A `<variant>.cancel` marker in an explicitly supplied VerifyPlayer log directory cancels a queued obsolete verification with an error. Use a separate evidence directory for each preview.
 
 ```powershell
 $t = './work/unity/tests'
-$v = @{ Variant='QualityPreviewQ20c'; ExpectedBuild='QualityPreview / Q20c-28Dec' }
+$v = @{ Variant='QualityPreviewQ20d'; ExpectedBuild='QualityPreview / Q20d-28Dec' }
 node "$t/CheckLauncher.cjs" --installed
 & "$t/CheckCommandMotion.ps1"
 & "$t/CheckRikishi.ps1"
@@ -50,7 +50,7 @@ Run `node work/unity/tests/Check4KPacing.cjs <roster/player.log> <simulation/Vik
 
 ### Grip stress tests
 
-| Guard step | Transitions | Q20b elbow + wrist flags | Q20c elbow + wrist flags | Q20c peak joint shift |
+| Guard step | Transitions | Q20b elbow + wrist flags | Q20d elbow + wrist flags | Q20d peak joint shift |
 | --- | ---: | ---: | ---: | ---: |
 | +0.5 degrees | 51,530 | 0 | 0 | 34.5 mm |
 | -0.5 degrees | 51,562 | 4 | 0 | 38.3 mm |
@@ -61,7 +61,13 @@ Run `node work/unity/tests/Check4KPacing.cjs <roster/player.log> <simulation/Vik
 | +4 degrees | 49,614 | 1,834 | 170 | 440.9 mm |
 | -4 degrees | 49,470 | 1,962 | 218 | 442.8 mm |
 
-The four two-degree and four-degree runs **fail** the strict continuity check. Reproduce each separately with GRIP_EXTENDED and GRIP_CONTINUITY set to 1 and GRIP_DEGREES set to the signed step. The test counts elbow and wrist shifts over 50 mm independently. It found no elbow or forearm proxy penetrations over 2 mm in these cases. Larger jumps require further work.
+The grip solver was unchanged between Q20c and Q20d. The four two-degree and four-degree runs **fail** the strict continuity check. Reproduce each separately with GRIP_EXTENDED and GRIP_CONTINUITY set to 1 and GRIP_DEGREES set to the signed step. The test counts elbow and wrist shifts over 50 mm independently. It found no elbow or forearm proxy penetrations over 2 mm in these cases. Larger jumps require further work.
+
+### Complete replay regression
+
+The initial Q20 and Q20b builds layered the Arcade transfer over Simulation's cinematic movement. With the same five seeds, both produced two negative body gaps at tick 1,631 of Viking versus Samurai (13.698 and 29.543 mm) and a negative shield gap at tick 1,637 of Assyrian Warrior versus Varangian Guard (63.240 mm). The short captures did not reach these failures.
+
+Q20d applies the new stance paths in Arcade. Simulation uses its previous paired movement. Fight lengths changed when this was corrected. The five complete fights produced 6,366 weapon samples with zero negative gaps or shield crossings. The entire clearance CSV matched Q19b byte-for-byte. This restores the baseline for those seeds. It does not cover arbitrary weapon trajectories.
 
 ## Q19b Windows preview
 

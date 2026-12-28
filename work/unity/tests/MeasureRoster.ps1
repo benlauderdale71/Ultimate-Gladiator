@@ -6,17 +6,17 @@ param(
     [switch]$Require60,
     [ValidateRange(0,56)][int]$FromPair=0,
     [ValidateRange(0,56)][int]$LastPair=56,
-    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','Q15Final')][string]$Variant='QualityPreview',
+    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','Q15Final')][string]$Variant='QualityPreview',
     [string]$ExpectedBuild=''
 )
 $ErrorActionPreference='Stop'
-if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
+if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
 $root=(Resolve-Path "$PSScriptRoot/../../../Unity").Path
 $build="$root/Builds/$Variant"
 $stamp=(Get-Content "$build/build.txt" -Raw).Trim()
 if($ExpectedBuild -and ($stamp -split '  ',2)[0] -cne $ExpectedBuild){throw "Unexpected preview $stamp"}
 . "$PSScriptRoot/PlayerTestGate.ps1"
-$playerGate=Enter-GladiatorsPlayerTest
+$playerGate=Enter-GladiatorsPlayerTest -BuildName $Variant
 try {
 $mode=if($Simulation){'Simulation'}else{'Arcade'}
 $out="$root/Logs/RosterFrames-$mode-$(Get-Date -Format yyyyMMdd-HHmmssfff)"
