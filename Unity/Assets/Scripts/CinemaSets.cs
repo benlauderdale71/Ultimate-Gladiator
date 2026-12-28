@@ -921,17 +921,43 @@ namespace Gladiators {
             }
             if(venue==1||venue==6||venue==16){
                 if(bay%4!=2)return;
-                int roof=venue==6?Slate:venue==1?Jade:0x796042;
+                int roof=venue==6?0x202c36:venue==1?0x1b3542:0x4c3d36;
+                // The gap below each eave carries brackets and a screened
+                // gallery. Keep the high corner tips distinct from the rail.
                 for(int tier=0;tier<3;tier++){
-                    float y=1.45f*tier,w=3.21f-tier*.53f;
-                    Box(0,y+.7f,z,w,1.46f,1.99f,venue==6?Marble:Vermilion,Timber);
-                    for(int j=-2;j<=2;j++)
-                        Box(j*w*.18f,y+.88f,z-1.01f,w*.119f,.48f,.078f,0x392d28,Timber);
-                    Box(0,y+1.54f,z,w+1.46f,.45f,3.12f,roof,Stone,.57f);
-                    for(int sign=-1;sign<=1;sign+=2)
-                        Beam(V(0,y+1.31f,z-1.57f),V(sign*(w*.5f+.79f),y+1.55f,z-1.57f),.105f,.12f,trim,Metal);
+                    float y=1.56f*tier,w=3.21f-tier*.53f;
+                    int frame=venue==6?0x302724:0x5b271d;
+                    Box(0,y+.59f,z,w,1.23f,1.99f,venue==6?Marble:0x492823,Timber);
+                    Box(0,y+.23f,z-1.05f,w+.25f,.125f,.31f,frame,Timber);
+                    Box(0,y+1.06f,z-1.02f,w+.28f,.125f,.26f,trim,Metal);
+                    for(int j=-2;j<=2;j++){
+                        float x=j*w*.18f;
+                        bool lit=(j+2*tier+bay)%3!=0;
+                        Box(x,y+.68f,z-1.01f,w*.139f,.61f,.071f,lit?0xffb45f:0x18202e,lit?Lamp:Timber);
+                        Box(x,y+.68f,z-1.06f,.032f,.65f,.045f,frame,Timber);
+                        Box(x,y+.74f,z-1.06f,w*.15f,.036f,.044f,frame,Timber);
+                        Box(x,y+1.15f,z-1.12f,.137f,.22f,.45f,frame,Timber);
+                    }
+                    for(int j=-3;j<=3;j++){
+                        float x=j*w*.165f;
+                        Box(x,y+.64f,z-1.23f,.049f,.91f,.052f,frame,Timber);
+                    }
+                    Box(0,y+.51f,z-1.23f,w+.13f,.058f,.078f,frame,Timber);
+                    Box(0,y+1.39f,z,w+1.27f,.38f,3.06f,roof,Stone,.60f);
+                    for(int j=-11;j<=11;j++){
+                        float u=j/11f,x=u*(w*.5f+.69f);
+                        float lift=.245f*u*u*u*u;
+                        var tip=V(x,y+1.19f+lift,z-1.59f);
+                        Tube(tip,V(.60f*x,y+1.61f,z-.91f),.045f,.038f,j%3==0?0x475765:roof,Stone,5);
+                        if(j>-11){
+                            float v=(j-1)/11f;
+                            var eave=V(v*(w*.5f+.69f),y+1.19f+.245f*v*v*v*v,z-1.59f);
+                            Beam(eave,tip,.088f,.13f,roof,Stone);
+                            Beam(eave-Y*.054f,tip-Y*.054f,.026f,.125f,trim,Metal);
+                        }
+                    }
                 }
-                Turn(V(0,4.61f,z),.91f,.112f,.014f,trim,Metal,8);
+                Turn(V(0,4.68f,z),.91f,.112f,.014f,trim,Metal,8);
                 return;
             }
             if(venue==10||venue==11||venue==12){

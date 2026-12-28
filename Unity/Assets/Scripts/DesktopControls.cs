@@ -373,7 +373,7 @@ namespace Gladiators
             if(grade!=3||FullDisplay)CloseUhd();
             high=grade==3||grade==1||grade==0&&SystemInfo.graphicsMemorySize>=3500;
             Shader.SetGlobalFloat("_DetailUHD",grade==3?1:grade==1?.78f:high?.53f:0);
-            QualitySettings.anisotropicFiltering=high?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Enable;
+            QualitySettings.anisotropicFiltering=high&&!(grade==3&&motionUhd)?AnisotropicFiltering.ForceEnable:AnisotropicFiltering.Enable;
             QualitySettings.shadowResolution=high?ShadowResolution.VeryHigh:ShadowResolution.Medium;
             // Both fighters share a narrow lane. One full-resolution shadow
             // map over the camera's entire visible set gives the lane more

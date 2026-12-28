@@ -10,7 +10,15 @@ namespace Gladiators
     {
         public bool capture=true, classic, illustrated, high, ultra, gearHidden;
         internal bool motionSurface,wideSurface,wideShot;
-        bool wideBound;
+        bool wideBound,filteredMotion;
+        int filteredCount;
+        void FilterMotionMaps(){
+            // At full-body distance the texture footprint is already
+            // mip-filtered. Limit grazing-angle work on the motion preset.
+            if(filteredCount==streamed&&filteredMotion==wideSurface)return;
+            for(int i=0;i<streamed;i++)large[i].anisoLevel=wideSurface?4:12;
+            filteredMotion=wideSurface;filteredCount=streamed;
+        }
         public int cel;
         public float blood,weaponBlood,integrity=1,velocity;
         void LightFittedBody(){
@@ -296,7 +304,7 @@ namespace Gladiators
                 CostumeFinish.Bind(skin,fighter.number);
                 trimShader=selected;
             }
-            if(fieldBody==null)Stream();
+            if(fieldBody==null){Stream();FilterMotionMaps();}
             UpdateExpression(dt);
             // A short close and a slower release. The two intervals differ so
             // actors sharing a motion rig do not blink at the same time.

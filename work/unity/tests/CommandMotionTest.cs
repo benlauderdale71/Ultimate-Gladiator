@@ -46,6 +46,13 @@ namespace Gladiators {
                 }
                 profiles.Add((RecordedPhase(id,.5f),RecordedPhase(id,1.5f)));
             }
+            var indices=DistanceGroom(30000);
+            if(indices.Length!=270000)throw new Exception("Hair strip count");
+            for(int i=0;i<indices.Length;i++){
+                int root=i/9;
+                if(indices[i]/7!=root||i%9==8&&indices[i]!=root*7+6)throw new Exception("Lost follicle");
+            }
+            Console.WriteLine("30000 strip roots and tips preserved, 150000 -> 90000 wide triangles.");
             var paths=new System.Collections.Generic.HashSet<(Vector3,Vector3,float,float)>();
             for(int id=1;id<=114;id++)for(int slot=0;slot<3;slot++){
                 var first=LoadPath(id,slot,.42f,out float a);
