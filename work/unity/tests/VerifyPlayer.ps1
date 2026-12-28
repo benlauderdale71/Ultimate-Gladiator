@@ -1,8 +1,9 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','Q15Final')][string]$Variant='QualityPreview',
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','Q15Final')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
-    [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
+    [switch]$ReserveMaps, [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
     [string]$ExpectedBuild='', [string]$LogDirectory='')
+if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b') -or !$CastOnly)){throw 'Use -CastOnly and the Q19 build for reserve verification.'}
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -32,6 +33,7 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $options=@('-batchmode','-screen-fullscreen','0','-screen-width','960','-screen-height','540',
         '-noaudio','-gladiatorsVerify','-logFile',('"' + $log + '"'))
     if($Cast){$options+='-verifyCast'}
+    if($ReserveMaps){$options+='-reserveMaps'}
     Write-Output "Checking $name in $dir"
     $startedUtc=[DateTime]::UtcNow
     $player=Start-Process -FilePath $exe -WorkingDirectory $build -ArgumentList $options -WindowStyle Hidden -PassThru
@@ -79,6 +81,10 @@ function Invoke-PlayerVerification([bool]$Cast) {
     }
     if($Cast){
         try {
+            $compact=@($lines | Where-Object {$_ -match '^RESERVE_MAPS fighter='} | Sort-Object -Unique)
+            $required=if($ReserveMaps){94}else{0}
+            if($compact.Count -ne $required){throw "Expected $required reserve fighters, got $($compact.Count)"}
+            Write-Output "Reserve fighters verified: $($compact.Count)"
             & "$PSScriptRoot/CheckCastEvidence.ps1" -Folder $dir -StartedUtc $startedUtc -RequireFaces:$RequireFaces
         }catch{
             $last=$_.Exception.Message
@@ -95,6 +101,5 @@ try {
 if(!$LegacyOnly){Invoke-PlayerVerification $true}
 if(!$CastOnly){Invoke-PlayerVerification $false}
 } finally {
-    $playerGate.ReleaseMutex()
-    $playerGate.Dispose()
+    Exit-GladiatorsPlayerTest $playerGate
 }

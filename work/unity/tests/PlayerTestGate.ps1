@@ -15,9 +15,30 @@ function Enter-GladiatorsPlayerTest {
             # The previous host died. WaitOne has transferred ownership to us.
             Write-Warning 'Previous test host exited. Check for an orphaned player before interpreting timings.'
         }
-        return $gate
+        # Separate Windows app containers can have different Local object
+        # namespaces. A shared exclusive file also gates those processes.
+        $dir=Join-Path $PSScriptRoot '../../../Unity/Logs'
+        [void][IO.Directory]::CreateDirectory($dir)
+        $path=Join-Path $dir 'GladiatorsPlayer.lock'
+        while($true){
+            try{
+                $file=[IO.File]::Open($path,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+                return [pscustomobject]@{Mutex=$gate;File=$file}
+            }catch [IO.IOException]{
+                if(($_.Exception.HResult -band 65535) -notin 32,33 -or $timer.Elapsed.TotalMinutes -gt 90){throw}
+                Start-Sleep -Milliseconds 400
+            }
+        }
     } catch {
         $gate.Dispose()
         throw
+    }
+}
+
+function Exit-GladiatorsPlayerTest($Lease) {
+    try { $Lease.File.Dispose() }
+    finally {
+        try { $Lease.Mutex.ReleaseMutex() }
+        finally { $Lease.Mutex.Dispose() }
     }
 }

@@ -1,6 +1,42 @@
 # Windows combat preview
 
-Use **Gladiators > Build Q18 preview** in the main Unity project. Run `Play-Gladiators-Q18.cmd` from the repository root or launch `Builds/QualityPreviewQ18/Gladiators.exe` with its data folder beside it. The standard launcher prefers Q13c if both previews are present. The ordinary Windows launch lets Unity choose the graphics API. The GTX 1080 Ti test system chose Direct3D 12. Forcing Direct3D 11 made the Viking pairing substantially slower during development.
+## Q19b Windows preview
+
+Run `node work/unity/BuildReserveMaps.cjs` once from the repository root with the original expansion assets installed and after changing those assets. This creates 94 smaller texture sets in Unity's local Library directory. In Unity choose **Gladiators > Build Q19b preview**. The Windows player goes to `Builds/QualityPreviewQ19b`. The default launcher looks for the newest installed build stamp. Verify it with `Play-Gladiators.cmd --check`. Use `--q18` to compare with Q18.
+
+### Changes and limits
+
+- The movement bank retains the same 52 source segments. All 114 choreography profiles now adjust the preparation and recovery phases of recorded melee transfers separately. This is retiming of shared recordings. Individual historical recordings remain outstanding.
+- The two-link arm solver can find a second contact around an obstructed sleeve. During a settled grip the arm can stay on the moving sleeve if the wrist, forearm, elbow and palm still clear the opponent. It discards prior state on releases, partner changes and long time steps. The safety check preserves bone lengths and wrist flex. Hard guards can still produce abrupt changes.
+- Arcade and distant cinematic shots share the wide mesh. Camera cuts 1, 2 and 5 retain the original detail. Stride weights are bound once, the drape grid is sampled across disjoint ranges and both cuffs reuse a per-frame rotation table.
+- Windows requests the reserve set when available physical memory falls below 1536 MiB or available commit falls below 2048 MiB at portrait load. This affects the 94 expansion models. The reserve pack uses 2048, 2048 and 1024 square textures, reducing texel count by 75%. The guard does not predict GPU allocation failures or recover from every memory condition. A reserve pass cannot certify full-map rendering.
+- Additional geometry covers the perimeter of 18 cinematic sets. Distant scenery still includes photographic layers. The fit pass adjusts the facial surface and upper body on 93 models. Six cropped hairstyles use the new comb direction. Sumo has separate elbow, ankle and garment tuning.
+
+### Reproducing the checks
+
+From the repository root use the following commands in PowerShell. Run the Windows player checks sequentially.
+
+```powershell
+$t = 'work/unity/tests'
+$v = @{Variant='QualityPreviewQ19b'; ExpectedBuild='QualityPreview / Q19b-28Dec'}
+node "$t/CheckLauncher.cjs" --installed
+& ./$t/CheckCommandMotion.ps1
+& ./$t/CheckSetFloor.ps1
+& ./$t/CheckFieldSculpt.ps1
+& ./$t/CheckRikishi.ps1
+$env:GRIP_EXTENDED='1'
+$env:GRIP_CONTINUITY='0'
+& ./$t/CheckPairedGrip.ps1
+$env:GRIP_CONTINUITY='1'
+& ./$t/CheckPairedGrip.ps1
+& ./$t/VerifyPlayer.ps1 @v -RequireFaces
+& ./$t/VerifyPlayer.ps1 @v -CastOnly -RequireFaces -ReserveMaps
+& ./$t/VerifySession.ps1 @v -Complete
+& ./$t/MeasureRoster.ps1 @v -Samples 96 -Require60
+& ./$t/MeasurePlayer.ps1 -Variant QualityPreviewQ19b -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 90 -Require60
+```
+
+The half-degree test holds the initial contact and rotates the opposing guard by half a degree. It counts motions greater than 50 mm separately for elbow and wrist. These are synthetic transitions, not observations of every rendered frame. For a baseline pass both prior source files with `-ReferenceView` and `-ReferenceBody`. The previous solver fails the stricter release test. The optional `-CompareSource` on CheckFieldSculpt.ps1 accepts a prior FieldSculpt.cs.
 
 ## Q18 checkpoint
 

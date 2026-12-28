@@ -877,6 +877,62 @@ namespace Gladiators
                     Regrasp(shoulder,ref elbow,ref wrist,offset,limit,ref armTurn,ref palmTurn);
                 return ClearArm(shoulder,ref elbow,ref wrist,offset,limit,ref armTurn,palmTurn);
             }
+            // Follow the last clean purchase through small guard movements.
+            // Transport the wrist with the sleeve and project the elbow back
+            // onto the two-link circle. Never interpolate through an obstruction.
+            internal bool CarryPurchase(Vector3 shoulder, Vector3 lastAnchor,Vector3 lastWrist,Vector3 lastElbow,
+                    Vector3 offset,ref Vector3 elbow,ref Vector3 wrist,ref Quaternion armTurn,ref Quaternion palmTurn){
+                var drift=anchor-lastAnchor;
+                if(drift.sqrMagnitude>.0025f||offset.sqrMagnitude<.0001f)return false;
+                float step=Mathf.Max((wrist-lastWrist).sqrMagnitude,(elbow-lastElbow).sqrMagnitude);
+                if(step<.0004f)return false;
+                float upper=(elbow-shoulder).magnitude,lower=(wrist-elbow).magnitude;
+                float h=offset.magnitude;
+                var oldFore=(wrist-elbow).normalized;
+                var neutral=armTurn*offset;
+                var centre=joints[arm];var line=joints[arm+1]-centre;
+                float inv=1/Mathf.Max(.00001f,line.sqrMagnitude);
+                for(int k=0;k<3;k++){
+                    var goal=lastWrist+drift;
+                    if(k==1)goal=lastWrist+.5f*drift;
+                    if(k==2)goal=lastWrist;
+                    var delta=goal-shoulder;
+                    float d=delta.magnitude;
+                    if(d>=upper+lower-.0001f||d<=Mathf.Abs(upper-lower)+.0001f)continue;
+                    var axis=delta/d;
+                    var pole=Vector3.ProjectOnPlane(lastElbow-shoulder,axis).normalized;
+                    if(pole.sqrMagnitude<.99f)continue;
+                    float t=(upper*upper-lower*lower+d*d)/(2*d);
+                    var joint=shoulder+t*axis+Mathf.Sqrt(Mathf.Max(0,upper*upper-t*t))*pole;
+                    float travel=Mathf.Max((joint-lastElbow).sqrMagnitude,(goal-lastWrist).sqrMagnitude);
+                    if(travel>=step||travel>.0025f)continue;
+                    var probe=joint;var mid=Vector3.Lerp(joint,goal,.57f);var distal=goal;
+                    if(Resolve(ref probe,.074f)||Resolve(ref mid,.064f)||Resolve(ref distal,.051f))continue;
+                    var fore=(goal-joint).normalized;
+                    float dot=Vector3.Dot(oldFore,fore);
+                    if(dot<-.9f)continue;
+                    var spin=Vector3.Cross(oldFore,fore);
+                    var turn=new Quaternion(spin.x,spin.y,spin.z,1+dot).normalized;
+                    var ray=turn*neutral/h;
+                    var point=goal+ray*h;
+                    for(int attempt=0;attempt<4;attempt++){
+                        var site=centre+line*Mathf.Clamp01(Vector3.Dot(point-centre,line)*inv);
+                        var desired=site+(point-site).normalized*(sleeve+.047f);
+                        Resolve(ref desired,.045f);
+                        var dir=(desired-goal).normalized;
+                        if(Vector3.Dot(dir,ray)<Mathf.Cos(.839f)||dir.sqrMagnitude<.99f)break;
+                        point=goal+dir*h;
+                        var palm=point;
+                        if(Cost(point)>.006f||Resolve(ref palm,.043f))continue;
+                        var roll=Vector3.Cross(ray,dir);
+                        armTurn=turn*armTurn;
+                        palmTurn=new Quaternion(roll.x,roll.y,roll.z,1+Vector3.Dot(ray,dir)).normalized*armTurn;
+                        elbow=joint;wrist=goal;
+                        return true;
+                    }
+                }
+                return false;
+            }
             // With the wrist located, the elbow is free to travel on the
             // circle about the shoulder-to-wrist line. Rotate the arm and
             // compensate at the wrist. Preserve bone lengths, the contact
@@ -986,7 +1042,15 @@ namespace Gladiators
                 var escape=(mFree-middle+eFree-elbow).normalized;
                 var lateral=Vector3.Cross(escape,axis).normalized;
                 var axial=Vector3.Cross(lateral,escape);
-                for(int j=0;j<gripRing.Length+96;j++){
+                // If the local patch is completely occluded, slide farther along
+                // the same upper arm. Search from the shoulder-facing surface.
+                // In this final pass bound the correction to 280 mm at the
+                // wrist and 420 mm at the elbow. Preserve lengths and flexion.
+                int sweep=gripRing.Length+96;
+                var outward=Vector3.ProjectOnPlane(shoulder-start,axis).normalized;
+                var aroundArm=Vector3.Cross(axis.normalized,outward);
+                for(int j=0;j<sweep+576;j++){
+                    if(j==sweep&&best<.0185f)break;
                     if(j==gripRing.Length){if(best<.0135f)break;best=.0185f;}
                     if(j==288){if(best<.009f)break;best=.0135f;}
                     if(j==384&&best<.0135f)break;
@@ -995,7 +1059,14 @@ namespace Gladiators
                     // hand to slide up to 112 mm along the same upper arm. Keep
                     // the original bone lengths and wrist flexion limit.
                     Vector3 delta;
-                    if(j<gripRing.Length)delta=gripRing[j];
+                    if(j>=sweep){
+                        int i=j-sweep;
+                        var radial=elbowRing[i%24];
+                        var targetAxis=start+axis*((i/24)%6*.2f);
+                        var near=outward*radial.x+aroundArm*radial.y;
+                        delta=targetAxis+near*(sleeve+(i<144?.102f:i<288?.124f:i<432?.077f:.063f))-wrist;
+                        if(delta.sqrMagnitude>.0784f)continue;
+                    }else if(j<gripRing.Length)delta=gripRing[j];
                     else{
                         int n=j-gripRing.Length;
                         var line=elbowRing[n%24];
@@ -1023,11 +1094,11 @@ namespace Gladiators
                         // the sleeve. Permit additional swivel on the rescue pass
                         // only, still enforcing bone lengths and the palm cone.
                         bool rescue=j>=288;
-                        if((joint-elbow).sqrMagnitude>(rescue?.1024f:.06f))continue;
+                        if((joint-elbow).sqrMagnitude>(j>=sweep?.1764f:rescue?.1024f:.06f))continue;
                         var mid=Vector3.Lerp(joint,target,.57f);var testElbow=joint;
                         if(Resolve(ref mid,.064f)||Resolve(ref testElbow,.074f))continue;
                         var fore=(target-joint)/l;
-                        if(Vector3.Dot(lower,fore)<(rescue?.32f:.58f))continue;
+                        if(Vector3.Dot(lower,fore)<(j>=sweep?-.18f:rescue?.32f:.58f))continue;
                         var spin=Vector3.Cross(lower,fore);
                         var q=new Quaternion(spin.x,spin.y,spin.z,1+Vector3.Dot(lower,fore)).normalized;
                         var ray=q*neutral;
@@ -1043,7 +1114,11 @@ namespace Gladiators
                                 dir=ray*(bound/h)+tangent*sine;
                             }
                             point=target+dir*h;
-                            float score=Cost(point)+.033f*delta.magnitude+.013f*(point-basePoint).magnitude+.012f*(joint-elbow).magnitude;
+                            float patch=Cost(point);
+                            // A geometrically close palm can still lose purchase on
+                            // an oblique sleeve. Keep searching in that case.
+                            if(patch>=.0099f)continue;
+                            float score=patch+.033f*delta.magnitude+.013f*(point-basePoint).magnitude+.012f*(joint-elbow).magnitude;
                             var site=point;
                             if(score>=best||Resolve(ref site,.043f))continue;
                             best=score;

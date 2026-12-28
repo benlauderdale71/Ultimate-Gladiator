@@ -493,6 +493,15 @@ namespace Gladiators
                 }
             }
             }
+            // Each fabric vertex is bound once. Integrate the coupled grid above
+            // before interpolating its immutable cells into disjoint ranges.
+            fabricWorkers=fabric.Count>=3200?meshWorkers:1;
+            if(fabricWorkers==1)DrapeRange(0);
+            else meshTeam.For(fabricWorkers,fabricTask??(fabricTask=DrapeRange));
+        }
+        int fabricWorkers;
+        Action<int> fabricTask;
+        void DrapeRange(int batch){
             // The two contact capsules are invariant for this cloth step.
             var knee0=engaged?DressedKnee(0):Vector3.zero;
             var knee1=engaged?DressedKnee(1):Vector3.zero;
@@ -500,7 +509,9 @@ namespace Gladiators
             var ankle1=engaged?DressedAnkle(1):Vector3.zero;
             var hip0=engaged?Joint(15)+Pelvis(0):Vector3.zero;
             var hip1=engaged?Joint(9)+Pelvis(1):Vector3.zero;
-            foreach(var m in fabric){
+            int stop=fabric.Count*(batch+1)/fabricWorkers;
+            for(int index=fabric.Count*batch/fabricWorkers;index<stop;index++){
+                var m=fabric[index];
                 int k=m.cell,j=m.vertex;
                 var p00=Vector3.LerpUnclamped(drape[k],drape[k+Sheet],m.back);
                 var p01=Vector3.LerpUnclamped(drape[k+1],drape[k+Sheet+1],m.back);

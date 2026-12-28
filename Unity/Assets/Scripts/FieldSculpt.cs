@@ -363,6 +363,14 @@ namespace Gladiators {
                 if(id==55||id==56||id==57||id==60||id==59||id==77){
                     // Break the smooth, uniform bowl of the cropped hair.
                     float wave=Mathf.Sin(.13f*p.x+.053f*z)+.55f*Mathf.Sin(.29f*p.x-.097f*z);
+                    // Use the crown, bridge and jaw profile to place the part and
+                    // comb direction. Attenuate across the ear and hairline.
+                    float flow=(shape.jaw<0?-1:1)*(.22f+.035f*shape.bridge);
+                    float part=p.x+flow*z-2.2f*shape.crown;
+                    float lockHeight=1.55f*Mathf.Sin(.225f*part+.018f*z);
+                    float comb=cap*Ramp(95,68,x)*Ramp(63,29,z);
+                    change.x+=comb*flow*4.8f;
+                    change.y+=comb*(lockHeight-2.5f*Zone(part/7,(z+22)/97));
                     change.y+=cap*(.038f*p.x+1.7f*wave);
                     change.z-=cap*Ramp(-66,-15,z)*(3+1.1f*wave);
                 }
@@ -410,7 +418,15 @@ namespace Gladiators {
                 float pad=Zone(x/19,(y+82)/10);
                 float angle=Zone((x-47)/13,(y+62-.35f*(x-45))/17);
                 float templeHollow=Zone((x-54)/9,(y-8)/21);
-                float jawScale=Mathf.Clamp(1+.066f*shape.jaw,.53f,1.45f);
+                // Upper lip columns, mouth corner and the brow-to-nose plane.
+                  // Keep the mouth seal and the orbital anchors untouched.
+                  float column=Zone((x-5)/3.9f,(y+44)/6);
+                  float philtrum=Zone(x/3.5f,(y+43)/6.5f);
+                  float corner=Zone((x-24)/5,(y+59+.18f*(x-24))/8);
+                  float arch=Zone((x-32)/18,(y-17+.21f*(x-32))/6);
+                  h+=front*((.53f+.082f*shape.brow)*arch+
+                      (whisker?0:(.54f*column-.44f*philtrum)*fullness-(.42f+.063f*shape.crease)*corner));
+                  float jawScale=Mathf.Clamp(1+.066f*shape.jaw,.53f,1.45f);
                 dx+=jawScale*(1.28f*angle-.92f*templeHollow);
                 h+=front*jawScale*(1.45f*pad-.95f*fold-.61f*templeHollow+.74f*angle);
                 dy-=front*.59f*jawScale*pad;
@@ -521,7 +537,14 @@ namespace Gladiators {
                 float sternum=Zone(x/.034f,(y+.113f)/.108f);
                 float ribsDepth=flank*(.0019f+.00032f*Mathf.Clamp(shape.build,-3,3))-.0017f*sternum;
                 float relief=mask*(.0028f*clavicle+.0031f*blade+ribsDepth)*Ramp(.027f,.127f,Mathf.Abs(z));
-                var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
+                // Diagonal strain across the deltoid and sleeve with a wider
+                  // crease on padded uniforms. Fade out before the arm seam.
+                  float wrap=Zone((x-.244f)/.077f,(y+.054f)/.094f);
+                  float bias=shape.length*.18f+shape.jaw*.066f;
+                  float fold=Mathf.Sin((y+.32f*x)*96f+z*23f+bias);
+                  float thickness=id>=71&&id<=100?.0023f:.0013f;
+                  relief+=mask*wrap*thickness*fold*Ramp(.022f,.096f,Mathf.Abs(z));
+                  var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
                 return contour+gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));
             }

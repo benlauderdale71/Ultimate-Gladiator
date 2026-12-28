@@ -1,13 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "game=%~dp0Unity\Builds\QualityPreview"
-if exist "%~dp0Unity\Builds\QualityPreviewQ12\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ12"
-if exist "%~dp0Unity\Builds\QualityPreviewQ13\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ13"
-if not exist "%~dp0Unity\Builds\QualityPreviewQ13\build.txt" if exist "%~dp0Unity\Builds\QualityPreviewQ14\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ14"
-if not exist "%~dp0Unity\Builds\QualityPreviewQ13\build.txt" if exist "%~dp0Unity\Builds\QualityPreviewQ15\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ15"
-if not exist "%~dp0Unity\Builds\QualityPreviewQ13\build.txt" if exist "%~dp0Unity\Builds\QualityPreviewQ16\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ16"
-if not exist "%~dp0Unity\Builds\QualityPreviewQ13\build.txt" if exist "%~dp0Unity\Builds\QualityPreviewQ17b\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ17b"
-if not exist "%~dp0Unity\Builds\QualityPreviewQ13\build.txt" if exist "%~dp0Unity\Builds\QualityPreviewQ18\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ18"
+for %%v in (Q12 Q13 Q14 Q15 Q16 Q17b Q18 Q19 Q19b) do (
+    if exist "%~dp0Unity\Builds\QualityPreview%%v\build.txt" set "game=%~dp0Unity\Builds\QualityPreview%%v"
+)
+if /I "%~1"=="--q19" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ19"
+    if exist "%~dp0Unity\Builds\QualityPreviewQ19b\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ19b"
+    shift
+)
 if /I "%~1"=="--q18" (
     set "game=%~dp0Unity\Builds\QualityPreviewQ18"
     shift
@@ -76,6 +77,6 @@ exit /b 1
 echo Expected the QualityPreview edition. Check "%game%\build.txt".
 :missing
 echo The Windows quality preview is incomplete.
-echo Open the Unity project and choose Gladiators ^> Build Q18 preview.
+echo Open the Unity project and choose Gladiators ^> Build Q19b preview.
 if /I not "%~1"=="--check" pause
 exit /b 1

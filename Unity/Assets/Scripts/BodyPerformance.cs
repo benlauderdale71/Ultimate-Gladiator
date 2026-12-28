@@ -170,6 +170,18 @@ namespace Gladiators {
                 default:return -1;
             }
         }
+        // Warp the recorded preparation and release independently using
+        // each fighter's choreography. Zero displacement and unit slope at
+        // entry, contact and recovery keep all hit and plant clocks fixed.
+        internal static float RecordedPhase(int id,float t){
+            if(id<1||id>Repertoire.cast.Length||t<=0||t>=2)return t;
+            ref readonly var score=ref Repertoire.cast[id-1];
+            float u=t<1?t:t-1;
+            float shift=t<1?.48f-score.gather:.48f-score.release;
+            shift+=.23f*(t<1?score.main.x:score.free.x);
+            float window=4*u*(1-u);
+            return t+Mathf.Clamp(shift*.65f,-.115f,.115f)*window*window;
+        }
         static void RecordedLine(ref BodyTake pose,int track,float t,float gain){
             if(track<0)return;
             float influence=.70f*Ramp(.08f,.46f,Mathf.Abs(t-1));
@@ -230,7 +242,7 @@ namespace Gladiators {
                 var leg=ReadTake(source*4+1,t,gain,cinemaSamples);
                 // Paired films already have measured body and weapon timing.
                 int track=filmOpponent==null?LegStudy(move):-1;
-                if(track>=0)leg=ReadTake(track,t,gain,strikeSamples);
+                if(track>=0)leg=ReadTake(track,RecordedPhase(fighter.number,t),gain,strikeSamples);
                 // Retain a fighter's own foot window as a secondary timing
                 // accent only where the original bank actually recorded feet.
                 if(HasLegTake(fighter)){
@@ -251,7 +263,7 @@ namespace Gladiators {
                 int track=LegStudy(move);
                 if(track>=0){
                     float envelope=gain*Ramp(.10f,.54f,Mathf.Abs(t-1));
-                    var loadTake=ReadTake(track,t,envelope,strikeSamples);
+                    var loadTake=ReadTake(track,RecordedPhase(fighter.number,t),envelope,strikeSamples);
                     pose.chest=Vector3.Scale(loadTake.chest,new Vector3(.38f,.21f,.27f*supportSide));
                     pose.hip=.30f*supportSide*loadTake.hip;
                     pose.shoulder=.34f*supportSide*loadTake.shoulder;
@@ -393,7 +405,7 @@ namespace Gladiators {
                         next.hip=Mathf.LerpUnclamped(next.hip,cast.hip,carry);
                     }
                     if(!film&&!action.ranged&&action.special==null&&action.finisher==null)
-                        RecordedLine(ref next,StrikeStudy(action.technique),t,weight);
+                        RecordedLine(ref next,StrikeStudy(action.technique),RecordedPhase(fighter.number,t),weight);
                     if(slot==2&&((i+action.Chain-1)&1)!=0){
                         next.shoulder*=-1;next.hip*=-1;
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;

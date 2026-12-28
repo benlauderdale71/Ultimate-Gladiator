@@ -710,7 +710,7 @@ namespace Gladiators
             view.wideSurface=view.motionSurface&&!inFilm;
             // Use the reduced geometric lattice for distant cuts only.
             // Preserve the full perspective shader and all close cameras.
-            view.wideShot=view.motionSurface&&inFilm&&(take==4||take==6);
+            view.wideShot=view.motionSurface&&inFilm&&(take==0||take==3||take==4||take==6||take==7);
             view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
             view.gearHidden=armory&&GearConcealed;
             view.integrity=actor==null?1:actor.armor*.01f;

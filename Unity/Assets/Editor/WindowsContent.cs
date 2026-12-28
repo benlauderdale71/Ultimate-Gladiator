@@ -19,8 +19,8 @@ public sealed class WindowsContent : BuildPlayerProcessor
     public static void QualityPlayer()=>Build("QualityPreview");
 
     // Keep the previous player usable even while it has an open session.
-    [MenuItem("Gladiators/Build Q18 preview")]
-    public static void Q18Player()=>Build("QualityPreviewQ18");
+    [MenuItem("Gladiators/Build Q19b preview")]
+    public static void Q19Player()=>Build("QualityPreviewQ19b");
 
     // Local editor job for a fresh build beside the last released preview.
     // Keep the normal play session available after the build finishes.
@@ -51,9 +51,9 @@ public sealed class WindowsContent : BuildPlayerProcessor
         // Keep the last playable build intact during a visual pass. An
         // explicit local request runs once in an idle, saved game scene.
         const string qualityRequest="Logs/QualityBuild.once";
-        const string stagedRequest="Logs/Q18Build.once";
-        bool final=File.Exists("Logs/Q18Final.once");
-        string candidateRequest=final?"Logs/Q18Final.once":"Logs/Q18Candidate.once";
+        const string stagedRequest="Logs/Q19Build.once";
+        bool final=File.Exists("Logs/Q19Final.once");
+        string candidateRequest=final?"Logs/Q19Final.once":"Logs/Q19Candidate.once";
         bool candidate=File.Exists(candidateRequest);
         bool staged=candidate||File.Exists(stagedRequest);
         if((staged||File.Exists(qualityRequest))&&!Application.isBatchMode&&!EditorApplication.isPlayingOrWillChangePlaymode){
@@ -61,8 +61,8 @@ public sealed class WindowsContent : BuildPlayerProcessor
             if(scene.isLoaded&&scene.path=="Assets/Scenes/Gladiators.unity"&&!scene.isDirty&&
                UnityEngine.SceneManagement.SceneManager.sceneCount==1){
                 File.Delete(candidate?candidateRequest:staged?stagedRequest:qualityRequest);
-                if(candidate)Build(final?"Q18Final":"Q18Candidate");
-                else if(staged)Q18Player();
+                if(candidate)Build(final?"Q19Final":"Q19Candidate");
+                else if(staged)Q19Player();
                 else QualityPlayer();
                 return;
             }
@@ -113,7 +113,7 @@ public sealed class WindowsContent : BuildPlayerProcessor
             throw new BuildFailedException("Gladiators build "+result.summary.result);
         string stamp=System.Environment.GetEnvironmentVariable("GLADIATORS_BUILD_ID");
         if(string.IsNullOrEmpty(stamp)&&File.Exists("Logs/BuildId.txt"))stamp=File.ReadAllText("Logs/BuildId.txt").Trim();
-        if(output=="QualityPreviewQ18"||output=="Q18Candidate"||output=="Q18Final")stamp="QualityPreview / Q18-28Dec";
+        if(output=="QualityPreviewQ19b"||output=="Q19Candidate"||output=="Q19Final")stamp="QualityPreview / Q19b-28Dec";
         if(output=="QualityPreviewQ17b"||output=="Q17Candidate"||output=="Q17Final")stamp="QualityPreview / Q17b-28Dec";
         File.WriteAllText(Path.Combine(folder,"build.txt"),(stamp??output)+"  "+System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm")+" UTC");
         Debug.Log("Gladiators Windows x64 built in "+folder);
@@ -121,6 +121,16 @@ public sealed class WindowsContent : BuildPlayerProcessor
 
     public override void PrepareForBuild(BuildPlayerContext context)
     {
+        string reserve=Path.GetFullPath(Path.Combine(Application.dataPath,"../Library/GladiatorsReserve"));
+        if(File.Exists(Path.Combine(reserve,"complete.txt"))){
+            foreach(var original in Directory.GetFiles(Path.Combine(Application.streamingAssetsPath,"Expansion"),"*.bytes")){
+                var name=Path.GetFileName(original);
+                var compact=Path.Combine(reserve,name);
+                if(!File.Exists(compact)||File.GetLastWriteTimeUtc(compact)<File.GetLastWriteTimeUtc(original))
+                    throw new BuildFailedException("Rebuild reserve textures with node work/unity/BuildReserveMaps.cjs");
+                context.AddAdditionalPathToStreamingAssets(compact,"Reserve/"+name);
+            }
+        }else Debug.LogWarning("Reserve pack absent. Run node work/unity/BuildReserveMaps.cjs before shipping.");
         var folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../../work/heroes9"));
         if(!Directory.Exists(folder)){
             Debug.LogWarning("Original GLBs unavailable. Building with optimized fighter textures only.");

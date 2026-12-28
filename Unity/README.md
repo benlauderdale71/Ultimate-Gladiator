@@ -70,7 +70,7 @@ For a direct technique, hold either Shift key and press each letter separately. 
 
 The moves combine a fighter’s equipment, footwork and stance with shared captured tracks, timed limb targets and procedural corrections. The historical names, timings and outcomes are game interpretations. For a separate Windows build choose **Gladiators > Build combat preview**. This writes **Builds/CombatPreview/Gladiators.exe**.
 
-For Q16, use **Gladiators > Build Q16 preview**. The Windows player is **Builds/QualityPreviewQ16/Gladiators.exe**. Start Q16 with **Play-Gladiators-Q16.cmd**. The regular launcher prefers Q13c when available pending performance investigation. Use `--q16 --check`, `--q15 --check`, `--q14 --check` or `--q13 --check` on the regular launcher to validate a specific version. To generate the offline guide from the same move data, run `work/unity/tests/CheckLive.ps1 --guide` followed by `node work/unity/MoveGuide.cjs` from the repository root. Supply a new output filename as the final argument for repeat builds.
+For Q19b, run `node work/unity/BuildReserveMaps.cjs` from the repository root before **Gladiators > Build Q19b preview**. Start **Play-Gladiators.cmd** to use the latest installed Windows preview. Use `--q19 --check` or `--q18 --check` to validate a specific generation. To generate the offline guide from the same move data, run `work/unity/tests/CheckLive.ps1 --guide` followed by `node work/unity/MoveGuide.cjs` from the repository root. Supply a new output filename as the final argument for repeat builds.
 
 ## Simulation
 

@@ -46,7 +46,7 @@ try{
  const current=dir+'Q14'
  fs.cpSync(dir,current,{recursive:true})
  fs.writeFileSync(path.join(current,'build.txt'),'QualityPreview / Q14-27Dec')
- test(0,/Q13c-27Dec/)
+ test(0,/Q14-27Dec/)
  test(0,/Q13c-27Dec/,base,"--q13")
  test(0,/Q14-27Dec/,base,"--q14")
  fs.unlinkSync(path.join(latest,'build.txt'))
@@ -61,8 +61,22 @@ try{
  const eighteen=dir+'Q18'
  fs.cpSync(dir,eighteen,{recursive:true})
  fs.writeFileSync(path.join(eighteen,'build.txt'),'QualityPreview / Q18-28Dec')
- test(0,/Q13c-27Dec/)
+ test(0,/Q18-28Dec/)
+ const nineteen=dir+'Q19'
+ fs.cpSync(dir,nineteen,{recursive:true})
+ fs.writeFileSync(path.join(nineteen,'build.txt'),'QualityPreview / Q19-28Dec')
+ test(0,/Q19-28Dec/)
+ test(0,/Q19-28Dec/,base,"--q19")
  test(0,/Q18-28Dec/,base,"--q18")
+ const revision=dir+'Q19b'
+ fs.cpSync(dir,revision,{recursive:true})
+ fs.writeFileSync(path.join(revision,'build.txt'),'QualityPreview / Q19b-28Dec')
+ test(0,/Q19b-28Dec/)
+ test(0,/Q19b-28Dec/,base,"--q19")
+ fs.unlinkSync(path.join(revision,'build.txt'))
+ test(0,/Q19-28Dec/)
+ fs.unlinkSync(path.join(nineteen,'build.txt'))
+ test(0,/Q18-28Dec/)
  fs.writeFileSync(path.join(eighteen,models[0]),'')
  test(1,/Missing or empty/,base,"--q18")
  fs.unlinkSync(path.join(eighteen,'build.txt'))
@@ -72,7 +86,7 @@ try{
  const next=dir+'Q17b'
  fs.cpSync(dir,next,{recursive:true})
  fs.writeFileSync(path.join(next,'build.txt'),'QualityPreview / Q17b-28Dec')
- test(0,/Q13c-27Dec/)
+ test(0,/Q17b-28Dec/)
  test(0,/Q17b-28Dec/,base,"--q17")
  fs.unlinkSync(path.join(latest,'build.txt'))
  test(0,/Q17b-28Dec/)
@@ -85,7 +99,7 @@ try{
  const sixteen=dir+'Q16'
  fs.cpSync(dir,sixteen,{recursive:true})
  fs.writeFileSync(path.join(sixteen,'build.txt'),'QualityPreview / Q16-28Dec')
- test(0,/Q13c-27Dec/)
+ test(0,/Q16-28Dec/)
  test(0,/Q16-28Dec/,base,"--q16")
  fs.unlinkSync(path.join(latest,'build.txt'))
  test(0,/Q16-28Dec/)
@@ -97,7 +111,7 @@ try{
  const trial=dir+'Q15'
  fs.cpSync(dir,trial,{recursive:true})
  fs.writeFileSync(path.join(trial,'build.txt'),'QualityPreview / Q15-28Dec')
- test(0,/Q13c-27Dec/)
+ test(0,/Q15-28Dec/)
  test(0,/Q15-28Dec/,base,"--q15")
  fs.unlinkSync(path.join(latest,'build.txt'))
  test(0,/Q15-28Dec/)

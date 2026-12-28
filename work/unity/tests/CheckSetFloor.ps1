@@ -14,6 +14,7 @@ $code=$code.Substring($code.IndexOf('internal sealed class CinemaSetBuilder'))
 $code=$code.Substring(0,$code.IndexOf('var mesh=new Mesh'))
 $code=$code.Replace('internal sealed class','public sealed class').Replace('public Mesh Build()', 'void Place()')
 $code=$code.Replace('Quaternion.AngleAxis(', 'TurnAround(').Replace('Quaternion.Euler(', 'Euler(')
+$code=$code.Replace('Debug.Log("SET_RELIEF', 'Console.WriteLine("SET_RELIEF')
 $code='using System; using System.Collections.Generic; using UnityEngine; '+$code+@'
     }
     static Quaternion TurnAround(float degrees,Vector3 axis) {
@@ -26,6 +27,13 @@ $code='using System; using System.Collections.Generic; using UnityEngine; '+$cod
         for(int v=0;v<18;v++){
             var set=new CinemaSetBuilder(v);
             set.Place();
+            for(int j=0;j<set.indices.Count;j+=3){
+                var a=set.points[set.indices[j]];
+                var b=set.points[set.indices[j+1]];
+                var c=set.points[set.indices[j+2]];
+                float area=Vector3.Cross(b-a,c-a).sqrMagnitude;
+                if(!(area>=1e-15f&&float.IsFinite(area)))throw new Exception("Degenerate triangle "+v+" / "+j);
+            }
             var timer=System.Diagnostics.Stopwatch.StartNew();
             var map=set.FloorSamples();
             timer.Stop();

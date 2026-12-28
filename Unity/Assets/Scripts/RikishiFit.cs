@@ -546,6 +546,8 @@ namespace Gladiators {
                 for(int k=0;k<armFlexions.Length;k++){
                     ref readonly var f=ref armFlexions[k];
                     float load=f.side==0?a:b;
+                    // Ease the soft tissue at the end of deep elbow flexion.
+                    load*=1-.17f*Ramp(.68f,1,load);
                     if(load<=0)continue;
                     ref readonly var upper=ref transform[arm[f.side]];
                     ref readonly var lower=ref transform[arm[f.side]+1];
@@ -976,6 +978,7 @@ namespace Gladiators {
                     // crease above the hem. The other side stays supported.
                     float compression=Mathf.LerpUnclamped(leftLift,rightLift,cut.seat);
                     float gather=Mathf.Clamp01(compression);
+                    gather*=1-.14f*Ramp(.64f,1,gather);
                     relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
                     relief+=.0018f*cut.belly*breath*(1-gather);
                     float tension=Mathf.Min(1,brace+.60f*gather);

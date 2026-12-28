@@ -4,6 +4,8 @@ using UnityEngine;
 using Object=UnityEngine.Object;
 namespace Gladiators {
     internal sealed partial class FighterView {
+        internal static bool LowHeadroom(ulong physical,ulong commit)=>
+            physical<1536UL*1024*1024||commit<2048UL*1024*1024;
         FieldBody fieldBody;
         internal bool FieldModel=>fieldBody!=null;
         internal bool ValidFieldPose()=>fieldBody==null||fieldBody.ValidPose();
@@ -58,6 +60,11 @@ namespace Gladiators {
             readonly float[] sleeves;
             readonly Vector3[] trailing=new Vector3[3],speed=new Vector3[3],previous=new Vector3[3],filtered=new Vector3[3];
             readonly Vector3[] wrist=new Vector3[2];
+            struct HeldSleeve {
+                internal FighterView partner;
+                internal Vector3 anchor,elbow,wrist;
+            }
+            readonly HeldSleeve[] heldSleeves=new HeldSleeve[2];
             readonly float[] handRoll=new float[2],closure=new float[2];
             readonly Vector3[] holdPoint=new Vector3[2], knuckleLine=new Vector3[2], toeLine=new Vector3[2];
             readonly float[] wristBend=new float[2], gripMiss=new float[2], kneeAngle=new float[2], footYaw=new float[2], armReach=new float[2], legReach=new float[2];
@@ -372,6 +379,54 @@ namespace Gladiators {
                 return new BinaryReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,65536,FileOptions.SequentialScan));
 #endif
             }
+            // Check commit headroom before decoding. A failed native texture
+            // allocation may terminate the process before C# can catch it.
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+            struct MemoryState {
+                public uint length,load;
+                public ulong totalPhysical,availablePhysical,totalCommit,availableCommit,
+                             totalVirtual,availableVirtual,extended;
+            }
+            [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+            static extern bool GlobalMemoryStatusEx(ref MemoryState status);
+            static bool RequestReserve(){
+                if(Array.IndexOf(Environment.GetCommandLineArgs(),"-reserveMaps")>=0)return true;
+                var m=new MemoryState{length=(uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemoryState))};
+                return GlobalMemoryStatusEx(ref m)&&LowHeadroom(m.availablePhysical,m.availableCommit);
+            }
+#endif
+            void LoadPortraitMaps(BinaryReader model){
+                BinaryReader backup=null;
+                try{
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if(RequestReserve()){
+                        string path=Path.Combine(Application.streamingAssetsPath,"Reserve",identity+".bytes");
+                        if(File.Exists(path)){
+                            backup=new BinaryReader(File.OpenRead(path));
+                            if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
+                                throw new InvalidDataException("Wrong reserve map set");
+                            Debug.Log("RESERVE_MAPS fighter="+identity);
+                        }else Debug.LogWarning("Reserve pack unavailable for "+identity);
+                    }
+#endif
+                    var reader=backup??model;
+                    for(int i=0;i<3;i++){
+                        int length=reader.ReadInt32();
+                        if(length<=0||length>reader.BaseStream.Length-reader.BaseStream.Position)
+                            throw new InvalidDataException("Invalid portrait map length");
+                        var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
+                        if(!tex.LoadImage(reader.ReadBytes(length),true))throw new InvalidDataException("Texture "+i);
+                        int size=(i==2?2048:4096)/(backup==null?1:2);
+                        if(tex.width!=size||tex.height!=size)throw new InvalidDataException("Portrait dimensions");
+                        tex.anisoLevel=16;tex.mipMapBias=i==0?-.52f:i==1?-.23f:0;tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
+                    }
+                }catch{
+                    foreach(var map in maps)if(map)Object.Destroy(map);
+                    Object.Destroy(mesh);Object.Destroy(material);
+                    throw;
+                }finally{backup?.Dispose();}
+            }
             // Match full-map readiness to the texture set actually drawn.
             internal bool MapsReady=>maps[0]&&maps[1]&&maps[2]&&maps[0].width==4096&&maps[0].height==4096&&
                 maps[1].width==4096&&maps[1].height==4096&&maps[2].width==2048&&maps[2].height==2048;
@@ -508,11 +563,7 @@ namespace Gladiators {
                     }
                     RefineHead(triangles,uv,localShade);
                     mesh.bounds=new Bounds(Vector3.up,new Vector3(5,5,5));
-                    for(int i=0;i<3;i++){
-                        var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
-                        if(!tex.LoadImage(r.ReadBytes(r.ReadInt32()),true))throw new InvalidDataException("Texture "+i);
-                        tex.anisoLevel=16;tex.mipMapBias=i==0?-.52f:i==1?-.23f:0;tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
-                    }
+                    LoadPortraitMaps(r);
                 }
                     material.SetFloat("_Uniform",identity);
                 material.SetFloat("_Dress",identity==50||identity==58||identity==35||identity==37?1:identity==55||identity==59||identity==57||identity==60?2:0);
@@ -939,7 +990,11 @@ namespace Gladiators {
                 // Distribute the rotation through the thigh. Carrying the full
                 // chest turn into the ankle corkscrewed loose trousers.
                 transform[thigh]=Link(thigh,origin,hinge,Quaternion.Slerp(facing,tracking,.48f*planted));
-                transform[thigh+1]=Link(thigh+1,hinge,target,Quaternion.Slerp(facing,sole,.79f*planted));
+                // On a loaded Sumo stance reduce the shin/foot twist differential
+                // as the knee folds, without changing the sole transform.
+                float shinTurn=.79f*planted;
+                if(identity==51)shinTurn+=.165f*planted*Ramp(.90f,.49f,length/chain);
+                transform[thigh+1]=Link(thigh+1,hinge,target,Quaternion.Slerp(facing,sole,shinTurn));
                 transform[boot]=transform[boot+1]=Place(bind[boot],target,sole);
                 kneeAngle[side]=Vector3.Angle(hinge-origin,target-hinge);
                 footYaw[side]=Vector3.SignedAngle(Vector3.right,Vector3.ProjectOnPlane(sole*toeLine[side],up),up);
@@ -1167,12 +1222,20 @@ namespace Gladiators {
                     }
                 }
                 // Release the fingers instead of closing on empty air when the partner escapes.
+                ref var last=ref heldSleeves[side];
+                if(!sleeveContact||shaft||purchase<.999f||!warm||dt>.06f)last=default;
                 if(sleeveContact&&!shaft){
                     var correction=fit.Seat(shoulder,ref elbow,ref target,palm*pivotOffset);
                     var handTurn=fit.FollowSleeve(shoulder,ref elbow,ref target,correction*(palm*pivotOffset),purchase,out var armTurn);
+                    if(last.partner!=null&&last.partner==v.pairedTarget&&dt>=0)
+                        fit.CarryPurchase(shoulder,last.anchor,last.wrist,last.elbow,correction*(palm*pivotOffset),
+                            ref elbow,ref target,ref armTurn,ref handTurn);
                     lowerQ=armTurn*correction*lowerQ;
                     palm=handTurn*correction*palm;
-                    if(purchase>0)grip*=fit.Purchase(target+palm*pivotOffset);
+                    float held=fit.Purchase(target+palm*pivotOffset);
+                    if(purchase>0)grip*=held;
+                    last=purchase>=.999f&&held>=.5f?new HeldSleeve{
+                        partner=v.pairedTarget,anchor=fit.anchor,elbow=elbow,wrist=target}:default;
                 }
                 // Keep the gripping hand and the rigid prop coincident, even
                 // through the short interval when the shaft aligns with the arm.

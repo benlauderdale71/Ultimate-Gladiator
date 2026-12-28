@@ -7,7 +7,7 @@ param(
     [switch]$MotionUhd,
     [switch]$ArcadeUhd,
     [ValidateRange(10,1800)] [int]$DurationSeconds,
-    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","Q15Final")][string]$Variant="CombatPreview"
+    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","QualityPreviewQ19","QualityPreviewQ19b","Q15Final")][string]$Variant="CombatPreview"
 )
 # A hidden swap chain can skip draws. FrameTest renders explicitly into
 # an MSAA target and saves a proof frame after each timed interval.
@@ -89,6 +89,5 @@ if(!$duration -and !(@("Viking","Monk","Sumo","Seal") |Where-Object {$_ -notin $
 }
 if($Require60 -and @($rows|Where-Object {$_.Late -gt 0}).Count){throw "At least one frame exceeded 16.67 ms."}
 } finally {
-    $playerGate.ReleaseMutex()
-    $playerGate.Dispose()
+    Exit-GladiatorsPlayerTest $playerGate
 }

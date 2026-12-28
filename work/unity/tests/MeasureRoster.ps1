@@ -6,11 +6,11 @@ param(
     [switch]$Require60,
     [ValidateRange(0,56)][int]$FromPair=0,
     [ValidateRange(0,56)][int]$LastPair=56,
-    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','Q15Final')][string]$Variant='QualityPreview',
+    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','Q15Final')][string]$Variant='QualityPreview',
     [string]$ExpectedBuild=''
 )
 $ErrorActionPreference='Stop'
-if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
+if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
 $root=(Resolve-Path "$PSScriptRoot/../../../Unity").Path
 $build="$root/Builds/$Variant"
 $stamp=(Get-Content "$build/build.txt" -Raw).Trim()
@@ -77,6 +77,5 @@ $rows |Export-Csv "$out/timings.csv" -NoTypeInformation -Encoding utf8
 $rows |Sort-Object FPS |Select-Object -First 5 |Format-Table First,Second,FPS,Late,P95Ms,WorstMs
 if($Require60 -and @($rows |Where-Object Late -gt 0).Count){throw "One or more missed frame deadlines. See $out"}
 } finally {
-    $playerGate.ReleaseMutex()
-    $playerGate.Dispose()
+    Exit-GladiatorsPlayerTest $playerGate
 }

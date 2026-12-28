@@ -40,7 +40,18 @@ namespace Gladiators {
             internal Vector3 origin,shaft;
             internal Quaternion near,far;
             internal bool live;
-            internal Quaternion Rotation(float t)=>Quaternion.Slerp(near,far,Ramp(.04f,.97f,t));
+            // Cache a single shortest arc per forearm. Adjacent orientations
+            // differ by at most 2.82 degrees, even at 180 degrees of twist.
+            Quaternion[] turns;
+            internal void Prepare(){
+                if(turns==null)turns=new Quaternion[65];
+                for(int i=0;i<=64;i++)turns[i]=Quaternion.Slerp(near,far,i/64f);
+            }
+            internal Quaternion Rotation(float t){
+                float u=Ramp(.04f,.97f,t)*64;
+                int i=Mathf.Min(63,(int)u);
+                return Quaternion.LerpUnclamped(turns[i],turns[i+1],u-i);
+            }
         }
         readonly SleeveSpan[] posedSpan=new SleeveSpan[2];
         Vector2[] sleeveChart;
@@ -58,7 +69,7 @@ namespace Gladiators {
                 if(restLength<.08f||len<.54f*restLength||len>1.58f*restLength)continue;
                 frame.near=Quaternion.FromToRotation(arm.MultiplyVector(raw),frame.shaft)*arm.rotation;
                 frame.far=Quaternion.FromToRotation(glove.MultiplyVector(raw),frame.shaft)*glove.rotation;
-                frame.live=true;
+                frame.Prepare();frame.live=true;
             }
         }
         Vector3 CarryRing(int side,float s,Vector3 p,Quaternion rotation){

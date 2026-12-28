@@ -20,6 +20,7 @@ namespace Gladiators {
 #if DELIVERY
             FighterView.CheckTransferSources();
             FighterView.CheckWideCuts();
+            FighterView.CheckRecordedPhases();
 #endif
         }
     }
@@ -33,6 +34,24 @@ namespace Gladiators {
         // substitute implementation of their interpolation.
         // Feed all eight possible shared-edge masks to the actual wide
         // camera builder. A garment may keep any subset of four subfaces.
+        internal static void CheckRecordedPhases(){
+            var profiles=new System.Collections.Generic.HashSet<(float,float)>();
+            float max=0;
+            for(int id=1;id<=114;id++){
+                float last=-1;
+                for(int k=0;k<=240;k++){
+                    float t=k/120f,phase=RecordedPhase(id,t);
+                    if(!(phase>last&&phase<=2)||k%120==0&&phase!=t)throw new Exception("Recording seam "+id);
+                    last=phase;max=Mathf.Max(max,Mathf.Abs(phase-t));
+                }
+                profiles.Add((RecordedPhase(id,.5f),RecordedPhase(id,1.5f)));
+            }
+            if(profiles.Count<100||max>.1151f)throw new Exception("Timing variety or bounds");
+            const ulong mb=1048576;
+            if(LowHeadroom(1536*mb,2048*mb)||!LowHeadroom(1535*mb,9000*mb)||!LowHeadroom(3000*mb,2047*mb))
+                throw new Exception("Memory policy");
+            Console.WriteLine($"Recorded timing profiles {profiles.Count}/114. 27474 monotone samples, maximum shift {max:F4}, exact endpoints and impact. Memory thresholds passed.");
+        }
         internal static void CheckWideCuts(){
             var cage=new[]{new Vector3(0,-1,0),new Vector3(.04f,-1,0),new Vector3(0,-.96f,0)};
             var v=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
@@ -138,7 +157,7 @@ namespace Gladiators {
                                 strikeSamples=samples;
                                 if(m.lower)return view.LegTransfer(m,phase,strength);
                                 BodyTake probe=default;
-                                RecordedLine(ref probe,capture,phase,strength);
+                                RecordedLine(ref probe,capture,RecordedPhase(f.number,phase),strength);
                                 return probe;
                             }
                             BodyTake actual,control;
