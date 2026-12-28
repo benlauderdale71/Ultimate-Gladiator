@@ -134,6 +134,21 @@ float proximity11(float4 screen,float3 pos,float3 light){
         // Project all twelve interior taps together. Do not serialize
         // texture fetches behind a separate edge test per depth sample.
         // The longest tap is .06042 m, within the .061 m bound above.
+        // Pair adjacent depth samples in motion mode only. Reproject
+        // each midpoint with perspective division, preserving border taps.
+        [branch] if(safe && _MotionSurface>.5){
+            [unroll]for(int b=0;b<6;b++){
+                float k=b*2+.5;
+                float r=.003+.0039*k+.00012*k*k;
+                float expected=center-light.z*r;
+                float2 uv=start+slope*(r/max(.001,expected));
+                float raw=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0));
+                float gap=expected-LinearEyeDepth(raw);
+                float bias=.002+.95*pitch+.035*r;
+                occ+=smoothstep(0,.005+.13*r,gap-bias)*(1-smoothstep(.038,.119,gap))*(1-smoothstep(.025,.061,r));
+            }
+            return 1-.64*smoothstep(.1,6.1,2*occ);
+        }
         [branch] if(safe){
             [unroll]for(int j=0;j<12;j++){
                 float r=.003+.0039*j+.00012*j*j;

@@ -440,10 +440,10 @@ namespace Gladiators {
             Check(elbowInside*1000<=6*seated&&midInside*1000<=6*seated,"Arm clearance regression");
             #if !REFERENCE_VIEW
             if(extended&&continuity)
-                Check(transitions>51000&&elbowJumps<=470&&wristJumps<=342,"Grip continuity regression");
+                Check(transitions>51000&&elbowInside==0&&midInside==0&&elbowJumps==0&&wristJumps==0,"Grip continuity regression");
             if(extended&&!continuity){
                 Check(tested==78400&&seated==52886,"Grip test coverage changed");
-                Check(elbowInside<=74&&midInside<=74&&liveGap==0&&released==0,"Seated grip regression");
+                Check(elbowInside==0&&midInside==0&&liveGap==0&&released==0,"Seated grip regression");
             }
 #endif
             Check(heldGap==0&&liveOverlap==0,"Grip release or capped penetration regression");

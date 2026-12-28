@@ -19,6 +19,9 @@ public sealed class WindowsContent : BuildPlayerProcessor
     public static void QualityPlayer()=>Build("QualityPreview");
 
     // Keep the previous player usable even while it has an open session.
+    [MenuItem("Gladiators/Build Q20 preview")]
+    public static void Q20Player()=>Build("QualityPreviewQ20");
+
     [MenuItem("Gladiators/Build Q19b preview")]
     public static void Q19Player()=>Build("QualityPreviewQ19b");
 
@@ -55,13 +58,15 @@ public sealed class WindowsContent : BuildPlayerProcessor
         bool final=File.Exists("Logs/Q19Final.once");
         string candidateRequest=final?"Logs/Q19Final.once":"Logs/Q19Candidate.once";
         bool candidate=File.Exists(candidateRequest);
-        bool staged=candidate||File.Exists(stagedRequest);
+        bool twenty=File.Exists("Logs/Q20Build.once");
+        bool staged=twenty||candidate||File.Exists(stagedRequest);
         if((staged||File.Exists(qualityRequest))&&!Application.isBatchMode&&!EditorApplication.isPlayingOrWillChangePlaymode){
             var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             if(scene.isLoaded&&scene.path=="Assets/Scenes/Gladiators.unity"&&!scene.isDirty&&
                UnityEngine.SceneManagement.SceneManager.sceneCount==1){
-                File.Delete(candidate?candidateRequest:staged?stagedRequest:qualityRequest);
-                if(candidate)Build(final?"Q19Final":"Q19Candidate");
+                File.Delete(twenty?"Logs/Q20Build.once":candidate?candidateRequest:staged?stagedRequest:qualityRequest);
+                if(twenty)Q20Player();
+                else if(candidate)Build(final?"Q19Final":"Q19Candidate");
                 else if(staged)Q19Player();
                 else QualityPlayer();
                 return;
@@ -85,6 +90,8 @@ public sealed class WindowsContent : BuildPlayerProcessor
 
     static void Build(string output)
     {
+        if(output=="QualityPreviewQ20"&&!File.Exists("Library/GladiatorsReserve/complete.txt"))
+            throw new BuildFailedException("Missing Q20 reserve pack. Run node work/unity/BuildReserveMaps.cjs");
         var target=NamedBuildTarget.Standalone;
         var variations=Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines","WindowsStandaloneSupport","Variations");
         // Some editor installations include the Windows IL2CPP module without Mono.
@@ -113,6 +120,7 @@ public sealed class WindowsContent : BuildPlayerProcessor
             throw new BuildFailedException("Gladiators build "+result.summary.result);
         string stamp=System.Environment.GetEnvironmentVariable("GLADIATORS_BUILD_ID");
         if(string.IsNullOrEmpty(stamp)&&File.Exists("Logs/BuildId.txt"))stamp=File.ReadAllText("Logs/BuildId.txt").Trim();
+        if(output=="QualityPreviewQ20")stamp="QualityPreview / Q20-28Dec";
         if(output=="QualityPreviewQ19b"||output=="Q19Candidate"||output=="Q19Final")stamp="QualityPreview / Q19b-28Dec";
         if(output=="QualityPreviewQ17b"||output=="Q17Candidate"||output=="Q17Final")stamp="QualityPreview / Q17b-28Dec";
         File.WriteAllText(Path.Combine(folder,"build.txt"),(stamp??output)+"  "+System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm")+" UTC");

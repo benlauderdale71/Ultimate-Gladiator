@@ -707,10 +707,10 @@ namespace Gladiators
             // Keep the warmed pipeline for the entire fight. Switching the
             // material at a camera cut also invalidates its texture bindings.
             view.motionSurface=actor!=null&&!armory&&grade==3&&motionUhd;
-            view.wideSurface=view.motionSurface&&!inFilm;
-            // Use the reduced geometric lattice for distant cuts only.
-            // Preserve the full perspective shader and all close cameras.
+            // Use the full-body material at long range. Keep the original
+            // portrait, pores and triplanar finish on close cameras.
             view.wideShot=view.motionSurface&&inFilm&&(take==0||take==3||take==4||take==6||take==7);
+            view.wideSurface=view.motionSurface&&(!inFilm||view.wideShot);
             view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
             view.gearHidden=armory&&GearConcealed;
             view.integrity=actor==null?1:actor.armor*.01f;

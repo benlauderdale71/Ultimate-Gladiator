@@ -6,6 +6,12 @@ namespace Gladiators {
     internal sealed partial class FighterView {
         internal static bool LowHeadroom(ulong physical,ulong commit)=>
             physical<1536UL*1024*1024||commit<2048UL*1024*1024;
+        // Unity reports its own texture footprint, not available GPU memory.
+        // Keep room for the render targets, shadow atlas and upload staging.
+        internal static bool TexturePressure(int videoMiB,ulong textures){
+            const ulong mb=1048576;
+            return videoMiB>0 && textures+768UL*mb>=(ulong)videoMiB*mb;
+        }
         FieldBody fieldBody;
         internal bool FieldModel=>fieldBody!=null;
         internal bool ValidFieldPose()=>fieldBody==null||fieldBody.ValidPose();
@@ -390,8 +396,9 @@ namespace Gladiators {
             }
             [System.Runtime.InteropServices.DllImport("kernel32.dll")]
             static extern bool GlobalMemoryStatusEx(ref MemoryState status);
-            static bool RequestReserve(){
-                if(Array.IndexOf(Environment.GetCommandLineArgs(),"-reserveMaps")>=0)return true;
+            static readonly bool forceReserve=Array.IndexOf(Environment.GetCommandLineArgs(),"-reserveMaps")>=0;
+            internal static bool RequestReserve(){
+                if(forceReserve||TexturePressure(SystemInfo.graphicsMemorySize,Texture.currentTextureMemory))return true;
                 var m=new MemoryState{length=(uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemoryState))};
                 return GlobalMemoryStatusEx(ref m)&&LowHeadroom(m.availablePhysical,m.availableCommit);
             }
@@ -407,11 +414,27 @@ namespace Gladiators {
                             if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
                                 throw new InvalidDataException("Wrong reserve map set");
                             Debug.Log("RESERVE_MAPS fighter="+identity);
-                        }else Debug.LogWarning("Reserve pack unavailable for "+identity);
+                        }else throw new InvalidDataException("Reserve pack unavailable for "+identity);
                     }
 #endif
                     var reader=backup??model;
                     for(int i=0;i<3;i++){
+                        // The previous upload can consume the last safe staging space.
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                        if(i>0&&backup==null&&RequestReserve()){
+                            backup=new BinaryReader(File.OpenRead(Path.Combine(Application.streamingAssetsPath,"Reserve",identity+".bytes")));
+                            if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
+                                throw new InvalidDataException("Wrong reserve map set");
+                            for(int skip=0;skip<i;skip++){
+                                int n=backup.ReadInt32();
+                                if(n<=0||n>backup.BaseStream.Length-backup.BaseStream.Position)
+                                    throw new InvalidDataException("Truncated reserve map");
+                                backup.BaseStream.Seek(n,SeekOrigin.Current);
+                            }
+                            reader=backup;
+                            Debug.Log("RESERVE_MAPS fighter="+identity);
+                        }
+#endif
                         int length=reader.ReadInt32();
                         if(length<=0||length>reader.BaseStream.Length-reader.BaseStream.Position)
                             throw new InvalidDataException("Invalid portrait map length");

@@ -1,8 +1,12 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "game=%~dp0Unity\Builds\QualityPreview"
-for %%v in (Q12 Q13 Q14 Q15 Q16 Q17b Q18 Q19 Q19b) do (
+for %%v in (Q12 Q13 Q14 Q15 Q16 Q17b Q18 Q19 Q19b Q20) do (
     if exist "%~dp0Unity\Builds\QualityPreview%%v\build.txt" set "game=%~dp0Unity\Builds\QualityPreview%%v"
+)
+if /I "%~1"=="--q20" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ20"
+    shift
 )
 if /I "%~1"=="--q19" (
     set "game=%~dp0Unity\Builds\QualityPreviewQ19"
@@ -49,6 +53,9 @@ for %%n in (0 samurai 2 viking 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19) do (
 )
 for %%n in (2 4 6 7 8 9 10 11 12 15 16 18 22 24 28 29 30 31 32 33 35 37 39 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 72 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 103 104 105 106 107 108 109 110 111 112 113 114) do (
     call :required "%assets%\Expansion\%%n.bytes" || goto missing
+    if /I "%game%"=="%~dp0Unity\Builds\QualityPreviewQ20" (
+        call :required "%assets%\Reserve\%%n.bytes" || goto missing
+    )
 )
 type "%game%\build.txt"
 echo.
@@ -77,6 +84,6 @@ exit /b 1
 echo Expected the QualityPreview edition. Check "%game%\build.txt".
 :missing
 echo The Windows quality preview is incomplete.
-echo Open the Unity project and choose Gladiators ^> Build Q19b preview.
+echo Open the Unity project and choose Gladiators ^> Build Q20 preview.
 if /I not "%~1"=="--check" pause
 exit /b 1

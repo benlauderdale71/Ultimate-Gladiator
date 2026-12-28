@@ -203,6 +203,18 @@ namespace Gladiators
         float Compliance(Vector3 p)=>p.y<.135f||p.y>eyePoint.y+.047f?.015f:.4f+.48f*Ramp(.105f,.365f,Mathf.Abs(p.x))+.11f*Ramp(1.18f,.96f,p.y);
         // Keep a playable low-cost model on screen while reading the original maps.
         bool showingLarge;
+        internal bool BaseMapsActive=>baseMapsActive&&!showingLarge&&maps[0]&&maps[1]&&maps[2];
+        bool baseMapsActive;
+        void KeepBaseMaps(){
+            for(int i=0;i<3;i++){
+                skin.SetTexture(mapsTo[i],maps[i]);
+                if(large[i])Object.Destroy(large[i]);
+                large[i]=null;
+            }
+            pending=null;loading=null;streamed=0;boundMapCount=0;
+            showingLarge=false;missing=true;baseMapsActive=true;
+            Debug.Log("BASE_MAPS fighter="+fighter.number);
+        }
         int boundMapCount;
         void Stream(){
             if(!high||missing){
@@ -211,6 +223,10 @@ namespace Gladiators
                 return;
             }
             if(streamed<3){
+                #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                // Check before reading the GLB and before each native decode.
+                if(loading==null&&FieldBody.RequestReserve()){KeepBaseMaps();return;}
+#endif
                 if(loading==null&&pending==null){
                     string path=DesktopAssets.ModelPath(fighter.Rig);
                     if(!File.Exists(path)){missing=true;return;}
@@ -220,8 +236,13 @@ namespace Gladiators
                     if(!loading.IsCompleted)return;
                     if(loading.IsFaulted){Debug.LogWarning(loading.Exception.GetBaseException().Message);missing=true;return;}
                     pending=loading.Result;loading=null;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if(FieldBody.RequestReserve()){KeepBaseMaps();return;}
+#endif
                 }
-                large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);
+                try{large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);}
+                catch(OutOfMemoryException){KeepBaseMaps();return;}
+                catch(InvalidDataException error){Debug.LogWarning(error.Message);KeepBaseMaps();return;}
                 pending[streamed++]=null;
                 if(streamed==3)pending=null;
             }

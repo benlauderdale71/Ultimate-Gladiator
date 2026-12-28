@@ -335,11 +335,15 @@ namespace Gladiators {
                 if(id==6||id==50||id==52||id==53||id==54||id==55||id==56||id==57||
                    id==59||id==60||id==77){
                     float top=Ramp(51,97,y)*Ramp(-215,-138,z);
-                    float wave=Mathf.Sin(.151f*p.x+.069f*z)+.47f*Mathf.Cos(.274f*p.x-.119f*z);
+                    // Sweep a different crown ridge for each unhelmeted cut.
+                    float skew=id==6?-.42f:id==50?.19f:id==52?-.21f:id==53?.56f:id==54?-.61f:.08f;
+                    float strand=p.x+skew*(z+45)+.08f*(y-80);
+                    float wave=Mathf.Sin(.151f*strand+.069f*z)+.47f*Mathf.Cos(.274f*strand-.119f*z);
+                    float ridge=Zone((strand-28*skew)/28,(z+25)/72);
                     float volume=id==50||id==52||id==53||id==55?1:.47f;
                     float front=Ramp(-88,-8,z);
-                    return top*volume*new Vector3(4*wave+3*front,
-                        7+3*wave+4*front,-front*(5+3*wave));
+                    return top*volume*new Vector3(4*wave+3*front+skew*8*ridge,
+                        6+2.6f*wave+3*front+3.6f*ridge,-front*(5+2.4f*wave+1.4f*ridge));
                 }
                 return Vector3.zero;
             }
@@ -395,6 +399,11 @@ namespace Gladiators {
                 float nasal=Zone(x/13,(y+25)/23);
                 float ridge=Zone((x-23)/22,(y-12-.13f*(x-26))/11);
                 float lip=Zone(x/20,(y+59)/6);
+                // Lateral cheek and chin planes follow the individual cut.
+                // Fade the asymmetry before the eye sockets or lip seal.
+                float tilt=side*Mathf.Clamp(shape.bridge*.12f+shape.crease*.09f,-1,1);
+                float zygoma=Zone((x-42)/18,(y+26-.25f*(x-42))/10);
+                float tendon=Zone((x-46+.23f*(y+52))/8,(y+52)/19);
                 float brow=shape.brow*ridge;
                 float jawDrop=Ramp(-36,-96,y)*Ramp(-144,-111,y);
                 float dx=shape.jaw*sideJaw+.76f*shape.cheek*cheekbone-.63f*shape.crease*hollow;
@@ -403,6 +412,9 @@ namespace Gladiators {
                 // Narrow glabella and nasolabial depressions give the orbital rim
                 // and lips moving shadows. Keep the beard volume independent.
                 float furrow=Zone((x-18+.41f*(y+37))/5,(y+51)/16);
+                h+=front*((1.65f+.54f*tilt)*zygoma-(.73f+.24f*tilt)*tendon);
+                dx+=front*(.66f*zygoma+(.84f+.46f*tilt)*tendon);
+                dy+=front*tilt*(1.4f*zygoma-.92f*chin);
                 h-=.47f*shape.crease*furrow+.29f*shape.brow*Zone(x/5,(y-13)/13);
                 // Eye-space millimetres. Separate the alar wing, cheek
                 // transition and lower eyelid using the fitted face profile.
@@ -544,6 +556,12 @@ namespace Gladiators {
                   float fold=Mathf.Sin((y+.32f*x)*96f+z*23f+bias);
                   float thickness=id>=71&&id<=100?.0023f:.0013f;
                   relief+=mask*wrap*thickness*fold*Ramp(.022f,.096f,Mathf.Abs(z));
+                  // Cloth pulls from the axilla toward the waist. Keep the
+                  // shoulder seam and centre of the chest independent.
+                  float seam=Zone((x-.158f+.24f*(y+.16f))/.068f,(y+.164f)/.083f);
+                  float tension=(y+.48f*x+.09f*z)*79+bias+shape.build*.15f;
+                  relief+=mask*seam*thickness*Ramp(.031f,.107f,Mathf.Abs(z))*
+                      (Mathf.Sin(tension)+.38f*Mathf.Sin(2*tension+.4f));
                   var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
                 return contour+gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));

@@ -21,9 +21,9 @@ function ambient(fast,angle,edge,height){
  }
  return Math.max(.436,1-occ*(fast?.256:.128))
 }
-function proximity(fast,edge,height,pixel){
+function proximity(fast,edge,height,pixel,film=false){
  let occ=0
- for(let n=0;n<(fast?5:12);n++){
+ for(let n=0;n<(fast?(film?6:5):12);n++){
   const k=fast?2*n+.5:n,range=.003+.0039*k+.00012*k*k
   assert(range>0&&range<.061)
   const gap=range>edge?height:0
@@ -40,12 +40,16 @@ function check(name,pairs,min){
  }
  console.log(name,pairs.length,'mean absolute difference',(mean/pairs.length).toFixed(5),'max',worst.toFixed(5))
 }
-const ao=[],shadow=[]
+for(const expr of ['safe && _MotionSurface>.5','b<6;b++','float k=b*2+.5','start+slope*(r/max(.001,expected))'])assert(relief.includes(expr),expr)
+const ao=[],shadow=[],perspective=[]
 for(let i=0;i<72;i++)for(let e=0;e<48;e++)for(const h of [0,.004,.012,.03,.055,.105,.2]){
  const sample=fast=>ambient(fast,i*Math.PI/36,e*.5-12,h*197)
  const tap=fast=>proximity(fast,e*.0013,h,.00025+.00004*i)
  if(h===0){assert.equal(sample(true),1);assert.equal(tap(true),1)}
+ const lens=fast=>proximity(fast,e*.0013,h,.00025+.00004*i,true)
+ perspective.push([lens(false),lens(true)])
  ao.push([sample(false),sample(true)]);shadow.push([tap(false),tap(true)])
 }
 check('Half-plane occluder AO',ao,.436)
 check('Orthographic proximity',shadow,.36)
+check('Perspective proximity',perspective,.36)
