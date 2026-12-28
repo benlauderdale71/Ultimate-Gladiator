@@ -1,11 +1,20 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','Q15Final')][string]$Variant='QualityPreview',
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','Q15Final')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
     [switch]$ReserveMaps, [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
     [string]$ExpectedBuild='', [string]$LogDirectory='')
-if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b') -or !$CastOnly)){throw 'Use -CastOnly and the Q19 build for reserve verification.'}
+if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d') -or !$CastOnly)){throw 'Use -CastOnly and a Q19 or Q20 build for reserve verification.'}
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
+# A replacement build can supersede a queued cast run. Only honour the
+# marker in an explicitly selected evidence directory, for that variant.
+# Stop before launching, never interrupt a running player or return success.
+function Assert-VerificationRequested {
+    if($LogDirectory -and (Test-Path -LiteralPath (Join-Path $LogDirectory "$Variant.cancel"))){
+        throw "Cancelled $Variant verification by request in $LogDirectory"
+    }
+}
+Assert-VerificationRequested
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $build = Join-Path $root "Unity/Builds/$Variant"
 $exe = Join-Path $build 'Gladiators.exe'
@@ -84,6 +93,12 @@ function Invoke-PlayerVerification([bool]$Cast) {
             $compact=@($lines | Where-Object {$_ -match '^RESERVE_MAPS fighter='} | Sort-Object -Unique)
             $required=if($ReserveMaps){94}else{0}
             if($compact.Count -ne $required){throw "Expected $required reserve fighters, got $($compact.Count)"}
+            if($Variant -in @('QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d')){
+                $baseCount=@($lines | Where-Object {$_ -match '^BASE_MAPS fighter='} | Sort-Object -Unique).Count
+                $expectedBase=if($ReserveMaps){20}else{0}
+                if($baseCount -ne $expectedBase){throw "Wrong base-map count $baseCount"}
+                Write-Output "Original fighters on base maps: $baseCount"
+            }
             Write-Output "Reserve fighters verified: $($compact.Count)"
             & "$PSScriptRoot/CheckCastEvidence.ps1" -Folder $dir -StartedUtc $startedUtc -RequireFaces:$RequireFaces
         }catch{
@@ -96,8 +111,9 @@ function Invoke-PlayerVerification([bool]$Cast) {
     Write-VerificationProgress 'passed'
 }
 . "$PSScriptRoot/PlayerTestGate.ps1"
-$playerGate=Enter-GladiatorsPlayerTest
+$playerGate=Enter-GladiatorsPlayerTest -BuildName $Variant
 try {
+Assert-VerificationRequested
 if(!$LegacyOnly){Invoke-PlayerVerification $true}
 if(!$CastOnly){Invoke-PlayerVerification $false}
 } finally {

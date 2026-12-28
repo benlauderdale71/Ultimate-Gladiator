@@ -565,6 +565,12 @@ namespace Gladiators
         }
         Vector3 hipLeftOffset,hipRightOffset;
         int bodyWorkers;
+        // Keep the pelvis, knee and foot weights identical to LegOffset.
+        // The torso blend was bound from the same vertex height in Fit.
+        Vector3 BoundLeg(int side,float hip,float bend,Vector3 pivot,float torso){
+            ref readonly var leg=ref support[side];
+            return leg.ankle*(1-hip-bend)+pivot*hip*(1-torso)+leg.knee*bend;
+        }
         System.Action<int> bodyTask;
         void ApplyBody(){
             if(!dynamicPose)return;
@@ -585,9 +591,9 @@ namespace Gladiators
                 if(proxyPose&&!bootSamples[i])continue;
                 Vector2 w=influence[i];
                 var limb=articulation[i];
-                var lower=engaged&&rest[i].y<1.17f?LegOffset(rest[i].x<0?0:1,rest[i].y,limb.z,limb.w,rest[i].x<0?hip0:hip1):Vector3.zero;
+                var lower=engaged&&rest[i].y<1.17f?BoundLeg(rest[i].x<0?0:1,limb.z,limb.w,rest[i].x<0?hip0:hip1,w.x):Vector3.zero;
                 if(engaged&&sharedSupport!=null&&sharedSupport[i]>0){
-                    var other=LegOffset(rest[i].x<0?1:0,rest[i].y,limb.z,limb.w,rest[i].x<0?hip1:hip0);
+                    var other=BoundLeg(rest[i].x<0?1:0,limb.z,limb.w,rest[i].x<0?hip1:hip0,w.x);
                     lower=Vector3.LerpUnclamped(lower,other,sharedSupport[i]);
                 }
                 if(engaged&&rest[i].y<.91f){
@@ -606,13 +612,15 @@ namespace Gladiators
                     // Reuse the transformed torso point already in a.
                     ref readonly var armMatrix=ref (limb.x<0?ref rightArm:ref leftArm);
                     Vector3 bentPoint=armMatrix.MultiplyPoint3x4(p);
-                    if(limb.y>0)bentPoint=Vector3.LerpUnclamped(bentPoint,(limb.x<0?rightHand:leftHand).MultiplyPoint3x4(p),limb.y);
+                    ref readonly var glove=ref (limb.x<0?ref rightHand:ref leftHand);
+                    var bent=armMatrix.MultiplyVector(n);
+                    if(limb.y>0){
+                        bentPoint=Vector3.LerpUnclamped(bentPoint,glove.MultiplyPoint3x4(p),limb.y);
+                        bent=Vector3.LerpUnclamped(bent,glove.MultiplyVector(n),limb.y);
+                    }
                     int joint=limb.x<0?12:6;
                     bentPoint+=(limb.x<0?rBend:lBend)*Ramp(Mathf.Abs(bindPoints[joint].x),Mathf.Abs(bindPoints[joint+1].x),Mathf.Abs(rest[i].x))*(1-limb.y);
                     a=Vector3.LerpUnclamped(a,bentPoint,Mathf.Abs(limb.x));
-                    var local=limb.x<0?rightArm:leftArm;
-                    var glove=limb.x<0?rightHand:leftHand;
-                    var bent=Vector3.LerpUnclamped(local.MultiplyVector(n),glove.MultiplyVector(n),limb.y);
                     b=Vector3.LerpUnclamped(b,bent,Mathf.Abs(limb.x));
                     int side=limb.x<0?0:1;
                     if(posedSpan[side].live){

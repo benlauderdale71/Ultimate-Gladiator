@@ -882,6 +882,116 @@ namespace Gladiators {
                 }
             }
         }
+        // A second depth plane beyond the play boundary gives parallax
+        // on a pan. Build it last to preserve all seeded foreground details.
+        void Horizon(int bay){
+            float z=R(11.5f,12.45f);
+            int trim=finishes[venue].dye;
+            if(venue==0||venue==14||venue==13||venue==9){
+                int rock=venue==0?Ash:venue==14?Granite:0xa27851;
+                for(int n=-1;n<=1;n++){
+                    float h=R(.65f,venue==0?3.9f:1.84f);
+                    var baseRock=V(n*1.24f,-.12f,z+R(-.38f,.38f));
+                    Crag(baseRock,R(.82f,1.55f),h,rock);
+                    if(venue==0||venue==14)
+                        Crag(baseRock+Y*(h*.55f)+X*.17f,.57f,h*.78f,Slate);
+                    else for(int j=0;j<3;j++)Grass(baseRock+V(j*.25f,0,-.98f),R(.52f,1.11f),trim);
+                }
+                return;
+            }
+            if(venue==2||venue==7){
+                if(venue==7){
+                    // A timber roof truss, viewed through the inner supports.
+                    for(int sign=-1;sign<=1;sign+=2)
+                        Beam(V(sign*2,2.56f,z),V(0,4.31f,z),.19f,.23f,Oak);
+                    Box(0,2.63f,z,4.1f,.18f,.24f,Cedar,Timber);
+                    Box(0,3.45f,z,.14f,1.69f,.18f,Oak,Timber);
+                }else if(bay%3==1){
+                    float h=R(3.67f,5.2f);
+                    Turn(V(0,-.11f,z),h,.088f,.044f,Oak,Timber,8);
+                    Box(0,h-.46f,z,3.42f,.093f,.104f,Oak,Timber);
+                    for(int j=-1;j<=1;j+=2)
+                        Tube(V(0,h-.28f,z),V(1.93f*j,0,z-.48f),.019f,.021f,Sand,Reed,5);
+                    for(int j=0;j<9;j++){
+                        float x=(j-4)*.341f;
+                        Box(x,h-1.55f,z-.134f+.047f*x*x,.344f,2.09f,.051f,j%2==0?0x742f2b:0xbca37a,Silk);
+                    }
+                }
+                return;
+            }
+            if(venue==1||venue==6||venue==16){
+                if(bay%4!=2)return;
+                int roof=venue==6?0x202c36:venue==1?0x1b3542:0x4c3d36;
+                // The gap below each eave carries brackets and a screened
+                // gallery. Keep the high corner tips distinct from the rail.
+                for(int tier=0;tier<3;tier++){
+                    float y=1.56f*tier,w=3.21f-tier*.53f;
+                    int frame=venue==6?0x302724:0x5b271d;
+                    Box(0,y+.59f,z,w,1.23f,1.99f,venue==6?Marble:0x492823,Timber);
+                    Box(0,y+.23f,z-1.05f,w+.25f,.125f,.31f,frame,Timber);
+                    Box(0,y+1.06f,z-1.02f,w+.28f,.125f,.26f,trim,Metal);
+                    for(int j=-2;j<=2;j++){
+                        float x=j*w*.18f;
+                        bool lit=(j+2*tier+bay)%3!=0;
+                        Box(x,y+.68f,z-1.01f,w*.139f,.61f,.071f,lit?0xffb45f:0x18202e,lit?Lamp:Timber);
+                        Box(x,y+.68f,z-1.06f,.032f,.65f,.045f,frame,Timber);
+                        Box(x,y+.74f,z-1.06f,w*.15f,.036f,.044f,frame,Timber);
+                        Box(x,y+1.15f,z-1.12f,.137f,.22f,.45f,frame,Timber);
+                    }
+                    for(int j=-3;j<=3;j++){
+                        float x=j*w*.165f;
+                        Box(x,y+.64f,z-1.23f,.049f,.91f,.052f,frame,Timber);
+                    }
+                    Box(0,y+.51f,z-1.23f,w+.13f,.058f,.078f,frame,Timber);
+                    Box(0,y+1.39f,z,w+1.27f,.38f,3.06f,roof,Stone,.60f);
+                    for(int j=-11;j<=11;j++){
+                        float u=j/11f,x=u*(w*.5f+.69f);
+                        float lift=.245f*u*u*u*u;
+                        var tip=V(x,y+1.19f+lift,z-1.59f);
+                        Tube(tip,V(.60f*x,y+1.61f,z-.91f),.045f,.038f,j%3==0?0x475765:roof,Stone,5);
+                        if(j>-11){
+                            float v=(j-1)/11f;
+                            var eave=V(v*(w*.5f+.69f),y+1.19f+.245f*v*v*v*v,z-1.59f);
+                            Beam(eave,tip,.088f,.13f,roof,Stone);
+                            Beam(eave-Y*.054f,tip-Y*.054f,.026f,.125f,trim,Metal);
+                        }
+                    }
+                }
+                Turn(V(0,4.68f,z),.91f,.112f,.014f,trim,Metal,8);
+                return;
+            }
+            if(venue==10||venue==11||venue==12){
+                if(bay%4!=0)return;
+                int stone=venue==10?0x866149:Granite;
+                int levels=venue==10?6:2;
+                for(int i=0;i<levels;i++){
+                    float size=venue==10?6.2f-i*.74f:2.75f-i*.22f;
+                    float rise=4.2f/levels;
+                    Box(0,(i+.5f)*rise,z,size,rise,2.53f,stone,Stone,.93f);
+                }
+                Box(0,4.29f,z,2.98f,.24f,2.81f,trim);
+                for(int n=-2;n<=2;n++)Box(n*.61f,4.6f,z-1.18f,.37f,.44f,.41f,stone);
+                return;
+            }
+            int dye=venue==17?0x26334e:venue==8?Sand:venue==15?0x92644d:Marble;
+            float height=venue==5?2.75f:venue==8?4.7f:3.91f;
+            for(int sign=-1;sign<=1;sign+=2){
+                var foot=V(sign*1.29f,0,12.04f);
+                Turn(foot,height,.218f,.161f,dye,Stone,10);
+                Turn(foot+Y*(height-.31f),.23f,.178f,.324f,trim,Metal,10);
+            }
+            Box(0,height,12.04f,3.91f,.28f,.68f,dye);
+            if(venue==3||venue==4||venue==17){
+                for(int j=0;j<12;j++){
+                    float angle=(j+.5f)*Mathf.PI/12;
+                    var n=V(Mathf.Cos(angle),Mathf.Sin(angle),0);
+                    Block(V(0,height+.14f,12.04f)+n*1.45f,Vector3.Cross(Z,n)*.36f,n*.28f,Z*.53f,j==6?trim:dye);
+                }
+            }else if(bay%2==0){
+                for(int sign=-1;sign<=1;sign+=2)
+                    Beam(V(sign*1.91f,height+.14f,12.04f),V(0,height+.95f,12.04f),.212f,.49f,trim,Stone);
+            }
+        }
         public Mesh Build() {
             const int count=20;
             for(int i=0;i<count;i++) {
@@ -902,7 +1012,13 @@ namespace Gladiators {
                 bearing=Quaternion.AngleAxis(i*360f/count,Y);
                 Forecourt(i);
             }
-            Debug.Log("SET_RELIEF venue="+venue+" extra_triangles="+((indices.Count-original)/3));
+            int inner=indices.Count;
+            for(int i=0;i<count;i++){
+                bearing=Quaternion.AngleAxis((i+.5f)*360f/count,Y);
+                Horizon(i);
+            }
+            if(indices.Count<=inner)throw new InvalidOperationException("Missing skyline");
+            Debug.Log("SET_RELIEF venue="+venue+" skyline_triangles="+((indices.Count-inner)/3)+" extra_triangles="+((indices.Count-original)/3));
             var mesh=new Mesh {
                 name="Physical set - "+ArenaHud.Stages[venue],
                 indexFormat=points.Count>65535 ? IndexFormat.UInt32 : IndexFormat.UInt16

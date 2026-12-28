@@ -182,6 +182,32 @@ namespace Gladiators {
             float window=4*u*(1-u);
             return t+Mathf.Clamp(shift*.65f,-.115f,.115f)*window*window;
         }
+        // Direct the centre of mass and counter-rotation from the
+        // authored preparation/recovery, independent of the donor clip.
+        // Preserve all contacts and both feet. Recovery starts after impact.
+        internal static Vector3 LoadPath(int id,int slot,float t,out float yaw){
+            yaw=0;
+            if(id<1||id>Repertoire.cast.Length||t<=0||t>=2)return Vector3.zero;
+            ref readonly var score=ref Repertoire.cast[id-1];
+            var path=slot==0?score.opener:slot==1?score.secondary:score.finish;
+            bool entry=t<1;
+            var key=entry?path.entry:path.exit;
+            float u=entry?t/.90f:(t-1.10f)/.90f;
+            if(u<=0||u>=1)return Vector3.zero;
+            float peak=Mathf.Clamp(entry?score.gather:score.release,.26f,.74f);
+            float load=Ramp(0,peak,u)*Ramp(1,peak,u);
+            float counter=Ramp(0,peak+.09f,u)*Ramp(1,peak+.09f,u);
+            yaw=counter*Mathf.Clamp(.27f*key.yaw+.14f*score.angle,-4,4);
+            var line=key.weight*.36f+(entry?score.main:score.free)*.14f;
+            return Vector3.ClampMagnitude(line,.021f)*load;
+        }
+        void TransferStance(ref BodyTake pose,int slot,float t,float gain){
+            var delta=LoadPath(fighter.number,slot,t,out float yaw);
+            pose.root+=delta*gain;
+            pose.chest+=new Vector3(-.35f*delta.x,.24f*delta.y,-.40f*delta.z)*gain;
+            pose.hip+=yaw*gain;
+            pose.shoulder-=.53f*yaw*gain;
+        }
         static void RecordedLine(ref BodyTake pose,int track,float t,float gain){
             if(track<0)return;
             float influence=.70f*Ramp(.08f,.46f,Mathf.Abs(t-1));
@@ -334,6 +360,9 @@ namespace Gladiators {
                     float weight=Ramp(0,.4f,t)*Ramp(2,1.6f,t)*(action.Chain>1?.86f:1);
                     if(action.technique?.lower==true){
                         next=LegTransfer(action.technique,t,weight);
+                        // Film already has a paired root track. An extra weight
+                        // shift during recovery can displace the following guard.
+                        if(!film)TransferStance(ref next,1,t,weight*.68f);
                         IndividualStrike(ref next,action,1,i,t,weight);
                         FinishExchange(ref next,action,t,weight);
                         break;
@@ -411,6 +440,7 @@ namespace Gladiators {
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;
                         next.elbow.z*=-1;next.offElbow.z*=-1;
                     }
+                    if(!film&&!action.ranged&&action.special==null&&action.finisher==null)TransferStance(ref next,slot,t,weight);
                     Phrase(ref next,action,slot,i,t,weight);
                     IndividualStrike(ref next,action,slot,i,t,weight);
                     FinishExchange(ref next,action,t,weight);

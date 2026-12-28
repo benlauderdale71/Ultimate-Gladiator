@@ -46,6 +46,29 @@ namespace Gladiators {
                 }
                 profiles.Add((RecordedPhase(id,.5f),RecordedPhase(id,1.5f)));
             }
+            var indices=DistanceGroom(30000);
+            if(indices.Length!=270000)throw new Exception("Hair strip count");
+            for(int i=0;i<indices.Length;i++){
+                int root=i/9;
+                if(indices[i]/7!=root||i%9==8&&indices[i]!=root*7+6)throw new Exception("Lost follicle");
+            }
+            Console.WriteLine("30000 strip roots and tips preserved, 150000 -> 90000 wide triangles.");
+            var paths=new System.Collections.Generic.HashSet<(Vector3,Vector3,float,float)>();
+            for(int id=1;id<=114;id++)for(int slot=0;slot<3;slot++){
+                var first=LoadPath(id,slot,.42f,out float a);
+                var last=LoadPath(id,slot,1.55f,out float b);
+                paths.Add((first,last,a,b));
+                for(int k=0;k<=240;k++){
+                    var d=LoadPath(id,slot,k/120f,out float yaw);
+                    if(!(d.magnitude<=.02101f&&Mathf.Abs(yaw)<=4.001f)||
+                        ((k==0||k==240||Mathf.Abs(k-120)<=12)&&(d.sqrMagnitude>1e-10f||Mathf.Abs(yaw)>.0001f)))
+                        throw new Exception("Unsafe transfer");
+                }
+            }
+            if(paths.Count<300)throw new Exception("Repeated transfers");
+            Console.WriteLine($"Transfer paths {paths.Count}/342, 82422 bounded samples");
+            if(TexturePressure(4096,3000UL*1048576)||!TexturePressure(4096,3328UL*1048576)||TexturePressure(0,0))
+                throw new Exception("Texture budget");
             if(profiles.Count<100||max>.1151f)throw new Exception("Timing variety or bounds");
             const ulong mb=1048576;
             if(LowHeadroom(1536*mb,2048*mb)||!LowHeadroom(1535*mb,9000*mb)||!LowHeadroom(3000*mb,2047*mb))

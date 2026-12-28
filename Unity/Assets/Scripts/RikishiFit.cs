@@ -435,6 +435,11 @@ namespace Gladiators {
                     float bump=RoundPatch((p.y-.116f+.19f*outboard)/.023f)*
                         RoundPatch((offset.z-.009f)/.036f)*bridge;
                     p.x+=.081f*offset.x*bump;
+                    // Taper the Achilles just above the heel. Leave both
+                    // malleoli and the ground-contact surface independent.
+                    float cord=bridge*back*RoundPatch((p.y-.147f)/.039f);
+                    p.x-=.087f*offset.x*cord;
+                    p.z+=.0031f*cord*RoundPatch(offset.x/.022f);
                 }else if(p.y>1.19f&&Mathf.Abs(p.x)>.615f){
                     var wrist=bind[arm[side]+2];
                     float taper=Ramp(.615f,.720f,Mathf.Abs(p.x))*(1-palmFit);
@@ -541,13 +546,20 @@ namespace Gladiators {
                 Vector3 lower=transform[joint+1].MultiplyVector(bind[joint+2]-bind[joint+1]).normalized;
                 return Ramp(.79f,-.38f,Vector3.Dot(upper,lower));
             }
+            internal static float FlexResponse(float load){
+                const float knee=.66f;
+                float u=Mathf.Clamp01((load-knee)/(1-knee));
+                return Mathf.Min(load,knee)+(1-knee)*u*(1-.5f*u);
+            }
             void FlexArms(){
                 float a=ElbowLoad(arm[0]), b=ElbowLoad(arm[1]);
                 for(int k=0;k<armFlexions.Length;k++){
                     ref readonly var f=ref armFlexions[k];
                     float load=f.side==0?a:b;
                     // Ease the soft tissue at the end of deep elbow flexion.
-                    load*=1-.17f*Ramp(.68f,1,load);
+                    // Ease into a plateau so a locked elbow does not keep
+                    // pumping the surface at the end of its range.
+                    load=FlexResponse(load);
                     if(load<=0)continue;
                     ref readonly var upper=ref transform[arm[f.side]];
                     ref readonly var lower=ref transform[arm[f.side]+1];
@@ -978,7 +990,7 @@ namespace Gladiators {
                     // crease above the hem. The other side stays supported.
                     float compression=Mathf.LerpUnclamped(leftLift,rightLift,cut.seat);
                     float gather=Mathf.Clamp01(compression);
-                    gather*=1-.14f*Ramp(.64f,1,gather);
+                    gather=FlexResponse(gather);
                     relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
                     relief+=.0018f*cut.belly*breath*(1-gather);
                     float tension=Mathf.Min(1,brace+.60f*gather);
@@ -996,7 +1008,7 @@ namespace Gladiators {
                         float d2=Mathf.Min((portrait[i]-a).sqrMagnitude,(portrait[i]-b).sqrMagnitude);
                         if(d2<.041f)relief-=.048f*cut.underarm*Ramp(.201f,.086f,Mathf.Sqrt(d2));
                     }
-                    portrait[i]+=axis*relief+lag*cut.belly+beltLift*(compression*cut.gather)
+                    portrait[i]+=axis*relief+lag*cut.belly+beltLift*(gather*cut.gather)
                         +beltUp*(cut.binding*(.0032f*loaded+.0024f*gather)+.00085f*cut.lapUnder*loaded);
                     shading[i]=(shading[i]-slope*(1+.12f*breath+.11f*pull)-beltUp*(cut.ridge*tension-.11f*squeeze*cut.lapEdge)).normalized;
                 }

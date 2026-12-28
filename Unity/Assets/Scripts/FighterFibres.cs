@@ -9,6 +9,16 @@ namespace Gladiators
     {
         MeshRenderer hair;
         Mesh strands;
+        int[] closeStrips,wideStrips;
+        bool wideGroom;
+        // Keep every root, mid-point and tip. At full-body scale the last
+        // quarter segment is subpixel, so rasterize a single tapered tip.
+        internal static int[] DistanceGroom(int count){
+            int[] triangles=new int[9*count];
+            int[] pattern={0,1,2,1,3,2,2,3,6};
+            for(int i=0;i<triangles.Length;i++)triangles[i]=i/9*7+pattern[i%9];
+            return triangles;
+        }
         Material strandMaterial;
         float[] anchors;
         Vector3[] locks,directions;
@@ -154,6 +164,7 @@ namespace Gladiators
             strands.SetVertexBufferData(lookup,0,0,lookup.Length,1);
             strands.SetVertexBufferData(arc,0,0,arc.Length,2);
             strands.SetVertexBufferData(directions,0,0,directions.Length,3);
+            closeStrips=indices;wideStrips=DistanceGroom(n);
             strands.triangles=indices;
             strands.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             // Submit depth-writing alpha-to-coverage fibres before the body.
@@ -360,11 +371,11 @@ namespace Gladiators
                 locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;
                 tip+=trail;
                 var quarter=mid*.75f+tip*.375f-pos*.125f+span*(.27f*wave);
-                locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;
+                if(!wideSurface){locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;}
                 locks[j+6]=tip;
                 directions[j]=directions[j+1]=(mid-pos).normalized;
                 directions[j+2]=directions[j+3]=(quarter-pos).normalized;
-                directions[j+4]=directions[j+5]=(tip-mid).normalized;
+                if(!wideSurface)directions[j+4]=directions[j+5]=(tip-mid).normalized;
                 directions[j+6]=(tip-quarter).normalized;
             }
         }
@@ -372,6 +383,10 @@ namespace Gladiators
             LightFittedBody();
             if(!solveHair)return;
             if(strandMaterial.mainTexture!=skin.mainTexture)strandMaterial.mainTexture=skin.mainTexture;
+            if(wideGroom!=wideSurface){
+                wideGroom=wideSurface;
+                strands.SetIndices(wideGroom?wideStrips:closeStrips,MeshTopology.Triangles,0,false);
+            }
             const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;
             strands.SetVertexBufferData(locks,0,0,locks.Length,0,flags);
             strands.SetVertexBufferData(directions,0,0,directions.Length,3,flags);

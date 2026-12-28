@@ -1,5 +1,99 @@
 # Windows combat preview
 
+## Q20d Windows development preview, December 28
+
+From the repository root with the large model files installed, run `node work/unity/BuildReserveMaps.cjs` before building. Choose **Gladiators > Build Q20d preview**. The build goes to `Unity/Builds/QualityPreviewQ20d`. Run `Play-Gladiators.cmd --check` to read the actual installed stamp, check the player files and look for missing or empty models and the 94 reserve packs. The launcher uses the latest installed stamp. Use `--q19 --check` or `--q18 --check` to compare versions. The selector still provides both modes. F5 starts a cinematic match. Assets, generated guides and Windows player binaries remain local.
+
+### Changes in this preview
+
+- The paired solver can move a grip around the end of an obstructing sleeve. A rescue candidate can be up to 400 mm at the wrist and 500 mm at the elbow from a rejected pose. For an established grip, the solver follows the previous contact, tries nearby wrist positions, then tries anchoring the elbow first near full extension. The previous-pose correction only accepts a step at or below 50 mm. When that fails the independent pose can still jump. Hand contact, forearm clearance, and temporal continuity are separate checks.
+- The original 78,400-target sweep yielded 52,886 fully seated grips and zero elbow and mid-forearm proxy penetrations over 2 mm. The 216 mirrored motion passes are synthetic combinations. The same test now supports both directions and selectable angular steps.
+- In Arcade the 114 profiles each have three individual stance paths. Simulation retains the paired root track and individual cinematic timing. The tests compared 342 different paths over 82,422 points with the impact window protected. These paths are layered over the existing library of 52 recorded segments. No dedicated historical recordings were added.
+- Fitted facial and body contours changed on 93 expansion models. A comparison against Q19b found 138,081 vertex changes over 0.1 mm, including 40,929 in the head, with no new seam splits, inversions or shifted eye anchors. Sumo has separate heel, sleeve and compression changes. Tests exercised 33 foot pitches, 110,781 foot triangles and 1,207 bent arm triangles. These measurements cannot certify likeness or visual quality.
+- Eighteen cinematic sets received 130,800 additional skyline triangles in total, baked into the respective set meshes. CheckSetFloor checks triangle area and floor clearance. Distant background layers remain.
+- Motion rendering uses fewer interior shadow lookups and limits grazing-angle sampling at wide distance. A wide hair strip uses three triangles instead of five. All roots and tips remain. Close shots retain the original strips. Skinning reuses torso weights and avoids unused glove transforms. The cloth solver skips redundant interpolation within a single sheet.
+- On Windows, the loader can request the reserve pack for 94 fighters and keep the original 20 on their base maps. It checks for less than 1,536 MiB of available physical RAM or 2,048 MiB of available commit, or Unity texture use within 768 MiB of reported GPU memory. This is an estimate. Other applications, driver allocations and non-texture resources can reduce the actual budget. The forced fallback case does not reproduce an out-of-memory crash.
+
+### Reproduction
+
+Run the following from the repository root in PowerShell 7. A marker named Unity/Logs/<variant>.cancel stops a superseded preview before the test requests the shared player lock. Remove it to resume. A `<variant>.cancel` marker in an explicitly supplied VerifyPlayer log directory cancels a queued obsolete verification with an error. Use a separate evidence directory for each preview.
+
+```powershell
+$t = './work/unity/tests'
+$v = @{ Variant='QualityPreviewQ20d'; ExpectedBuild='QualityPreview / Q20d-28Dec' }
+node "$t/CheckLauncher.cjs" --installed
+& "$t/CheckCommandMotion.ps1"
+& "$t/CheckRikishi.ps1"
+& "$t/CheckSetFloor.ps1"
+& "$t/CheckPadReplay.ps1"
+$env:GRIP_EXTENDED='1'
+try {
+    & "$t/CheckPairedGrip.ps1"
+    $env:GRIP_CONTINUITY='1'
+    foreach($angle in '0.5','-0.5','1','-1') {
+        $env:GRIP_DEGREES=$angle
+        & "$t/CheckPairedGrip.ps1"
+    }
+} finally {
+    Remove-Item Env:GRIP_EXTENDED,Env:GRIP_CONTINUITY,Env:GRIP_DEGREES -ErrorAction SilentlyContinue
+}
+& "$t/VerifySession.ps1" @v -Complete
+& "$t/VerifyPlayer.ps1" @v -RequireFaces
+& "$t/VerifyPlayer.ps1" @v -RequireFaces -ReserveMaps -CastOnly
+& "$t/MeasureRoster.ps1" @v -Samples 96
+& "$t/MeasurePlayer.ps1" -Variant $v.Variant -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 90
+```
+
+The scripted controller replay exercises the production detection, neutral-stick and suspension code against simulated states, with stubs for the device list, clock and other engine dependencies. It covers 2,832 two-disconnect sequences and five inactive cases. It does not measure physical XInput latency or driver behavior.
+
+Run `node work/unity/tests/Check4KPacing.cjs <roster/player.log> <simulation/Viking.log>` on the corresponding native offscreen runs. For multiple PCs, use `node work/unity/tests/CheckHardware.cjs <arcade1> <simulation1> <arcade2> <simulation2>` with the same installed version. Supply log files, not folders. The checker rejects inconsistent renderer, API, engine or build folder within a pair and counts repeat GPU models once. Verify matching build stamps separately. Exit 2 means valid evidence with missed deadlines or insufficient hardware coverage. Hardware comparisons still need a second physical GPU.
+
+### Grip stress tests
+
+| Guard step | Transitions | Q20b elbow + wrist flags | Q20d elbow + wrist flags | Q20d peak joint shift |
+| --- | ---: | ---: | ---: | ---: |
+| +0.5 degrees | 51,530 | 0 | 0 | 34.5 mm |
+| -0.5 degrees | 51,562 | 4 | 0 | 38.3 mm |
+| +1 degree | 51,280 | 20 | 0 | 48.7 mm |
+| -1 degree | 51,302 | 20 | 0 | 43.0 mm |
+| +2 degrees | 50,774 | 114 | 18 | 318.9 mm |
+| -2 degrees | 50,754 | 134 | 16 | 313.8 mm |
+| +4 degrees | 49,614 | 1,834 | 170 | 440.9 mm |
+| -4 degrees | 49,470 | 1,962 | 218 | 442.8 mm |
+
+The grip solver was unchanged between Q20c and Q20d. The four two-degree and four-degree runs **fail** the strict continuity check. Reproduce each separately with GRIP_EXTENDED and GRIP_CONTINUITY set to 1 and GRIP_DEGREES set to the signed step. The test counts elbow and wrist shifts over 50 mm independently. It found no elbow or forearm proxy penetrations over 2 mm in these cases. Larger jumps require further work.
+
+### Complete replay regression
+
+The initial Q20 and Q20b builds layered the Arcade transfer over Simulation's cinematic movement. With the same five seeds, both produced two negative body gaps at tick 1,631 of Viking versus Samurai (13.698 and 29.543 mm) and a negative shield gap at tick 1,637 of Assyrian Warrior versus Varangian Guard (63.240 mm). The short captures did not reach these failures.
+
+Q20d applies the new stance paths in Arcade. Simulation uses its previous paired movement. Fight lengths changed when this was corrected. The five complete fights produced 6,366 weapon samples with zero negative gaps or shield crossings. The entire clearance CSV matched Q19b byte-for-byte. This restores the baseline for those seeds. It does not cover arbitrary weapon trajectories.
+
+### Windows player results, December 28
+
+The Q20d player passed the standard 114-fighter cast run with all original maps, all 20 reference regressions, and the forced low-memory cast run with 20 base sets and 94 reserve sets. All 114 face and full-guard pairs were verified in each run. The control audit covered 16 assignments and 128 armory views. The player passed practice, focus recovery, eight pilot matchups, the complete contacts check and three recording replays. Four 300-frame Arcade captures preserved the order of all 50 reference contact events. The video export is separate from the timing runs.
+
+The benchmark used Direct3D 12 on one GTX 1080 Ti, driver 32.0.15.6094, and an i9-9900K. It drew offscreen at 3840 × 2160 with full maps and 2x MSAA. Starting CPU load is a one-second sample for each run. The sweep used 96 frames per pairing. Aggregate FPS uses the harmonic mean of the 57 reported rates. Simulation ran Viking versus Samurai for 90 seconds.
+
+| Build | Starting CPU, Arcade / Simulation | Arcade FPS | Late of 5,472 | Pairs at 60+ | No late frames | Simulation FPS | Simulation late |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Q19b | 19.9% / 21.5% | 99.17 | 82 | 56 | 53 | 73.67 | 231 / 6,631 |
+| Q20 | 83.8% / 100% | 99.49 | 75 | 56 | 50 | 49.94 | 2,777 / 4,496 |
+| Q20b | 65.1% / 56% | 90.73 | 288 | 55 | 42 | 65.25 | 1,120 / 5,873 |
+| Q20d | 37.2% / 30.8% | 99.25 | 89 | 56 | 52 | 68.25 | 477 / 6,143 |
+
+Q20 had a 2.49 second Simulation stall on a saturated host. Encoding overlapped part of Q20b Simulation. These are separate load conditions. Q20d missed 84 of 96 deadlines for Viking versus Crusader in the sweep. The strict pacing gate remains open.
+
+A consecutive comparison ran Q19b first for each test, then Q20d. No second GPU was available. The small differences do not establish a throughput gain.
+
+| Match | Q19b FPS | Q20d FPS | Q19b late | Q20d late | P95 ms, Q19b / Q20d |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Simulation, Viking / Samurai | 74.82 | 74.99 | 267 / 6,735 | 249 / 6,750 | 16.11 / 15.98 |
+| Arcade, Viking / Crusader | 61.58 | 61.58 | 90 / 360 | 86 / 360 | 17.08 / 17.14 |
+| Arcade, Nubian / Onna-Bugeisha | 63.65 | 63.68 | 2 / 360 | 4 / 360 | 16.35 / 16.33 |
+
+For the last two comparisons use MeasureRoster with `-FromPair 6 -LastPair 6 -Samples 360` or `-FromPair 50 -LastPair 50 -Samples 360`. Change both the expected stamp and the variant for an earlier build.
+
 ## Q19b Windows preview
 
 Run `node work/unity/BuildReserveMaps.cjs` once from the repository root with the original expansion assets installed and after changing those assets. This creates 94 smaller texture sets in Unity's local Library directory. In Unity choose **Gladiators > Build Q19b preview**. The Windows player goes to `Builds/QualityPreviewQ19b`. The default launcher looks for the newest installed build stamp. Verify it with `Play-Gladiators.cmd --check`. Use `--q18` to compare with Q18.

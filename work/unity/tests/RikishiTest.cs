@@ -313,7 +313,18 @@ namespace Gladiators {
                 int bootFaces=0,turnedOver=0;
                 float bootGap=0;
                 var oldPose=new Vector3[count];var newPose=new Vector3[count];
-                foreach(float degrees in new[]{-24f,-12f,0f,12f,24f}){
+                float endOld=0,endNew=0;
+                float previousLoad=0,previousOld=0;
+                for(int k=1;k<=1000;k++){
+                    float load=k*.001f;
+                    float old=load*(1-.17f*Ramp(.68f,1,load)),current=FlexResponse(load);
+                    if(k==1000){endOld=(old-previousOld)*1000;endNew=(current-previousLoad)*1000;}
+                    Check(current>=previousLoad-1e-7f&&current<=.831f,"Compression reversed");
+                    previousOld=old;previousLoad=current;
+                }
+                Check(endNew<.005f,"Hard elbow lock");
+                Console.WriteLine($"End-range compression slope over 1000 increments {endOld:F4} -> {endNew:F4}");
+                for(int degrees=-32;degrees<=32;degrees+=2){
                     float angle=degrees*Mathf.Deg2Rad;
                     for(int side=0;side<2;side++){
                         int boot=leg[side]+2;
@@ -346,7 +357,7 @@ namespace Gladiators {
                     }
                 }
                 for(int s=0;s<2;s++)transform[leg[s]+2]=transform[leg[s]+3]=Matrix4x4.identity;
-                Console.WriteLine($"Five pitched poses, {bootFaces} foot triangles, added seam gap {bootGap*1000:F4} mm, reversed {turnedOver}.");
+                Console.WriteLine($"33 pitched poses, {bootFaces} foot triangles, added seam gap {bootGap*1000:F4} mm, reversed {turnedOver}.");
                 Check(bootFaces>8000&&turnedOver==0&&bootGap<.00001f,"Foot roll regression");
                 // Isolate the corrective deformation at identical breath and
                 // lag. Keep the input mesh fixed and bend one side's joints.

@@ -1089,7 +1089,9 @@ namespace Gladiators
                 float deadline=Time.realtimeSinceStartup+45;
                 while(!left.MapsReady&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
                 Check(left.root.gameObject.activeInHierarchy&&!right.root.gameObject.activeSelf,"Armory visibility "+f.number);
-                Check((left.FieldModel||left.FullMaps)&&left.fighter==f&&left.ValidFieldPose(),"Model "+i);
+                bool compact=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-reserveMaps")>=0;
+                bool validMaps=compact?!left.FullMaps&&(left.FieldModel||left.BaseMapsActive):left.FullMaps;
+                Check(validMaps&&left.fighter==f&&left.ValidFieldPose(),"Model "+i);
                 int renderers=0;
                 foreach(var mesh in left.root.GetComponentsInChildren<Renderer>()){
                     if(!mesh.enabled||mesh.forceRenderingOff)continue;

@@ -10,7 +10,15 @@ namespace Gladiators
     {
         public bool capture=true, classic, illustrated, high, ultra, gearHidden;
         internal bool motionSurface,wideSurface,wideShot;
-        bool wideBound;
+        bool wideBound,filteredMotion;
+        int filteredCount;
+        void FilterMotionMaps(){
+            // At full-body distance the texture footprint is already
+            // mip-filtered. Limit grazing-angle work on the motion preset.
+            if(filteredCount==streamed&&filteredMotion==wideSurface)return;
+            for(int i=0;i<streamed;i++)large[i].anisoLevel=wideSurface?4:12;
+            filteredMotion=wideSurface;filteredCount=streamed;
+        }
         public int cel;
         public float blood,weaponBlood,integrity=1,velocity;
         void LightFittedBody(){
@@ -203,6 +211,18 @@ namespace Gladiators
         float Compliance(Vector3 p)=>p.y<.135f||p.y>eyePoint.y+.047f?.015f:.4f+.48f*Ramp(.105f,.365f,Mathf.Abs(p.x))+.11f*Ramp(1.18f,.96f,p.y);
         // Keep a playable low-cost model on screen while reading the original maps.
         bool showingLarge;
+        internal bool BaseMapsActive=>baseMapsActive&&!showingLarge&&maps[0]&&maps[1]&&maps[2];
+        bool baseMapsActive;
+        void KeepBaseMaps(){
+            for(int i=0;i<3;i++){
+                skin.SetTexture(mapsTo[i],maps[i]);
+                if(large[i])Object.Destroy(large[i]);
+                large[i]=null;
+            }
+            pending=null;loading=null;streamed=0;boundMapCount=0;
+            showingLarge=false;missing=true;baseMapsActive=true;
+            Debug.Log("BASE_MAPS fighter="+fighter.number);
+        }
         int boundMapCount;
         void Stream(){
             if(!high||missing){
@@ -211,6 +231,10 @@ namespace Gladiators
                 return;
             }
             if(streamed<3){
+                #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                // Check before reading the GLB and before each native decode.
+                if(loading==null&&FieldBody.RequestReserve()){KeepBaseMaps();return;}
+#endif
                 if(loading==null&&pending==null){
                     string path=DesktopAssets.ModelPath(fighter.Rig);
                     if(!File.Exists(path)){missing=true;return;}
@@ -220,8 +244,13 @@ namespace Gladiators
                     if(!loading.IsCompleted)return;
                     if(loading.IsFaulted){Debug.LogWarning(loading.Exception.GetBaseException().Message);missing=true;return;}
                     pending=loading.Result;loading=null;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if(FieldBody.RequestReserve()){KeepBaseMaps();return;}
+#endif
                 }
-                large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);
+                try{large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);}
+                catch(OutOfMemoryException){KeepBaseMaps();return;}
+                catch(InvalidDataException error){Debug.LogWarning(error.Message);KeepBaseMaps();return;}
                 pending[streamed++]=null;
                 if(streamed==3)pending=null;
             }
@@ -275,7 +304,7 @@ namespace Gladiators
                 CostumeFinish.Bind(skin,fighter.number);
                 trimShader=selected;
             }
-            if(fieldBody==null)Stream();
+            if(fieldBody==null){Stream();FilterMotionMaps();}
             UpdateExpression(dt);
             // A short close and a slower release. The two intervals differ so
             // actors sharing a motion rig do not blink at the same time.
@@ -296,7 +325,7 @@ namespace Gladiators
         // change or scene cut cannot leave a trail of world-space particles.
         const int Columns=13,Rows=16,Sheet=Columns*Rows;
         readonly Vector3[] drape=new Vector3[2*Sheet],drift=new Vector3[2*Sheet];
-        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back;}
+        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back,influence;}
         readonly List<ThreadPoint> fabric=new List<ThreadPoint>();
         float priorTurn,turnLag,priorFloor;
         Vector3 dampedImpulse;
@@ -359,7 +388,7 @@ namespace Gladiators
                 float x=Mathf.Clamp01(.5f+p.x*1.32f)*(Columns-1);
                 float y=Mathf.Lerp(Ramp(.97f,.28f,p.y),Ramp(1.36f,.29f,p.y),back)*(Rows-1);
                 int c=Mathf.Min(Columns-2,(int)x),r=Mathf.Min(Rows-2,(int)y);
-                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back});
+                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back,influence=weight*(.51f+.49f*back)});
             }
             // Only tighten actual garment edges. Preserve the compliance
             // of the shoulders, boots and underlying actor's skin.
@@ -513,13 +542,21 @@ namespace Gladiators
             for(int index=fabric.Count*batch/fabricWorkers;index<stop;index++){
                 var m=fabric[index];
                 int k=m.cell,j=m.vertex;
-                var p00=Vector3.LerpUnclamped(drape[k],drape[k+Sheet],m.back);
-                var p01=Vector3.LerpUnclamped(drape[k+1],drape[k+Sheet+1],m.back);
-                var p10=Vector3.LerpUnclamped(drape[k+Columns],drape[k+Columns+Sheet],m.back);
-                var p11=Vector3.LerpUnclamped(drape[k+Columns+1],drape[k+Columns+Sheet+1],m.back);
+                // The front and rear panels normally use a single sheet.
+                Vector3 p00,p01,p10,p11;
+                if(m.back==0||m.back==1){
+                    if(m.back==1)k+=Sheet;
+                    p00=drape[k];p01=drape[k+1];
+                    p10=drape[k+Columns];p11=drape[k+Columns+1];
+                }else{
+                    p00=Vector3.LerpUnclamped(drape[k],drape[k+Sheet],m.back);
+                    p01=Vector3.LerpUnclamped(drape[k+1],drape[k+Sheet+1],m.back);
+                    p10=Vector3.LerpUnclamped(drape[k+Columns],drape[k+Columns+Sheet],m.back);
+                    p11=Vector3.LerpUnclamped(drape[k+Columns+1],drape[k+Columns+Sheet+1],m.back);
+                }
                 var a=Vector3.LerpUnclamped(p00,p01,m.u);
                 var b=Vector3.LerpUnclamped(p10,p11,m.u);
-                float scale=m.weight*(.51f+.49f*m.back);
+                float scale=m.influence;
                 var d=Vector3.LerpUnclamped(a,b,m.v)*scale;
                 // Broad wraps need slack between the legs instead of a taut
                 // diagonal across the knees. Dissipate folds as the stride opens.
