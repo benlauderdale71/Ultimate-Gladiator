@@ -306,6 +306,32 @@ namespace Gladiators {
                     q.y-=bun*(.004f+.05f*p.x);
                     q.z+=.008f*bun;
                 }
+                // Carry the flank under the lower ribs into the belt. Keep
+                // the obi's binding and the upper leg contours continuous.
+                if(y>.59f && y<1.19f){
+                    float flank=Ramp(.59f,.78f,y)*Ramp(1.19f,1.01f,y);
+                    float rib=RoundPatch((y-.98f)/.097f);
+                    float sash=RoundPatch((y-.784f)/.062f);
+                    q.x-=p.x*flank*(.041f+.031f*rib+.017f*sash);
+                    float apron=Ramp(.03f,.177f,z)*flank;
+                    q.z+=apron*(.009f+.009f*sash-.006f*rib);
+                    // The oblique descends toward the hip. Fade the lower
+                    // abdominal volume above the band instead of a cylinder.
+                    float sideWall=Ramp(.105f,.245f,x)*flank;
+                    float oblique=RoundPatch((y-.914f-.29f*(x-.16f))/.061f);
+                    float lower=RoundPatch((y-.861f+.81f*p.x*p.x)/.051f);
+                    q.x+=p.x*sideWall*(.032f*oblique-.021f*lower);
+                    q.z-=apron*lower*Ramp(.218f,.087f,x)*.0085f;
+                    // Carry forward mass down toward the belt, with a broad
+                    // crease over its upper edge. A single field deforms skin
+                    // and clothing together so their shared vertices stay shut.
+                    float sag=RoundPatch((y-.916f+.57f*x*x)/.125f)*Ramp(.308f,.13f,x);
+                    float binding=RoundPatch((y-.819f+.31f*x*x)/.031f);
+                    float fold=RoundPatch((y-.868f+.57f*x*x)/.046f);
+                    q.y-=apron*sag*(.014f+.004f*fold);
+                    q.z+=apron*(.013f*sag+.0065f*fold-.008f*binding);
+                    q.x+=p.x*sideWall*(.024f*fold-.035f*binding);
+                }
                 if(y>1.15f && x>.18f && x<.738f){
                     float arm=Ramp(1.15f,1.295f,y)*Ramp(.18f,.326f,x)*Ramp(.738f,.68f,x);
                     float cap=RoundPatch((x-.334f)/.083f);
@@ -331,27 +357,62 @@ namespace Gladiators {
                         +.098f*outer*tricep-.044f*insertion+.071f*outer*wristBone);
                     q.y+=arm*(height*(.05f*cap+.069f*tricep-.093f*elbow+.066f*flexor
                             -.054f*insertion-.082f*fore)+.005f*shelf-.009f*tricep-.005f*cap);
+                    // Narrow the deltoid insertion without shrinking the
+                    // upper arm. Keep the shoulder seam continuous into the back.
+                    float deltoid=RoundPatch((x-.352f+.24f*height)/.081f);
+                    float groove=RoundPatch((x-.306f-.18f*height)/.032f);
+                    q.y+=arm*(.008f*deltoid*Ramp(.016f,.084f,height)-.007f*insertion);
+                    q.z+=arm*outer*(.010f*deltoid-.012f*groove-.006f*insertion);
                     // Fossa on the inside of the elbow and the olecranon on
                     // the opposite side. Stay clear of the finger chains.
                     q.z+=arm*(.009f*elbowLine*RoundPatch((height+.009f)/.066f)*Ramp(-.005f,-.065f,depth)
                          +.009f*elbow*Ramp(.047f,.115f,depth)
                          +.003f*insertion*Ramp(-.018f,-.081f,depth));
+                    // The extensor mass starts behind the elbow, then crosses
+                    // the radius on the way to the thumb. Keep a softer
+                    // inside contour and a shallow groove below the deltoid.
+                    float radius=RoundPatch((height-.032f+.38f*(x-.606f))/.038f)*fore;
+                    float biceps=RoundPatch((x-.464f+.21f*height)/.063f)*Ramp(.01f,-.075f,depth);
+                    float tendons=RoundPatch((x-.649f)/.059f)*Ramp(.032f,.091f,depth);
+                    q.z+=arm*(.0081f*radius*Ramp(.029f,.094f,depth)-.0065f*biceps
+                        -.0062f*tendons+.0078f*insertion*Ramp(-.024f,-.085f,depth));
+                    q.y+=arm*(.0046f*radius+.075f*height*(biceps-.84f*elbowLine));
                 }
                 if(y>.077f && y<.57f && x>.056f){
                     float side=Ramp(.056f,.15f,x);
                     float lower=Ramp(.077f,.146f,y)*Ramp(.57f,.407f,y)*side;
                     float ankle=RoundPatch((y-.159f)/.086f);
                     float belly=RoundPatch((y-.308f)/.089f);
-                    float knee=RoundPatch((y-.417f)/.060f);
-                    float shaft=sign>0?.241f:.259f;
-                    float depth=p.z-(.132f-.192f*y);
+                    var centre=KneeCentre(sign);
+                    float knee=RoundPatch((y-centre.y)/.052f);
+                    float shaft=centre.x;
+                    float depth=p.z-(.125f+(centre.z-.125f)*Mathf.Clamp01((y-.073f)/(centre.y-.073f)));
                     q.x-=(p.x-sign*shaft)*lower*(.203f*ankle+.094f*belly+.066f*knee);
                     q.z-=depth*lower*(.174f*ankle+.133f*belly+.068f*knee);
                     q.z+=lower*(.012f*belly*Ramp(.01f,.11f,depth)
                         -.012f*knee*Ramp(-.01f,-.107f,depth)*RoundPatch((x-shaft)/.07f));
+                    // The paired calf heads end at different heights. Recess
+                    // the tendon between the soleus and the heel and leave
+                    // small bony peaks either side of the ankle. The heel
+                    // and toe contacts remain on their original plane.
+                    float across=x-shaft;
+                    float heads=RoundPatch((y-.322f-.25f*across)/.065f);
+                    float achilles=RoundPatch((y-.174f)/.075f);
+                    float malleolus=RoundPatch((y-.119f+.16f*across)/.031f);
+                    float shin=RoundPatch((across-.018f+.105f*(y-.26f))/.029f);
+                    float tendon=RoundPatch((y-centre.y+.068f)/.031f);
+                    float front=Ramp(-.031f,-.102f,depth);
+                    q.x+=lower*sign*across*((.057f*heads-.14f*achilles)*Ramp(.005f,.079f,depth)
+                         +.086f*malleolus-.084f*tendon);
+                    q.z+=lower*(front*(.0082f*tendon-.0069f*shin*belly)
+                         +Ramp(.024f,.096f,depth)*(.0097f*heads-.008f*achilles-.0093f*knee));
                 }
                 return q;
             }
+            // Publication 51, measured on the fitted standing scan. The old
+            // 417 mm fold sat on the shin, 66–75 mm below the hinge.
+            static Vector3 KneeCentre(float side)=>side>0
+                ?new Vector3(.238f,.483f,.030f):new Vector3(.254f,.492f,.031f);
             // The 51 scan measures nearly 400 mm along each sole and 245 mm
             // from wrist to fingertip. Resize about each fixed joint, following
             // the actual asymmetry of the bind pose. Keep the underside on its
@@ -363,6 +424,17 @@ namespace Gladiators {
                     var offset=p-bind[leg[side]+2];
                     float taper=Ramp(.204f,.089f,p.y)*(1-soleFit);
                     p.x-=offset.x*taper;p.z-=offset.z*taper;
+                    // Narrow the transition into the heel with the scan's
+                    // own ankle as centre. Do not move the sole or toe pivot.
+                    float bridge=Ramp(.078f,.126f,p.y)*Ramp(.204f,.144f,p.y);
+                    float back=Ramp(-.076f,.026f,offset.z);
+                    p.x-=offset.x*bridge*(.082f+.078f*back);
+                    p.z-=bridge*(.095f*offset.z*back+.004f*back);
+                    // Medial and lateral malleoli sit at different heights.
+                    float outboard=offset.x*(side==0?-1:1);
+                    float bump=RoundPatch((p.y-.116f+.19f*outboard)/.023f)*
+                        RoundPatch((offset.z-.009f)/.036f)*bridge;
+                    p.x+=.081f*offset.x*bump;
                 }else if(p.y>1.19f&&Mathf.Abs(p.x)>.615f){
                     var wrist=bind[arm[side]+2];
                     float taper=Ramp(.615f,.720f,Mathf.Abs(p.x))*(1-palmFit);
@@ -474,6 +546,8 @@ namespace Gladiators {
                 for(int k=0;k<armFlexions.Length;k++){
                     ref readonly var f=ref armFlexions[k];
                     float load=f.side==0?a:b;
+                    // Ease the soft tissue at the end of deep elbow flexion.
+                    load*=1-.17f*Ramp(.68f,1,load);
                     if(load<=0)continue;
                     ref readonly var upper=ref transform[arm[f.side]];
                     ref readonly var lower=ref transform[arm[f.side]+1];
@@ -793,6 +867,12 @@ namespace Gladiators {
                 float rearLine=y-.95f+.28f*x-.012f*Mathf.Sin(13*p.x);
                 float rear=(1-front)*width*(RoundPatch(rearLine/.029f)-.63f*RoundPatch((rearLine+.041f)/.024f));
                 float ripple=.0051f*rear+(.0088f*tuck+.0087f*pull)*front+.0078f*slack+.0067f*fan;
+                // A wide bias fold travels from the loaded side seam over
+                // the abdomen. Keep both edges broad enough for the scan
+                // tessellation. The tension channel flattens it on extension.
+                float drag=y-.986f-.127f*p.x-.013f*Mathf.Sin(11*p.x+2.7f);
+                float sweep=front*width*(RoundPatch(drag/.032f)-.69f*RoundPatch((drag+.037f)/.022f));
+                ripple+=.0074f*sweep;
                 // Weight above a stiff waist turn collects into a rounded fold.
                 // The fitting follows the seated abdominal curve at the flank.
                 float rollLine=band-.851f+.015f*Mathf.Sin(16*p.x+6*p.z);
@@ -824,7 +904,7 @@ namespace Gladiators {
                     underarm=Ramp(.13f,.26f,x)*Ramp(.92f,1.12f,y)*Ramp(1.41f,1.32f,y)*Ramp(.52f,.19f,armWeight),
                     rest=trim+fabric*(.004f+.0043f*tape+ripple),
                     belly=belly,
-                    tension=front*fabric*flank*(.003f*tuck+.004f*pull+.0017f*fan),
+                    tension=fabric*(front*flank*(.003f*tuck+.004f*pull+.0017f*fan)-.0028f*sweep),
                     breathing=.0045f*belly+.0056f*body*front*Ramp(.298f,.147f,x)*RoundPatch((y-1.229f)/.132f),
                     crease=ripple*fabric
                 };
@@ -898,6 +978,7 @@ namespace Gladiators {
                     // crease above the hem. The other side stays supported.
                     float compression=Mathf.LerpUnclamped(leftLift,rightLift,cut.seat);
                     float gather=Mathf.Clamp01(compression);
+                    gather*=1-.14f*Ramp(.64f,1,gather);
                     relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
                     relief+=.0018f*cut.belly*breath*(1-gather);
                     float tension=Mathf.Min(1,brace+.60f*gather);

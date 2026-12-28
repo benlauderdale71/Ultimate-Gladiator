@@ -184,6 +184,7 @@ namespace Gladiators {
                 if(dynamicPose&&region.Upper)m=upper*m;
                 foreach(var s in region.samples){
                     int i=s.vertex;
+                    if(distanceActive&&i>=rest.Length&&!distanceKeep[splits[i-rest.Length].source-rest.Length])continue;
                     surfacePoints[i]+=m.MultiplyVector(s.position);
                     surfaceNormals[i]=(surfaceNormals[i]+m.MultiplyVector(s.normal)).normalized;
                 }

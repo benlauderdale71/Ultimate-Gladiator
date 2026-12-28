@@ -68,7 +68,7 @@ namespace Gladiators
             int n=anchors.Length/11;
             if(tex.Length!=10*n||attr.Length!=15*n)throw new InvalidDataException("Hair guides");
             locks=new Vector3[7*n];directions=new Vector3[7*n];
-            clumpIndex=new byte[n];
+            clumpIndex=new byte[n];guideFraction=new Vector2[n];
             strandWeight=new float[n];
             strandScatter=new Vector2[n];strandPhase=new Vector2[n];strandCurl=new Vector2[n];
             for(int i=0;i<n;i++){
@@ -100,7 +100,12 @@ namespace Gladiators
                         anchors[k+9]*=.91f+.085f*strandScatter[i].y;
                     }
                 }
-                var p=rootPoint-eyePoint;
+                // Use each strand's actual follicle and interpolate between
+                // guides. Sharing a triangle corner made whole rows of hair
+                // switch spring direction at once.
+                int baseKey=11*i;
+                var p=rootPoint*anchors[baseKey+3]+rest[(int)anchors[baseKey+1]/3]*anchors[baseKey+4]+
+                    rest[(int)anchors[baseKey+2]/3]*anchors[baseKey+5]-eyePoint;
                 // The Highlander's old beard guides hung well below the
                 // new jawline and hid the plaid even on a clean-shaven mesh.
                 if(fighter.Rig==13){
@@ -113,8 +118,10 @@ namespace Gladiators
                 // Once the style overrides above have run, strand length and type are fixed.
                 float kind=anchors[i*11+10];
                 strandWeight[i]=(kind>.5f?.16f:kind==-3?.93f:.54f)*Ramp(.011f,.096f,anchors[i*11+6]);
-                int col=Mathf.Clamp((int)((p.x+.114f)*52),0,11);
-                int row=Mathf.Clamp((int)((p.y+.25f)*16),0,5);
+                float x=Mathf.Clamp(p.x/.019f+5.5f,0,11);
+                float y=Mathf.Clamp((p.y+.25f)*16-.5f,0,5);
+                int col=Mathf.Min((int)x,10),row=Mathf.Min((int)y,4);
+                guideFraction[i]=new Vector2(x-col,y-row);
                 clumpIndex[i]=(byte)(row*12+col);
             }
             var lookup=new Vector2[7*n];var arc=new Vector3[7*n];var indices=new int[15*n];
@@ -161,6 +168,7 @@ namespace Gladiators
         // Independent spring guides across the brow, beard and scalp.
         // Rotation feeds the ends of a beard differently from the temples.
         byte[] clumpIndex;
+        Vector2[] guideFraction;
         readonly Vector3[] tuft=new Vector3[72],tuftRate=new Vector3[72],lastPin=new Vector3[72];
         bool combPrimed;
         void AdvanceGroom(Matrix4x4 head){
@@ -323,7 +331,18 @@ namespace Gladiators
                 }
                 Vector3 tip=locks[j+4];
                 float loose=strandWeight[i/11];
-                var guide=tuft[clumpIndex[i/11]];
+                int cell=clumpIndex[i/11];
+                var coord=guideFraction[i/11];
+                var guide=Vector3.LerpUnclamped(Vector3.LerpUnclamped(tuft[cell],tuft[cell+1],coord.x),
+                    Vector3.LerpUnclamped(tuft[cell+12],tuft[cell+13],coord.x),coord.y);
+                if(p[i+10]==-3){
+                    // Tips trail neighbouring braids by different amounts.
+                    // Derive lag from the integrated spring velocity so pause
+                    // and hit-stop hold the strand rather than free-running.
+                    var rate=Vector3.LerpUnclamped(tuftRate[cell],tuftRate[cell+1],coord.x);
+                    guide-=Vector3.ClampMagnitude(rate*(.008f+.005f*phase.y),.009f);
+                    guide+=side*len*(.022f*phase.x+.014f*wave);
+                }
                 var trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
                 var scatter=strandScatter[i/11];
                 trail+=side*(len*.052f*scatter.x)+nn*(len*.026f*scatter.y);
@@ -350,6 +369,7 @@ namespace Gladiators
             }
         }
         void UploadGroom(){
+            LightFittedBody();
             if(!solveHair)return;
             if(strandMaterial.mainTexture!=skin.mainTexture)strandMaterial.mainTexture=skin.mainTexture;
             const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;

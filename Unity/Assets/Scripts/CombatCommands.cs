@@ -40,22 +40,54 @@ namespace Gladiators {
             continuation=null;
             first=last;firstTick=lastTick;last=key;lastTick=time;
         }
-        void Press(Combatant p,int button){
-            if(continuation!=null&&time-middleTick<=18&&button==continuation.last.slot%4){
-                Duel.QueueClosing(p,continuation);
+        // One held direction selects a row immediately. A deliberate two-edge
+        // motion still takes priority. In/out always follow the current facing.
+        internal static int Row(int axis,bool low)=>low?36:axis>0?28:axis<0?8:0;
+        internal int heldRow {get;private set;}
+        internal void Release(){Clear();held=heldRow=0;}
+        // Use exactly the same direction history, timing and hit confirmation for
+        // the live key strip and the actual button. Preview never consumes input.
+        bool CanClose(Combatant p,int row){
+            var active=p.attack;
+            return row==0&&continuation!=null&&(time-middleTick<=18||
+                active!=null&&active.connected&&p.buttons.Count==0&&active.linkBeat==1&&active.technique==continuation.second);
+        }
+        int MotionPrefix(){
+            if(time-lastTick<=14&&lastTick-firstTick<=15&&first!=0)
+                for(int i=1;i<=9;i++)if(Motions[i][0]==first&&Motions[i][1]==last)return i;
+            return 0;
+        }
+        internal int DirectionRow {
+            get{int motion=MotionPrefix();return motion!=0?motion*4:heldRow;}
+        }
+        int Prefix(Combatant p,int row){
+            int motion=MotionPrefix();
+            if(motion!=0)return motion;
+            if(row!=0)return row/4;
+            var active=p.attack;
+            if(active!=null&&active.connected&&active.technique!=null&&p.buttons.Count==0&&active.technique.slot<4)
+                return 10+active.technique.slot;
+            return prior!=0&&time-priorTick<=18?10+Buttons.IndexOf(prior):0;
+        }
+        internal CombatMove Preview(Combatant p,int key){
+            if(!p.disarmed&&CanClose(p,heldRow))
+                return CombatBook.Branch(p.fighter,continuation.first.slot,continuation.second.slot%4,key).last;
+            int slot=Prefix(p,heldRow)*4+key;
+            return p.disarmed?CombatBook.Disarmed(p.fighter,slot):CombatBook.Get(p.fighter,slot);
+        }
+        void Press(Combatant p,int button,int row){
+            if(CanClose(p,row)){
+                Duel.QueueClosing(p,CombatBook.Branch(p.fighter,continuation.first.slot,continuation.second.slot%4,button));
                 Clear();return;
             }
-            int prefix=0;
-            if(time-lastTick<=14&&lastTick-firstTick<=15&&first!=0)
-                for(int i=1;i<=9;i++)if(Motions[i][0]==first&&Motions[i][1]==last){prefix=i;break;}
-            if(prefix==0&&prior!=0&&time-priorTick<=18)prefix=10+Buttons.IndexOf(prior);
+            int prefix=Prefix(p,row);
             var card=CombatBook.Get(p.fighter,prefix*4+button);
             Duel.QueueCommand(p,card);
             Clear();
             if(prefix==0){prior=Buttons[button];priorTick=time;}
             if(!p.disarmed&&prefix>=10&&prefix<=12){
-                var line=CombatBook.Combination(p.fighter,prefix-10);
-                if(line.second==card){continuation=line;middleTick=time;}
+                continuation=CombatBook.Branch(p.fighter,prefix-10,button,0);
+                middleTick=time;
             }
         }
         internal void Read(Combatant p,InputFrame input){
@@ -64,6 +96,7 @@ namespace Gladiators {
             int now=(input.left?1:0)|(input.right?2:0)|(input.guard?4:0);
             int edges=(now&~held)|(input.leftPress?1:0)|(input.rightPress?2:0)|(input.downPress?4:0);
             held=now;
+            heldRow=Row(((input.right?1:0)-(input.left?1:0))*p.direction,input.guard);
             if(input.jump||input.dash||input.pressCount==0&&(input.e||input.q))Clear();
             if((edges&4)!=0)Tap('D');
             if((edges&3)==1)Tap(p.direction==1?'L':'R');
@@ -73,7 +106,11 @@ namespace Gladiators {
                     int button=(input.ordered>>(3*i))&7;
                     if(button<4&&(input.modified&(1<<i))!=0){Direct(p,button);continue;}
                     if(digits!=0)Clear();
-                    if(button<4)Press(p,button);
+                    if(button<4){
+                        int sample=(input.directions>>(3*i))&7;
+                        int row=sample==0?heldRow:Row((sample&3)-2,(sample&4)!=0);
+                        Press(p,button,row);
+                    }
                     else{
                         Clear();
                         if(!p.disarmed)Duel.Queue(p,button==4?'e':'f');
@@ -81,10 +118,10 @@ namespace Gladiators {
                 }
                 return;
             }
-            if(input.a)Press(p,0);
-            if(input.s)Press(p,1);
-            if(input.d)Press(p,2);
-            if(input.f)Press(p,3);
+            if(input.a)Press(p,0,heldRow);
+            if(input.s)Press(p,1,heldRow);
+            if(input.d)Press(p,2,heldRow);
+            if(input.f)Press(p,3,heldRow);
         }
     }
 
@@ -124,7 +161,13 @@ namespace Gladiators {
             int take;
             if(trip)take=variant<2?4:7;
             else if(projection)take=variant<2?2+variant:variant+3;
-            else take=(m.stroke=="grip"?2:0)+(variant&1);
+            else {
+                bool elbow=m.stroke=="grip"||m.stroke=="neck";
+                // Separate the first purchase from movement against a set grip.
+                // Selection depends on the command, never on fractional playback.
+                bool second=(variant&2)!=0;
+                take=(second?8:0)+(elbow?2:0)+(variant&1);
+            }
             return new PairWork{pullTime=Math.Max(0,Math.Min(1,(chained?age:left)/duration)),
                 pullDuration=duration,pullReverse=facing<0,
                 pullTake=take,stroke=m.stroke,
@@ -174,10 +217,18 @@ namespace Gladiators {
                 path="",step=m.step,riposte=p.counterTime>0,answer=p.answerTime>0,
                 running=p.vx*p.direction>p.fighter.speed*.58f,dashed=p.driveTime>0,
                 withdrawing=m.step<0||p.withdrawTime>0,advance=Clamp(p.vx*p.direction/p.fighter.speed,0,1)};
-            a.linkBeat=beat;
-            if(beat>0)a.priorClip=p.attack.key;
+            a.linkBeat=beat;a.closingRoute=closing;
+            if(linked&&!p.attack.ranged&&!m.ranged&&p.attack.technique!=null){
+                a.priorClip=p.attack.key;
+                a.sequence=Math.Min(4,p.attack.sequence+1);
+                // Preserve visual momentum for free strings, without awarding
+                // named route finishers or granting extra reach on every hit.
+                a.transfer=p.attack.technique;
+            }
             if(!linked)p.hits=p.hitTimer=0;
             p.streak=p.LastMove==m.slot?p.streak+1:1;
+            for(int i=0;i<p.recent.Length;i++)if(p.recent[i]>0)p.recent[i]--;
+            p.recent[m.slot]=4;
             p.LastMove=m.slot;p.entry=key;p.attack=a;
             p.counterTime=p.answerTime=p.driveTime=p.withdrawTime=0;
             p.blocking=p.armored=false;p.vx=0;ResetRoute(p);
@@ -202,6 +253,16 @@ namespace Gladiators {
                 if(m.finish&&p.clinch<=0&&o.stun<=0&&o.hp>28)continue;
                 if(!c.Available(ClipKey(m)) || !distance && m.line==c.lastLine && !m.finish)continue;
                 float value=m.weight+2;
+                if(!FreeFloor){
+                    // Arcade opponents previously ignored their own training.
+                    // Read the visible opening. Don't guess a future input.
+                    float intent=CombatBook.Training(p.fighter,m,gap,counter,o.attack!=null,
+                        p.purchase>0||p.clinch>0,p.hp<26);
+                    value*=Clamp(.34f+.66f*intent,.38f,3.2f);
+                    if(p.recent[i]>0)value*=.72f;
+                    if(o.blocking&&m.push>=25)value*=1.55f;
+                    if(o.attack!=null&&o.attack.age>o.attack.LastBeat&&m.hit<o.attack.total-o.attack.age+3)value*=1.65f;
+                }
                 if(FreeFloor){
                     var opponent=Side(o);
                     value*=CombatBook.Training(p.fighter,m,gap,counter,o.attack!=null,

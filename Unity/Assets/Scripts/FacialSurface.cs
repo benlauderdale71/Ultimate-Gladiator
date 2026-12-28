@@ -5,6 +5,23 @@ using UnityEngine.Rendering;
 
 namespace Gladiators {
     internal sealed partial class FighterView {
+        // The depth buffer loses an arm behind the near sleeve. Approximate
+        // the missing part of the ambient hemisphere with the final skeleton
+        // in mesh space, so a camera cut or stage turn cannot detach it.
+        const string BodyShelterName="_BodyShelter";
+        readonly Vector4[] shelterVolumes=new Vector4[9];
+        static Vector4 Occluder(Vector3 p,float radius)=>new Vector4(p.x,p.y,p.z,radius);
+        void TorsoShelter(Vector3 pelvis,Vector3 chest,Vector3 head,float build){
+            shelterVolumes[0]=Occluder(Vector3.LerpUnclamped(pelvis,chest,.21f),.174f*build);
+            shelterVolumes[1]=Occluder(Vector3.LerpUnclamped(pelvis,chest,.88f),.192f*build);
+            shelterVolumes[2]=Occluder(head,.112f);
+        }
+        void LimbShelter(int side,Vector3 shoulder,Vector3 elbow,Vector3 wrist,Vector3 hip,Vector3 knee,float build){
+            int slot=3+3*side;
+            shelterVolumes[slot]=Occluder(Vector3.LerpUnclamped(shoulder,elbow,.57f),.087f*build);
+            shelterVolumes[slot+1]=Occluder(Vector3.LerpUnclamped(elbow,wrist,.63f),.078f*build);
+            shelterVolumes[slot+2]=Occluder(Vector3.LerpUnclamped(hip,knee,.68f),.115f*build);
+        }
         // Match Unity's attribute order within stream 2. Keep all source
         // precision and the exact bind data for the sculpt and depth passes.
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -392,9 +409,20 @@ namespace Gladiators {
                 Debug.Log($"Head fit {identity} patches={full} added={spans.Length} expressions={expression.Length}");
 #endif
             }
-            float browDrive,cheekDrive,eyeDrive;
-            bool expressionReady;
+            float browDrive,cheekDrive,eyeDrive,breathDrive,expressionClock;
+            bool expressionReady,filmExpression;
+            void LightFieldBody(FighterView v){
+                Vector3 Mark(int i)=>transform[i].MultiplyPoint3x4(bind[i]);
+                float build=identity==51?1.43f:1;
+                v.TorsoShelter(Mark(hips),Mark(chest),Mark(head)+transform[head].MultiplyVector(Vector3.up*.064f),build);
+                for(int side=0;side<2;side++){
+                    int a=arm[side],l=leg[side];
+                    v.LimbShelter(side,Mark(a),Mark(a+1),Mark(a+2),Mark(l),Mark(l+1),build);
+                }
+                material.SetVectorArray(BodyShelterName,v.shelterVolumes);
+            }
             void UploadPortrait(FighterView v) {
+                LightFieldBody(v);
                 var face=transform[head];
                 Array.Copy(world,portrait,world.Length);
                 Array.Copy(direction,shading,direction.Length);
@@ -408,17 +436,26 @@ namespace Gladiators {
                 float inhale=v.inhale+.64f*v.exhale+.19f*v.effort;
                 float strain=Mathf.Clamp01(v.effort*.78f+.52f*v.focusLoad+.29f*v.exhale);
                 float hit=Mathf.Clamp01(Mathf.Max(v.skinFlash*.12f,v.flinch)),aim=v.gaze.y*(1-v.eyelids);
-                if(v.filmOpponent!=null&&v.skinDelta>0){
+                // Use the same muscle response in Arcade and film. A late
+                // weapon or hand correction can upload this mesh again in the
+                // same pose. Never advance a cheek twice on that clock tick.
+                if(filmExpression!=(v.filmOpponent!=null)){
+                    filmExpression=v.filmOpponent!=null;
+                    expressionReady=false;
+                }
+                if(!expressionReady || (v.skinDelta>0 && expressionClock!=v.time)){
                     float dt=v.skinDelta;
                     float Ease(float last,float next,float rate)=>!expressionReady||dt>.18f?next:Mathf.Lerp(last,next,1-Mathf.Exp(-rate*dt));
                     strain=browDrive=Ease(browDrive,strain,strain>browDrive?24:9);
                     hit=cheekDrive=Ease(cheekDrive,hit,hit>cheekDrive?59:13);
                     aim=eyeDrive=Ease(eyeDrive,aim,32);
+                    inhale=breathDrive=Ease(breathDrive,inhale,inhale>breathDrive?30:17);
+                    expressionClock=v.time;
                     expressionReady=true;
-                }else if(v.filmOpponent!=null&&v.skinDelta==0&&expressionReady){
+                }else{
                     // Hold the filtered expression through hit-stop and pause.
-                    strain=browDrive;hit=cheekDrive;aim=eyeDrive;
-                }else expressionReady=false;
+                    strain=browDrive;hit=cheekDrive;aim=eyeDrive;inhale=breathDrive;
+                }
                 for(int j=0;j<expression.Length;j++){
                     ref var e=ref expression[j];
                     portrait[e.i]+=face.MultiplyVector(e.Pose(strain,inhale,v.eyelids,hit,aim));

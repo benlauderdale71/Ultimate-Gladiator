@@ -43,6 +43,7 @@ namespace Gladiators {
             return Mathf.Lerp(.058f,.032f,s)+.004f+.004f*Bell((s-.48f)/.21f)-.0040f*Ramp(.64f,.96f,s);
         }
         void FitSpartanArm(int side){
+            bool fitted=HeroOn;
             int start=side==0?12:6;
             var a=side==0?rightArm:leftArm;var h=side==0?rightHand:leftHand;
             var el=cuffStart[side];
@@ -73,7 +74,7 @@ namespace Gladiators {
                 float weight=Mathf.Exp(-skinDelta*29)*Ramp(.31f,.89f,guardBlend);
                 if(delta.sqrMagnitude<.01f)bend+=delta*(weight/Mathf.Sqrt(1+delta.sqrMagnitude/.000196f));
             }
-            if(HeroOn) bend=SetElbowPlane(side,p,bend,palm);
+            if(fitted) bend=SetElbowPlane(side,p,bend,palm);
             var targetElbow=bend;
             // Retain the bend velocity through a pole change, including the
             // transition out of a shield bash. Damping in the torso frame
@@ -94,7 +95,7 @@ namespace Gladiators {
                     bend=filteredElbow[side]+movement*.46f+armVelocity[side]*skinDelta;
                 }else armVelocity[side]=Vector3.zero;
             }else if(skinDelta>0)armVelocity[side]=Vector3.zero;
-            if(HeroOn)bend=CarryElbow(side,p,palm,targetElbow,bend);
+            if(fitted)bend=CarryElbow(side,p,palm,targetElbow,bend);
             armRoots[side]=p;filteredElbow[side]=bend;
             w=SeatGrasp(side,ref bend,palm);
             elbows[side]=bend;
@@ -106,19 +107,19 @@ namespace Gladiators {
             up.Normalize();var across=Vector3.Cross(tangent,up);
             for(int r=0;r<Bands;r++){
                 int row=side*Bands+r;
-                float s=Mathf.Lerp(HeroOn?.458f:.44f,HeroOn?.863f:.932f,r/(Bands-1f));
+                float s=Mathf.Lerp(fitted?.458f:.44f,fitted?.863f:.932f,r/(Bands-1f));
                 Vector3 mid=Vector3.Lerp(bend,w,s);
                 float radius=Mathf.Lerp(.058f,.032f,s)+.004f+.004f*Bell((s-.48f)/.21f);
-                if(HeroOn)radius=GuardRadius(s);
+                if(fitted)radius=GuardRadius(s);
                 float rim=r==0||r==Bands-1?-.003f:r==2||r==Bands-3?.0025f:0;
-                if(HeroOn){
+                if(fitted){
                     int edge=Mathf.Min(r,Bands-1-r);
                     // Both returned lips seat inside the skin, even seen down the cuff.
                     rim=edge==0?-.018f:edge==1?.0016f:edge==2?.0021f:edge==3?-.0004f:0;
                 }
                 for(int c=0;c<Facets;c++){
                     float theta=c*2*Mathf.PI/Facets;
-                    float binding=HeroOn?.0018f*(Bell((r-7-.91f*Mathf.Sin(theta))/.95f)+Bell((r-17+.83f*Mathf.Sin(theta))/.95f)):0;
+                    float binding=fitted?.0018f*(Bell((r-7-.91f*Mathf.Sin(theta))/.95f)+Bell((r-17+.83f*Mathf.Sin(theta))/.95f)):0;
                     cuffPoints[row*Facets+c]=mid+(radius+rim+binding)*(Mathf.Cos(theta)*up+.94f*Mathf.Sin(theta)*across);
                 }
             }

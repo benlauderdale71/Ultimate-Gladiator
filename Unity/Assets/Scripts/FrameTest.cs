@@ -43,6 +43,10 @@ namespace Gladiators {
             float prevAspect=eye.aspect;
             var args=Environment.GetCommandLineArgs();
             int samples=240;
+            bool showTape=Array.IndexOf(args,"-exchangeTape")>=0;
+            Texture2D tape=null;
+            RenderTexture frameCopy=null;
+            string folder=null;
             // Optional continuous UHD run. Use real elapsed time, including the
             // cost of loading successive duels. Never pad a trace with a
             // motionless victory pose. The normal comparison tape is unchanged.
@@ -59,6 +63,10 @@ namespace Gladiators {
             int rangeFlag=Array.IndexOf(args,"-rosterFrom"),rangeStart=0;
             if(rosterRun&&rangeFlag>=0&&rangeFlag+1<args.Length&&int.TryParse(args[rangeFlag+1],out int from))
                 rangeStart=Mathf.Clamp(from,0,56);
+            int lastIndex=Array.IndexOf(args,"-rosterLast"),rangeEnd=56;
+            if(rosterRun&&lastIndex>=0&&(lastIndex+1>=args.Length||
+               !int.TryParse(args[lastIndex+1],out rangeEnd)||rangeEnd<rangeStart||rangeEnd>56))
+                throw new ArgumentException("Invalid last roster pair");
             bool savedMotion=motionUhd;
             // An occluded or hidden Windows swap chain may skip the entire
             // camera. For a standalone test demand a real off-screen draw and
@@ -79,7 +87,7 @@ namespace Gladiators {
                 try{
                     if(thumbnail)Graphics.Blit(resolve,thumbnail);
                     RenderTexture.active=proof;
-                    picture.ReadPixels(new Rect(0,0,resolve.width,resolve.height),0,0,false);
+                    picture.ReadPixels(new Rect(0,0,proof.width,proof.height),0,0,false);
                     var rgb=picture.GetRawTextureData<byte>();
                     int light=0;
                     for(int k=0;k<rgb.Length;k+=261)if(rgb[k]>80)light++;
@@ -96,10 +104,18 @@ namespace Gladiators {
             if(Array.IndexOf(args,"-testSumo")>=0){first=51;second=49;}
             if(Array.IndexOf(args,"-testSeal")>=0){first=71;second=74;}
             if(soak)samples=seconds*500;
+            if(showTape){
+                if(soak||rosterRun||!arcadeUhd||!offscreen)throw new InvalidOperationException("Use the Arcade UHD capture path");
+                folder=System.IO.Path.ChangeExtension(Application.consoleLogPath,"frames");
+                System.IO.Directory.CreateDirectory(folder);
+                tape=new Texture2D(1280,720,TextureFormat.RGB24,false);
+                frameCopy=RenderTexture.GetTemporary(1280,720,0,RenderTextureFormat.ARGB32);
+                if(Array.IndexOf(args,"-testThai")>=0){first=50;second=52;}
+            }
             var values=new double[samples];
             try{
                 verifying=true;fx.muted=true;Application.runInBackground=true;
-                for(int pair=rangeStart;pair<(rosterRun?57:1);pair++){
+                for(int pair=rangeStart;pair<(rosterRun?rangeEnd+1:1);pair++){
                     if(rosterRun){
                         first=pair*2+1;second=first+1;
                         Debug.Log($"ROSTER_PAIR index={pair} first={first} second={second}");
@@ -113,7 +129,7 @@ namespace Gladiators {
                         yield return null;
                     }else{grade=0;Choose();ApplyQuality();}
                     Debug.Log($"FRAME_BEGIN {SystemInfo.graphicsDeviceName} {SystemInfo.processorType} {left.fighter.title}/{right.fighter.title} screen={Screen.width}x{Screen.height}");
-                    int tests=offscreen&&Screen.width<3840?3:2;
+                    int tests=showTape?1:offscreen&&Screen.width<3840?3:2;
                     for(int i=soak||rosterFilm?1:0;i<(rosterRun?(rosterFilm?2:1):soak?2:tests);i++){
                         bool film=i>0;
                         bool native=i==2;
@@ -152,11 +168,22 @@ namespace Gladiators {
                         intro=0;clock=fighterClock=0;
                         long totalCPU=0,last=0,draw=0,started=0;int contacts=0,restarts=0;
                         int nextMarker=60;
+                        var gpu=new double[samples];
+                        var times=new FrameTiming[1];
+                        ulong previousStamp=0;
+                        int measured=0;
+                        bool gpuEnabled=!showTape&&FrameTimingManager.IsFeatureEnabled();
+                        double longest=0,updateAtPeak=0,submitAtPeak=0,presentAtPeak=0;
+                        int peakFrame=0,peakShot=0,stalls=0;
                         modelTime=contactTime=0;
                         timing=true;referenceFrameFit=0;
-                        duel.OnContact+=hit=>contacts++;
+                        duel.OnContact+=hit=>{
+                            contacts++;
+                            if(showTape)Debug.Log($"EXCHANGE_CONTACT {hit.source.fighter.number} move={hit.move} blocked={hit.blocked} damage={hit.damage} response={FighterView.ReactionWindow(hit,false)}");
+                        };
+                        int chain=-1,route=0;
                         for(int frame=-24;frame<samples;frame++){
-                            if(frame==0){fullShots=priorTight=nowTight=0;modelTime=contactTime=0;started=last=Now();}
+                            if(frame==0){left.ResetCosts();right.ResetCosts();fullShots=priorTight=nowTight=0;modelTime=contactTime=0;started=last=Now();}
                             long begin=Now();
                             if(soak&&duel.finished){
                                 int nextSeed=seed+(++restarts);
@@ -174,16 +201,55 @@ namespace Gladiators {
                                 bool advance=duel.right.x-p.x>1.31f;
                                 int n=(frame+24)%102;
                                 input=new InputFrame{right=advance,a=!advance&&n==25,d=!advance&&n==61,s=!advance&&n==94};
+                                if(showTape){
+                                    input=default;
+                                    if(!stopped){
+                                        if(chain<0){
+                                            input.right=advance;
+                                            if(!advance&&p.stun==0&&p.attack==null)chain=0;
+                                        }
+                                        if(chain>=0){
+                                            int beat=chain++;
+                                            if(beat==0||beat==9||beat==18){
+                                                string keys=route%4==0?"asd":route%4==1?"saf":route%4==2?"daf":"asf";
+                                                input.AddPress("asdf".IndexOf(keys[beat/9]),0);
+                                            }
+                                            if(beat>=30&&beat<40)input.guard=true;
+                                            if(beat>=42){route++;chain=-1;}
+                                        }
+                                    }
+                                }
                             }
                             TickDuel();accumulator=Tick;clock+=Tick;
                             LightRig();Present(Tick);
                             long drawBegin=Now();
                             if(frame>=0)totalCPU+=drawBegin-begin;
                             Render();
-                            if(frame>=0)draw+=Now()-drawBegin;
+                            long submitted=Now();
+                            if(frame>=0)draw+=submitted-drawBegin;
+                            if(gpuEnabled)FrameTimingManager.CaptureFrameTimings();
+                            if(showTape&&frame>=0){
+                                var active=RenderTexture.active;
+                                if(first==51)Debug.Log($"EXCHANGE_FIT frame={frame} {left.FitReport()}");
+                                Graphics.Blit(resolve,frameCopy);
+                                RenderTexture.active=frameCopy;
+                                tape.ReadPixels(new Rect(0,0,1280,720),0,0,false);
+                                RenderTexture.active=active;
+                                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder,frame.ToString("D4")+".jpg"),tape.EncodeToJPG(96));
+                            }
                             yield return null;
                             if(frame<0)continue;
                             var end=Now();values[frame]=Ms(end-last);last=end;
+                            if(gpuEnabled&&frame>=4&&FrameTimingManager.GetLatestTimings(1,times)>0&&
+                               (times[0].frameStartTimestamp==0||times[0].frameStartTimestamp!=previousStamp)&&times[0].gpuFrameTime>0){
+                                previousStamp=times[0].frameStartTimestamp;gpu[measured++]=times[0].gpuFrameTime;
+                            }
+                            if(values[frame]>100)stalls++;
+                            if(values[frame]>longest){
+                                longest=values[frame];peakFrame=frame;peakShot=take;
+                                updateAtPeak=Ms(drawBegin-begin);submitAtPeak=Ms(submitted-drawBegin);
+                                presentAtPeak=Ms(end-submitted);
+                            }
                             if(soak){
                                 double elapsed=Ms(end-started)*.001;
                                 if(elapsed>=nextMarker){
@@ -195,6 +261,12 @@ namespace Gladiators {
                         }
                         timing=false;
                         if(film)Debug.Log($"FRAMING shots={fullShots} before={priorTight} now={nowTight}");
+                        if(!showTape){
+                            Debug.Log(FormattableString.Invariant($"FRAME_PEAK frame={peakFrame} shot={peakShot} ms={longest:F3} update={updateAtPeak:F3} submit={submitAtPeak:F3} yield={presentAtPeak:F3} over100={stalls}"));
+                            left.ReportCosts(samples);right.ReportCosts(samples);
+                            Array.Sort(gpu,0,measured);
+                            Debug.Log(FormattableString.Invariant($"GPU_TIMING enabled={gpuEnabled} samples={measured} median_ms={gpu[measured/2]:F3} p95_ms={gpu[Math.Max(0,measured-1)*95/100]:F3}"));
+                        }
                         int renderSamples=eye.targetTexture?eye.targetTexture.antiAliasing:Mathf.Max(1,QualitySettings.antiAliasing);
                         if(offscreen&&(renderSamples!=UhdSamples||!ReadProof(i)))passed=false;
                         if(soak){
@@ -203,6 +275,8 @@ namespace Gladiators {
                             Debug.Log(FormattableString.Invariant($"UHD_DURATION seconds={elapsed:F3} restarts={restarts}"));
                             Array.Resize(ref values,samples);
                         }
+                        // Readback and JPEG time invalidate a timing sample.
+                        if(showTape){Debug.Log($"EXCHANGE_CAPTURE frames={samples} contacts={contacts}");continue;}
                         Array.Sort(values);double total=0;int late=0;
                         foreach(double t in values){total+=t;if(t>1000d/60)late++;}
                         double average=samples*1000d/total;
@@ -210,6 +284,8 @@ namespace Gladiators {
                     }
                 }
             }finally{
+                if(frameCopy)RenderTexture.ReleaseTemporary(frameCopy);
+                if(tape)Destroy(tape);
                 timing=false;motionUhd=savedMotion;
                 RenderTexture.active=prevActive;
                 eye.enabled=eyeWasEnabled;eye.targetTexture=prevTarget;eye.aspect=prevAspect;

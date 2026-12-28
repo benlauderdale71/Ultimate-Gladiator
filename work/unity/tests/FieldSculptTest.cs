@@ -17,6 +17,10 @@ namespace Gladiators {
             }
             static void Main(){
                 CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+#if COMPARE_FIT
+                int revised=0,deltaTotal=0,deltaFace=0;
+                float maxDelta=0;
+#endif
                 int models=0,faces=0,vertices=0,changed=0,reversed=0,eyesMoved=0,splits=0,copies=0;
                 var depth=LoadDepth("FacialDepth");
                 var pages=LoadDepth("PortraitDepth");
@@ -90,12 +94,25 @@ namespace Gladiators {
                     }
                     var old=(Vector3[])points.Clone();
                     var weld=new Dictionary<Vector3,Vector3>();
+#if COMPARE_FIT
+                    var prior=(Vector3[])points.Clone();
+                    PreviousFit.FitFieldSurface(id,ids,prior,(Vector3[])normal.Clone(),new Vector3[points.Length],eyes,unit,shoulders,depth,pages);
+                    int deltaCount=0;
+#endif
                     FitFieldSurface(id,ids,points,normal,new Vector3[points.Length],eyes,unit,shoulders,depth,pages);
                     int moved=0,head=0,flips=0;
                     var palms=new int[2];var knuckles=new int[2];
                     float largest=0,smallest=1;
                     for(int i=0;i<points.Length;i++){
                         var p=(old[i]-eyes)*1000/unit;
+#if COMPARE_FIT
+                        float difference=(points[i]-prior[i]).magnitude*1000;
+                        maxDelta=Math.Max(maxDelta,difference);
+                        if(difference>.1f){
+                            deltaCount++;deltaTotal++;
+                            if(p.y> -125&&Math.Abs(p.x)<112)deltaFace++;
+                        }
+#endif
                         var d=(points[i]-old[i]).magnitude*1000;
                         if(weld.TryGetValue(old[i],out var q)){
                             copies++;
@@ -131,11 +148,18 @@ namespace Gladiators {
                         if(ratio<=0)flips++;
                         if(ratio<smallest)smallest=ratio;
                     }
+#if COMPARE_FIT
+                    if(deltaCount>0)revised++;
+                    Console.WriteLine($"Difference {id} vertices={deltaCount}");
+#endif
                     vertices+=points.Length;changed+=moved;reversed+=flips;faces+=head;
                     if(head<80)throw new InvalidDataException("Missing face fit "+id);
                     Console.WriteLine($"{id}: changed={moved} head={head} peak={largest:F1} mm flipped={flips} minimum={smallest:F3}");
                 }
                 Console.WriteLine($"{models} fitted, {changed}/{vertices} vertices changed >0.5 mm including {faces} head vertices; {reversed} inversions, {eyesMoved} shifted eye vertices, {splits}/{copies} split UV seams.");
+#if COMPARE_FIT
+                Console.WriteLine($"Difference from reference above 0.1 mm on {revised} models, {deltaTotal} vertices, {deltaFace} head region, peak {maxDelta:F3} mm.");
+#endif
                 if(models!=93||reversed+eyesMoved+splits!=0)throw new InvalidDataException("Field sculpt checks failed");
             }
         }

@@ -2,13 +2,28 @@
 
 Use **Play-Gladiators.cmd** in this folder to open the current local Windows quality preview. It checks the edition, player files and all 114 fighter files before launch. Run `Play-Gladiators.cmd --check` to check the installation without opening a window or `Play-Gladiators.cmd --guide` to read the companion guide offline. Press **Space** at selection for help, **Y** for an opponent selected by trial results, **N** for similar equipment or **T** for practice.
 
+In Arcade, hold **Guard** first and then tap **Dash** to slip a normal upper or mid strike. Add **Forward** toward the opponent with Dash to break a throw or lock instead. Each attempt costs 20 guard. Time the read just before contact and answer with an attack. Hold **Back** and tap Dash while guarding to pull the lead leg clear of a sweep or low strike. Attacks are classified by target height, including high kicks.
+
+On a gamepad, hold the stick down, hold **Combo** and tap **Jump**. Keep the stick centered horizontally for a slip, angle away for a low strike or toward the opponent for a throw. Release the stick to neutral after focus returns. If the last detected controller disconnects during active gamepad play, the game pauses. Reconnect and press Pause, or resume with **P** on the keyboard.
+
 During an Arcade or Simulation fight, **Shift + F10** requests a 3840 × 2160 scene with 2× multisampling and a 3072-pixel shadow map. **F10** during a fight requests the same scene size with 4× multisampling and a 4096-pixel shadow map. Press **I** to check frame delivery. Use `Play-Gladiators.cmd --dx12` for the Direct3D 12 test configuration. **Ctrl + arrows** moves the label magnifier in a menu, guide or pause panel.
 
-The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Use **Gladiators > Build quality preview** in Unity, then launch `Unity/Builds/QualityPreview/Gladiators.exe`. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
+The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Generate the low-memory texture pack with `node work/unity/BuildReserveMaps.cjs` before building. Use **Gladiators > Build Q19b preview** in Unity, then launch **Play-Gladiators.cmd**. The launcher chooses Q19b first, then Q19, Q18, Q17b and earlier builds in descending order. Use `--q18` or `--q13` to compare a previous preview. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
 
 On Windows, **F5** starts a cinematic duel and **K** starts a first-to-two series. At the result, **F7** watches the fight again with its recorded contacts. **F8** runs a new simulation from the same seed. **T** opens practice. Press **P** then **Period** to inspect a move one tick at a time.
 
-In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 52 additional single techniques, four basics and three linked routes. Press Tab in the move guide to compare them.
+In the Unity game, **L** on the roster or **F1** during play opens the [move guide](Unity/README.md#combat-controls). **A / S** are upper-body attacks, **D / F** lower-body actions, **E** a distance attack or entry and **Q** the charged special. Each fighter has 56 single techniques. Four buttons and three modifiers make 16 available immediately. In practice press **F1**, then **Tab** to browse all 48 three-hit combinations. **Page Up / Page Down** change pages and **Enter** queues the selected chain against the dummy.
+
+| During a Windows fight | Action |
+| --- | --- |
+| A, S, D, F | Use an attack alone, or hold forward, back or Down to change the four choices. |
+| A, S or D followed by two attack buttons | Try any of 48 strings. Both opening strikes must land to earn the third. Keep directions and Shift released. |
+| Down during the first half of an ordinary melee startup | Feint into guard. Costs 16 guard points, with 30 ticks between feints. |
+| Press Down on impact or up to two ticks before it and hold through contact | Deflect a regular strike with at least 12 guard and no cooldown. Projectiles, throws and specials bypass this new timing window. |
+| Back + Up | Retreat. Press A, S, D or F during the second half of a dash to exit into a strike. |
+| Shift + three-key code | Perform a single move directly. Two directional taps still take priority over one held direction. |
+
+For source verification, run `work/unity/tests/CheckCombatFlow.ps1 -Cadence`, then `CheckCommands.ps1`. For the staged build use `-Variant QualityPreviewQ19b` with VerifyPlayer, VerifySession, MeasureRoster and MeasurePlayer.
 
 For the 20-fighter browser game, `node work/release10.cjs folder` builds **outputs/Gladiators-Folder/index.html**. Keep the **fighters** directory alongside it. This edition opens the roster first and loads detailed models and clothing when you enter a 3D view. A missing pack leaves the classic model playable. For a single file, run `node work/release10.cjs all` for Detailed or `node work/release10.cjs classic` for Classic.
 

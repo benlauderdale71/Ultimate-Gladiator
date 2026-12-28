@@ -575,6 +575,43 @@ namespace Gladiators {
         }
         internal Touch FittedTouch(FilmSurface other)=>weapon?other.Trace(hilt,mid,tip,axe,true):Miss;
 
+        // A torso/board conflict can exhaust the persistent foot offset.
+        // Resolve the remaining blade penetration locally, rechecking both
+        // weapons and refusing to deepen a core contact. Leave the next
+        // plant unchanged and cap each actor's displacement at 18 mm.
+        internal bool TryBladeExit(FilmSurface other,out Vector3 step){
+            step=Vector3.zero;
+            var a=FittedTouch(other);
+            var b=other.FittedTouch(this);
+            if(Mathf.Min(a.gap,b.gap)>=-.001f)return false;
+            var dir=a.gap<b.gap?a.normal:-b.normal;
+            dir.y=0;
+            dir=dir.sqrMagnitude>.0001f?dir.normalized:Vector3.left;
+            float core=Mathf.Min(0,CoreGap(other,Vector3.zero,1));
+            float back=Mathf.Min(0,other.CoreGap(this,Vector3.zero,1));
+            bool Clear(Vector3 d){
+                const float margin=.0001f;
+                if(weapon&&other.WeaponGap(hilt+d,mid+d,tip+d,axe,1,margin)<margin)return false;
+                if(other.weapon&&WeaponGap(other.hilt-d,other.mid-d,other.tip-d,other.axe,1,margin)<margin)return false;
+                return CoreGap(other,d,1,core)>=core&&other.CoreGap(this,-d,1,back)>=back;
+            }
+            float bound=.036f;
+            for(int i=0;i<16;i++){
+                var axis=Quaternion.AngleAxis((i%2==0?1:-1)*((i+1)/2)*22.5f,Vector3.up)*dir;
+                float lo=0;
+                for(int j=1;j<=4;j++){
+                    float hi=bound*(j*.25f);
+                    if(!Clear(axis*hi)){lo=hi;continue;}
+                    for(int k=0;k<7;k++){
+                        float m=(lo+hi)*.5f;
+                        if(Clear(axis*m))hi=m;else lo=m;
+                    }
+                    bound=hi;step=axis*(.5f*hi);
+                    break;
+                }
+            }
+            return step.sqrMagnitude>0;
+        }
         // An almost tangent blade can be caught a fraction of a millimetre
         // inside the rim after the other wrist has settled. Project the actual
         // contact normal onto the floor, sharing a tiny shift between feet.

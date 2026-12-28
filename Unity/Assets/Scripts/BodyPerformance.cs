@@ -6,7 +6,7 @@ namespace Gladiators {
         // One row per fighter and attack family. The capture displacements
         // are in the attack plane, relative to the rig's own strike path.
         const int BodyChannels=35;
-        static short[] bodySamples,guardSamples,weaponSamples;
+        static short[] bodySamples,guardSamples,weaponSamples,strikeSamples;
         internal float StudyMotion {get;private set;}
         float guardAge;
         static void BindBodyPerformance(){
@@ -26,6 +26,12 @@ namespace Gladiators {
                     if(studies.BaseStream.Length!=rows.Length*2)throw new InvalidDataException("Weapon sample count");
                     for(int i=0;i<rows.Length;i++)rows[i]=studies.ReadInt16();
                     weaponSamples=rows;
+                }
+                using(var reader=Read("Desktop/StrikeStudies")){
+                    var rows=new short[StudyCount*33*BodyChannels];
+                    if(reader.BaseStream.Length!=rows.Length*2)throw new InvalidDataException("Strike samples");
+                    for(int i=0;i<rows.Length;i++)rows[i]=reader.ReadInt16();
+                    strikeSamples=rows;
                 }
                 bodySamples=data;
             }
@@ -121,6 +127,82 @@ namespace Gladiators {
                 default: throw new InvalidDataException("Unmapped lower action "+move.legPath);
             }
         }
+        // Recorded windows follow technique and lead side. The rig still
+        // controls the grip, ground anchors and exact impact pose.
+        internal const int StudyCount=52;
+        internal static int StrikeStudy(CombatMove m){
+            if(m==null||m.ranged)return -1;
+            int side=m.side<0?1:0;
+            switch(m.stroke){
+                case "jab":return 8+side;
+                case "cross":return 10+side;
+                case "body":return (m.pitch<-8?18:12)+side;
+                case "check":return 16+side;
+                case "palm":case "ram":return 6+side;
+                case "hook":return 20+side;
+                case "lift":return 22+side;
+                case "elbow":case "beat":return 24+side;
+                case "frame":case "pin":case "hold":return 26+side;
+                case "grip":case "drag":case "neck":return 28+side;
+                case "bind":case "strip":case "lever":return 30+side;
+                case "point":case "stop":case "low":case "lunge":return 32+side;
+                case "chop":case "pound":return 34+side;
+                case "cut":case "rake":case "swing":case "lowbar":return 36+side;
+                case "back":case "rise":case "carve":case "draw":return 38+side;
+                case "haft":case "butt":case "tap":return 40+side;
+                case "rim":case "board":return 42+side;
+                case "turn":case "drop":return 50+side;
+                default:return -1;
+            }
+        }
+        static int LegStudy(CombatMove m){
+            // Front and heel strikes use a fixed leg in the command book.
+            // Select by the approach line. The baker mirrors the active leg.
+            int side=m.side<0?1:0;
+            switch(m.legPath){
+                case LegPath.FrontKick:return side;
+                case LegPath.HighRound:case LegPath.Crescent:return 2+side;
+                case LegPath.HeelPush:return 4+side;
+                case LegPath.LowRound:return 44+side;
+                case LegPath.Knee:case LegPath.ShinBlock:return 46+side;
+                case LegPath.Sweep:case LegPath.Pivot:case LegPath.FootCheck:return 48+side;
+                case LegPath.Reap:case LegPath.Trip:case LegPath.Hook:return 50+side;
+                default:return -1;
+            }
+        }
+        // Warp the recorded preparation and release independently using
+        // each fighter's choreography. Zero displacement and unit slope at
+        // entry, contact and recovery keep all hit and plant clocks fixed.
+        internal static float RecordedPhase(int id,float t){
+            if(id<1||id>Repertoire.cast.Length||t<=0||t>=2)return t;
+            ref readonly var score=ref Repertoire.cast[id-1];
+            float u=t<1?t:t-1;
+            float shift=t<1?.48f-score.gather:.48f-score.release;
+            shift+=.23f*(t<1?score.main.x:score.free.x);
+            float window=4*u*(1-u);
+            return t+Mathf.Clamp(shift*.65f,-.115f,.115f)*window*window;
+        }
+        static void RecordedLine(ref BodyTake pose,int track,float t,float gain){
+            if(track<0)return;
+            float influence=.70f*Ramp(.08f,.46f,Mathf.Abs(t-1));
+            if(influence<=0)return;
+            var sample=ReadTake(track,t,gain,strikeSamples);
+            sample.front=pose.front;sample.rear=pose.rear;
+            sample.root*=.72f;
+            sample.knee*=.46f;sample.backKnee*=.46f;
+            sample.elbow*=.65f;sample.offElbow*=.74f;
+            sample.weapon=Vector3.Lerp(pose.weapon,sample.weapon,.61f);
+            sample.guard=Vector3.Lerp(pose.guard,sample.guard,.62f);
+            if(track>=26){
+                // A lever or partner recording supplies torso turn, never a
+                // replacement wrist trajectory for a blade or second hand.
+                sample.weapon=pose.weapon;sample.guard=pose.guard;
+                sample.elbow=Vector3.Lerp(pose.elbow,sample.elbow,.32f);
+                sample.offElbow=Vector3.Lerp(pose.offElbow,sample.offElbow,.32f);
+                influence*=.77f;
+            }
+            pose.Blend(sample,influence);
+        }
         BodyTake LegTransfer(CombatMove move,float t,float gain){
             // Support foot in the actor's facing space. The stance knee
             // softens before lifting, with the ribs trailing the pelvis.
@@ -158,6 +240,9 @@ namespace Gladiators {
                 // StrikeLeg and the floor own both ankles. A hand, hilt and
                 // shield must never be dragged along a performer's foot arc.
                 var leg=ReadTake(source*4+1,t,gain,cinemaSamples);
+                // Paired films already have measured body and weapon timing.
+                int track=filmOpponent==null?LegStudy(move):-1;
+                if(track>=0)leg=ReadTake(track,RecordedPhase(fighter.number,t),gain,strikeSamples);
                 // Retain a fighter's own foot window as a secondary timing
                 // accent only where the original bank actually recorded feet.
                 if(HasLegTake(fighter)){
@@ -171,6 +256,18 @@ namespace Gladiators {
                 var brace=Vector3.Scale(leg.backKnee,new Vector3(.17f,0,.16f*supportSide));
                 if(move.leg==1)pose.backKnee=brace;
                 else pose.knee=brace;
+            }
+            if(source<0&&filmOpponent==null&&strikeSamples!=null){
+                // Ground work takes the recorded torso only. Preserve the
+                // two foot locks and fade out before the plant or impact.
+                int track=LegStudy(move);
+                if(track>=0){
+                    float envelope=gain*Ramp(.10f,.54f,Mathf.Abs(t-1));
+                    var loadTake=ReadTake(track,RecordedPhase(fighter.number,t),envelope,strikeSamples);
+                    pose.chest=Vector3.Scale(loadTake.chest,new Vector3(.38f,.21f,.27f*supportSide));
+                    pose.hip=.30f*supportSide*loadTake.hip;
+                    pose.shoulder=.34f*supportSide*loadTake.shoulder;
+                }
             }
             pose.root=new Vector3(.001f*advance*reach-.009f*load,
                 .001f*level*reach-.013f*load-.012f*land,bankMetres*hold);
@@ -210,6 +307,10 @@ namespace Gladiators {
                 float gain=.58f*Ramp(0,.35f,guardAge)*Ramp(2,1.51f,guardAge);
                 next=castTake?ReadTake(fighter.id*4+3,guardAge,gain,cinemaSamples):
                     ReadTake(fighter.Rig,guardAge,gain,guardSamples);
+                if(fighter.unarmed){
+                    int track=(actor.LastDefense==GuardKind.Check||actor.guard<42?14:16)+(fighter.number&1);
+                    next.Blend(ReadTake(track,guardAge,gain,strikeSamples),.58f);
+                }
                 next.root*=.71f;next.shoulder*=.62f;next.hip*=.68f;
                 // Preserve the existing weapon line and keep both soles grounded.
                 next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
@@ -303,6 +404,8 @@ namespace Gladiators {
                         next.chest=Vector3.LerpUnclamped(next.chest,cast.chest,carry);
                         next.hip=Mathf.LerpUnclamped(next.hip,cast.hip,carry);
                     }
+                    if(!film&&!action.ranged&&action.special==null&&action.finisher==null)
+                        RecordedLine(ref next,StrikeStudy(action.technique),RecordedPhase(fighter.number,t),weight);
                     if(slot==2&&((i+action.Chain-1)&1)!=0){
                         next.shoulder*=-1;next.hip*=-1;
                         next.chest.z*=-1;next.weapon.z*=-1;next.gaze.z*=-1;

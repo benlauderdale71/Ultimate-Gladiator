@@ -20,6 +20,7 @@ namespace Gladiators {
         }
         internal void ImpactSurface(out Vector3[] p,out Vector3[] n){
             if(fieldBody!=null){p=fieldBody.ImpactPoints;n=fieldBody.ImpactNormals;return;}
+            EnsureDonorSurface();
             p=FullSurface?surfacePoints:points;n=FullSurface?surfaceNormals:normals;
         }
     }

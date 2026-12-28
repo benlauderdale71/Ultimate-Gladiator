@@ -84,11 +84,12 @@ const game = dress+'const gaitStyles10='+JSON.stringify(motionStyles)+';\nconst 
 // Local script packs work under file:// without a server, cross-origin
 // image textures or relaxed browser security. Publish the index last.
 const packs=[],kits=[]
-let loom
+const surfaces={}
+let loom,publish
 if(folder){
   const dir=path.join(path.dirname(outFile),'fighters')
   fs.mkdirSync(dir,{recursive:true})
-  function publish(prefix,data){
+  publish=function(prefix,data){
     const name=prefix+'-'+crypto.createHash('sha256').update(data).digest('hex').slice(0,16)+'.js'
     const file=path.join(dir,name)
     if(!fs.existsSync(file)||fs.readFileSync(file,'utf8')!==data){
@@ -134,7 +135,13 @@ function emit() {
     // Use same-folder scripts, keeping data URLs for canvas export on file://.
     const tag=folder?image.toString('ascii'):''
     const match=tag.match(/id="art(\d+)"/)
-    if(match && (+match[1]<20||+match[1]>=26)){
+    const surface=tag.match(/id="(skinAtlas|reliefAtlas|bronze|rough|bump)"/)
+    if(surface){
+      const id=surface[1],url=tag.match(/src="(data:image\/[^"]+)"/)
+      if(!url)throw Error('Missing surface '+id)
+      surfaces[id]=url[1]
+      write('<img hidden id="'+id+'" alt="">')
+    }else if(match && (+match[1]<20||+match[1]>=26)){
       const id=Number(match[1]),url=tag.match(/src="(data:image\/[^"]+)"/)
       if(!url)throw Error('Missing sprite '+id)
       const text='window.installCel10('+id+','+JSON.stringify(url[1])+')'
@@ -149,9 +156,13 @@ function emit() {
     }else write(image)
     write('\n')
   }
-  write('<img hidden id="material9" alt="" src="data:image/webp;base64,')
-  write(fs.readFileSync(local('matter9/atlas.webp'), 'base64'))
-  write('">\n')
+  const atlas=fs.readFileSync(local('matter9/atlas.webp'),'base64')
+  if(folder){
+    if(Object.keys(surfaces).length!==5)throw Error('Missing common surface maps')
+    surfaces.material9='data:image/webp;base64,'+atlas
+    const src=publish('surfaces','window.installSurfaces10('+JSON.stringify(surfaces)+')')
+    write('<img hidden id="material9" alt="" data-surfaces="'+src+'">\n')
+  }else write('<img hidden id="material9" alt="" src="data:image/webp;base64,'+atlas+'">\n')
   if(!desktop&&!folder)for (const id of roster) if (ids.has(id)) {
     for (const map of maps) {
       write('<script type="application/octet-stream" id="asset9-' + id + map + '">')

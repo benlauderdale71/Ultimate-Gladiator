@@ -1,0 +1,53 @@
+track,family,trial,limb,first120Hz,center120Hz,last120Hz,sha256,url
+0,front,135_04,F,747,812,877,3f19170cae9f0a4b17f152a5ccccdf49544e8b050fb56471fc58af4959ff8a7b,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_04.bvh
+1,front,135_04,G,517,582,647,3f19170cae9f0a4b17f152a5ccccdf49544e8b050fb56471fc58af4959ff8a7b,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_04.bvh
+2,round,135_07,G,376,441,506,3857e82a102ca71405886a999b24d1a9855885e9bf28ecef6b40309957fd42d2,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_07.bvh
+3,round,135_07,F,706,771,836,3857e82a102ca71405886a999b24d1a9855885e9bf28ecef6b40309957fd42d2,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_07.bvh
+4,side,135_11,F,544,609,674,ad881f45100255b20657d5750ef65b4996e56e7e006e9408195c07d7f49611c8,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_11.bvh
+5,side,135_11,G,1507,1572,1637,ad881f45100255b20657d5750ef65b4996e56e7e006e9408195c07d7f49611c8,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_11.bvh
+6,drive,135_09,R,718,762,806,2987e899a16c4d327e08564bd00d2f45c9b2bd9729e4a36085645fcefd947b19,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_09.bvh
+7,drive,135_09,L,486,530,574,2987e899a16c4d327e08564bd00d2f45c9b2bd9729e4a36085645fcefd947b19,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_09.bvh
+8,lead,17_10,L,227,271,315,e37994992995df7dd6f1fd05a13be0439c885706b8c8ca0ea730388cf9e57899,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/017/17_10.bvh
+9,lead,17_10,L,1564,1608,1652,e37994992995df7dd6f1fd05a13be0439c885706b8c8ca0ea730388cf9e57899,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/017/17_10.bvh
+10,rear,13_18,R,1401,1445,1489,24efe49cc97292cbce871bec7ed3a2413118da63d435b9ad46a57e7eb81eafbb,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/013/13_18.bvh
+11,rear,13_18,R,2100,2144,2188,24efe49cc97292cbce871bec7ed3a2413118da63d435b9ad46a57e7eb81eafbb,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/013/13_18.bvh
+12,body,14_02,R,937,981,1025,ec705327a1442b3e5679bbbfa1aef31c8d845936b63c4c91462227af89cbd7f5,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/014/14_02.bvh
+13,body,14_02,R,4395,4439,4483,ec705327a1442b3e5679bbbfa1aef31c8d845936b63c4c91462227af89cbd7f5,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/014/14_02.bvh
+14,low guard,135_05,L,990,1034,1078,1c38b80035dd49073373f1e79ee0bc3000d1db19a72ab11392429cdc6e3d7a5f,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_05.bvh
+15,low guard,135_05,R,1601,1645,1689,1c38b80035dd49073373f1e79ee0bc3000d1db19a72ab11392429cdc6e3d7a5f,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_05.bvh
+16,open guard,135_10,L,1526,1570,1614,434a4d47eb32359ead0cee1dde934578c5db14c2e7a1976c98f4af648446998b,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_10.bvh
+17,open guard,135_10,R,1331,1375,1419,434a4d47eb32359ead0cee1dde934578c5db14c2e7a1976c98f4af648446998b,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_10.bvh
+18,low hand,135_03,L,1738,1782,1826,b1da1d0320e1f2f4779eb0531168498c401bfc9c5eaee6ad5e52c028d8946e15,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_03.bvh
+19,low hand,135_03,L,2137,2181,2225,b1da1d0320e1f2f4779eb0531168498c401bfc9c5eaee6ad5e52c028d8946e15,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_03.bvh
+20,arc,135_01,R,3074,3118,3162,a351786e15b58f9e7894b9d108daa744c96bab17f218dc9b222cb5c24a6ca958,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_01.bvh
+21,arc,135_01,R,3430,3474,3518,a351786e15b58f9e7894b9d108daa744c96bab17f218dc9b222cb5c24a6ca958,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_01.bvh
+22,rising,02_05,R,635,692,749,19e935a336e06981c1680b79c7db7cd9b2c95ff404696f6742181b9e4da39057,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_05.bvh
+23,rising,02_05,R,111,168,225,19e935a336e06981c1680b79c7db7cd9b2c95ff404696f6742181b9e4da39057,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_05.bvh
+24,short,144_07,L,728,772,816,f5861729e56fa5e98194a3f52e25a2e07f8760a3e8cb5d84ccadc1733f58b890,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_07.bvh
+25,short,144_08,L,1065,1109,1153,a097767a7e6ed90999f1e4598a1c861c2f8110fc40aaf7ac61b6866e8aba7f9e,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_08.bvh
+26,inside,144_17,R,1797,1856,1915,3fd710ece753116ba23ee6709cc24dc526de268842da5942a6925a02a15d2dc3,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_17.bvh
+27,inside,144_18,R,1097,1156,1215,04363e94863490bee009f96b666df8e16c4b68b6ffe68bfa3c3dce9656a55a57,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_18.bvh
+28,draw in,18_03,L,170,214,258,9ad0bd0cdb3c55c712bc495b07ebea2fd472132d824a79e3b0a50dcbfc16c1f1,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/018/18_03.bvh
+29,draw in,18_06,R,195,239,283,52c0e9af29fb8ac8734a28b4efbeb57a55147497d19c14cf668bfb930227a3df,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/018/18_06.bvh
+30,release,19_03,L,324,368,412,d1005fc10d57099176cee6475b920d92df2c53d7105e34c6720f07f0c0c866ed,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/019/19_03.bvh
+31,release,19_06,L,188,232,276,a16558df7c0776c104328ebf25351e05b641ee6a3b31e2f47ac3924c8de01219,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/019/19_06.bvh
+32,point,02_07,R,1067,1124,1181,40999e80d85823b2a10f0d1175065d86543d22cd115bad759d3c10ddf712c6de,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_07.bvh
+33,point,02_07,L,1970,2027,2084,40999e80d85823b2a10f0d1175065d86543d22cd115bad759d3c10ddf712c6de,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_07.bvh
+34,high line,02_08,R,184,241,298,6b0e2dfc0d3f5085851952673c295057e3586961ec91a78f8ea52ec7b2ba85da,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_08.bvh
+35,high line,02_09,R,204,261,318,a3a4b23537931c50b6a0f4fb7f15382fe15d4cf5e4520a8dc2e6020e9eb5d009,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_09.bvh
+36,cross cut,02_08,R,1101,1158,1215,6b0e2dfc0d3f5085851952673c295057e3586961ec91a78f8ea52ec7b2ba85da,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_08.bvh
+37,cross cut,02_09,R,437,494,551,a3a4b23537931c50b6a0f4fb7f15382fe15d4cf5e4520a8dc2e6020e9eb5d009,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_09.bvh
+38,rising cut,02_08,R,782,839,896,6b0e2dfc0d3f5085851952673c295057e3586961ec91a78f8ea52ec7b2ba85da,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_08.bvh
+39,rising cut,02_08,R,491,548,605,6b0e2dfc0d3f5085851952673c295057e3586961ec91a78f8ea52ec7b2ba85da,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/002/02_08.bvh
+40,short lever,144_27,R,573,617,661,615b299789fee63abbcbbd466613afc2d734db0a0a2d476889fd0d03063368c9,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_27.bvh
+41,short lever,144_26,R,678,722,766,f567566f023914c566b6dd8a39234a61bf9b82f111e98e388ca76ea3adb614f1,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_26.bvh
+42,guard press,144_28,R,560,604,648,369aa792e933e39863a525aa8beb7f7574d5893ee11885593738eddc779a1576,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_28.bvh
+43,guard press,144_29,R,419,463,507,c7d06c7ed6f7899a9584ee001eab5fbc73b307e88111a95b85c21a01a1f80782,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_29.bvh
+44,low rotation,135_07,G,52,117,182,3857e82a102ca71405886a999b24d1a9855885e9bf28ecef6b40309957fd42d2,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_07.bvh
+45,low rotation,135_07,G,1056,1121,1186,3857e82a102ca71405886a999b24d1a9855885e9bf28ecef6b40309957fd42d2,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_07.bvh
+46,hip lift,135_11,F,820,885,950,ad881f45100255b20657d5750ef65b4996e56e7e006e9408195c07d7f49611c8,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_11.bvh
+47,hip lift,135_11,G,2066,2131,2196,ad881f45100255b20657d5750ef65b4996e56e7e006e9408195c07d7f49611c8,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/135/135_11.bvh
+48,step through,144_17,R,1660,1719,1778,3fd710ece753116ba23ee6709cc24dc526de268842da5942a6925a02a15d2dc3,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_17.bvh
+49,step through,144_18,R,2465,2524,2583,04363e94863490bee009f96b666df8e16c4b68b6ffe68bfa3c3dce9656a55a57,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/144/144_18.bvh
+50,unwind,18_03,L,333,377,421,9ad0bd0cdb3c55c712bc495b07ebea2fd472132d824a79e3b0a50dcbfc16c1f1,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/018/18_03.bvh
+51,unwind,18_06,L,276,320,364,52c0e9af29fb8ac8734a28b4efbeb57a55147497d19c14cf668bfb930227a3df,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/018/18_06.bvh

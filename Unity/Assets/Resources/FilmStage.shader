@@ -114,9 +114,14 @@ Shader "Gladiators/FilmStage" {
    color+=float3(1,.316,.064)*lamp*(.081+.19*color+.037*wet);
    color*=1-.51*setLight.r;
    float shadow=shade(x,_Step0)+shade(x,_Step1)+shade(x,_Step2)+shade(x,_Step3);
-   float2 a=x-(_Step0.xy+_Step1.xy)*.5+float2(.33,-.21);
-   float2 b=x-(_Step2.xy+_Step3.xy)*.5+float2(.33,-.21);
-   shadow+=.21*(exp2(-dot(a,a)*3.4)+exp2(-dot(b,b)*3.4));
+   // Penumbra falls away from the key. Keep foot contacts local,
+   // and broaden the torso shadow at lower sun elevations.
+   float2 cast=sun.xz/max(.46,sun.y);
+   float2 a=x-(_Step0.xy+_Step1.xy)*.5+.31*cast;
+   float2 b=x-(_Step2.xy+_Step3.xy)*.5+.31*cast;
+   float2 stretch=.58*cast*rsqrt(.36+dot(cast,cast));
+   float2 ac=a-stretch*dot(stretch,a),bc=b-stretch*dot(stretch,b);
+   shadow+=.194*(exp2(-dot(ac,ac)*3.9)+exp2(-dot(bc,bc)*3.9));
    color*=1-.58*saturate(shadow);
    float edge=length(x);
    color*=1-.62*smoothstep(6.46,8.56,edge);

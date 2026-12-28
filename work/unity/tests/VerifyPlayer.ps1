@@ -1,8 +1,9 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview')][string]$Variant='QualityPreview',
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','Q15Final')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
-    [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
+    [switch]$ReserveMaps, [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
     [string]$ExpectedBuild='', [string]$LogDirectory='')
+if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b') -or !$CastOnly)){throw 'Use -CastOnly and the Q19 build for reserve verification.'}
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -32,6 +33,7 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $options=@('-batchmode','-screen-fullscreen','0','-screen-width','960','-screen-height','540',
         '-noaudio','-gladiatorsVerify','-logFile',('"' + $log + '"'))
     if($Cast){$options+='-verifyCast'}
+    if($ReserveMaps){$options+='-reserveMaps'}
     Write-Output "Checking $name in $dir"
     $startedUtc=[DateTime]::UtcNow
     $player=Start-Process -FilePath $exe -WorkingDirectory $build -ArgumentList $options -WindowStyle Hidden -PassThru
@@ -67,6 +69,10 @@ function Invoke-PlayerVerification([bool]$Cast) {
         throw "$last ($log)"
     }
     $lines=Get-Content -LiteralPath $log
+    if($lines -match '^Could not allocate memory:|^OutOfMemoryException:'){
+        Write-VerificationProgress 'out-of-memory'
+        throw "Player ran out of memory at $last. Check concurrent jobs and available Windows commit space. See $log"
+    }
     $lines | Select-String 'CAST_COMPLETE|GLADIATORS_VERIFY|Exception|failed:|Shader error'
     $marker=if($Cast){'^CAST_COMPLETE count=114 errors=0$'}else{'^GLADIATORS_VERIFY_COMPLETE errors=0$'}
     if($player.ExitCode -ne 0 -or !($lines -match $marker) -or ($lines -match '^Shader error|Exception:|^Gladiators verification failed')){
@@ -75,6 +81,10 @@ function Invoke-PlayerVerification([bool]$Cast) {
     }
     if($Cast){
         try {
+            $compact=@($lines | Where-Object {$_ -match '^RESERVE_MAPS fighter='} | Sort-Object -Unique)
+            $required=if($ReserveMaps){94}else{0}
+            if($compact.Count -ne $required){throw "Expected $required reserve fighters, got $($compact.Count)"}
+            Write-Output "Reserve fighters verified: $($compact.Count)"
             & "$PSScriptRoot/CheckCastEvidence.ps1" -Folder $dir -StartedUtc $startedUtc -RequireFaces:$RequireFaces
         }catch{
             $last=$_.Exception.Message
@@ -85,5 +95,11 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $last=if($Cast){'114 roster entries and images verified'}else{'20 reference fighters verified'}
     Write-VerificationProgress 'passed'
 }
+. "$PSScriptRoot/PlayerTestGate.ps1"
+$playerGate=Enter-GladiatorsPlayerTest
+try {
 if(!$LegacyOnly){Invoke-PlayerVerification $true}
 if(!$CastOnly){Invoke-PlayerVerification $false}
+} finally {
+    Exit-GladiatorsPlayerTest $playerGate
+}

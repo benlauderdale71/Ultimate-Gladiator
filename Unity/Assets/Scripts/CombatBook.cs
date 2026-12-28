@@ -11,7 +11,7 @@ namespace Gladiators
     // shoulder angles are in degrees and the off-line shift in millimetres.
     public sealed class CombatMove
     {
-        public readonly string name,stroke;
+        public readonly string name,stroke,shortName;
         public readonly int slot, line, step, damage, range, hit, recovery, push, stun, pose;
         public readonly int yaw, pitch, lean, side, weight, leg;
         public readonly bool lower, weapon, ranged, finish;
@@ -24,6 +24,8 @@ namespace Gladiators
             int pose, int yaw, int pitch, int lean, int side, int weight, int leg,
             bool weapon, bool ranged, bool finish,LegPath legPath=LegPath.None,string stroke="release")
         {
+            int split=name.LastIndexOf(" / ",StringComparison.Ordinal);
+            shortName=split<0?name:name.Substring(split+3);
             this.slot=slot; this.name=name; this.stroke=stroke; this.impact=impact; this.defense=defense;
             this.line=line; this.step=step; this.damage=damage; this.range=range;
             this.hit=hit; this.recovery=recovery; this.push=push; this.stun=stun;
@@ -90,6 +92,62 @@ namespace Gladiators
         public static Series Combination(Fighter f,int index){
             if((uint)index>=3)throw new ArgumentOutOfRangeException(nameof(index));
             return Sequences.set[(Number(f)-1)*3+index];
+        }
+        // Every ground opening pair can end on any attack button. Compose
+        // continuations from real non-projectile strokes, using the fighter's
+        // training, the last striking side and the opponent's likely distance.
+        // Retain the established three showcase strings on the first page.
+        static readonly Series[][] strings=new Series[114][];
+        internal static Series Branch(Fighter f,int starter,int middle,int last){
+            if((uint)starter>=3||(uint)middle>=4||(uint)last>=4)throw new ArgumentOutOfRangeException();
+            int n=Number(f)-1;
+            if(strings[n]==null){
+                lock(strings){
+                    if(strings[n]==null){
+                        var lines=new Series[48];
+                        for(int k=0;k<48;k++){
+                            int first=k/16,second=40+k/4,button=k%4;
+                            var preset=Combination(f,first);
+                            if(preset.second.slot==second&&preset.last.slot%4==button){
+                                lines[k]=preset;
+                                continue;
+                            }
+                            var a=Get(f,first);var b=Get(f,second);
+                            bool clinch=b.stroke=="grip"||b.impact==ImpactKind.Lock;
+                            float gap=clinch?113:Math.Min(165,110+b.push);
+                            float best=-1;int finish=-1;
+                            for(int s=4+button;s<40;s+=4){
+                                var m=Get(f,s);
+                                if(m.ranged)continue;
+                                float rank=Training(f,m,gap,false,false,clinch,false);
+                                // A drives or checks, S uses the primary weapon,
+                                // D changes level and F commits to a heavy finish.
+                                if(button==0)rank*=m.hit<=11?1.8f:1;
+                                if(button==1)rank*=m.weapon?2:m.line==1?1.55f:1;
+                                if(button==2)rank*=m.line==3?2.6f:m.lower?1.7f:1;
+                                if(button==3)rank*=m.impact==ImpactKind.Throw||m.impact==ImpactKind.Lock?2.3f:m.damage*.12f;
+                                if(m.stroke==b.stroke||m.stroke==a.stroke)rank*=.22f;
+                                if(m.line!=b.line)rank*=1.28f;
+                                if(m.yaw*b.yaw<0)rank*=1.24f;
+                                if(clinch&&(m.impact==ImpactKind.Throw||m.impact==ImpactKind.Lock))rank*=4;
+                                if(!clinch&&m.range+35<gap)rank*=.42f;
+                                if(m.impact==ImpactKind.Disarm)rank*=.55f;
+                                if(rank>best){best=rank;finish=s;}
+                            }
+                            lines[k]=new Series(n+1,first,second,finish);
+                        }
+                        strings[n]=lines;
+                    }
+                }
+            }
+            return strings[n][starter*16+middle*4+last];
+        }
+        internal static Series Page(Fighter f,int starter,int page){
+            var first=Combination(f,starter);
+            if(page==0)return first;
+            int featured=4*(first.second.slot%4)+first.last.slot%4;
+            int alt=page>featured?page:page-1;
+            return Branch(f,starter,alt/4,alt%4);
         }
         static class Sequences {
             static readonly int[,] slots={

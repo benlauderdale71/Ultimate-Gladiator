@@ -14,7 +14,7 @@ class DuelTest {
   static Duel Make(int id, int other, float x=.55f) { Duel d=new Duel(roster[id], roster[other], 42); d.left.x=-x; d.right.x=x; return d; }
   static void Advance(Duel d,int n) { for(int i=0;i<n;i++) d.Step(neutral,neutral); }
   static void Stats(Combatant c) {
-    if(!(0<=c.hp&&c.hp<=100 && 0<=c.armor&&c.armor<=100 && 0<=c.guard&&c.guard<=100 && 0<=c.energy&&c.energy<=100 && c.phase>=0&&c.phase<=1 && c.clip>=0&&c.clip<10 && c.y>=0 && Math.Abs(c.x)<=5.01f)) throw new Exception("out of range "+c.fighter.title+" "+c.phase);
+    if(!(0<=c.hp&&c.hp<=100 && 0<=c.armor&&c.armor<=100 && 0<=c.guard&&c.guard<=100 && 0<=c.energy&&c.energy<=100 && c.phase>=0&&c.phase<=1 && c.clip>=0&&(c.clip<10||c.clip==11&&c.Down) && c.y>=0 && Math.Abs(c.x)<=5.01f)) throw new Exception("out of range "+c.fighter.title+" clip="+c.clip+" phase="+c.phase+" hp="+c.hp+" guard="+c.guard+" x="+c.x);
     foreach(Projectile z in c.projectiles) if(float.IsNaN(z.x+z.y+z.angle)) throw new Exception("bad shot");
   }
   static void Main() {

@@ -515,37 +515,53 @@ namespace Gladiators
                     walkRings[s*WalkLevels+r]=Matrix4x4.TRS(offset,q,Vector3.one);
                 }
             }
+            if(walkMap==null)BindWalkingLegs();
+            walkWorkers=walkMap.Length>=4000?meshWorkers:1;
+            if(walkWorkers==1)WalkRange(0);
+            else meshTeam.For(walkWorkers,walkJob??(walkJob=WalkRange));
+            if(clip!=11)FitWaist(rootBind,center,torso,pelvis);
+        }
+        // The template dimensions, binding weights and shared seam
+        // memberships are invariant over every stride of this performer.
+        struct WalkSample {internal int index,side,row;internal float f,share,fit,sole;}
+        WalkSample[] walkMap;
+        int walkWorkers;
+        System.Action<int> walkJob;
+        void BindWalkingLegs(){
             bool robe=fighter.Rig==17;
             float bottom=robe?.076f:.162f;
+            var samples=new System.Collections.Generic.List<WalkSample>();
             for(int i=0;i<rest.Length;i++){
                 var p=rest[i];
                 if(p.y>=1.26f||Mathf.Abs(p.x)>.418f)continue;
-                int side=p.x<0?0:1;
-                float fit=support[side].fit;
-                if(fit<=0)fit=walkFit*Ramp(bottom,robe?.118f:.325f,p.y);
-                fit*=Ramp(1.26f,1.012f,p.y);
-                fit*=Ramp(.418f,.293f,Mathf.Abs(p.x))*(1-Mathf.Abs(articulation[i].x));
+                float fit=Ramp(1.26f,1.012f,p.y)*Ramp(.418f,.293f,Mathf.Abs(p.x))*(1-Mathf.Abs(articulation[i].x));
                 if(fit<=0)continue;
+                float shared=sharedSupport==null?0:sharedSupport[i];
+                if(robe)shared=Mathf.Max(shared,.5f*Ramp(.141f,0,Mathf.Abs(p.x))*Ramp(.046f,.101f,p.z));
                 float h=Mathf.Max(0,p.y*32);
                 int row=(int)h;
-                float f=h-row;
-                int k=side*WalkLevels+row;
-                var m=Blend(walkRings[k],walkRings[k+1],f);
-                float shared=sharedSupport==null?0:sharedSupport[i];
-                if(robe){
-                    // The rear robe bridges both cuffs. Give that strip a
-                    // continuous support across the central cut down to
-                    // its lowest edge while keeping the shoes independent.
-                    shared=Mathf.Max(shared,.5f*Ramp(.141f,0,Mathf.Abs(p.x))*Ramp(.046f,.101f,p.z));
-                }
-                if(shared>0){
-                    k=(1-side)*WalkLevels+row;
-                    m=Blend(m,Blend(walkRings[k],walkRings[k+1],f),shared);
+                samples.Add(new WalkSample{index=i,side=p.x<0?0:1,row=row,f=h-row,share=shared,fit=fit,
+                    sole=Ramp(bottom,robe?.118f:.325f,p.y)});
+            }
+            walkMap=samples.ToArray();
+        }
+        void WalkRange(int batch){
+            int stop=(batch+1)*walkMap.Length/walkWorkers;
+            for(int a=batch*walkMap.Length/walkWorkers;a<stop;a++){
+                ref readonly var item=ref walkMap[a];
+                int side=item.side,i=item.index;
+                float fit=support[side].fit;
+                fit=(fit>0?fit:walkFit*item.sole)*item.fit;
+                if(fit<=0)continue;
+                int k=side*WalkLevels+item.row;
+                var m=Blend(walkRings[k],walkRings[k+1],item.f);
+                if(item.share>0){
+                    k=(1-side)*WalkLevels+item.row;
+                    m=Blend(m,Blend(walkRings[k],walkRings[k+1],item.f),item.share);
                 }
                 points[i]=Vector3.Lerp(points[i],m.MultiplyPoint3x4(dressed[i]),fit);
                 normals[i]=PoseNormal(Vector3.Lerp(normals[i],m.MultiplyVector(normal[i]),fit),normal[i]);
             }
-            if(clip!=11)FitWaist(rootBind,center,torso,pelvis);
         }
         Vector3 hipLeftOffset,hipRightOffset;
         int bodyWorkers;
@@ -587,7 +603,13 @@ namespace Gladiators
                 var p=points[i];var n=normals[i];
                 var a=upper.MultiplyPoint3x4(p);var b=upper.MultiplyVector(n);
                 if(engaged&&limb.x!=0){
-                    a=LimbPoint(p,rest[i],limb.x,limb.y,0,0);
+                    // Reuse the transformed torso point already in a.
+                    ref readonly var armMatrix=ref (limb.x<0?ref rightArm:ref leftArm);
+                    Vector3 bentPoint=armMatrix.MultiplyPoint3x4(p);
+                    if(limb.y>0)bentPoint=Vector3.LerpUnclamped(bentPoint,(limb.x<0?rightHand:leftHand).MultiplyPoint3x4(p),limb.y);
+                    int joint=limb.x<0?12:6;
+                    bentPoint+=(limb.x<0?rBend:lBend)*Ramp(Mathf.Abs(bindPoints[joint].x),Mathf.Abs(bindPoints[joint+1].x),Mathf.Abs(rest[i].x))*(1-limb.y);
+                    a=Vector3.LerpUnclamped(a,bentPoint,Mathf.Abs(limb.x));
                     var local=limb.x<0?rightArm:leftArm;
                     var glove=limb.x<0?rightHand:leftHand;
                     var bent=Vector3.LerpUnclamped(local.MultiplyVector(n),glove.MultiplyVector(n),limb.y);

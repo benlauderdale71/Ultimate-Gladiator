@@ -144,6 +144,7 @@ namespace Gladiators
             }
         }
         void ResetAction(){
+            defensiveLean=0;checkingHands=pullingLeg=false;
             standing=travelling=heightFit=lastHeightFit=strideAngle=0;
             gaitStarted=false;travelPhase=float.NaN;
             measured=default;take=carryRate=default;guardAge=StudyMotion=0;linkStartup=0;handPath=Vector4.zero;swingPlane=shieldLead=0;
@@ -158,6 +159,7 @@ namespace Gladiators
             waist=turn=look=armArc=offArc=aim=carve=shoulderRoll=0;
             support[0]=support[1]=default;
             steps=default;pressureSide=pressureRate=0;
+            backDash=false;previousStroke=null;
             partner=default;partnerRate=default;
             ClearFootwork();ClearGuard();
         }
@@ -169,14 +171,25 @@ namespace Gladiators
         }
         // Every beat has a load, acceleration, contact, carry and retraction.
         // The hips lead the shoulders. The gaze and guard counter-rotate.
+        float defensiveLean;
+        bool checkingHands,pullingLeg;
         void Choreograph(Combatant actor,float age,float dt){
             if(landmarks==null)return;
+            if(actor.evadeTicks>0){checkingHands=actor.handFight;pullingLeg=actor.lowPull;}
+            defensiveLean=Mathf.Lerp(defensiveLean,actor.EvadeLoad,1-Mathf.Exp(-dt*47));
             ReadyBalance(actor,dt);
             engaged=true;
             if(filmOpponent!=null){
+                backDash=false;
                 PlayPartner(actor,age,dt);
                 PlanFilmSteps(actor,age,dt);
-            }else {partner=default;steps=default;pressureSide=pressureRate=0;}
+            }else {
+                partner=default;
+                PlanArcadeSteps(actor,dt);
+                // Contact used to arm both clocks but only Simulation sampled
+                // them. Arcade plays the weight response without the film AI.
+                if(dt>0&&resistanceGain>0)PlayResistance(actor,dt,ref partner.body);
+            }
             linkStartup=actor.attack?.BlendStartup??0;
             linkAge=age;
             FollowBody(actor,age,dt);
@@ -311,14 +324,58 @@ namespace Gladiators
             guard+=balance.guard*.78f*readyWeight;
             goal.y=Mathf.Lerp(goal.y,Mathf.Clamp(goal.y*.17f,-.02f,.012f),standing);
             CarryGuard(ref goal,ref arc,ref guard,ref windup,readyWeight*idle);
+            if(filmOpponent==null&&steps.weight>0){
+                // Carry the hips over the supporting boot as the other leg
+                // passes. Keep the chin covered while the rear leg opens.
+                float load=Mathf.Abs(pressureSide);
+                goal+=new Vector3(-.011f*pressureSide,-.023f*load,.034f*pressureSide);
+                windup-=carriage.turn*pressureSide;
+                arc+=3*pressureSide;guard-=4*pressureSide;
+                if(backDash){
+                    float t=1-actor.dash/(float)Mathf.Max(1,fighter.dash);
+                    float recoilStep=Bell(t,0,.31f,.55f,1.13f);
+                    goal+=new Vector3(-.061f,-.062f,.018f)*recoilStep;
+                    posture+=5*recoilStep;guard+=11*recoilStep;arc+=6*recoilStep;
+                }
+                goal=Vector3.ClampMagnitude(goal,.218f);
+            }
             // The shoulder girdle follows the hips. A continuous velocity
             // matters most when changing direction on a single support.
-            if(filmOpponent!=null){
+            if(filmOpponent!=null||resistanceGain>0){
                 var reply=partner.body;
+                if(filmOpponent==null){
+                    // Release the actor into the next attack before its strike
+                    // frame. The defender can still yield behind the block.
+                    float weight=resistanceReceiver?.94f:.72f;
+                    if(a!=null&&!a.connected)weight*=1-Ramp(0,Mathf.Max(1,a.hit-2),age);
+                    if(pair.Active)weight*=1-Mathf.Clamp01(pair.load);
+                    goal+=new Vector3(reply.x,reply.y,reply.z)*(.01f*weight);
+                    posture+=reply.tilt*weight;windup+=reply.yaw*weight;
+                    arc+=reply.lift*weight;roll+=reply.roll*weight;
+                }else{
                 goal+=new Vector3(reply.x,reply.y,reply.z)*.01f;
                 posture+=reply.tilt;windup+=reply.yaw;
                 arc+=reply.lift;guard+=reply.guard;roll+=reply.roll;
                 goal+=new Vector3(.018f*pressureSide,-.013f*Mathf.Abs(pressureSide),.021f*pressureSide);
+                }
+                goal=Vector3.ClampMagnitude(goal,.226f);
+            }
+            if(filmOpponent==null&&actor.evadeTicks>0){
+                float load=actor.EvadeLoad;
+                if(actor.lowPull){
+                    goal+=new Vector3(-.092f,.011f,-.054f)*load;
+                    windup-=13*load;posture+=6*load;roll-=7*load;
+                    guard+=8*load;arc+=5*load;
+                }else if(actor.handFight){
+                    goal+=new Vector3(.026f,-.061f,-.015f)*load;
+                    windup-=11*load;posture-=7*load;
+                    arc+=16*load;guard+=14*load;
+                }else{
+                    float depth=load*(1-.17f*mass);
+                    goal+=new Vector3(-.055f,-.091f,.079f)*depth;
+                    windup+=19*depth;posture-=9*depth;roll+=11*depth;
+                    guard+=10*load;
+                }
                 goal=Vector3.ClampMagnitude(goal,.226f);
             }
             float response=a!=null||actor.stun>0?56:39-4*mass;
@@ -739,7 +796,8 @@ namespace Gladiators
             if(FieldModel||!dynamicPose||sourcePose||classic||clip==11||bindPoints==null)return;
             bool attack=currentMove!=null&&currentMove.lower&&moveLoad>0;
             float walk=clip==1?standing*travelling*(1-steps.weight):0;
-            if(!attack&&walk<=0)return;
+            bool pull=side==1&&pullingLeg&&defensiveLean>.001f&&!attack;
+            if(!attack&&!pull&&walk<=0)return;
             int j=side==0?15:9;
             ref var leg=ref support[side];
             var hip=PoseAnchor(Joint(j),landmarks[j],bindPoints[j]);
@@ -752,7 +810,12 @@ namespace Gladiators
             if(axis.sqrMagnitude<.5f)axis=Vector3.back;
             var toe=Quaternion.AngleAxis(-sign*(side==0?26:8),Vector3.up)*Vector3.right;
             Vector3 target,guide;
-            if(attack){
+            if(pull){
+                target=new Vector3(hip.x+.036f,ankle.y-floorY+.187f,hip.z+sign*.042f);
+                guide=new Vector3(1,.17f,sign*.19f);
+                toe=Quaternion.AngleAxis(-18,Vector3.forward)*toe;
+                leg.fit=defensiveLean;
+            }else if(attack){
                 var plant=new Vector3(hip.x-.072f,ankle.y-floorY,hip.z+sign*.053f);
                 if(steps.weight>0)plant=Vector3.Lerp(plant,steps.Foot(side).target+Vector3.up*ankle.y,steps.weight);
                 target=plant;
@@ -786,7 +849,7 @@ namespace Gladiators
             var along=line/length;
             var bend=Vector3.ProjectOnPlane(guide,along);
             if(bend.sqrMagnitude<.0001f)bend=Vector3.ProjectOnPlane(Vector3.up,along);
-            float d=Mathf.Clamp(attack?length:WalkingReach(length,a+b),Mathf.Abs(a-b)+.002f,a+b-.002f);
+            float d=Mathf.Clamp(attack||pull?length:WalkingReach(length,a+b),Mathf.Abs(a-b)+.002f,a+b-.002f);
             float u=(d*d+a*a-b*b)/(2*d);
             float h=Mathf.Sqrt(Mathf.Max(0,a*a-u*u));
             leg.fittedKnee=hip+along*(u+a/(a+b)*(length-d))+bend.normalized*h;

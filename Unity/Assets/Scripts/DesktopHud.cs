@@ -69,7 +69,7 @@ namespace Gladiators
             if(!ctx.helpKeys){
                 Chip(x+1004,y+37,246,"SPACE    BACK",KeyCode.Space);
                 var fighter=ctx.HelpFighter;
-                var first=CombatBook.Get(fighter,0);
+                var first=CombatBook.Get(fighter,29);
                 var link=CombatBook.Combination(fighter,0);
                 void Step(int index,string name,string action,string detail){
                     float top=y+112+index*142;
@@ -81,9 +81,10 @@ namespace Gladiators
                 }
                 Step(0,"PICK YOUR SIDE",fighter.title,"Left click picks for the active side. Tab switches sides. Press / to search by name.");
                 Step(1,"MOVE AND GUARD",ctx.MoveKey(0)+" / "+ctx.MoveKey(1)+"    HOLD "+ctx.GuardKey+" TO BLOCK",
-                    "Tap "+ctx.Button(0)+" to strike. "+ctx.DashKey+" dashes. "+ctx.JumpKey+" jumps. In practice, B toggles the dummy's block.");
-                Step(2,"ONE TECHNIQUE","Shift + "+ctx.Code(0)+"     "+first.name,"Hold Shift and press all three keys in order. Allow up to 0.45 seconds between keys.");
-                Step(3,"THREE LINKED ATTACKS",ctx.TranslateKeys(link.input),"Release Shift. Land the first two attacks and time the third press with the second hit.");
+                    "Tap guard to parry. Hold guard + "+ctx.DashKey+" to slip. Add Back to evade lows or Forward to break grabs.");
+                Step(2,"16 IMMEDIATE ATTACKS","Forward + "+ctx.Button(1)+"     "+first.shortName,
+                    "Use "+ctx.Button(0)+" "+ctx.Button(1)+" "+ctx.Button(2)+" "+ctx.Button(3)+" alone or hold forward, back or "+ctx.GuardKey+". Watch the four names change below the fighters.");
+                Step(3,"48 THREE-HIT CHAINS",ctx.TranslateKeys(link.input),"Start with "+ctx.Button(0)+", "+ctx.Button(1)+" or "+ctx.Button(2)+". Choose the next two strikes. Both opening hits must land for the finish.");
                 Chip(x+55,y+709,344,"T     TRY IN PRACTICE",KeyCode.T,true);
                 Chip(x+420,y+709,322,"L     SEE ALL MOVES",KeyCode.L);
                 Type("P pauses a fight. Esc returns to selection.",x+765,y+697,464,56,21,Sand);
@@ -100,14 +101,14 @@ namespace Gladiators
             Line(1,"TAB     /     ARROWS","Tab switches sides for arrows and clicks. Use / to search and Enter to assign.");
             Line(2,"Y     /     N","Y suggests a close trial. W runs 64 matches. N compares gear.");
             Line(3,"T     /     ENTER","Practice or Arcade. P pauses. In practice use Minus for half speed or Period to step while paused.");
-            Line(4,ctx.MoveKey(0)+"   "+ctx.MoveKey(1)+"   "+ctx.GuardKey,"Move, hold "+ctx.GuardKey+" to block. "+ctx.DashKey+" dashes. "+ctx.JumpKey+" jumps. B changes the dummy's block.");
-            Line(5,ctx.Layout,"Upper pair, lower pair, distance, then special at full meter.");
-            Line(6,"L     /     F1","Open moves here with L or during play with F1. Tab shows chains.");
+            Line(4,ctx.MoveKey(0)+"   "+ctx.MoveKey(1)+"   "+ctx.GuardKey,"Hold guard, tap "+ctx.DashKey+" to slip. Back for lows, Forward for grabs. B sets dummy guard.");
+            Line(5,ctx.Layout,"First four strike. Hold a direction to change attacks. Last two use range and full meter.");
+            Line(6,"L     /     F1","Open moves with L or F1 in play. Tab shows 48 chains. Shift + a three-key code starts one move.");
             Line(7,"F5     /     K     /     W","Watch a duel, series or trial. F7 replays a finished simulation. F8 restarts its seed. F9 steadies the view.");
             Line(8,"B     /     SHIFT + F5","B changes film range. Shift + F5 opens Martial Arts.");
             Line(9,"HOME / INS / END","Attacks / movement / gamepad. Delete resets. Enter saves.");
             Line(10,"=    /    CTRL + ARROWS","= enlarges text. Hold Ctrl and use arrows to inspect labels. Backslash swaps attack layouts.");
-            Line(11,"GAMEPAD MENU","Upper pair confirms or practices. Lower pair opens moves or Armory. Distance switches sides.");
+            Line(11,"GAMEPAD","Hold Down + Combo, tap Jump to evade. Add Back for lows or Forward for grabs.");
         }
         static void Chronicle(){
             var pages=ctx.account.chapters;
@@ -305,21 +306,20 @@ namespace Gladiators
                 float k=x+523+i*146;
                 bool active=i<4?p.attack?.technique?.slot%4==i:i==4?p.clip==7:p.clip==8||p.energy==100;
                 Key(ctx.Button(i),k,y+13,31,active?Gold:Bronze);
-                Type(i<4?CombatBook.Get(p.fighter,i).name:i==4?p.fighter.distance.name:"Special",k+37,y+8,103,35,17,active?Gold:Parchment,bold,TextAnchor.MiddleLeft);
+                Type(i<4?p.strokes.Preview(p,i).shortName:i==4?p.fighter.distance.name:"Special",k+37,y+8,103,35,17,active?Gold:Parchment,bold,TextAnchor.MiddleLeft);
                 if(i==4)Gauge(k+37,y+39,103,8,100*(1-p.rangeCooldown/(float)Mathf.Max(1,p.fighter.distance.cooldown)),false,Steel);
             }
             Hint("P",ctx.paused?"Resume":"Pause",x+1410,y+13,32,145);
             Zone(x+1410,y+5,145,43,KeyCode.P);
             Chip(x,y+61,195,"F1    56 MOVES",KeyCode.F1,true);
             var current=p.attack?.technique??(ctx.GuideDisarmed?CombatBook.Disarmed(p.fighter,ctx.guideSlot):CombatBook.Get(p.fighter,ctx.guideSlot));
-            string prompt=ctx.TranslateKeys(StrokeBuffer.Label(current.slot));
-            if(p.attack?.linkBeat==2){
-                for(int i=0;i<3;i++){
-                    var row=CombatBook.Combination(p.fighter,i);
-                    if(row.last==current){prompt=ctx.TranslateKeys(row.input);break;}
-                }
-            }
-            Type(prompt+"    "+current.name,x+211,y+61,400,34,17,p.attack?.technique!=null?Gold:Sand,bold,TextAnchor.MiddleLeft);
+            string prompt=ctx.InputLabel(current.slot);
+            int directionRow=p.strokes.DirectionRow;
+            if(p.attack?.closingRoute!=null)prompt=ctx.TranslateKeys(p.attack.closingRoute.input);
+            else if(p.attack==null&&directionRow!=0)
+                prompt=directionRow==28?"ADVANCE":directionRow==8?"COUNTER":
+                    directionRow==36?"LOW STANCE":StrokeBuffer.Labels[directionRow/4];
+            Type(p.attack==null&&directionRow!=0?prompt+"    /    CHOOSE AN ATTACK":prompt+"    "+current.shortName,x+211,y+61,400,34,17,p.attack?.technique!=null?Gold:Sand,bold,TextAnchor.MiddleLeft);
             if(ctx.practice)Type(ctx.Readout,x+635,y+61,576,34,17,Steel);
             else{
                 Chip(x+654,y+61,164,"H    "+blood[ctx.gore],KeyCode.H);

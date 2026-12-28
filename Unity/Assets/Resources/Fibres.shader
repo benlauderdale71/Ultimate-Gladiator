@@ -15,10 +15,12 @@ Shader "Gladiators/Fibres" {
             float _Venue;
             #include "Lighting.cginc"
             sampler2D _MainTex,_StudioStrands,_StudioGloss;
-            struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 hair:TEXCOORD1;float3 tangent:TEXCOORD2; };
+            struct Out { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 hair:TEXCOORD1;float3 tangent:TEXCOORD2;float3 ray:TEXCOORD3; };
             Out vert(appdata_full v){
                 Out o;o.pos=UnityObjectToClipPos(v.vertex);o.uv=v.texcoord.xy;o.hair=v.texcoord1.xyz;
-                o.tangent=UnityObjectToWorldDir(v.texcoord2.xyz);return o;
+                o.tangent=UnityObjectToWorldDir(v.texcoord2.xyz);
+                o.ray=lerp(WorldSpaceViewDir(v.vertex),UNITY_MATRIX_V[2].xyz,unity_OrthoParams.w);
+                return o;
             }
             // Approximate pixel integration of a narrow anisotropic highlight.
             // Broaden the lobe by footprint variance while conserving its integral.
@@ -34,7 +36,11 @@ Shader "Gladiators/Fibres" {
                 half3 tone=lerp(dye,lum.xxx,.17)*(.89+.35*i.hair.x)*i.hair.y;
                 float3 tangent=normalize(i.tangent);
                 float3 l=normalize(_WorldSpaceLightPos0.xyz);
-                float3 h=normalize(l+UNITY_MATRIX_V[2].xyz);
+                // A perspective close-up sees a distinct half-vector on
+                // each lock. Keep the parallel rays of the Arcade camera.
+                float3 view=normalize(i.ray);
+                float3 h=l+view;
+                h*=rsqrt(max(.00001,dot(h,h)));
                 float nl=dot(tangent,l),th=dot(tangent,h);
                 float diffuse=sqrt(saturate(1-nl*nl));
                 float thSpan=fwidth(th);
@@ -95,7 +101,7 @@ Shader "Gladiators/Fibres" {
                 // to the cuticle sheen. Keep the highlight off dense roots.
                 float tilt=th+.17-.085*family-.054*tip;
                 float bounce=FibreLobe(tilt,62.0,glintSpan)*(1-.67*density);
-                float transmission=saturate(dot(l,-UNITY_MATRIX_V[2].xyz)*.5+.5);
+                float transmission=saturate(dot(l,-view)*.5+.5);
                 fiber*=1-.09*(1-root)*density;
                 fiber+=half3(.037,.022,.011)*bounce*root*(.31+.69*transmission);
                 // Break up flat, triangular tips on the long chin locks.
@@ -108,6 +114,11 @@ Shader "Gladiators/Fibres" {
                 float taper=longLock*smoothstep(.24,.86,i.hair.x);
                 fiber*=1+longLock*(.19*strand+.085*(grain-.5))*(.44+.56*tip);
                 fiber+=longLock*tip*card.a*sheen*half3(.025,.015,.009);
+                // Shadow between groups is strongest at the tied roots.
+                // Let light through the warm tips of the longest plaits.
+                float groupDepth=saturate(.59*density+.41*clump)*(1-tip);
+                fiber*=1-.34*groupDepth;
+                fiber+=back*(.019*transmission*tip*(.61+.39*family))*scatter;
                 float coverage=(1-.58*smoothstep(.64,1,i.hair.x))*
                     (1-taper*(.055+.30*(1-card.a)+.12*(1-grain)));
                 return half4(fiber,coverage*lerp(.76,1,card.a));

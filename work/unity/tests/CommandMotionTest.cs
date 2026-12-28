@@ -16,8 +16,11 @@ namespace Gladiators {
         static void Run(string output,bool baseline){
             FighterView.CheckCommandMotion(output,baseline);
             FighterView.CheckGestures(baseline);
+            FighterView.CheckPhrasing();
 #if DELIVERY
             FighterView.CheckTransferSources();
+            FighterView.CheckWideCuts();
+            FighterView.CheckRecordedPhases();
 #endif
         }
     }
@@ -29,6 +32,68 @@ namespace Gladiators {
         // Exercise the production weight curves and both equipped and lost
         // weapon variants. The files are the shipped motion samples, not a
         // substitute implementation of their interpolation.
+        // Feed all eight possible shared-edge masks to the actual wide
+        // camera builder. A garment may keep any subset of four subfaces.
+        internal static void CheckRecordedPhases(){
+            var profiles=new System.Collections.Generic.HashSet<(float,float)>();
+            float max=0;
+            for(int id=1;id<=114;id++){
+                float last=-1;
+                for(int k=0;k<=240;k++){
+                    float t=k/120f,phase=RecordedPhase(id,t);
+                    if(!(phase>last&&phase<=2)||k%120==0&&phase!=t)throw new Exception("Recording seam "+id);
+                    last=phase;max=Mathf.Max(max,Mathf.Abs(phase-t));
+                }
+                profiles.Add((RecordedPhase(id,.5f),RecordedPhase(id,1.5f)));
+            }
+            if(profiles.Count<100||max>.1151f)throw new Exception("Timing variety or bounds");
+            const ulong mb=1048576;
+            if(LowHeadroom(1536*mb,2048*mb)||!LowHeadroom(1535*mb,9000*mb)||!LowHeadroom(3000*mb,2047*mb))
+                throw new Exception("Memory policy");
+            Console.WriteLine($"Recorded timing profiles {profiles.Count}/114. 27474 monotone samples, maximum shift {max:F4}, exact endpoints and impact. Memory thresholds passed.");
+        }
+        internal static void CheckWideCuts(){
+            var cage=new[]{new Vector3(0,-1,0),new Vector3(.04f,-1,0),new Vector3(0,-.96f,0)};
+            var v=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+            typeof(FighterView).GetField("rest",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(v,cage);
+            v.high=v.wideSurface=true;
+            v.features=Array.Empty<Feature>();v.headAdjustments=Array.Empty<(int,Vector3)>();
+            v.detailIndex=new[]{0,3,5,3,1,4,5,4,2,3,4,5};
+            var plane=new[]{new Vector2(0,0),new Vector2(2,0),new Vector2(0,2),
+                new Vector2(1,0),new Vector2(1,1),new Vector2(0,1)};
+            for(int mask=0;mask<8;mask++)for(int keep=0;keep<=15;keep++){
+                v.splits=new Split[3];
+                for(int i=0;i<3;i++)v.splits[i]=new Split{a=i,b=(i+1)%3,source=3+i,
+                    bulge=(mask&(1<<i))==0?0:.002f};
+                var allowed=new System.Collections.Generic.List<int>();
+                for(int j=0;j<12;j++)if((keep&(1<<(j/3)))!=0)allowed.Add(v.detailIndex[j]);
+                v.detailCut=allowed.ToArray();v.distanceSource=null;
+                v.PrepareDistance();
+                int total=0,used=0;
+                for(int j=0;j<v.distanceFaces.Length;j+=3){
+                    var a=plane[v.distanceFaces[j]];
+                    var b=plane[v.distanceFaces[j+1]]-a;
+                    var c=plane[v.distanceFaces[j+2]]-a;
+                    int area=(int)(b.x*c.y-b.y*c.x);
+                    if(area<=0)throw new Exception("Wide mesh winding");
+                    total+=area;
+                }
+                foreach(int i in v.distanceFaces)if(i>=3)used|=1<<(i-3);
+                if(total!=v.detailCut.Length/3||keep==15&&mask!=used)
+                    throw new Exception($"Wide mesh coverage {mask}/{keep}");
+                if(keep!=15&&!System.Linq.Enumerable.SequenceEqual(v.detailCut,v.distanceFaces))
+                    throw new Exception("Changed garment cut");
+                foreach(var i in v.distanceFaces)if(i>=3&&Array.IndexOf(v.distanceWork,i-3)<0)
+                    throw new Exception("Unresolved wide surface vertex");
+            }
+            v.wideSurface=false;v.PrepareDistance();
+            if(v.distanceActive)throw new Exception("Wide detail leaked into close-up");
+            v.wideShot=true;v.PrepareDistance();
+            if(!v.distanceActive)throw new Exception("Distant film ignored its geometry budget");
+            v.wideShot=false;v.PrepareDistance();
+            if(v.distanceActive)throw new Exception("Film cut left the wide mesh bound");
+            Console.WriteLine("128 subdivision and garment masks passed with consistent winding and area.");
+        }
         internal static void CheckTransferSources(){
             var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
             var f=new Fighter();
@@ -38,12 +103,33 @@ namespace Gladiators {
             cinemaSamples=new short[114*4*33*BodyChannels];
             if(src.Length!=cinemaSamples.Length*2)throw new Exception("Incomplete cast take bank");
             Buffer.BlockCopy(src,0,cinemaSamples,0,src.Length);
+            var extra=File.ReadAllBytes("Unity/Assets/Resources/Desktop/StrikeStudies.bytes");
+            strikeSamples=new short[StudyCount*33*BodyChannels];
+            if(extra.Length!=strikeSamples.Length*2)throw new Exception("Strike bank length");
+            Buffer.BlockCopy(extra,0,strikeSamples,0,extra.Length);
+            for(int row=0;row<StudyCount;row++){
+                BodyTake peakPose=default;
+                RecordedLine(ref peakPose,row,.60f,1);
+                if(peakPose.chest.sqrMagnitude==0)throw new Exception("No recorded trunk motion");
+                foreach(float phase in new[]{.95f,1f,1.05f}){
+                    BodyTake strike=default;
+                    RecordedLine(ref strike,row,phase,1);
+                    if(strike.root!=Vector3.zero||strike.elbow!=Vector3.zero||strike.weapon!=Vector3.zero)
+                        throw new Exception("Contact override");
+                }
+            }
             var manifest=File.ReadAllLines("work/unity/CinemaTakes.csv");
             var slots=new string[114][];
             for(int i=0;i<114;i++)slots[i]=manifest[i*4+2].Split(',');
             bool Foot(int i)=>slots[i][5]=="leg"&&(slots[i][8]=="F"||slots[i][8]=="G");
             int lower=0,repaired=0,foot=0,authored=0,disarmed=0,branches=0;
             var paths=new System.Collections.Generic.HashSet<LegPath>();
+            var studies=new int[StudyCount];
+            var silentBank=new short[strikeSamples.Length];
+            int measurable=0,projectiles=0;
+            float weakest=1,strongest=0;
+            bool showStudies=Environment.GetEnvironmentVariable("GLADIATORS_TRACE_STUDIES")=="1";
+            int hands=0,kicks=0,actors=0;
             var pilots=new System.Collections.Generic.List<Vector3>();
             view.spin=new Vector3[13];
             view.engaged=view.hasRotationHistory=true;
@@ -52,9 +138,48 @@ namespace Gladiators {
                 f.id=i; f.number=int.Parse(slots[i][1]);f.moves=new[]{"",slots[i][4],""};
                 view.balance=WarriorPosture.For(f.number);
                 if(HasLegTake(f)!=Foot(i))throw new Exception($"Capture manifest mismatch {f.number}");
+                bool covered=false;
                 bool pilot=Array.IndexOf(new[]{13,17,49,51,71,74},f.number)>=0;
                 for(int pass=0;pass<=1;pass++)for(int k=0;k<CombatBook.Count;k++){
                     var m=pass==0?CombatBook.Get(f,k):CombatBook.Disarmed(f,k);
+                    int capture=m.lower?LegStudy(m):StrikeStudy(m);
+                    if(pass==0&&m.ranged)projectiles++;
+                    if(pass==0&&(m.ranged!=(capture<0)))throw new Exception($"Missing or ranged assignment {f.number}/{k}");
+                    if(pass==0&&capture>=0){
+                        // Verify the actual pose residual, not just a routing ID.
+                        // Hold the solver and the pre-existing personal clips fixed.
+                        float response=0;
+                        var bank=strikeSamples;
+                        for(int tick=1;tick<20;tick++){
+                            float phase=tick*.10f;
+                            float strength=Ramp(0,.4f,phase)*Ramp(2,1.6f,phase);
+                            BodyTake Sample(short[] samples){
+                                strikeSamples=samples;
+                                if(m.lower)return view.LegTransfer(m,phase,strength);
+                                BodyTake probe=default;
+                                RecordedLine(ref probe,capture,RecordedPhase(f.number,phase),strength);
+                                return probe;
+                            }
+                            BodyTake actual,control;
+                            try{actual=Sample(bank);control=Sample(silentBank);}
+                            finally{strikeSamples=bank;}
+                            float residual=(actual.chest-control.chest).magnitude;
+                            if(float.IsNaN(residual)||residual>.09f)throw new Exception($"Unbounded motion residual {f.number}/{k}");
+                            response=Math.Max(response,residual);
+                            if(capture>=26&&!m.lower&&(actual.weapon!=control.weapon||actual.guard!=control.guard))
+                                throw new Exception("A constrained study moved a wrist");
+                            if(actual.front!=control.front||actual.rear!=control.rear)
+                                throw new Exception("Recorded transfer moved an ankle");
+                        }
+                        if(response<.000001f)throw new Exception($"Inert recording {f.number}/{k}");
+                        weakest=Math.Min(weakest,response); strongest=Math.Max(strongest,response);
+                        measurable++;
+                        studies[capture]++;
+                        if(showStudies)Console.WriteLine($"STUDY {f.number} {k} {capture} {m.hit} {m.recovery}");
+                        if(m.lower)kicks++;else hands++;
+                        if(!covered)actors++;
+                        covered=true;
+                    }
                     var a=actor.attack=new Attack{technique=m,hit=m.hit,total=m.hit+m.recovery,path=""};
                     view.SetCommand(actor,0);
                     view.spin[6]=Vector3.zero;
@@ -120,6 +245,10 @@ namespace Gladiators {
                     if(view.braceSet)throw new Exception("Lingering support after cancel");
                 }
             }
+            Console.WriteLine($"Strike studies on {actors} fighters, {hands} upper and {kicks} lower command slots. Tracks {string.Join(",",studies)}");
+            if(actors!=114||hands!=3288||kicks!=2688||measurable!=5976||projectiles!=408)
+                throw new Exception("Strike study coverage");
+            Console.WriteLine($"Recorded vs silent bank, {measurable} measurable torso transfers, {projectiles} excluded projectiles. Peak residual range {1000*weakest:F3} to {1000*strongest:F3} mm.");
             if(pilots.Count!=6||paths.Count!=13||lower!=2688||repaired!=553||peakDrift>.00001f)
                 throw new Exception($"Leg motion coverage {paths.Count} / {lower} / {repaired} / {peakDrift}");
             Console.WriteLine($"{paths.Count} leg paths, {lower} equipped ({foot} foot windows, {authored} authored ground actions), {disarmed} disarmed. {repaired} formerly hand-based. Peak commanded transfer {peak*1000:F1} mm. Synthetic support drift {peakDrift*1000:F4} mm. {branches} hit/check/miss triples.");
@@ -207,7 +336,7 @@ namespace Gladiators {
             Console.WriteLine($"{total} commands, {pairs} same-clip hand curve pairs, {near} within 5 mm, worst performer {maxNear} pairs. Max authored hand offset {maxHand*1000:F2} mm. {protectedCount} protected samples.");
             Console.WriteLine($"{legs} lower strikes, mean peak ankle step {jumps/legs:F7}, mean peak third difference {jerk/legs:F7}, worst {peakJerk:F7} (per leg length per tick).");
             Console.WriteLine($"With reference plant, mean peak third difference {weighted/legs:F7}, worst {peakWeighted:F7}.");
-            if(!baseline&&(total!=6384||legs==0||near>pairs*.01||maxNear>12||jerk/legs>.025||weighted/legs>.03))
+            if(!baseline&&(total!=6384||legs==0||near>pairs*.01||maxNear>12||jerk/legs>.009||weighted/legs>.017))
                 throw new Exception("Command path coverage regressed");
         }
     }

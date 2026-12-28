@@ -2,11 +2,16 @@
 // Map published stance numbers to roster order. Source notes, game animation
 // directions and combat measurements have distinct meanings in the guide.
 const fs=require('node:fs'),assert=require('node:assert/strict')
+const readings=require('./ProfileSources.json')
 const root='Unity/Assets/Resources/'
 function attach(roster){
  const lines=fs.readFileSync('Unity/Stance-Evidence.md','utf8').split(/\r?\n/).filter(s=>/^\| \d+\./.test(s))
  assert.equal(lines.length,114)
  const seen=new Set()
+ // The guide's display order and its story IDs differ. Match the named
+ // profile and fail on a rename rather than attaching it to a neighbour.
+ const extra=new Map(readings.map(r=>[r.fighter,r]))
+ assert.equal(extra.size,readings.length,'Duplicate historical profile')
  for(const line of lines){
    const [,name,src,context,animation]=line.split('|').map(s=>s.trim())
    const id=Number(name.match(/^\d+/)[0])
@@ -31,9 +36,22 @@ function attach(roster){
    const note=bio.chapters[0].notes.split(/\s+\/\s+/).at(-1)
    cite(note||'Period reference',bio.reference)
    cite('Further reading',bio.additional)
-   f.evidence={type,context,animation,docs}
+   const entry=extra.get(bio.title)
+   if(entry){
+     assert(entry.context?.trim()&&entry.sources?.length,'Incomplete reading for '+bio.title)
+     for(const [name,url] of entry.sources){
+       assert(name?.trim()&&url,'Missing link for '+bio.title)
+       cite(name,url)
+     }
+     extra.delete(bio.title)
+   }
+   // Two page numbers in a single PDF are still one publication.
+   const documents=new Set(docs.map(d=>d.url.split('#')[0]))
+   assert(documents.size>=2,'Missing second document for '+bio.title)
+   f.evidence={type,context:entry?context+' '+entry.context:context,animation,docs}
  }
- assert(roster.length===114&&roster.every(f=>f.evidence?.docs.length>0))
+ assert.equal(extra.size,0,'Unmatched historical profile '+[...extra.keys()].join(', '))
+ assert(roster.length===114&&roster.every(f=>f.evidence?.docs.length>=2))
  return roster
 }
 module.exports=attach

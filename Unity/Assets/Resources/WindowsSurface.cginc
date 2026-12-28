@@ -385,6 +385,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     d*=1.0-face*socketShade*(.077+.087*eye);
     skin*=1.0-eye;
     float ao=contact10(geomN,IN.screen,vPosition);
+    ao*=1-IN.cover*(.35+.65*ao);
     float3 l=key10();
     float shade=SHADOW_ATTENUATION(IN);
     // The proximity term is bounded below by .36. Where the shadow
@@ -394,6 +395,43 @@ float4 fragment10(StageVertex IN):SV_Target {
     float wear=(1.0-integrity)*smoothstep(.28,.81,patina);
     float pore=0.0,weave=0.0,grind=0.0;
     float cloth=(1.0-metal)*(1.0-skin)*(1.0-eye)*(1.0-.93*face)*smoothstep(.49,.78,rough);
+    // Arcade uses an orthographic full-body camera. Keep scan data, fitted
+    // iris and eyelids, relief normals, moving shadows and strike wear. Use
+    // the map's filtered pigment at this scale instead of running a second
+    // close-up costume reconstruction and three triplanar grain projections.
+    #if defined(ARCADE_DISTANCE)
+      float3 baseWide=sourcePigment;
+      float3 pigment=GammaToLinearSpace(saturate(d));
+      baseWide=lerp(baseWide,pigment,saturate(face+eye+step(1.44,h)));
+      float3 meanWide=GammaToLinearSpace(blurred);
+      float3 detailWide=clamp(baseWide-meanWide,-.045,.045);
+      baseWide=max(.001,baseWide+detailWide*(.17+.14*cloth)*(1-eye));
+      baseWide*=1-.17*metal*wear;
+      float cheekWide=face*skin*(1-smoothstep(15,75,abs(faceMM.y+30)));
+      baseWide*=1+float3(.078,-.041,-.028)*skin*(flush+.55*cheekWide);
+      float oilWide=skin*(.25+.40*flush+.26*face+.22*patina);
+      float roughWide=lerp(rough,.57-.17*oilWide,.71*skin);
+      roughWide=clamp(roughWide+metal*.16*wear+.35*variance,.218,.93);
+      float3 lightWide;
+      ao*=shelterFromOpponent(IN.view,geomN);
+      float3 outWide=color10(baseWide,geomN,n,tv,roughWide,metal,skin,cloth,oilWide,shade,ao,lightWide);
+      float sunWide=smoothstep(-.29,.77,dot(geomN,l));
+      outWide*=lerp(.59,1.09,sunWide)*lerp(.7,1,shade)*lerp(1,ao,.42);
+      float3 upWide=worldAxis(float3(0,1,0));
+      float skyWide=saturate(.42+.55*dot(geomN,upWide));
+      float3 bounced=lerp(float3(.94,.76,.62),float3(.68,.84,1),skyWide);
+      outWide+=ao*baseWide*bounced*(.25-.14*sunWide)*(1-.82*metal);
+      float3 reflectedWide=reflect(-view10,n);
+      float ribbonWide=reflectedWide.y-.26+.37*reflectedWide.x;
+      outWide+=float3(.85,.92,1)*metal*ao*(.08+.12*(1-roughWide))
+               *exp2(-ribbonWide*ribbonWide/(.005+.08*roughWide*roughWide));
+      outWide+=skin*sqrt(baseWide)*float3(.087,.033,.025)*(1-shade)*ao;
+      outWide=shapeLight(outWide,baseWide,geomN,n,view10,l,upWide,ao,shade,skin,metal,cloth,eye);
+      outWide+=.58*glint*float3(.92,.95,1)*ao*shade;
+      outWide=wounds10(vLocal,stains,outWide,lightWide,n,frame,lerp(stains.y,stains.x,head)*(1-eye),face,shade);
+      outWide+=spark*(.085*sqrt(baseWide)+float3(.039,.019,.009))*(.67+.33*shade);
+      return float4(GammaToLinearSpace(film9(outWide)),1);
+    #else
     // Keep armour decoration, scales, hair and fabric motifs entirely in
     // the real PBR maps. Add only fine tool marks and thread-scale _ReliefMap.
     if(haveWork>.5){
@@ -743,7 +781,9 @@ float4 fragment10(StageVertex IN):SV_Target {
     float skyWeight=saturate(.42+.55*dot(geomN,worldAxis(float3(0,1,0))));
     float3 bounceTint=lerp(float3(.94,.76,.62),float3(.68,.84,1),skyWeight);
     col+=ao*albedo*bounceTint*(.25-.14*sideLight)*(1-.82*metal);
+    col=shapeLight(col,albedo,geomN,n,view10,l,worldAxis(float3(0,1,0)),ao,shade,skin,metal,cloth,eye);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
     return float4(GammaToLinearSpace(film9(col)),1);
+    #endif
 }

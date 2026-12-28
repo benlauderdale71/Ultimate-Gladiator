@@ -5,20 +5,36 @@ param(
     [switch]$Simulation,
     [switch]$Require60,
     [ValidateRange(0,56)][int]$FromPair=0,
+    [ValidateRange(0,56)][int]$LastPair=56,
+    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','Q15Final')][string]$Variant='QualityPreview',
     [string]$ExpectedBuild=''
 )
 $ErrorActionPreference='Stop'
+if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
 $root=(Resolve-Path "$PSScriptRoot/../../../Unity").Path
-$build="$root/Builds/QualityPreview"
+$build="$root/Builds/$Variant"
 $stamp=(Get-Content "$build/build.txt" -Raw).Trim()
 if($ExpectedBuild -and ($stamp -split '  ',2)[0] -cne $ExpectedBuild){throw "Unexpected preview $stamp"}
+. "$PSScriptRoot/PlayerTestGate.ps1"
+$playerGate=Enter-GladiatorsPlayerTest
+try {
 $mode=if($Simulation){'Simulation'}else{'Arcade'}
 $out="$root/Logs/RosterFrames-$mode-$(Get-Date -Format yyyyMMdd-HHmmssfff)"
 $null=New-Item -Path $out -ItemType Directory
 "Measuring $stamp in $out"
 $log="$out/player.log"
 $opts="-screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -noaudio -force-d3d12 -frameTest -frameCountTest $Samples -motionUhd -arcadeUhd -roster4k -rosterFrom $FromPair -logFile ""$log"""
+if($LastPair -ne 56){$opts+=" -rosterLast $LastPair"}
 if($Simulation){$opts+=' -rosterFilm'}
+# Preserve the preflight separately so it never enters the measured frames.
+$probe=Join-Path $PSScriptRoot 'MeasureHost.cjs'
+if((Test-Path $probe) -and (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)){
+    try {
+        $load=node $probe | ConvertFrom-Json
+        if($load.state -eq 'busy'){Write-Warning 'High CPU use before the roster test. Keep the trace and check again on a quiet system.'}
+        if($load){$load | ConvertTo-Json | Set-Content "$out/host.json" -Encoding utf8}
+    }catch{Write-Warning "Host sampling unavailable. $($_.Exception.Message)"}
+}
 $job=Start-Process -FilePath "$build/Gladiators.exe" -WorkingDirectory $build -WindowStyle Hidden -ArgumentList $opts -PassThru
 if(!$job.WaitForExit(1200000 + 2500*$Samples)){throw "Long-running study. Inspect $log"}
 $lines=Get-Content -LiteralPath $log
@@ -55,8 +71,11 @@ $rows=foreach($line in $lines){
         $pending=$false
     }
 }
-if($pending -or $pair -ne 57){throw "Incomplete roster trace in $log"}
+if($pending -or $pair -ne ($LastPair+1)){throw "Incomplete roster trace in $log"}
 $rows |Export-Csv "$out/timings.csv" -NoTypeInformation -Encoding utf8
 "Verified $($rows.Count) $mode pairs. Paired starts above or at 60 FPS $(@($rows |Where-Object FPS -ge 60).Count)."
 $rows |Sort-Object FPS |Select-Object -First 5 |Format-Table First,Second,FPS,Late,P95Ms,WorstMs
 if($Require60 -and @($rows |Where-Object Late -gt 0).Count){throw "One or more missed frame deadlines. See $out"}
+} finally {
+    Exit-GladiatorsPlayerTest $playerGate
+}

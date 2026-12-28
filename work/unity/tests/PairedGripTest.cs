@@ -8,6 +8,44 @@ namespace Gladiators {
     internal sealed partial class FighterView {
         // Compare the old first-order blend and live mass transfer on identical
         // transitions through the three capture families for every fighter.
+        internal static void CheckResponseCoverage(){
+            var seen=new int[16];
+            int contacts=0;
+            var view=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
+            var key=typeof(FighterView).GetField("fighter");
+            for(int n=1;n<=114;n++){
+                var a=new Combatant(new Fighter{number=n},1){x=-.48f,hp=100};
+                var b=new Combatant(new Fighter{number=n%114+1},-1){x=.48f,hp=100};
+                for(int j=0;j<56;j++){
+                    var move=CombatBook.Get(n,j);
+                    for(int mode=0;mode<5;mode++){
+                        var h=new Duel.ContactReport{source=a,target=b,technique=move,ranged=move.ranged,
+                            damage=mode==0?9:0,blocked=mode==1,armored=mode==2,parried=mode==3,
+                            disarmed=mode==4,zone=move.line==3?"LEGS":"TORSO"};
+                        int window=ReactionWindow(h,false);
+                        if(ReactionWindow(h,true)!=ResistanceTake(h))throw new Exception("Changed armed cinematic response");
+                        if(window<0)continue;
+                        if(move.ranged||window%4!=ResistanceTake(h))throw new Exception("Wrong response family");
+                        seen[window]++;contacts++;
+                        foreach(bool receiver in new[]{false,true}){
+                            var actor=receiver?b:a;
+                            key.SetValue(view,actor.fighter);
+                            view.BeginResistance(h,receiver,1);
+                            if(view.resistanceTake!=window)throw new Exception("Different contact clocks");
+                            float travel=0;
+                            for(int i=0;i<45;i++){
+                                Motion reply=default;
+                                view.PlayResistance(actor,1f/60,ref reply);
+                                travel+=Math.Abs(reply.x)+Math.Abs(reply.y)+Math.Abs(reply.z);
+                            }
+                            if(!(travel>0&&travel<400)||view.resistanceGain!=0)throw new Exception("Bad reaction or release");
+                        }
+                    }
+                }
+            }
+            Console.WriteLine("Contact variants "+contacts+" across 114 actors, responses "+string.Join(",",seen));
+            if(Array.Exists(seen,count=>count==0))throw new Exception("Unreachable reaction window");
+        }
         internal static void CheckCounterEntries(){
             foreach(bool entering in new[]{false,true}){
                 float separation=0;
@@ -87,9 +125,10 @@ namespace Gladiators {
         static void Run(){
             FighterView.CheckMassTransfer();
             FighterView.CheckCounterEntries();
+            FighterView.CheckResponseCoverage();
             bool argsDetail=Environment.GetEnvironmentVariable("GRIP_DETAIL")=="1";
             // Both performers must move, ease to rest, and retain distinct motion.
-            for(int take=0;take<4;take++){
+            for(int take=0;take<16;take++){
                 float delta=0;
                 foreach(bool receiver in new[]{false,true}){
                     float travel=0;
@@ -117,15 +156,16 @@ namespace Gladiators {
             Check(FighterView.ResistanceTake(report)==3,"Missing parry release");
             report.ranged=true;
             Check(FighterView.ResistanceTake(report)==-1,"Transferred distant impulse");
-            Console.WriteLine("Four synchronized contact windows and both roles passed.");
+            Console.WriteLine("Sixteen synchronized contact windows and both roles passed.");
             // Enter through the live pair clock as well as direct playback.
             int selected=0;
             foreach(int number in new[]{49,50,51,52})
+            foreach(string entryStroke in new[]{"drag","grip"})
             foreach(var kind in new[]{ImpactKind.Throw,ImpactKind.Lock,ImpactKind.Sweep}){
                 var source=new Combatant(new Fighter{number=number},1){x=-.35f,hp=100};
                 var target=new Combatant(new Fighter{number=52},-1){x=.35f,hp=100};
                 var move=new CombatMove(4,"grapple",kind,GuardKind.Clinch,0,0,12,116,12,20,0,22,
-                    7,-9,0,0,0,0,0,false,false,false);
+                    7,-9,0,0,0,0,0,false,false,false,stroke:entryStroke);
                 var entry=source.attack=new Attack{technique=move,hit=12,total=32};
                 Check(PairWork.At(source,target,12).load==0,"Transferred weight on miss");
                 entry.connected=true;
@@ -140,7 +180,7 @@ namespace Gladiators {
                 source.stun=1;
                 Check(!PairWork.At(source,target,16).Active,"Grip after interruption");
             }
-            Check(selected==255,"Unreachable paired source");
+            Check(selected==4095,"Unreachable paired source");
             var a=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
             var b=(FighterView)RuntimeHelpers.GetUninitializedObject(typeof(FighterView));
             var actor=typeof(FighterView).GetField(nameof(FighterView.fighter));
@@ -149,7 +189,7 @@ namespace Gladiators {
             string[] families={"drag","turn","drop","pin","bind","neck","hold","grip","trip"};
             int profiles=0;
             foreach(bool controls in new[]{true,false})
-            for(int take=0;take<8;take++){
+            for(int take=0;take<12;take++){
                 var signatures=new System.Collections.Generic.HashSet<(Vector3,Vector3,float)>();
                 foreach(string stroke in families){
                     Vector3 prior=default;
@@ -168,8 +208,8 @@ namespace Gladiators {
                 }
                 Check(signatures.Count==families.Length,"Duplicate paired family response");
             }
-            Console.WriteLine($"Nine authored families, both roles across eight takes, {profiles} mirrored motion passes.");
-            for(int take=0;take<8;take++){
+            Console.WriteLine($"Nine authored families, both roles across twelve takes, {profiles} mirrored motion passes.");
+            for(int take=0;take<12;take++){
                 double priorVelocityJump=0,newVelocityJump=0;
                 for(int ch=0;ch<14;ch++)for(int key=0;key<16;key++){
                     int row=17*take+key;
@@ -210,7 +250,7 @@ namespace Gladiators {
             float oldStop=0,newStop=0;
             foreach(bool thrown in new[]{false,true})
             foreach(bool mirror in new[]{false,true})
-            for(int take=0;take<8;take++){
+            for(int take=0;take<12;take++){
                 var start=new PairWork{pullTake=take,pullTime=.26f,pullDuration=thrown?19:9,pullReverse=mirror,load=.52f};
                 int ticks=thrown?25:19;
                 var prev=Vector3.zero;
@@ -237,16 +277,26 @@ namespace Gladiators {
             int tested=0,beforeHits=0,afterHits=0,detached=0;
             double before=0,after=0,cappedBefore=0,cappedAfter=0,lowerBefore=0,lowerAfter=0;
             int tight=0,limited=0,excessBefore=0,excessAfter=0;
+            int elbowInside=0,midInside=0,shoulders=0,seated=0;
+            float maxTravel=0;
+            bool extended=Environment.GetEnvironmentVariable("GRIP_EXTENDED")=="1";
+            bool continuity=Environment.GetEnvironmentVariable("GRIP_CONTINUITY")=="1";
+            Vector3 priorAnchor=default,priorElbow=default,priorWrist=default;
+            bool priorSeated=false;
+            int transitions=0,elbowJumps=0,wristJumps=0;
+            float maxElbow=0,maxWrist=0;
             double lowerOriginal=0; int missed=0,liveOverlap=0,liveGap=0,released=0,heldGap=0,beyondReach=0,distantBeyond=0;
             foreach(bool massive in new[]{false,true})
-            foreach(float scale in new[]{.83f,1f,1.16f})
+            foreach(float scale in extended?new[]{.83f,.89f,.95f,1f,1.05f,1.11f,1.16f}:new[]{.83f,1f,1.16f})
             foreach(int mirror in new[]{-1,1})
             foreach(int side in new[]{0,1})
             for(int lean=-2;lean<=2;lean++)
             for(int yaw=-3;yaw<=3;yaw++)
             for(int elevation=-5;elevation<=2;elevation++)
-            for(int flex=0;flex<=4;flex++){
-                float c=Mathf.Cos(.15f*yaw),s=Mathf.Sin(.15f*yaw);
+            for(int flex=0;flex<=4;flex++)
+            for(int phase=0;phase<=(continuity?1:0);phase++){
+                float theta=.15f*yaw+phase*Mathf.Deg2Rad*.5f;
+                float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 Vector3 Turn(float x,float y,float z)=>scale*new Vector3(c*x+s*z,y,c*z-s*x);
                 p[0]=new Vector3(.7f,.98f,0);
                 p[4]=p[0]+Turn(-.068f*lean,.51f,0);
@@ -283,17 +333,22 @@ namespace Gladiators {
                 // an offset palm aligned along the forearm, and a hard reach cap.
                 // The actual game also rolls the palm around the forearm.
                 float lateral=side==0?-1:1;
-                var shoulder=new Vector3(.045f*(flex-2),1.43f,lateral*.19f);
+                var baseShoulder=new Vector3(.045f*(flex-2),1.43f,lateral*.19f);
+                var shoulder=baseShoulder;
                 float upper=.304f,lower=.265f,reach=upper+lower-.005f;
                 var free=shoulder+new Vector3(.34f,.086f,.015f*lateral);
                 float Solve(bool prior,int passes=4){
+                    shoulder=baseShoulder;
                     Vector3 wrist=free,offset=Vector3.right*.082f,toElbow=Vector3.zero;
                     var at=prior?old:fitted;
                     float beyond=(at-shoulder).magnitude-(upper+lower+.082f);
                     float weight=1-Mathf.SmoothStep(0,1,(beyond-.035f)/.145f);
+                    var travel=passes==6&&!prior?fit.ShoulderTravel(shoulder,upper+lower+.082f,weight):Vector3.zero;
+                    Check(travel.magnitude<=.03301f,"Shoulder travel");
+                    wrist+=travel;shoulder+=travel;
                     for(int pass=0;pass<passes;pass++){
                         if(pass>0)wrist=prior?shoulder+Vector3.ClampMagnitude(Vector3.Lerp(free,old-offset,weight)-shoulder,reach):
-                            fit.Reach(shoulder,free,offset,reach,weight,toElbow);
+                            fit.Reach(shoulder,free+travel,offset,reach,weight,toElbow);
                         var delta=wrist-shoulder;
                         var dir=delta.normalized;float d=delta.magnitude;
                         Check(d<=reach+.00001f,"Stretched arm");
@@ -322,13 +377,36 @@ namespace Gladiators {
                             var joint=wrist+toElbow;
                             offset=fit.Seat(shoulder,ref joint,ref wrist,offset)*offset;
                             var palmTurn=fit.FollowSleeve(shoulder,ref joint,ref wrist,offset,weight,out var forearmTurn);
+#if !REFERENCE_VIEW
+                            if(phase==1&&priorSeated&&weight>=.999f)
+                                fit.CarryPurchase(shoulder,priorAnchor,priorWrist,priorElbow,offset,
+                                    ref joint,ref wrist,ref forearmTurn,ref palmTurn);
+#endif
                             var u=(palmTurn*offset).normalized;
                             var v=(forearmTurn*offset).normalized;
                             Check(Vector3.Dot(u,v)>=Mathf.Cos(.841f),"Wrist exceeded flex limit");
                             offset=palmTurn*offset;
+                            if(phase==0){
+                                priorAnchor=fit.anchor;priorSeated=weight>=.999f&&fit.Purchase(wrist+offset)>=.5f;priorElbow=joint;priorWrist=wrist;
+                            }else if(priorSeated&&weight>=.999f){
+                                transitions++;
+                                float de=(priorElbow-joint).magnitude,dw=(priorWrist-wrist).magnitude;
+                                maxElbow=Mathf.Max(maxElbow,de);maxWrist=Mathf.Max(maxWrist,dw);
+                                if(de>.05f)elbowJumps++;
+                                if(dw>.05f)wristJumps++;
+                            }
                             postElbow=Inside(joint,.074f);
                             postMid=Inside(Vector3.Lerp(joint,wrist,.57f),.064f);cosine=Vector3.Dot(u,v);
                             Check(Mathf.Abs((joint-shoulder).magnitude-upper)<.0001f&&Mathf.Abs((joint-wrist).magnitude-lower)<.0001f,"Post-seat lengths");
+                        }
+                        if(weight>.99f){
+                            seated++;
+                            if(argsDetail&&(postElbow>.002f||postMid>.002f))
+                                Console.WriteLine($"ARM {massive} {scale} {side} lean={lean} yaw={yaw} elev={elevation} flex={flex} elbow={postElbow*1000:F2} mid={postMid*1000:F2} cos={cosine:F3}");
+                            if(postElbow>.002f)elbowInside++;
+                            if(postMid>.002f)midInside++;
+                            if(travel.sqrMagnitude>1e-8f)shoulders++;
+                            maxTravel=Mathf.Max(maxTravel,travel.magnitude);
                         }
                         bool escaped=fit.Purchase(wrist+offset)<.5f;
                         if(Inside(wrist+offset)>.002f)liveOverlap++;
@@ -348,12 +426,26 @@ namespace Gladiators {
                 if(b0>.002f)excessBefore++;
                 if(b1>.002f)excessAfter++;
             }
-            Console.WriteLine($"8 paired tracks passed. {tested} synthetic grip targets, overlaps >2mm {beforeHits} -> {afterHits}.");
+            if(continuity)Console.WriteLine($"Half-degree grip changes {transitions}, elbow jumps above 50 mm {elbowJumps}, wrist jumps {wristJumps}, peak mm {1000*maxElbow:F1}/{1000*maxWrist:F1}.");
+            Console.WriteLine($"12 paired tracks passed. {tested} synthetic grip targets, overlaps >2mm {beforeHits} -> {afterHits}.");
             Console.WriteLine($"Mean depth {1000*before/tested:F3} -> {1000*after/tested:F3} mm. Sleeve gap >25mm in {detached} cases.");
             Console.WriteLine($"{tight} full purchases, {limited} capped wrists, post-cap overlaps >2mm {excessBefore} -> {excessAfter}.");
             Console.WriteLine($"Mean post-cap depth {1000*cappedBefore/tested:F3} -> {1000*cappedAfter/tested:F3} mm. Lower arm {1000*lowerBefore/tested:F3} -> {1000*lowerAfter/tested:F3} mm.");
             Console.WriteLine($"Original forearm {1000*lowerOriginal/tested:F3} mm. Full purchase targets >25mm away after solve {missed}.");
             Console.WriteLine($"Six iterations and joint seating: {liveOverlap} overlaps >2mm, {liveGap} targets >25mm away, {released} released, {heldGap} distant holds.");
+            Console.WriteLine($"Shoulder assists {shoulders}, peak {1000*maxTravel:F2} mm. Elbow proxy inside {elbowInside}, mid forearm {midInside}.");
+            Console.WriteLine($"Fully weighted targets at seating: {seated}.");
+            // Bound known residuals separately. A clear palm must not hide a worse elbow.
+            Check(seated>tested*.64f&&maxTravel<=.03301f,"Shoulder travel or coverage regression");
+            Check(elbowInside*1000<=6*seated&&midInside*1000<=6*seated,"Arm clearance regression");
+            #if !REFERENCE_VIEW
+            if(extended&&continuity)
+                Check(transitions>51000&&elbowJumps<=470&&wristJumps<=342,"Grip continuity regression");
+            if(extended&&!continuity){
+                Check(tested==78400&&seated==52886,"Grip test coverage changed");
+                Check(elbowInside<=74&&midInside<=74&&liveGap==0&&released==0,"Seated grip regression");
+            }
+#endif
             Check(heldGap==0&&liveOverlap==0,"Grip release or capped penetration regression");
             Check(cappedAfter<.2*cappedBefore&&excessAfter<.2*excessBefore,"Insufficient post-cap reduction");
             Check(lowerAfter<lowerBefore&&lowerAfter<lowerOriginal,"Swivel increased forearm intersections");
@@ -380,7 +472,7 @@ namespace Gladiators {
             }
             Console.WriteLine($"Largest half-degree sleeve shift {1000*maxStep:F3} mm.");
             Console.WriteLine($"Straight-arm lower bound above 18 mm in {beyondReach} releases, {distantBeyond} of {liveGap} distant cases.");
-            Check(distantBeyond==liveGap&&liveGap<=8&&released<=28,"Paired grip reach regressed");
+            Check(distantBeyond==liveGap&&liveGap==0&&released==0,"Paired grip reach regressed");
             Check(maxStep<.01f,"Sleeve anchor discontinuity");
         }
     }

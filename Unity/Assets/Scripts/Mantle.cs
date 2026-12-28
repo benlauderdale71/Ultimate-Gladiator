@@ -36,6 +36,7 @@ namespace Gladiators
             folds=new Vector3[mantleRows*pleats];
             previousFold=new Vector3[folds.Length];targetFold=new Vector3[folds.Length];
             warp=new float[folds.Length];weft=new float[folds.Length];
+            CutMantle(id);
             var st=new Vector2[folds.Length];
             var triangles=new int[(mantleRows-1)*(pleats-1)*6];
             int k=0;
@@ -53,46 +54,13 @@ namespace Gladiators
             wool.SetFloat("_Role",id);BindLoom(wool);
             pin=DesktopAssets.Part(root,"Woven mantle",train,wool);
         }
-        void DrapeMantle(){
-            if(!train)return;
-            bool heroMantle=HeroOn;
-            bool visible=!gearHidden&&!classic&&!illustrated;
-            if(pin.gameObject.activeSelf!=visible)pin.gameObject.SetActive(visible);
-            if(!visible){
-                // Hidden garments do not keep a stale collar sample or velocity.
-                priorAnchor=Vector3.zero;
-                return;
-            }
-            // Take the pin from the final deformed collar, after recoil and
-            // neck correction. The lagging hem is driven by its acceleration.
-            Vector3 anchor=Vector3.zero;
-            if(heroMantle){
-                anchor=collarSeam[48]+plateUp*.018f+plateFront*.032f;
-            }else{
-                foreach(int i in anchorPoints)anchor+=points[i];
-                anchor/=anchorPoints.Length;
-                anchor+=new Vector3(-.048f,.055f,.025f);
-            }
-            int id=fighter.Rig;
+        // Cut once in the bind frame. Pose, forces, warp and weft still
+        // follow this frame's actual shoulder span and collar orientation.
+        Vector3[] mantlePattern;
+        void CutMantle(int id){
+            mantlePattern=new Vector3[folds.Length];
             float length=id==13?.805f:id==12?.94f:id==9?1.012f:id==5?1.115f:1.055f;
             float width=id==13?.66f:id==12?.86f:id==0?.88f:1;
-            float density=id==13?1.47f:id==5?1.23f:id==9?.74f:1;
-            if(fighter.guardPose!=null)density*=Mathf.Lerp(.89f,1.13f,fighter.stats.armor*.01f);
-            float dt=Mathf.Max(0,skinDelta);
-            // Shoulder line follows the final thorax. Moving in world space
-            // imparts drag even when the animation has no local translation.
-            var across=heroMantle?plateSide:engaged?upper.MultiplyVector(Vector3.forward):Vector3.forward;
-            float travel=Mathf.Clamp((floorX-previousFloorX)/Mathf.Max(.002f,dt),-4,4);
-            previousFloorX=floorX;
-            bool contacts=engaged||heroMantle;
-            if(contacts)FitBlockers(anchor);
-            bool reset=priorAnchor==Vector3.zero||dt>.12f||(anchor-priorAnchor).sqrMagnitude>.125f;
-            Vector3 carry=anchor-priorAnchor;
-            float vertical=floorY-priorGround;
-            priorGround=floorY;priorAnchor=anchor;
-            if(reset){airSpeed=0;previousStep=0;}
-            else if(dt>0)airSpeed=Mathf.Lerp(airSpeed,travel,1-Mathf.Exp(-dt*12));
-            var crosswind=Mathf.Clamp(airSpeed*.81f+.38f*velocity,-3.2f,4.2f);
             // The pattern is cut on a flare. The hem and the shoulder line
             // have different rest lengths, so the gathers can open and close.
             for(int row=0;row<mantleRows;row++){
@@ -119,15 +87,86 @@ namespace Gladiators
                             -.046f*Mathf.Sin(Mathf.PI*t)*spread;
                         local.z+=.028f*t*bias-.027f*t*t+.015f*Mathf.Sin(3*u+2*t);
                     }
+                    mantlePattern[k]=local;
+                }
+            }
+        }
+        struct MantlePose {
+            internal Vector3 anchor,across;
+            internal float dt,density,travel;
+            internal int rig;
+            internal bool fitted,contacts;
+        }
+        MantlePose mantlePose;
+        System.Action<int> mantleTask;
+        bool BeginMantle(){
+            if(!train)return false;
+            bool heroMantle=HeroOn;
+            bool visible=!gearHidden&&!classic&&!illustrated;
+            if(pin.gameObject.activeSelf!=visible)pin.gameObject.SetActive(visible);
+            if(!visible){
+                // Hidden garments do not keep a stale collar sample or velocity.
+                priorAnchor=Vector3.zero;
+                return false;
+            }
+            // Take the pin from the final deformed collar, after recoil and
+            // neck correction. The lagging hem is driven by its acceleration.
+            Vector3 anchor=Vector3.zero;
+            if(heroMantle){
+                anchor=collarSeam[48]+plateUp*.018f+plateFront*.032f;
+            }else{
+                foreach(int i in anchorPoints)anchor+=points[i];
+                anchor/=anchorPoints.Length;
+                anchor+=new Vector3(-.048f,.055f,.025f);
+            }
+            int id=fighter.Rig;
+            float density=id==13?1.47f:id==5?1.23f:id==9?.74f:1;
+            if(fighter.guardPose!=null)density*=Mathf.Lerp(.89f,1.13f,fighter.stats.armor*.01f);
+            float dt=Mathf.Max(0,skinDelta);
+            // Shoulder line follows the final thorax. Moving in world space
+            // imparts drag even when the animation has no local translation.
+            var across=heroMantle?plateSide:engaged?upper.MultiplyVector(Vector3.forward):Vector3.forward;
+            float travel=Mathf.Clamp((floorX-previousFloorX)/Mathf.Max(.002f,dt),-4,4);
+            previousFloorX=floorX;
+            bool contacts=engaged||heroMantle;
+            if(contacts)FitBlockers(anchor);
+            // Blockers, collar and thorax are now fixed. The solver only
+            // touches the independent cloth grid while other meshes upload.
+            mantlePose=new MantlePose{anchor=anchor,across=across,dt=dt,density=density,
+                travel=travel,rig=id,fitted=heroMantle,contacts=contacts};
+            if(meshWorkers<=1){SolveMantle(0);UploadMantle();return false;}
+            (poseLane??(poseLane=new MeshLane(0))).Begin(mantleTask??(mantleTask=SolveMantle));
+            return true;
+        }
+        void SolveMantle(int unused){
+            var anchor=mantlePose.anchor;var across=mantlePose.across;
+            float dt=mantlePose.dt,density=mantlePose.density,travel=mantlePose.travel;
+            int id=mantlePose.rig;
+            bool contacts=mantlePose.contacts,heroMantle=mantlePose.fitted;
+            bool reset=priorAnchor==Vector3.zero||dt>.12f||(anchor-priorAnchor).sqrMagnitude>.125f;
+            Vector3 carry=anchor-priorAnchor;
+            float vertical=floorY-priorGround;
+            priorGround=floorY;priorAnchor=anchor;
+            if(reset){airSpeed=0;previousStep=0;}
+            else if(dt>0)airSpeed=Mathf.Lerp(airSpeed,travel,1-Mathf.Exp(-dt*12));
+            var crosswind=Mathf.Clamp(airSpeed*.81f+.38f*velocity,-3.2f,4.2f);
+            float width=id==13?.66f:id==12?.86f:id==0?.88f:1;
+            for(int row=0;row<mantleRows;row++){
+                float t=row/(mantleRows-1f),open=1-Mathf.Exp(-6*t);
+                for(int col=0;col<pleats;col++){
+                    int k=row*pleats+col;
+                    float u=2*col/(pleats-1f)-1;
+                    float spread=u*width;
+                    var local=mantlePattern[k];
                     if(heroMantle){
-                            // Pin the top row inside the cowl. Let the lower
-                            // cloth fall in gravity space as the shoulders turn.
-                            int seam=Mathf.RoundToInt(48-15*u);
-                            var at=collarSeam[seam]+plateUp*.012f+plateFront*.009f;
-                            var trail=(plateFront-Vector3.right)*(.15f*open*(1-t));
-                            var free=anchor+local-trail+(across-Vector3.forward)*(.16f*spread*(1-t));
-                            targetFold[k]=Vector3.Lerp(at+plateUp*(local.y+.035f*u*u),free,Ramp(0,.165f,t));
-                        }else targetFold[k]=anchor+local+(across-Vector3.forward)*(.134f*spread*(1-t));
+                        // Pin the top row inside the cowl. Let the lower
+                        // cloth fall in gravity space as the shoulders turn.
+                        int seam=Mathf.RoundToInt(48-15*u);
+                        var at=collarSeam[seam]+plateUp*.012f+plateFront*.009f;
+                        var trail=(plateFront-Vector3.right)*(.15f*open*(1-t));
+                        var free=anchor+local-trail+(across-Vector3.forward)*(.16f*spread*(1-t));
+                        targetFold[k]=Vector3.Lerp(at+plateUp*(local.y+.035f*u*u),free,Ramp(0,.165f,t));
+                    }else targetFold[k]=anchor+local+(across-Vector3.forward)*(.134f*spread*(1-t));
                     if(row>0)warp[k]=(targetFold[k]-targetFold[k-pleats]).magnitude;
                     if(col>0)weft[k]=(targetFold[k]-targetFold[k-1]).magnitude;
                     if(reset)previousFold[k]=folds[k]=targetFold[k];
@@ -220,8 +259,14 @@ namespace Gladiators
                 mantleNormals[i]=n;
                 mantleTangents[i]=new Vector4(t.x,t.y,t.z,1);
             }
+        }
+        void FinishMantle(){
+            var failure=poseLane.Wait();
+            if(failure!=null)throw new System.InvalidOperationException("Could not solve mantle",failure);
+            UploadMantle();
+        }
+        void UploadMantle(){
             train.SetVertices(folds);train.SetNormals(mantleNormals);train.SetTangents(mantleTangents);
-
         }
         // One-sided capsule contact. A cape starts on the back side of the
         // fighter, so an advancing hip must never eject a panel through the front.

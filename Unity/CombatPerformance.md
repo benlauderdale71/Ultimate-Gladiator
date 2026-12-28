@@ -1,6 +1,183 @@
 # Windows combat preview
 
-Use **Gladiators > Build quality preview** in the main Unity project. Run `Builds/QualityPreview/Gladiators.exe` with its data folder beside it. The ordinary Windows launch lets Unity choose the graphics API. The GTX 1080 Ti test system chose Direct3D 12. Forcing Direct3D 11 made the Viking pairing substantially slower during development.
+## Q19b Windows preview
+
+Run `node work/unity/BuildReserveMaps.cjs` once from the repository root with the original expansion assets installed and after changing those assets. This creates 94 smaller texture sets in Unity's local Library directory. In Unity choose **Gladiators > Build Q19b preview**. The Windows player goes to `Builds/QualityPreviewQ19b`. The default launcher looks for the newest installed build stamp. Verify it with `Play-Gladiators.cmd --check`. Use `--q18` to compare with Q18.
+
+### Changes and limits
+
+- The movement bank retains the same 52 source segments. All 114 choreography profiles now adjust the preparation and recovery phases of recorded melee transfers separately. This is retiming of shared recordings. Individual historical recordings remain outstanding.
+- The two-link arm solver can find a second contact around an obstructed sleeve. During a settled grip the arm can stay on the moving sleeve if the wrist, forearm, elbow and palm still clear the opponent. It discards prior state on releases, partner changes and long time steps. The safety check preserves bone lengths and wrist flex. Hard guards can still produce abrupt changes.
+- Arcade and distant cinematic shots share the wide mesh. Camera cuts 1, 2 and 5 retain the original detail. Stride weights are bound once, the drape grid is sampled across disjoint ranges and both cuffs reuse a per-frame rotation table.
+- Windows requests the reserve set when available physical memory falls below 1536 MiB or available commit falls below 2048 MiB at portrait load. This affects the 94 expansion models. The reserve pack uses 2048, 2048 and 1024 square textures, reducing texel count by 75%. The guard does not predict GPU allocation failures or recover from every memory condition. A reserve pass cannot certify full-map rendering.
+- Additional geometry covers the perimeter of 18 cinematic sets. Distant scenery still includes photographic layers. The fit pass adjusts the facial surface and upper body on 93 models. Six cropped hairstyles use the new comb direction. Sumo has separate elbow, ankle and garment tuning.
+
+### Reproducing the checks
+
+From the repository root use the following commands in PowerShell. Run the Windows player checks sequentially.
+
+```powershell
+$t = 'work/unity/tests'
+$v = @{Variant='QualityPreviewQ19b'; ExpectedBuild='QualityPreview / Q19b-28Dec'}
+node "$t/CheckLauncher.cjs" --installed
+& ./$t/CheckCommandMotion.ps1
+& ./$t/CheckSetFloor.ps1
+& ./$t/CheckFieldSculpt.ps1
+& ./$t/CheckRikishi.ps1
+$env:GRIP_EXTENDED='1'
+$env:GRIP_CONTINUITY='0'
+& ./$t/CheckPairedGrip.ps1
+$env:GRIP_CONTINUITY='1'
+& ./$t/CheckPairedGrip.ps1
+& ./$t/VerifyPlayer.ps1 @v -RequireFaces
+& ./$t/VerifyPlayer.ps1 @v -CastOnly -RequireFaces -ReserveMaps
+& ./$t/VerifySession.ps1 @v -Complete
+& ./$t/MeasureRoster.ps1 @v -Samples 96 -Require60
+& ./$t/MeasurePlayer.ps1 -Variant QualityPreviewQ19b -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 90 -Require60
+```
+
+The half-degree test holds the initial contact and rotates the opposing guard by half a degree. It counts motions greater than 50 mm separately for elbow and wrist. These are synthetic transitions, not observations of every rendered frame. For a baseline pass both prior source files with `-ReferenceView` and `-ReferenceBody`. The previous solver fails the stricter release test. The optional `-CompareSource` on CheckFieldSculpt.ps1 accepts a prior FieldSculpt.cs.
+
+## Q18 checkpoint
+
+Use **Play-Gladiators-Q18.cmd** for this preview. The Q17b and Q13c builds remain available. From PowerShell at the repo root, run the Q17b verification commands below with variant `QualityPreviewQ18` and stamp `QualityPreview / Q18-28Dec`. A Q18 run must use its own build stamp and a fresh output folder. Use the same presets as Q17b for comparisons.
+
+- **Movement.** The new strike library contains 52 segments including 50 mapped to attacks. The tests match 3,288 upper and 2,688 lower commands, excluding 408 ranged slots. Each slot is a route into a shared motion library, not a unique new clip. Swordplay and punch windows contribute to weight transfer and approach. Weapons and paired work retain their separate wrist, foot and timing constraints. Original BVH files stay outside Git. See the source manifests in the [project notes](README.md).
+- **Two-person actions.** The paired bank now holds twelve dual-role excerpts, with four extra windows from resisted pulls. Nine grip families, both roles and twelve sources give 216 mirrored tests. The solver tries additional wrist directions against blocked sleeves and keeps the palm angle and bone lengths bounded. It permits more elbow swivel for the rescue pass. In 52,886 fully weighted trials the elbow count moved from 174 to 166 and the forearm count from 176 to 174. No final palm overlap over 2 mm or grip gap over 25 mm remained. Inspect rapid transitions for visible arm snaps.
+- **Character fit.** The Sumo gets a revised belt profile, lower abdominal volume and shoulder contours. Profile-dependent temple, chin and jaw offsets run on the 93 fitted meshes. Existing expressions, hair and costume assets remain shared. Geometry tests found no inverted triangles, shifted eye anchors or opened seams in that set.
+- **Rendering.** Distant film cuts 4 and 6 reuse the reduced mesh in motion mode. The perspective material remains active. Q18 reduces the interior contact kernel to six radial samples in motion mode and five orthographic light-ray samples. Image edges and the maximum-quality preset retain full sampling. Arena bounce is tinted by venue, and penumbra direction follows the key light on the cinematic floor. The analytic half-plane tests in `node work/unity/tests/CheckMotionShadow.cjs` report normalized mean and worst differences against full sampling. Contact shading is approximate and requires visual inspection at narrow silhouettes.
+
+### Q18 measured results
+
+Run `node work/unity/tests/Check4KPacing.cjs <Arcade-player.log> <Simulation-Viking.log>` from the repository root with the complete 57-pair roster trace and a 90-second or longer Viking versus Samurai trace from the same build and host. Use the 4K motion preset for both. The command validates full maps, 2x MSAA, the native draw size, fighter IDs and sample counts. Exit 1 rejects incomplete or incompatible evidence. Exit 2 identifies valid tests with missed deadlines and prints affected pairs and the dominant stage of their worst frame. Exit 0 covers only the sampled offscreen frames. Display presentation and other hardware need separate checks.
+
+The i9-9900K and GTX 1080 Ti Arcade sweep produced 99.2 aggregate FPS, 56 of 57 pairs averaging at least 60 FPS, 49 meeting every sampled deadline and 133 late frames in 5,472. A quieter host contributed to the result. The Q17b reference started at 47.4% CPU utilization, Q18 at 20%. In the new same-day 360-frame runs, Viking versus Crusader missed 234 then 181 deadlines, Nubian Spearman versus Onna-Bugeisha missed 98 then 156 and Spartan versus Athenian Hoplite missed 15 then 7. The Q17b runs came first. CPU preflight load for the Nubian runs was 25.1% then 55.1%.
+
+In the 90-second 4K motion Simulation test, Viking versus Samurai averaged 68.17 FPS with 957 of 6,136 intervals over budget, three restarts, a 20.98 ms 95th percentile and an 85.30 ms maximum. Unity reported zero usable GPU timing samples. Do not treat a zero return as measured GPU duration. The camera renders a native offscreen frame, excluding display sync and input latency.
+
+The isolated motion test compares the live recording with zeroed channels using the same command, authored solver and older fighter takes. It detected a change in the chest transfer target for every melee command across 19 sample phases. Peak per-command differences ranged from 1.953 to 36.121 mm. This is evidence that data contributes, not a score for subjective smoothness. All 408 ranged commands were excluded. The paired keys and strike bank were regenerated and checked against the source recordings.
+
+## Q17b checkpoint
+
+Use Shift + F10 in combat for the 4K motion preset, F10 for maximum quality, I for statistics and F5 for Simulation. The comparison build uses Q16's menu, arenas and move-card references in the field guide with fresh Q17b stance and face captures. Run the launcher with `--check` to check the player files without starting the game.
+
+- **Human motion.** The [strike manifest](../work/unity/StrikeStudies.csv) covers 20 windows from ten 120 Hz trials. The command test found 612 upper and 411 lower assignments across 114 fighters. These are 1,023 of 6,384 normal command slots. Eighteen tracks feed attacks and two additional tracks support guard transitions. Weapons, range, special actions and contact timing retain their own rules. Arcade changes approach and recovery. Simulation retains its previously synchronized pair movement.
+- **Contact.** The first Q17 build showed two blade penetrations in Viking against Samurai. The final test includes 7.743 mm and 12.206 mm synthetic regressions, bounded exit corrections and a five-fight check with 6,366 measured samples. No weapon overlap or shield crossing remained in those samples. In the independent grip suite, elbow and mid-forearm flags fell from 178 each to 174 and 176 in 52,886 fully weighted placements. The two counts can overlap. This remains open.
+- **Anatomy and light.** The Sumo uses a revised waist, ankle contours and a shin-driven foot pivot. Another 93 fitted models have cheek, eyelid and nose relief following their own face profiles. The geometry tests found no reversed triangles, displaced eye anchors or split seams. The fill and rim lights track the key direction. Hair, deep folds and arena depth still need production artwork.
+- **Rendering.** Wide Arcade shots reduce selected curved-edge subdivisions. Shared UV edges keep consistent decisions, with extra detail retained around the face, hands, long curves and partial garment cuts. The 128 topology tests check winding and area. Close views retain full geometry. The player reports geometry counts and time spent in individual character stages. Zero GPU samples means unavailable. The render study measures CPU and GPU wall time together, including readback.
+- **Reliability.** A full cast run overlapped other tests and failed at fighter 91 on a 64 MiB texture allocation. The isolated run passed all 114. The Windows verification and timing scripts now use one shared mutex to prevent concurrent player tests. This only coordinates these scripts. Low-memory and multi-process stress remain open. Run video capture and rendering studies separately.
+
+For per-command traceability set `$env:GLADIATORS_TRACE_STUDIES='1'` before running `work/unity/tests/CheckCommandMotion.ps1`. STUDY rows report publication number, zero-based command slot, capture track, hit tick and recovery ticks. On NVIDIA systems use `node work/unity/tests/MeasureNvidia.cjs 120 > gpu.csv` to record half-second board samples for two minutes. The result includes other applications and loading time. It does not measure individual frame costs.
+
+From the repository root, use these commands on a Windows test PC with the preview installed.
+
+```powershell
+$t = 'work/unity/tests'
+$version = @{Variant='QualityPreviewQ17b'; ExpectedBuild='QualityPreview / Q17b-28Dec'}
+& ./$t/VerifyPlayer.ps1 @version -RequireFaces
+& ./$t/VerifySession.ps1 @version -Complete
+& ./$t/MeasureRoster.ps1 @version -Samples 96 -Require60
+& ./$t/MeasurePlayer.ps1 -Variant QualityPreviewQ17b -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 90 -Require60
+& ./$t/CheckPhysicalPad.ps1 -Port 0 -Seconds 60 -RequireReconnect -RequirePass
+```
+
+The timing commands with `-Require60` fail if any frame misses its deadline. Inspect the saved traces with `node work/unity/tests/CheckFramePeaks.cjs path/to/player.log`. Run the controller probe with a physical pad and follow the prompts. A missing device fails the required test. Raw XInput hardware evidence must be supplemented by an in-game focus, remapping and reconnect test.
+
+### Measured on December 28
+
+On an i9-9900K and GTX 1080 Ti the Direct3D 12 Arcade sweep rendered 96 frames per pair at 3840 × 2160 with 2× MSAA and full maps. The test uses an offscreen draw with a proof image. These measurements exclude controller latency and display synchronization.
+
+| Build | Mean at least 60 FPS | All frames on time | Late / 5,472 | Aggregate FPS |
+| --- | --- | --- | --- | --- |
+| Q16 reference | 54 / 57 | 42 / 57 | 310 | 90.2 |
+| Q17b | 51 / 57 | 39 / 57 | 514 | 81.9 |
+
+Keep the release on hold. The wide mesh removed more than half of the extra subdivisions on Viking and Crusader, but the measured sweep regressed. In a 360-frame comparison Viking and Crusader went from 49.51 to 39.59 FPS and from 53.43 to 53.10 FPS on a second run. Nubian Spearman and Onna-Bugeisha went from 49.84 to 54.29 and then from 54.63 to 58.78. Run order was reversed on the second pass. CPU load changed across runs. These results do not establish a general speedup.
+
+In 360-frame retests of all six pairs below 60, Highlander, Ming Guard and Aztec Jaguar pairings each met every deadline. Spartan averaged 69.98 FPS but missed 74 deadlines. The 90-second Viking versus Samurai Simulation test ran at 11.44 FPS after 100% preflight CPU utilization. It averaged 59.03 FPS on a second run after a 40% preflight reading, with 1,199 late frames out of 5,313 and three restarts. Preflight measures the host before launch, not exclusive game usage.
+
+Full 4K held draws with shadows and 2× MSAA took 16.74 and 18.06 ms for Viking and Crusader. Disabling contact detail in the render study measured 13.42 ms. Profile that shader first, then repeat with alternating settings across poses. The shipping preview keeps contact detail on. Unity returned zero valid hardware timings. Across 1,193 NVIDIA board readings beginning partway through the sweep and continuing through the first repeat series, 175 reached at least 95% utilization, with maxima of 65 °C and 8,900 MiB. This includes loads and activity from other programs.
+
+## Q16 controls and performance checks
+
+The Q16 preview includes a new defensive shortcut. Hold the stick down first, hold Combo and tap Jump. Angle down and away to avoid a low attack, or down and toward the opponent to break a grab. The shortcut uses mapped buttons. The keyboard still uses Down, then Up. On focus return, release the stick to neutral. Losing the last detected controller during active gamepad combat pauses the match. Automated tests inject button states and device counts. A physical disconnect, reconnect and input-to-display latency test are still needed.
+
+The performance preset uses the regular color, normal and material maps plus a shorter shading path for the original rigs in Arcade. It omits some close-range procedural surface detail. Film and maximum detail retain the previous material path. Only the 2x MSAA performance preset is timed below.
+
+On the GTX 1080 Ti and i9-9900K, Q16 averaged 60 FPS or above for 54/57 pairs in the short Arcade sweep. Only 42/57 pairs kept all 96 frames within budget. There were 310 late frames out of 5,472 compared with 232 for the Q15 reference. Preflight CPU load was 65.6% versus 27.6%. A new Q15 sweep overlapped Unity compilation and is retained separately as a stress sample. The background workload was not controlled.
+
+| 360-frame Arcade tests | FPS | Late frames | Preflight CPU |
+| --- | ---: | ---: | ---: |
+| Viking and Crusader | 52.90 | 321 | 49.3% |
+| Lakota and Maori | 54.08 | 342 | 50.5% |
+| Spartan and Hoplite, Q15 first | 57.88 | 245 | 53.4% |
+| Spartan and Hoplite, Q16 second | 70.76 | 45 | 50.6% |
+| Spartan and Hoplite, Q16 first | 54.97 | 272 | 62.8% |
+| Spartan and Hoplite, Q15 second | 68.48 | 67 | 46.2% |
+
+The Spartan's first 96-frame sample reached just 41.11 FPS. Do not extrapolate 360-frame results to long sessions. The 20-second cinematic runs averaged 58.22, 62.13 and 83.76 FPS for Spartan, Viking and Sumo respectively, all lower than the Q15 reference. Viking versus Samurai completed three restarts in 90 seconds, averaging 59.33 FPS, with 1,932 late frames of 5,340. Its longest interval measured 66.65 ms. Until the high frame times are resolved, keep the Q13c launch preference and profile the main thread, GPU and renderer together before removing more surface detail.
+
+From the repository root, run the samples one at a time. The partial sweeps use zero-based pair indices. Compare logs under similar background load and preserve the preflight JSON. The game renders offscreen and includes waits between frames. Display synchronization and controller input latency are outside the measurement.
+
+```powershell
+./work/unity/tests/MeasureRoster.ps1 -Variant QualityPreviewQ16 -Samples 96
+./work/unity/tests/MeasureRoster.ps1 -Variant QualityPreviewQ16 -Samples 360 -FromPair 6 -LastPair 6
+./work/unity/tests/MeasureRoster.ps1 -Variant QualityPreviewQ16 -Samples 360 -FromPair 50 -LastPair 50
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ16 -Api D3D12 -Pairs Spartan -MotionUhd -ArcadeUhd -Samples 360
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ16 -Api D3D12 -Pairs Spartan,Viking,Sumo -MotionUhd -DurationSeconds 20
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ16 -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 90
+```
+
+Across 55,562 same-clip pairs, 448 command-only trajectories stayed within 3 cm translation, 8 degrees of yaw and 6 degrees of tilt throughout the sampled path, down from 1,766. These are relative offsets before inverse kinematics and filtering. They do not measure perceived quality. All 29,880 protected samples retained zero additional displacement. The seven-scale grip test measured 178 elbow and 178 mid-forearm flags in 52,886 fully weighted targets. The proxies can both flag the same arm. Repeat with `GRIP_EXTENDED=1` and `CheckPairedGrip.ps1`.
+
+## Q15 diagnostics
+
+Run the tests below with `-Variant QualityPreviewQ15` and keep the untrimmed logs. `FRAME_PEAK` records the longest sample, camera angle index, timestamps around the main update and draw submission, time until the coroutine resumes, and the number of intervals over 100 ms. The yield includes operating system scheduling and synchronization. It is not a GPU timer. `POSE_COST` measures each original rig's mesh, anatomy and garment stages in milliseconds per frame. Jobs overlap, so adding these per-character counters can double count time. Replaced donor rigs bypass these counters.
+
+Run `work/unity/tests/CheckFittedSurface.ps1` for a serial comparison with 1, 2 and 4 workers. The reference uses the same triangle order, area weights and separate UV islands. The animated buffers are rebuilt on each pose.
+
+## Q15 release checks
+
+Keep the Q13c default. Q15 uses the motion material throughout the performance preset, including close-ups. The maximum-detail preset still provides the denser surface. The timed tests here cover the 2x MSAA performance path on the i9-9900K and GTX 1080 Ti. They use full maps, Direct3D 12 and an offscreen 3840 x 2160 target. Display synchronization and input latency are outside this measurement.
+
+| Arcade test | Q14 | Q15 |
+| --- | ---: | ---: |
+| Pairs averaging at least 60 FPS | 54/57 | 55/57 |
+| Pairs without a late frame | 47/57 | 46/57 |
+| Frames above 1/60 second | 292/5472 | 232/5472 |
+| CPU utilization before sweep | 62.8% | 27.6% |
+| Spartan 360-frame retest FPS | 57.61 | 67.42 |
+| Spartan 360-frame retest late frames | 301 | 92 |
+| Spartan 360-frame retest model time | 14.53 ms | 11.84 ms |
+| Spartan 360-frame retest worst frame | 29.56 ms | 32.87 ms |
+
+The preflight CPU load differed between runs, including 36.7% and 29.2% in the Spartan retest. Short samples cannot establish sustained improvement. Viking versus Crusader and Lakota versus Maori missed 96/96 each. More than half of each worst frame elapsed after submission. Profile the render thread, GPU and scheduler together. The Nubian Spearman versus Onna-Bugeisha update took 14.37 ms of its 21.43 ms peak.
+
+The 20-second simulations averaged 61.37 FPS for Spartan versus Athenian Hoplite, 69.32 for Viking versus Samurai and 84.51 for Sumo versus Shaolin Monk. They missed 406/1228, 138/1387 and 91/1691 deadlines respectively. The four Viking trials peaked at 64.09, 35.04, 34.04 and 35.72 ms. A 90-second run completed three restarts at 66.75 FPS. It missed 1,006 of 6,009 deadlines, peaked at 68.72 ms and recorded no frames above 100 ms. An older game window was open on the same machine. The tests did not isolate background GPU use or determine the cause of the Q14 stalls.
+
+Run from the repository root and pass the resulting player log to the diagnostic check. It accepts additional logs as arguments. A majority label means the stage took more than half the peak interval. A zero pose breakdown can mean the rig bypassed instrumentation.
+
+```powershell
+./work/unity/tests/MeasureRoster.ps1 -Variant QualityPreviewQ15 -Samples 96
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ15 -Api D3D12 -Pairs Spartan -MotionUhd -ArcadeUhd -Samples 360
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ15 -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 90
+$run = Get-ChildItem Unity/Logs/RosterFrames-Arcade-* -Directory | Sort-Object Name | Select-Object -Last 1
+node work/unity/tests/CheckFramePeaks.cjs "$($run.FullName)/player.log"
+```
+
+## Q14 release checks
+
+On the GTX 1080 Ti and i9-9900K, Q14 improved the estimated aggregate rate across 57 short Arcade samples from 91.1 to 93.4 FPS. Late frames fell from 439 to 292 out of 5,472. Fully on-time pairs fell from 49 to 47. The three slowest pairs were Spartan and Athenian Hoplite, Viking and Crusader, and Nubian Spearman and Onna-Bugeisha. Preflight utilization varied. Keep individual timings and host data with the results.
+
+From the repository root, run these PowerShell commands serially. Leave the machine free of other graphics tests. Repeat the two player tests with `QualityPreviewQ13` for comparison.
+
+```powershell
+./work/unity/tests/MeasureRoster.ps1 -Variant QualityPreviewQ14 -Samples 96
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ14 -Api D3D12 -Pairs Spartan -MotionUhd -ArcadeUhd -Samples 360
+./work/unity/tests/MeasurePlayer.ps1 -Variant QualityPreviewQ14 -Api D3D12 -Pairs Viking -MotionUhd -DurationSeconds 20
+```
+
+The 360-frame Spartan Arcade retest went from 59.17 to 53.02 FPS. The two runs used 2x MSAA at 3840 x 2160. The Q14 model update alone took 15.82 ms on average. In three 20-second Q14 Viking versus Samurai simulations, the slowest frames lasted 2428.62, 2493.11 and 176.87 ms. Two follow-up Q13c controls peaked at 99.44 and 150.76 ms. The logs do not establish the cause. Capture the render thread, GPU, asset loads and main thread during the stall before promoting this preview.
 
 ## What to try
 

@@ -48,6 +48,16 @@ Shader "Gladiators/Sculpt" {
         float pixels=length(uv*(.5*_ScreenParams.xy));
         float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
         float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
+        // Fractional odd tessellation jumps from one to three divisions.
+        // In the motion preset avoid subdividing flat, distant triangles
+        // for subpixel relief. Use a symmetric test in both depth passes.
+        if(_MotionSurface>.5 && unity_OrthoParams.w>.5){
+            float angle=saturate(.5-.5*dot(a.n,b.n));
+            float bend=pixels*sqrt(angle)*.125;
+            float threshold=lerp(1.38,.37,facial);
+            if(bend<threshold && pixels<lerp(68,18,facial))return 1;
+            return clamp(max(bend/threshold,pixels/lerp(68,18,facial)),1,3);
+        }
         float y=(a.rest.y+b.rest.y)*.5;
         float joint=max(1-smoothstep(.10,.24,y),1-smoothstep(.05,.174,abs(y-.50)));
         spanLimit*=1-.28*joint;

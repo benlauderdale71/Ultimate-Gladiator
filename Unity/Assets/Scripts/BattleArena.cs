@@ -419,9 +419,17 @@ namespace Gladiators
         }
         void SuspendFight(){
             CancelBrowse();click=KeyCode.None;
-            padX=padY=moveX=moveY=0;
+            padX=padY=moveX=moveY=0;waitForNeutral=true;
             input=default;advancePose=false;
-            if(duel!=null&&!duel.finished)paused=true;
+            if(duel!=null&&!duel.finished){
+                paused=true;
+                // Do not fire a partial command or resume a stored dash on
+                // return from another window. Leave replay decisions intact.
+                if(!duel.simulation&&watched==null){
+                    var p=duel.left;
+                    p.strokes.Release();p.buttons.Clear();p.mobility=p.evadeRequest=p.deflectTime=0;
+                }
+            }
             ResetPacing();
         }
         void RecoverDisplay(){
@@ -542,6 +550,7 @@ namespace Gladiators
             backdrop.SetVector("_StageSize",new Vector4(unit*Mathf.Clamp(aspect,1.65f,1.92f),unit,gallery?.149f:menu&&!armory?.22f:.1525f,0));
             backdrop.SetColor("_Tint",armory?new Color(.145f,.135f,.12f):menu?new Color(.54f,.54f,.57f):new Color(.90f,.90f,.94f));
             Shader.SetGlobalFloat("_ContactQuality",grade==2||reduced?0:1);
+            Shader.SetGlobalFloat("_MotionSurface",!menu&&!armory&&grade==3&&motionUhd?1:0);
             Shader.SetGlobalFloat("_Preview",armory?1:0);
             Shader.SetGlobalFloat("_StudioLight",armory?studio:0);
             if(!menu){
@@ -585,6 +594,14 @@ namespace Gladiators
             }
             Shader.SetGlobalVector("_FieldKey",new Vector4(key.x,key.y,-key.z,0));
             lamps[0].transform.rotation=Quaternion.LookRotation(-key);
+            // Keep the fill across the key, including west-facing stages.
+            // The warm bounce from lanterns stays below the cool sky rim.
+            if(!armory){
+                float azimuth=key.x>=0?-1:1;
+                lamps[1].transform.rotation=Quaternion.LookRotation(new Vector3(-.78f*azimuth,-.30f,.68f));
+                lamps[1].color=arena==0||arena==7?new Color(.77f,.85f,1):new Color(.86f,.92f,1);
+                lamps[2].transform.rotation=Quaternion.LookRotation(new Vector3(-.34f*azimuth,-.58f,-.82f));
+            }
             lamps[0].shadows=grade==2||reduced||illustrated?LightShadows.None:LightShadows.Soft;
             // Keep 4K output and full material maps. Shift+F10 uses the Ultra shadow atlas.
             int mapSize=grade==3?(uhd&&motionUhd?3072:4096):grade==1?3072:-1;
@@ -687,6 +704,13 @@ namespace Gladiators
             view.filmGuard=inFilm?duel.Stance(actor):0;view.filmWear=inFilm?duel.Fatigue(actor):0;
             view.capture=inFilm||capture;view.classic=!inFilm&&classic[view.fighter.id];view.illustrated=!inFilm&&illustrated&&!armory&&view.fighter.id<20&&view.fighter.id!=4&&view.fighter.id!=17;
             view.high=high||armory&&grade!=2;view.ultra=grade==1||high&&!reduced;
+            // Keep the warmed pipeline for the entire fight. Switching the
+            // material at a camera cut also invalidates its texture bindings.
+            view.motionSurface=actor!=null&&!armory&&grade==3&&motionUhd;
+            view.wideSurface=view.motionSurface&&!inFilm;
+            // Use the reduced geometric lattice for distant cuts only.
+            // Preserve the full perspective shader and all close cameras.
+            view.wideShot=view.motionSurface&&inFilm&&(take==0||take==3||take==4||take==6||take==7);
             view.reduceGeometry=reduced&&!armory;view.cel=Cel(actor);
             view.gearHidden=armory&&GearConcealed;
             view.integrity=actor==null?1:actor.armor*.01f;

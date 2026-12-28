@@ -17,7 +17,9 @@ const pairs=[
  ['18_03','19_03',185,'resisted pull'],['18_04','19_04',136,'resisted pull'],
  ['18_05','19_05',126,'resisted elbow pull'],['18_06','19_06',150,'resisted elbow pull'],
  ['20_10','21_10',136,'linked turn'],['22_01','23_01',439,'assisted rise'],
- ['23_02','22_02',185,'assisted rise reverse'],['23_12','22_12',76,'stumble support']
+ ['23_02','22_02',185,'assisted rise reverse'],['23_12','22_12',76,'stumble support'],
+ ['18_03','19_03',322,'pull recovery'],['18_04','19_04',215,'resisted redirection'],
+ ['18_05','19_05',210,'elbow recovery'],['18_06','19_06',225,'elbow redirection']
 ]
 for(const [first,second,t,action] of pairs){
  const names=[first,second]
@@ -57,4 +59,4 @@ if(process.argv.includes('--check')){
  fs.writeFileSync(target,crlf?compiled.replace(/\n/g,'\r\n'):compiled)
  fs.writeFileSync(csv,data)
 }
-console.log('8 paired windows, 136 synchronized keys, 1904 sampled values across 14 channels. 120 Hz source, 30 Hz keys.')
+console.log('12 paired windows, 204 synchronized keys, 2856 sampled values across 14 channels. 120 Hz source, 30 Hz keys.')

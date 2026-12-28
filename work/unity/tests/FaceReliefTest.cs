@@ -19,6 +19,11 @@ namespace Gladiators {
             class Input {
                 internal Vector3 left,right;
                 internal Vector3 GetVector(string id)=>id=="_FieldL"?left:right;
+                internal void SetVectorArray(string key,Vector4[] volumes){
+                    if(key!="_BodyShelter"||volumes.Length!=9)throw new InvalidDataException("Missing posed volumes");
+                    foreach(var v in volumes)if(!(v.w>.05f && v.w<.30f && v.sqrMagnitude<25))
+                        throw new InvalidDataException("Incorrect posed volume");
+                }
             }
             class Output {
                 internal IndexFormat indexFormat;
@@ -82,12 +87,16 @@ namespace Gladiators {
                     new FieldBody().Verify(id,val,depth,pages);
                 }
                 Console.WriteLine($"{models} expressive heads, {changed} expression vertices, {sampleCount} normal comparisons, {seams} matching UV duplicates.");
+                Console.WriteLine($"Arcade one-frame expression step at 60 Hz, {sampledHeads} heads and {samples} vertices. RMS {1000*Math.Sqrt(snap/samples):F4} mm direct, {1000*Math.Sqrt(eased/samples):F4} mm filtered. Reduction {(1-Math.Sqrt(eased/snap))*100:F2}%.");
+                if(sampledHeads<70||!(snap>eased && eased>0))throw new InvalidDataException("Arcade response regression");
                 Console.WriteLine($"Mean angular error vs recomputed normal change: frozen {before/sampleCount:F4} deg, baked {after/sampleCount:F4} deg. Reduction {(1-after/before)*100:F2}%.");
                 Console.WriteLine($"Form use small/medium/large/long/short {string.Join("/",profileUse)}. Adjusted {adjusted} vertices over 0.1 mm, max offset {peak:F3} mm.");
                 if(adjusted<10000||peak>3.86f)throw new InvalidDataException("Headform influence or bound");
                 if(failed!=0||models<30||seams==0||before<=0||!(after<.2*before))throw new InvalidDataException("Facial relief regression");
             }
             static int models,changed,seams,sampleCount,failed;
+            static int samples,sampledHeads;
+            static double snap,eased;
             static int[] profileUse=new int[5];
             static int adjusted;
             static float peak;
@@ -219,23 +228,44 @@ namespace Gladiators {
                     // Exercise the live response, recovery and cut reset on the real expression mesh.
                     direction=normal;
                     Array.Copy(source,world,source.Length);
-                    var v=new FighterView { filmOpponent=new object(),skinDelta=1f/60 };
-                    UploadPortrait(v);
-                    v.effort=v.flinch=1;v.gaze=Vector2.up;
-                    UploadPortrait(v);
-                    float peakHit=cheekDrive;
-                    if(!(peakHit>0 && peakHit<1 && browDrive>0 && browDrive<.78f && eyeDrive>0 && eyeDrive<1))
-                        throw new InvalidDataException("Missing expression easing on "+id);
-                    v.effort=v.flinch=0;v.gaze=Vector2.zero;
-                    v.skinDelta=0;UploadPortrait(v);
-                    if(cheekDrive!=peakHit||!expressionReady)throw new InvalidDataException("Changed frozen expression "+id);
-                    v.skinDelta=1f/60;
-                    UploadPortrait(v);
-                    if(!(cheekDrive>0 && cheekDrive<peakHit))throw new InvalidDataException("Lost recovery "+id);
-                    v.skinDelta=.2f;UploadPortrait(v);
-                    if(cheekDrive!=0 || browDrive!=0 || eyeDrive!=0)throw new InvalidDataException("Carry after cut "+id);
-                    v.filmOpponent=null;UploadPortrait(v);
-                    if(expressionReady)throw new InvalidDataException("Carry outside film "+id);
+                    foreach(var mode in new[]{new object(),null}){
+                        expressionReady=false;
+                        var v=new FighterView { filmOpponent=mode,skinDelta=1f/60 };
+                        UploadPortrait(v);
+                        v.time+=v.skinDelta;
+                        v.effort=v.flinch=v.inhale=1;v.gaze=Vector2.up;
+                        UploadPortrait(v);
+                        float peakHit=cheekDrive,peakBreath=breathDrive;
+                        if(!(peakHit>0 && peakHit<1 && browDrive>0 && browDrive<.78f && eyeDrive>0 && eyeDrive<1))
+                            throw new InvalidDataException("Missing expression easing on "+id);
+                        if(mode==null){
+                            // Q11e Arcade passed these targets straight through.
+                            // Measure the first 1/60 s of a full response, then
+                            // check convergence independently of this first step.
+                            foreach(var e in expression){
+                                snap+=(e.Pose(.78f,1.19f,0,1,1)-e.rest).sqrMagnitude;
+                                eased+=(e.Pose(browDrive,breathDrive,0,cheekDrive,eyeDrive)-e.rest).sqrMagnitude;
+                                samples++;
+                            }
+                            sampledHeads++;
+                        }
+                        UploadPortrait(v);
+                        if(peakHit!=cheekDrive || peakBreath!=breathDrive)throw new InvalidDataException("Double step on refit "+id);
+                        v.effort=v.flinch=v.inhale=0;v.gaze=Vector2.zero;
+                        v.skinDelta=0;UploadPortrait(v);
+                        if(cheekDrive!=peakHit||!expressionReady)throw new InvalidDataException("Changed frozen expression "+id);
+                        v.skinDelta=1f/60;v.time+=v.skinDelta;
+                        UploadPortrait(v);
+                        if(!(cheekDrive>0 && cheekDrive<peakHit && breathDrive>0 && breathDrive<peakBreath))throw new InvalidDataException("Lost recovery "+id);
+                        v.skinDelta=.2f;v.time+=v.skinDelta;UploadPortrait(v);
+                        if(cheekDrive!=0 || browDrive!=0 || eyeDrive!=0 || breathDrive!=0)throw new InvalidDataException("Carry after cut "+id);
+                        v.skinDelta=1f/60;v.effort=v.inhale=v.flinch=1;
+                        for(int step=0;step<12;step++){v.time+=v.skinDelta;UploadPortrait(v);}
+                        if(browDrive<.77f || breathDrive<1.18f || cheekDrive<.99f)throw new InvalidDataException("Slow settling "+id);
+                        v.flinch=0;
+                        v.filmOpponent=mode==null?new object():null;v.skinDelta=0;UploadPortrait(v);
+                        if(cheekDrive!=0)throw new InvalidDataException("Carry between modes "+id);
+                    }
                 }
             }
         }

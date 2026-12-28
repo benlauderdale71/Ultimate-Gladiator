@@ -15,6 +15,7 @@ namespace Gladiators {
         float impactWeight,actionTime,focusDistance,trackAngle,angularVelocity,dolly,dollyVelocity,coverage;
         Vector3 aimVelocity;
         int subjectSide,cutSeed;
+        float lensYaw,lensYawRate,craneHeight,craneRate;
         bool parry,legStrike;
         static Texture2D SurfaceMap(string key,bool linear){
             var src=Resources.Load<TextAsset>("Stages/"+key);
@@ -156,6 +157,19 @@ namespace Gladiators {
                 float offsetAngle=left.fighter.unarmed?-23f:23f;
                 yaw=Mathf.Lerp(yaw,offsetAngle,danger);
             }
+            // A steep angle can put a raised shield directly over the
+            // other fighter's head. Reduce the angle before committing to
+            // the shot, and ease out as the two silhouettes separate.
+            if(!steadyView&&take!=7&&(left.CarriesShield||right.CarriesShield)){
+                var headA=left.root.TransformPoint(left.FaceCenter);
+                var headB=right.root.TransformPoint(right.FaceCenter);
+                float projected=Mathf.Abs(Vector3.Dot(headB-headA,
+                    Quaternion.Euler(0,axisAngle+yaw,0)*Vector3.right));
+                float blocked=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.51f,1.09f,projected));
+                yaw=Mathf.Lerp(yaw,Mathf.Clamp(yaw,-9,9),blocked);
+                high=Mathf.Lerp(high,Mathf.Max(1.96f,high),blocked);
+                target=Vector3.Lerp(target,mid+Vector3.up*1.19f,blocked*.66f);
+            }
             float release=LooseWeaponCue;
             if(release>0){
                 target=Vector3.Lerp(target,mid+Vector3.up*.92f,.86f*release);
@@ -186,6 +200,17 @@ namespace Gladiators {
                 trackAngle=line+Mathf.Clamp(Mathf.DeltaAngle(line,trackAngle),-margin,margin);
                 dolly=Mathf.SmoothDamp(dolly,dist,ref dollyVelocity,.29f,4,dt);
             }
+            // Dampen the orbit and crane as well as the focus target.
+            // Previously a fast change in distance could turn the camera
+            // across both bodies in one tick even though tracking was smooth.
+            if(cut||steadyView){
+                lensYaw=yaw;craneHeight=high;lensYawRate=craneRate=0;
+            }else if(dt>0){
+                float closing=Mathf.Abs(yaw)<Mathf.Abs(lensYaw)?.070f:.156f;
+                lensYaw=Mathf.SmoothDampAngle(lensYaw,yaw,ref lensYawRate,closing,156,dt);
+                craneHeight=Mathf.SmoothDamp(craneHeight,high,ref craneRate,.109f,3.3f,dt);
+            }
+            high=craneHeight;yaw=lensYaw;
             dist=Mathf.Max(dolly,dist-.21f);
             float since=elapsed-impactTime;
             float pulse=!steadyView&&since<.32f?Mathf.Exp(-since*14)*Mathf.Sin(54*since)*impactWeight:0;

@@ -12,11 +12,14 @@ try{
         if($a -lt 0 -or $b -le $a){throw "Missing $name section"}
         $data.Substring($a,$b-$a)
     }
+    $normals=Select-FitSnippet FighterView 'sealed class PoseNormals' 'PoseNormals garmentNormals'
+    $workers=Select-FitSnippet SkinPalette 'sealed class MeshLane' 'readonly MeshTeam meshTeam'
     $basis=Select-FitSnippet SpartanFit 'sealed class FittedTangents' '// The visible foot'
     $bounds=Select-FitSnippet Mantle 'struct ClothCollider' 'readonly ClothCollider'
     $plain=$bounds.Replace('ClothCollider','Unbounded') -replace '(?m)^\s*if\(p\.x<min\.x\|\|.*return 0;', ''
     if($plain.Contains('p.x<min.x')){throw 'Reference still contains box test'}
     @"
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 class CheckFit {
@@ -26,6 +29,8 @@ class CheckFit {
         public void SetTangents(Vector4[] u){t=u;}
     }
     static float Ramp(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
+    $workers
+    $normals
     $basis
     $bounds
     $plain
@@ -33,6 +38,35 @@ class CheckFit {
     static float F()=>2*(float)rng.NextDouble()-1;
     static Vector3 V()=>new Vector3(F(),F(),F());
     static void Main(){
+        // Non-divisible lengths, mirrored, degenerate and cross-partition faces.
+        const int size=14513;
+        var indices=new int[72150];var points=new Vector3[size];
+        var source=new System.Random(89);
+        for(int k=0;k<indices.Length;k++)indices[k]=source.Next(size);
+        for(int k=0;k<indices.Length;k+=117)indices[k]=indices[k+1];
+        var expected=new Vector3[size];
+        using(var team=new MeshTeam()){
+            foreach(int lanes in new[]{1,2,4}){
+                var solve=new PoseNormals(size,indices,lanes);
+                for(int pass=0;pass<9;pass++){
+                    Array.Clear(expected,0,size);
+                    for(int i=0;i<size;i++)points[i]=V();
+                    for(int k=0;k<indices.Length;k+=3){
+                        int a=indices[k],b=indices[k+1],c=indices[k+2];
+                        var face=Vector3.Cross(points[b]-points[a],points[c]-points[a]);
+                        expected[a]+=face;expected[b]+=face;expected[c]+=face;
+                    }
+                    solve.Solve(points,team);
+                    for(int i=0;i<size;i++){
+                        var normal=expected[i];
+                        var compare=normal.sqrMagnitude<1e-24f?Vector3.up:normal/Mathf.Sqrt(normal.sqrMagnitude);
+                        if(!((compare-solve.result[i]).sqrMagnitude<1e-10f))throw new Exception("Normal mismatch "+i);
+                    }
+                }
+            }
+        }
+        Console.WriteLine("391851 posed normal comparisons passed at 1, 2 and 4 lanes.");
+        rng=new System.Random(42);
         var proxy=new Mesh();int contacts=0;
         for(int i=0;i<200000;i++){
             Vector3 a=V(),b=i%9==0?a:V(),p=i%2==0?V():Vector3.Lerp(a,b,.5f+.5f*F())+V()*.093f;

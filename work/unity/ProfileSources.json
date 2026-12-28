@@ -1,0 +1,81 @@
+[
+  {
+    "fighter": "JANISSARY",
+    "context": "Kemal Beydilli traces recruitment into the Ottoman corps across generations. The surviving blade illustrates a later period of its history.",
+    "sources": [
+      ["TDV İslâm Ansiklopedisi, Kemal Beydilli on the Yeniçeri corps", "https://islamansiklopedisi.org.tr/yeniceri"]
+    ]
+  },
+  {
+    "fighter": "AGOJIE",
+    "context": "The account of the 1861 parade at Abomey describes an obstacle drill and a mock assault. A public demonstration gives limited evidence for battlefield movement.",
+    "sources": [
+      ["Smithsonian Magazine, Dahomey’s Women Warriors", "https://www.smithsonianmag.com/history/dahomeys-women-warriors-88286072/"]
+    ]
+  },
+  {
+    "fighter": "MUSKETEER",
+    "context": "The Musée de l’Armée describes royal musketeers who travelled on horseback and used their muskets on foot. The sword duel represents one part of their service.",
+    "sources": [
+      ["Musée de l’Armée, the royal musketeers from 1622", "https://www.musee-armee.fr/ExpoMousquetaires/les-vrais-mousquetaires.html"]
+    ]
+  },
+  {
+    "fighter": "WINGED HUSSAR",
+    "context": "The Chicago half armor dates to 1683–1700. The museum describes wing attachments on armor or saddles, so the arena costume represents one arrangement.",
+    "sources": [
+      ["Art Institute of Chicago, Half Armor for a Hussar", "https://archive.artic.edu/arms-and-armor/artwork/106282"]
+    ]
+  },
+  {
+    "fighter": "DELTA FORCE",
+    "context": "The U.S. Department of Veterans Affairs documents Charles Beckwith’s role in founding the unit in 1977. The fighter’s individual movements are an interpretation.",
+    "sources": [
+      ["U.S. Department of Veterans Affairs, Charles Beckwith and Delta Force", "https://news.va.gov/66538/charles-beckwith-father-delta-force/"]
+    ]
+  },
+  {
+    "fighter": "SAYERET MATKAL",
+    "context": "The defense archive identifies the unit in the 1972 Sabena rescue. Ynet also describes its reconnaissance role and its involvement at Entebbe in 1976.",
+    "sources": [
+      ["Israel Ministry of Defense Archives, events of 1972–1980", "https://archives.mod.gov.il/sites/English/theTimeAxis/Pages/1972-%E2%80%93-1980.aspx"],
+      ["Ynet, Sayeret Matkal profile and the Entebbe operation", "https://www.ynetnews.com/articles/0,7340,L-3019532,00.html"]
+    ]
+  },
+  {
+    "fighter": "GROM",
+    "context": "Poland’s Institute of National Remembrance dates the unit’s adoption of the wartime Cichociemni name to 1995. That commemorative link is distinct from the unit’s founding.",
+    "sources": [
+      ["Institute of National Remembrance, the Cichociemni and GROM’s name", "https://ipn.gov.pl/pl/historia-z-ipn/138208,Cichociemni-Wywalcz-wolnosc-lub-zgin.html"]
+    ]
+  },
+  {
+    "fighter": "MARCOS",
+    "context": "India’s Ministry of Defence records MARCOS participation in the 2023 amphibious exercise at Kakinada. The Indian Express separately reports a 2025 joint exercise in Rajasthan.",
+    "sources": [
+      ["Indian Ministry of Defence, AMPHEX 2023", "https://www.pib.gov.in/PressReleasePage.aspx?PRID=1893205&lang=2&reg=48"],
+      ["The Indian Express, joint exercise in Rajasthan, 2025", "https://indianexpress.com/article/cities/pune/elite-special-forces-armed-warfare-9865773/"]
+    ]
+  },
+  {
+    "fighter": "SNOW LEOPARD COMMANDO",
+    "context": "A Xinhua profile dates the unit to 2002 and describes its work at large public events. The report offers an official account of the unit’s activities.",
+    "sources": [
+      ["Xinhua, China’s Snow Leopard commandos, 2019", "https://www.xinhuanet.com/english/2019-02/01/c_137792817.htm"]
+    ]
+  },
+  {
+    "fighter": "NUBIAN SPEARMAN",
+    "context": "The Assyrian images predate this Meroitic fighter by centuries. For the Roman frontier conflict, Strabo reports hide shields and a mix of axes, pikes and swords from a Roman perspective.",
+    "sources": [
+      ["Tufts Perseus, Strabo’s Geography 17.1.54, the conflict with Kush", "https://beta.perseus.tufts.edu/urn:cts:greekLit:tlg0099.tlg001.perseus-eng4/section:17.1.54/"]
+    ]
+  },
+  {
+    "fighter": "ONNA-BUGEISHA",
+    "context": "The Met dates this example of a woman’s naginata to about 1615–1868. Its catalog entry illustrates the weapon type without establishing which weapon or guard Nakano Takeko used.",
+    "sources": [
+      ["The Metropolitan Museum of Art, Women’s Spear with Sheath (Naginata)", "https://www.metmuseum.org/art/collection/search/24443"]
+    ]
+  }
+]

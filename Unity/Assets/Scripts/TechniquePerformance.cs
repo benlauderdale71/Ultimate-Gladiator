@@ -360,17 +360,24 @@ namespace Gladiators {
         // and toes share one rigid transform on this scan. Rotate about the
         // end of the loaded sole, not its ankle, to keep the toes planted.
         // Distances are measured along each foot's fitted longitudinal axis.
-        void SumoPushOff(int side,Vector3 hip,Vector3 toeLine,float height,
-                         ref Vector3 ankle,ref Quaternion facing){
-            float load=moveLoad*Ramp(.072f,.31f,hip.x-ankle.x)*
-                       Ramp(.065f,.006f,ankle.y-height);
-            if(load<=0)return;
-            Vector3 forward=facing*toeLine;
-            float angle=load*Ramp(-.19f,-.01f,forward.y)*12f;
-            if(angle<=0)return;
-            var axis=Vector3.Cross(forward,Vector3.up).normalized;
+        static void RollRikishiFoot(int side,Vector3 hip,Vector3 toeLine,float height,
+                          float support,float compression,float press,ref Vector3 ankle,ref Quaternion facing){
+            if(support<=0)return;
+            var forward=facing*toeLine;
+            var horizontal=Vector3.ProjectOnPlane(forward,Vector3.up).normalized;
+            if(horizontal.sqrMagnitude<.95f)return;
+            float drive=Ramp(.065f,.31f,Vector3.Dot(hip-ankle,horizontal));
+            // A crouching drive can load a long rear shin without
+            // shortening the hip-to-ankle line. Include its inclination.
+            float slope=Mathf.Atan2(Vector3.Dot(hip-ankle,horizontal),
+                Mathf.Max(.1f,hip.y-ankle.y))*Mathf.Rad2Deg;
+            float heel=Mathf.Clamp((slope-10f)*.68f,0,17);
+            float desired=drive*Mathf.Min(27f,heel+13f*compression+(10f-6f*compression)*press);
+            float pitch=Mathf.Asin(Mathf.Clamp(-forward.y,-1,1))*Mathf.Rad2Deg;
+            float angle=support*Mathf.Max(0,desired-Mathf.Max(0,pitch));
+            if(angle<.001f)return;
             var pivot=toeLine*(side==0?.2664f:.2708f)-Vector3.up*height;
-            var tipped=Quaternion.AngleAxis(-angle,axis)*facing;
+            var tipped=Quaternion.AngleAxis(-angle,Vector3.Cross(horizontal,Vector3.up))*facing;
             ankle+=facing*pivot-tipped*pivot;
             facing=tipped;
         }

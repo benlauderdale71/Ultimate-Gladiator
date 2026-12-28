@@ -1,6 +1,38 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "game=%~dp0Unity\Builds\QualityPreview"
+for %%v in (Q12 Q13 Q14 Q15 Q16 Q17b Q18 Q19 Q19b) do (
+    if exist "%~dp0Unity\Builds\QualityPreview%%v\build.txt" set "game=%~dp0Unity\Builds\QualityPreview%%v"
+)
+if /I "%~1"=="--q19" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ19"
+    if exist "%~dp0Unity\Builds\QualityPreviewQ19b\build.txt" set "game=%~dp0Unity\Builds\QualityPreviewQ19b"
+    shift
+)
+if /I "%~1"=="--q18" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ18"
+    shift
+)
+if /I "%~1"=="--q17" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ17b"
+    shift
+)
+if /I "%~1"=="--q16" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ16"
+    shift
+)
+if /I "%~1"=="--q15" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ15"
+    shift
+)
+if /I "%~1"=="--q13" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ13"
+    shift
+)
+if /I "%~1"=="--q14" (
+    set "game=%~dp0Unity\Builds\QualityPreviewQ14"
+    shift
+)
 set "data=%game%\Gladiators_Data"
 set "assets=%data%\StreamingAssets"
 for %%f in (Gladiators.exe UnityPlayer.dll GameAssembly.dll build.txt) do (
@@ -45,6 +77,6 @@ exit /b 1
 echo Expected the QualityPreview edition. Check "%game%\build.txt".
 :missing
 echo The Windows quality preview is incomplete.
-echo Open the Unity project and choose Gladiators ^> Build quality preview.
+echo Open the Unity project and choose Gladiators ^> Build Q19b preview.
 if /I not "%~1"=="--check" pause
 exit /b 1

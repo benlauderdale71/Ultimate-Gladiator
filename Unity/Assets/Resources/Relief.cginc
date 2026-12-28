@@ -166,6 +166,24 @@ float proximity11(float4 screen,float3 pos,float3 light){
         return 1-.64*smoothstep(.1,6.1,occ);
     }
     float pixelSpan=unity_OrthoParams.y/_ScreenParams.y;
+    // For the full-body view, combine neighboring light-ray taps at the
+    // weighted centre of each interval. Never sample across the image edge.
+    float2 slopeWide=light.xy/unity_OrthoParams.xy;
+    [branch] if(_MotionSurface>.5 && all(min(start,1-start)>.061*abs(slopeWide)+2.5/screenSize)){
+        [unroll]for(int n=0;n<5;n++){
+            float i=n*2+.5;
+            float range=.003+.0039*i+.00012*i*i;
+            float2 uv=start+slopeWide*range;
+            float raw=SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0));
+            #if defined(UNITY_REVERSED_Z)
+                raw=1-raw;
+            #endif
+            float gap=-pos.z-light.z*range-lerp(_ProjectionParams.y,_ProjectionParams.z,raw);
+            float bias=.002+.95*pixelSpan+.035*range;
+            occ+=smoothstep(0,.005+.13*range,gap-bias)*(1-smoothstep(.038,.119,gap))*(1-smoothstep(.025,.061,range));
+        }
+        return 1-.64*smoothstep(.1,6.1,2*occ);
+    }
     [unroll]for(int k=0;k<12;k++){
         float range=.003+.0039*k+.00012*k*k;
         float2 uv=start+light.xy*range/unity_OrthoParams.xy;

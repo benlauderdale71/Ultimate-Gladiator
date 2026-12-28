@@ -1,6 +1,7 @@
 // Object-space geometry is created just once per chosen pair. Material channels and
 // tangent-independent coloring are packed into one indexed mesh per rigid bone.
 function makeForge(T){
+ const pendingMaps=typeof requestSurfaces10==='function'?requestSurfaces10():null
  const geos=new Map(),materials=new Map(),V=T.Vector3
  // Shared, unlit material data. Never duplicate the two atlases per skeleton.
  function texture(name){
@@ -20,8 +21,18 @@ function makeForge(T){
   const u=m.uniforms
   u.epidermis.value=skinAtlas;u.relief.value=reliefAtlas
   u.workmanship.value=workMap
-  u.haveWork.value=workMap?1:0
-  u.materialMaps.value=[skinAtlas,reliefAtlas].every(m=>m&&m.image&&m.image.complete!==false&&m.image.naturalWidth!==0)?1:0
+  const loaded=m=>m&&m.image&&m.image.complete!==false&&m.image.naturalWidth!==0
+  function syncMaps(){
+   u.haveWork.value=loaded(workMap)?1:0
+   u.materialMaps.value=loaded(skinAtlas)&&loaded(reliefAtlas)?1:0
+  }
+  syncMaps()
+  // Resolve once even when a file is absent. Leaving permanent image
+  // listeners here would retain every evicted fighter in a damaged folder.
+  if(pendingMaps)pendingMaps.then(syncMaps)
+  else for(const m of [skinAtlas,reliefAtlas,workMap]){
+   if(m?.image&&!loaded(m))m.image.addEventListener?.('load',syncMaps,{once:true})
+  }
   // Skin variation, secondary blend, weathering, and phase of microrelief.
   const profiles=[
    [0,3,.97],[6,0,.73],[1,0,.8],[3,1,1.22],[6,2,1],

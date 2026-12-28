@@ -7,7 +7,7 @@ param(
     [switch]$MotionUhd,
     [switch]$ArcadeUhd,
     [ValidateRange(10,1800)] [int]$DurationSeconds,
-    [ValidateSet("CombatPreview","QualityPreview")][string]$Variant="CombatPreview"
+    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","QualityPreviewQ19","QualityPreviewQ19b","Q15Final")][string]$Variant="CombatPreview"
 )
 # A hidden swap chain can skip draws. FrameTest renders explicitly into
 # an MSAA target and saves a proof frame after each timed interval.
@@ -15,6 +15,9 @@ $ErrorActionPreference="Stop"
 $root=(Resolve-Path (Join-Path $PSScriptRoot "../../../Unity")).Path
 $build=Join-Path $root "Builds/$Variant"
 $exe=(Get-Item -LiteralPath (Join-Path $build "Gladiators.exe")).FullName
+. "$PSScriptRoot/PlayerTestGate.ps1"
+$playerGate=Enter-GladiatorsPlayerTest
+try {
 $out=Join-Path $root ("Logs/FrameTest-"+(Get-Date -Format yyyyMMdd-HHmmssfff))
 [void](New-Item -ItemType Directory -Path $out)
 $force=if($Api -ne "Auto"){"-force-"+$Api.ToLowerInvariant()}else{""}
@@ -85,3 +88,6 @@ if(!$duration -and !(@("Viking","Monk","Sumo","Seal") |Where-Object {$_ -notin $
     & (Join-Path $PSScriptRoot 'CheckPlayerSurfaces.ps1') -Folder $out
 }
 if($Require60 -and @($rows|Where-Object {$_.Late -gt 0}).Count){throw "At least one frame exceeded 16.67 ms."}
+} finally {
+    Exit-GladiatorsPlayerTest $playerGate
+}

@@ -224,7 +224,12 @@ float rikishiBib(float3 b,float armWeight,float grain,float ridge,float px,inout
     float tensionZone=courtBell(float2((x-.208)/.103,(y-1.146)/.12));
     float draw=courtBell(float2((axillaPull-.012)/.012,0))-
                1.41*courtBell(float2(axillaPull/.007,0));
-    nap*=1+pleat+.11*thread+.29*draw*tensionZone;
+    // Register the welt and its occluded underside with RikishiFold's
+    // diagonal, in the same undeformed coordinates on both sides of a seam.
+    float drag=y-.986-.127*b.x-.013*sin(11*b.x+2.7);
+    float bias=courtBell(float2(drag/.025,0))-
+               1.43*courtBell(float2((drag+.037)/.018,0));
+    nap*=1+pleat+.11*thread+.29*draw*tensionZone+.22*bias*front;
     float3 navy=float3(.0132,.0149,.025)*nap;
     navy*=1+edge*(.21+.19*rib)+.29*seam-.36*tailorStroke(cut+.021,.0025,px);
     float pit=courtBell(float2((x-.32)/.048,(y-1.22)/.105));

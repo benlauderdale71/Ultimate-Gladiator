@@ -848,6 +848,40 @@ namespace Gladiators {
             return map;
         }
 
+        // A second pass keeps the primary architecture's seeded sequence
+        // intact. Put physical relief in front of the existing stage wall.
+        void Forecourt(int bay){
+            float x=(bay%2==0?1:-1)*.86f;
+            int trim=finishes[venue].dye;
+            if(venue==0||venue==9||venue==13||venue==14){
+                int herb=venue==0?0x605144:venue==14?0x59704b:0x98814a;
+                for(int k=0;k<4;k++){
+                    var foot=V(x+R(-.31f,.31f),-.024f,R(7.31f,7.81f));
+                    Crag(foot,R(.074f,.18f),R(.08f,.24f),venue==0?Ash:Slate);
+                    for(int j=0;j<5;j++){
+                        var ray=Radial(Circle*j/5);
+                        Foliage(foot+ray*.091f,Y*R(.12f,.39f)+ray*.17f,Vector3.Cross(Y,ray)*.032f,herb);
+                    }
+                }
+            }else if(venue==2||venue==7){
+                var post=V(x,0,7.95f);
+                Turn(post,.61f,.112f,.096f,Oak,Timber,10);
+                for(int j=0;j<3;j++)Turn(post+Y*(.37f+j*.048f),.042f,.118f,.117f,Sand,Reed,10);
+                Turn(post+Y*.60f,.039f,.105f,.095f,Iron,Metal,10);
+            }else{
+                bool wood=venue==1||venue==6||venue==16;
+                int dye=wood?Vermilion:venue==10?Granite:venue==17?Slate:Marble;
+                int kind=wood?Timber:Stone;
+                Box(x,.08f,7.82f,.78f,.19f,.48f,dye,kind,.91f);
+                Box(x,.226f,7.82f,.64f,.15f,.39f,dye,kind);
+                Box(x,.323f,7.82f,.71f,.052f,.44f,trim,Metal);
+                Rosette(V(x,.222f,7.618f),.065f,venue==15?8:6,trim,Bronze);
+                if((bay&3)==0){
+                    Turn(V(x,.35f,7.82f),.31f,.112f,.155f,dye,kind,8);
+                    Turn(V(x,.66f,7.82f),.052f,.17f,.13f,trim,Metal,8);
+                }
+            }
+        }
         public Mesh Build() {
             const int count=20;
             for(int i=0;i<count;i++) {
@@ -863,6 +897,12 @@ namespace Gladiators {
                     default: throw new ArgumentOutOfRangeException(nameof(venue));
                 }
             }
+            int original=indices.Count;
+            for(int i=0;i<count;i++){
+                bearing=Quaternion.AngleAxis(i*360f/count,Y);
+                Forecourt(i);
+            }
+            Debug.Log("SET_RELIEF venue="+venue+" extra_triangles="+((indices.Count-original)/3));
             var mesh=new Mesh {
                 name="Physical set - "+ArenaHud.Stages[venue],
                 indexFormat=points.Count>65535 ? IndexFormat.UInt32 : IndexFormat.UInt16
