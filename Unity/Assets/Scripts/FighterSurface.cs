@@ -325,7 +325,7 @@ namespace Gladiators
         // change or scene cut cannot leave a trail of world-space particles.
         const int Columns=13,Rows=16,Sheet=Columns*Rows;
         readonly Vector3[] drape=new Vector3[2*Sheet],drift=new Vector3[2*Sheet];
-        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back;}
+        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back,influence;}
         readonly List<ThreadPoint> fabric=new List<ThreadPoint>();
         float priorTurn,turnLag,priorFloor;
         Vector3 dampedImpulse;
@@ -388,7 +388,7 @@ namespace Gladiators
                 float x=Mathf.Clamp01(.5f+p.x*1.32f)*(Columns-1);
                 float y=Mathf.Lerp(Ramp(.97f,.28f,p.y),Ramp(1.36f,.29f,p.y),back)*(Rows-1);
                 int c=Mathf.Min(Columns-2,(int)x),r=Mathf.Min(Rows-2,(int)y);
-                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back});
+                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back,influence=weight*(.51f+.49f*back)});
             }
             // Only tighten actual garment edges. Preserve the compliance
             // of the shoulders, boots and underlying actor's skin.
@@ -542,13 +542,21 @@ namespace Gladiators
             for(int index=fabric.Count*batch/fabricWorkers;index<stop;index++){
                 var m=fabric[index];
                 int k=m.cell,j=m.vertex;
-                var p00=Vector3.LerpUnclamped(drape[k],drape[k+Sheet],m.back);
-                var p01=Vector3.LerpUnclamped(drape[k+1],drape[k+Sheet+1],m.back);
-                var p10=Vector3.LerpUnclamped(drape[k+Columns],drape[k+Columns+Sheet],m.back);
-                var p11=Vector3.LerpUnclamped(drape[k+Columns+1],drape[k+Columns+Sheet+1],m.back);
+                // The front and rear panels normally use a single sheet.
+                Vector3 p00,p01,p10,p11;
+                if(m.back==0||m.back==1){
+                    if(m.back==1)k+=Sheet;
+                    p00=drape[k];p01=drape[k+1];
+                    p10=drape[k+Columns];p11=drape[k+Columns+1];
+                }else{
+                    p00=Vector3.LerpUnclamped(drape[k],drape[k+Sheet],m.back);
+                    p01=Vector3.LerpUnclamped(drape[k+1],drape[k+Sheet+1],m.back);
+                    p10=Vector3.LerpUnclamped(drape[k+Columns],drape[k+Columns+Sheet],m.back);
+                    p11=Vector3.LerpUnclamped(drape[k+Columns+1],drape[k+Columns+Sheet+1],m.back);
+                }
                 var a=Vector3.LerpUnclamped(p00,p01,m.u);
                 var b=Vector3.LerpUnclamped(p10,p11,m.u);
-                float scale=m.weight*(.51f+.49f*m.back);
+                float scale=m.influence;
                 var d=Vector3.LerpUnclamped(a,b,m.v)*scale;
                 // Broad wraps need slack between the legs instead of a taut
                 // diagonal across the knees. Dissipate folds as the stride opens.

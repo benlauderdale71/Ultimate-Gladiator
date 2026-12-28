@@ -371,11 +371,11 @@ namespace Gladiators
                 locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;
                 tip+=trail;
                 var quarter=mid*.75f+tip*.375f-pos*.125f+span*(.27f*wave);
-                locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;
+                if(!wideSurface){locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;}
                 locks[j+6]=tip;
                 directions[j]=directions[j+1]=(mid-pos).normalized;
                 directions[j+2]=directions[j+3]=(quarter-pos).normalized;
-                directions[j+4]=directions[j+5]=(tip-mid).normalized;
+                if(!wideSurface)directions[j+4]=directions[j+5]=(tip-mid).normalized;
                 directions[j+6]=(tip-quarter).normalized;
             }
         }
