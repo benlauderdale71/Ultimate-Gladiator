@@ -10,10 +10,9 @@ try {
     }
     $dest='Unity/Logs/PhysiqueDelta'
     $null=New-Item -ItemType Directory -Path $dest -Force
-    $old=git show a38fb17:Unity/Assets/Scripts/FighterPhysique.cs
+    $old=git cat-file blob de4a6d55a6b98a402111cbe8b557e3a76d84ac69
     if($LASTEXITCODE){throw 'Q27c source unavailable'}
-    $part=($old -join "
-")
+    $part=($old -join "`n")
     $part="using UnityEngine; namespace Gladiators { internal sealed partial class FighterView { "+$part.Substring($part.IndexOf('void FitPhysique('))
     $part.Replace('void FitPhysique(', 'void FitBaseline(') | Set-Content "$dest/Baseline.cs"
     $mono="$Data/MonoBleedingEdge"

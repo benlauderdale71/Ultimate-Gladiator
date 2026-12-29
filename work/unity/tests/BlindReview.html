@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Gladiators | Blind character review</title>
+<style>
+body{margin:2vw;background:#141719;color:#f8f2e1;font:16px system-ui}header,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font:30px Georgia;margin:0 auto 0 0}button,select{background:#242929;color:inherit;border:1px solid #807363;border-radius:4px;padding:10px;cursor:pointer}button:hover,button[aria-pressed=true]{background:#f2cf8d;color:#191c20}main{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}figure{margin:0;overflow:hidden}img{width:100%;display:block;cursor:zoom-in}main.zoom img{width:200%;margin-left:-50%;cursor:zoom-out}figcaption{padding:8px;text-align:center;color:#f2cf8d}p{color:#b7baba}output{margin-left:auto}
+</style>
+<header><h1>Gladiators · Character review</h1><button id="prev">←</button><select aria-label="Fighter" id="roster"></select><button id="next">→</button><button id="face">Portrait</button><button id="body">Full body</button></header>
+<main><figure><img alt="A" id="a"><figcaption>A</figcaption></figure><figure><img alt="B" id="b"><figcaption>B</figcaption></figure></main>
+<footer>More convincing <button data-vote="0">A</button><button data-vote="1">B</button><button data-vote="2">Tie</button><button data-vote="3">Cannot judge</button><output></output><button id="save">Export review</button></footer>
+<p>Compare anatomy, cloth, equipment and lighting. Click either image to zoom both. Each fighter has a randomized left and right order. Export before closing to keep your choices. A preference does not measure a percentage gain in realism.</p>
+<script>
+const cases=/*CASES*/,q=id=>document.getElementById(id),votes=new Map(),select=q('roster')
+let view=1
+for(const c of cases)select.add(new Option(c.id+' · '+c.title,c.id))
+const key=()=>select.value+'-'+view
+function draw(){
+  const k=key()
+  q('a').src=k+'-0.jpg';q('b').src=k+'-1.jpg'
+  for(const b of document.querySelectorAll('[data-vote]'))b.setAttribute('aria-pressed',String(votes.get(k)===Number(b.dataset.vote)))
+  q('face').setAttribute('aria-pressed',String(view===0));q('body').setAttribute('aria-pressed',String(view===1))
+  document.querySelector('output').textContent=votes.size+' / 228 reviewed'
+}
+for(const b of document.querySelectorAll('[data-vote]'))b.onclick=()=>{votes.set(key(),Number(b.dataset.vote));draw()}
+select.onchange=draw
+q('face').onclick=()=>{view=0;draw()};q('body').onclick=()=>{view=1;draw()}
+for(const [id,n] of [['prev',-1],['next',1]])q(id).onclick=()=>{select.selectedIndex=(select.selectedIndex+n+cases.length)%cases.length;draw()}
+document.querySelector('main').onclick=event=>{if(event.target.tagName==='IMG')event.currentTarget.classList.toggle('zoom')}
+q('save').onclick=()=>{
+ const results=cases.flatMap(c=>[0,1].map(v=>{
+  const vote=votes.get(c.id+'-'+v)
+  return {fighter:c.title,id:c.id,view:v?'body':'face',selection:vote===undefined?'unreviewed':vote===3?'uncertain':vote===2?'tie':vote===c.flip?'Q27c':'Q28'}
+ }))
+ const a=document.createElement('a');a.download='Gladiators-review.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(results,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+draw()
+</script></html>

@@ -146,6 +146,7 @@ try{
  test(0,/Q27c-29Dec/,base,'--q27c')
  const candidate=dir+'Q28'
  fs.cpSync(final,candidate,{recursive:true})
+ test(1,/edition/i,base,'--q28')
  fs.writeFileSync(path.join(candidate,'build.txt'),'QualityPreview / Q28-29Dec')
  test(0,/Q28-29Dec/,base,'--q28')
  test(0,/Q27c-29Dec/)

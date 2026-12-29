@@ -91,6 +91,9 @@ set "assets=%data%\StreamingAssets"
 for %%f in (Gladiators.exe UnityPlayer.dll GameAssembly.dll build.txt) do (
     call :required "%game%\%%f" || goto missing
 )
+if /I "%game%"=="%~dp0Unity\Builds\QualityPreviewQ28" (
+    findstr /B /C:"QualityPreview / Q28-" "%game%\build.txt" >nul || goto edition
+)
 findstr /B /I /C:"QualityPreview" "%game%\build.txt" >nul || goto edition
 if exist "%data%\data.unity3d" (
     call :required "%data%\data.unity3d" || goto missing
@@ -143,9 +146,9 @@ exit /b 0
 echo Missing or empty file "%~1"
 exit /b 1
 :edition
-echo Expected the QualityPreview edition. Check "%game%\build.txt".
+echo Expected the QualityPreview edition matching the requested build. Check "%game%\build.txt".
 :missing
 echo The Windows quality preview is incomplete.
-echo Open the Unity project and choose Gladiators ^> Build Q27c preview.
+echo Open the Unity project and build the requested preview from the Gladiators menu.
 if /I not "%~1"=="--check" pause
 exit /b 1
