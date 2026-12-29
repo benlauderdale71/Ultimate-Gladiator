@@ -48,11 +48,29 @@ namespace Gladiators {
             }
             var indices=DistanceGroom(30000);
             if(indices.Length!=270000)throw new Exception("Hair strip count");
+            int[] pattern={0,1,2,1,3,2,2,3,4};
             for(int i=0;i<indices.Length;i++){
                 int root=i/9;
+                int packed=PackedStrandVertex(indices[i]);
+                if(!WideCorner(false,i%9)||WideCorner(true,i%9)!=(i%9==0||i%9==1||i%9==8))
+                    throw new Exception("Wide hair winding");
+                if(packed!=root*5+pattern[i%9])throw new Exception("Wide vertex remap");
                 if(indices[i]/7!=root||i%9==8&&indices[i]!=root*7+6)throw new Exception("Lost follicle");
             }
-            Console.WriteLine("30000 strip roots and tips preserved, 150000 -> 90000 wide triangles.");
+            Console.WriteLine("30000 strip roots and tips preserved, 150000 -> 30000 to 90000 wide triangles by flexibility.");
+            var covers=new System.Collections.Generic.HashSet<(Vector3,Vector3,Vector3,Vector3)>();
+            for(int id=1;id<=114;id++)foreach(bool check in new[]{false,true}){
+                var a1=CoverPath(id,check,.36f,out var a2);
+                var b1=CoverPath(id,check,1.26f,out var b2);
+                covers.Add((a1,a2,b1,b2));
+                for(int k=0;k<=240;k++){
+                    var pos=CoverPath(id,check,k/120f,out var hand);
+                    if(!(pos.magnitude<=.043f&&hand.magnitude<=.042f)||((k==0||k==240)&&(pos!=Vector3.zero||hand!=Vector3.zero)))
+                        throw new Exception("Guard displacement");
+                }
+            }
+            Console.WriteLine($"Guard trajectories {covers.Count}/228, 54948 bounded samples");
+            if(covers.Count<200)throw new Exception("Guard repetition");
             var paths=new System.Collections.Generic.HashSet<(Vector3,Vector3,float,float)>();
             for(int id=1;id<=114;id++)for(int slot=0;slot<3;slot++){
                 var first=LoadPath(id,slot,.42f,out float a);

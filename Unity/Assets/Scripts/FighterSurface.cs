@@ -242,13 +242,13 @@ namespace Gladiators
                 }
                 if(loading!=null){
                     if(!loading.IsCompleted)return;
-                    if(loading.IsFaulted){Debug.LogWarning(loading.Exception.GetBaseException().Message);missing=true;return;}
+                    if(loading.IsFaulted){Debug.LogWarning(loading.Exception.GetBaseException().Message);KeepBaseMaps();return;}
                     pending=loading.Result;loading=null;
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
                     if(FieldBody.RequestReserve()){KeepBaseMaps();return;}
 #endif
                 }
-                try{large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);}
+                try{FieldBody.CheckUpload(streamed,fighter.number);large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);}
                 catch(OutOfMemoryException){KeepBaseMaps();return;}
                 catch(InvalidDataException error){Debug.LogWarning(error.Message);KeepBaseMaps();return;}
                 pending[streamed++]=null;

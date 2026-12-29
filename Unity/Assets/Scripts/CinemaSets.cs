@@ -992,6 +992,52 @@ namespace Gladiators {
                     Beam(V(sign*1.91f,height+.14f,12.04f),V(0,height+.95f,12.04f),.212f,.49f,trim,Stone);
             }
         }
+        // Complete the ring after the seeded skyline. All fittings share
+        // the existing atlas, light lookup and draw submission.
+        void FinishBay(int bay){
+            float x=(bay%2==0?1:-1)*.86f;
+            int metal=finishes[venue].dye;
+            if(venue==0||venue==9||venue==13||venue==14){
+                // Low, windswept seed heads on the open boundary.
+                int stem=venue==0?Ash:venue==14?0x627445:0x947239;
+                for(int j=0;j<5;j++){
+                    var root=V(-x+R(-.16f,.16f),-.012f,R(7.33f,7.72f));
+                    var tip=root+V(R(.06f,.20f),R(.18f,.51f),R(-.12f,.12f));
+                    Tube(root,tip,.009f,.004f,stem,Reed,4,false);
+                    Tube(tip,tip+V(.046f,.087f,0),.021f,.005f,metal,Reed,5);
+                    Foliage(root,V(-.09f,.17f,.035f),Z*.038f,stem);
+                }
+            }else if(venue==2||venue==7){
+                // A sagging mooring line connects the two actual post centres.
+                var start=V(x,.44f,7.95f);
+                var end=Quaternion.AngleAxis(18,Y)*V(-x,.44f,7.95f);
+                var prev=start;
+                for(int j=1;j<=9;j++){
+                    float f=j/9f;
+                    var point=Vector3.Lerp(start,end,f)-Y*(f*(1-f)*.67f);
+                    Tube(prev,point,.022f,.022f,0xa57c50,Reed,6,false);
+                    prev=point;
+                }
+            }else if((bay&3)==0){
+                var basePoint=V(x,.685f,7.82f);
+                if(venue==1||venue==6||venue==16){
+                    // Framed votive lantern, vented cap and finial.
+                    Turn(basePoint,.074f,.156f,.109f,Iron,Metal,8);
+                    Box(x,.887f,7.82f,.173f,.255f,.173f,0xd49a53,Reed);
+                    for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)
+                        Turn(basePoint+V(.091f*a,.062f,.091f*b),.28f,.014f,.014f,Oak,Timber,4);
+                    Turn(basePoint+Y*.327f,.105f,.209f,.057f,Slate,Stone,8);
+                    Turn(basePoint+Y*.432f,.088f,.045f,.009f,metal,Metal,8);
+                }else{
+                    // Turned urn with distinct foot, shoulder, mouth and lip.
+                    Turn(basePoint,.079f,.108f,.064f,metal,Metal,10);
+                    Turn(basePoint+Y*.079f,.17f,.064f,.157f,Granite,Stone,12);
+                    Turn(basePoint+Y*.249f,.084f,.157f,.089f,Granite,Stone,12);
+                    Turn(basePoint+Y*.333f,.032f,.091f,.113f,metal,Metal,12);
+                    Turn(basePoint+Y*.365f,.004f,.089f,.089f,Ash,Stone,12);
+                }
+            }
+        }
         public Mesh Build() {
             const int count=20;
             for(int i=0;i<count;i++) {
@@ -1018,7 +1064,13 @@ namespace Gladiators {
                 Horizon(i);
             }
             if(indices.Count<=inner)throw new InvalidOperationException("Missing skyline");
-            Debug.Log("SET_RELIEF venue="+venue+" skyline_triangles="+((indices.Count-inner)/3)+" extra_triangles="+((indices.Count-original)/3));
+            int skyline=indices.Count;
+            for(int i=0;i<count;i++){
+                bearing=Quaternion.AngleAxis(i*360f/count,Y);
+                FinishBay(i);
+            }
+            Debug.Log("SET_FITTINGS venue="+venue+" triangles="+((indices.Count-skyline)/3));
+            Debug.Log("SET_RELIEF venue="+venue+" skyline_triangles="+((skyline-inner)/3)+" extra_triangles="+((indices.Count-original)/3));
             var mesh=new Mesh {
                 name="Physical set - "+ArenaHud.Stages[venue],
                 indexFormat=points.Count>65535 ? IndexFormat.UInt32 : IndexFormat.UInt16

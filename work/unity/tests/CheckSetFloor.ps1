@@ -14,7 +14,7 @@ $code=$code.Substring($code.IndexOf('internal sealed class CinemaSetBuilder'))
 $code=$code.Substring(0,$code.IndexOf('var mesh=new Mesh'))
 $code=$code.Replace('internal sealed class','public sealed class').Replace('public Mesh Build()', 'void Place()')
 $code=$code.Replace('Quaternion.AngleAxis(', 'TurnAround(').Replace('Quaternion.Euler(', 'Euler(')
-$code=$code.Replace('Debug.Log("SET_RELIEF', 'Console.WriteLine("SET_RELIEF')
+$code=$code.Replace('Debug.Log("SET_', 'Console.WriteLine("SET_')
 $code='using System; using System.Collections.Generic; using UnityEngine; '+$code+@'
     }
     static Quaternion TurnAround(float degrees,Vector3 axis) {

@@ -14,6 +14,13 @@ namespace Gladiators {
         }
         FieldBody fieldBody;
         internal bool FieldModel=>fieldBody!=null;
+        internal bool VerifiedReserve(){
+            if(fieldBody!=null)return fieldBody.CompactBound();
+            if(!BaseMapsActive)return false;
+            for(int i=0;i<3;i++)
+                if(large[i]||skin.GetTexture(mapsTo[i])!=maps[i])return false;
+            return true;
+        }
         internal bool ValidFieldPose()=>fieldBody==null||fieldBody.ValidPose();
 
         // The down clock runs backward on recovery. Preserve the release
@@ -68,7 +75,7 @@ namespace Gladiators {
             readonly Vector3[] wrist=new Vector3[2];
             struct HeldSleeve {
                 internal FighterView partner;
-                internal Vector3 anchor,elbow,wrist;
+                internal Vector3 anchor,elbow,wrist,pad;
             }
             readonly HeldSleeve[] heldSleeves=new HeldSleeve[2];
             readonly float[] handRoll=new float[2],closure=new float[2];
@@ -403,54 +410,70 @@ namespace Gladiators {
                 return GlobalMemoryStatusEx(ref m)&&LowHeadroom(m.availablePhysical,m.availableCommit);
             }
 #endif
+            // Verification exercises real cleanup after one successful upload.
+            static readonly bool failSecondMap=Array.IndexOf(Environment.GetCommandLineArgs(),"-verifyTextureRetry")>=0&&
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-gladiatorsVerify")>=0&&
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-verifyCast")>=0;
+            internal static void CheckUpload(int index,int fighter){
+                if(index!=1||!failSecondMap)return;
+                Debug.Log("MAP_FAULT fighter="+fighter);
+                throw new OutOfMemoryException("Verification upload interruption");
+            }
+            void ReleasePartialMaps(){
+                for(int i=0;i<maps.Length;i++){
+                    if(maps[i])Object.Destroy(maps[i]);
+                    maps[i]=null;
+                }
+            }
+            bool ReadSet(BinaryReader reader,bool compact){
+                for(int i=0;i<3;i++){
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    if(!compact){
+                        if(RequestReserve())return false;
+                        CheckUpload(i,identity);
+                    }
+#endif
+                    int length=reader.ReadInt32();
+                    if(length<=0||length>reader.BaseStream.Length-reader.BaseStream.Position)
+                        throw new InvalidDataException("Invalid portrait map length");
+                    var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
+                    if(!tex.LoadImage(reader.ReadBytes(length),true))return false;
+                    int size=(i==2?2048:4096)/(compact?2:1);
+                    if(tex.width!=size||tex.height!=size)throw new InvalidDataException("Portrait dimensions");
+                    tex.anisoLevel=16;tex.mipMapBias=i==0?-.52f:i==1?-.23f:0;tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
+                }
+                return true;
+            }
             void LoadPortraitMaps(BinaryReader model){
-                BinaryReader backup=null;
                 try{
+                    try{if(ReadSet(model,false))return;}
+                    catch(OutOfMemoryException){ /* One retry from the start of the independent reserve pack. */ }
+                    ReleasePartialMaps();
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                    if(RequestReserve()){
-                        string path=Path.Combine(Application.streamingAssetsPath,"Reserve",identity+".bytes");
-                        if(File.Exists(path)){
-                            backup=new BinaryReader(File.OpenRead(path));
-                            if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
-                                throw new InvalidDataException("Wrong reserve map set");
+                    using(var backup=new BinaryReader(File.OpenRead(Path.Combine(Application.streamingAssetsPath,"Reserve",identity+".bytes")))){
+                        if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
+                            throw new InvalidDataException("Wrong reserve map set");
+                        if(ReadSet(backup,true)){
                             Debug.Log("RESERVE_MAPS fighter="+identity);
-                        }else throw new InvalidDataException("Reserve pack unavailable for "+identity);
-                    }
-#endif
-                    var reader=backup??model;
-                    for(int i=0;i<3;i++){
-                        // The previous upload can consume the last safe staging space.
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-                        if(i>0&&backup==null&&RequestReserve()){
-                            backup=new BinaryReader(File.OpenRead(Path.Combine(Application.streamingAssetsPath,"Reserve",identity+".bytes")));
-                            if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
-                                throw new InvalidDataException("Wrong reserve map set");
-                            for(int skip=0;skip<i;skip++){
-                                int n=backup.ReadInt32();
-                                if(n<=0||n>backup.BaseStream.Length-backup.BaseStream.Position)
-                                    throw new InvalidDataException("Truncated reserve map");
-                                backup.BaseStream.Seek(n,SeekOrigin.Current);
-                            }
-                            reader=backup;
-                            Debug.Log("RESERVE_MAPS fighter="+identity);
+                            return;
                         }
-#endif
-                        int length=reader.ReadInt32();
-                        if(length<=0||length>reader.BaseStream.Length-reader.BaseStream.Position)
-                            throw new InvalidDataException("Invalid portrait map length");
-                        var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
-                        if(!tex.LoadImage(reader.ReadBytes(length),true))throw new InvalidDataException("Texture "+i);
-                        int size=(i==2?2048:4096)/(backup==null?1:2);
-                        if(tex.width!=size||tex.height!=size)throw new InvalidDataException("Portrait dimensions");
-                        tex.anisoLevel=16;tex.mipMapBias=i==0?-.52f:i==1?-.23f:0;tex.filterMode=FilterMode.Trilinear;tex.wrapMode=TextureWrapMode.Clamp;
                     }
+#endif
+                    throw new InvalidDataException("Texture decode failed for "+identity);
                 }catch{
-                    foreach(var map in maps)if(map)Object.Destroy(map);
+                    ReleasePartialMaps();
                     Object.Destroy(mesh);Object.Destroy(material);
                     throw;
-                }finally{backup?.Dispose();}
+                }
             }
-            // Match full-map readiness to the texture set actually drawn.
+            internal bool CompactBound(){
+                for(int i=0;i<3;i++){
+                    int expected=i==2?1024:2048;
+                    if(!maps[i]||maps[i].width!=expected||maps[i].height!=expected||
+                        material.GetTexture(mapsTo[i])!=maps[i])return false;
+                }
+                return true;
+            }
             internal bool MapsReady=>maps[0]&&maps[1]&&maps[2]&&maps[0].width==4096&&maps[0].height==4096&&
                 maps[1].width==4096&&maps[1].height==4096&&maps[2].width==2048&&maps[2].height==2048;
             internal FieldBody(FighterView view){
@@ -1150,6 +1173,7 @@ namespace Gladiators {
                 float grip=bare?v.TieHand(v.currentMove,lead)*(1-drop):0;
                 float purchase=bare&&v.grasping?v.pair.reach*(1-drop):0;
                 if(v.pair.trip&&!lead)purchase=0;
+                var restShoulder=shoulder;
                 SleeveFit fit=default;
                 bool sleeveContact=purchase>0;
                 if(sleeveContact){
@@ -1251,14 +1275,14 @@ namespace Gladiators {
                     var correction=fit.Seat(shoulder,ref elbow,ref target,palm*pivotOffset);
                     var handTurn=fit.FollowSleeve(shoulder,ref elbow,ref target,correction*(palm*pivotOffset),purchase,out var armTurn);
                     if(last.partner!=null&&last.partner==v.pairedTarget&&dt>=0)
-                        fit.CarryPurchase(shoulder,last.anchor,last.wrist,last.elbow,correction*(palm*pivotOffset),
+                        fit.CarryPurchase(ref shoulder,restShoulder,last.anchor,last.wrist,last.elbow,last.pad,correction*(palm*pivotOffset),
                             ref elbow,ref target,ref armTurn,ref handTurn);
                     lowerQ=armTurn*correction*lowerQ;
                     palm=handTurn*correction*palm;
                     float held=fit.Purchase(target+palm*pivotOffset);
                     if(purchase>0)grip*=held;
                     last=purchase>=.999f&&held>=.5f?new HeldSleeve{
-                        partner=v.pairedTarget,anchor=fit.anchor,elbow=elbow,wrist=target}:default;
+                        partner=v.pairedTarget,anchor=fit.anchor,elbow=elbow,wrist=target,pad=palm*pivotOffset}:default;
                 }
                 // Keep the gripping hand and the rigid prop coincident, even
                 // through the short interval when the shaft aligns with the arm.

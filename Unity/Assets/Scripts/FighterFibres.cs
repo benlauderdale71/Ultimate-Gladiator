@@ -9,8 +9,11 @@ namespace Gladiators
     {
         MeshRenderer hair;
         Mesh strands;
-        int[] closeStrips,wideStrips;
-        bool wideGroom;
+        Mesh wideStrands;
+        MeshFilter hairFilter;
+        // The two unused quarter vertices need neither storage nor an upload
+        // in a wide shot. Keep dye, taper and the exact same root and tip.
+        internal static int PackedStrandVertex(int index)=>index/7*5+Mathf.Min(4,index%7);
         // Keep every root, mid-point and tip. At full-body scale the last
         // quarter segment is subpixel, so rasterize a single tapered tip.
         internal static int[] DistanceGroom(int count){
@@ -19,6 +22,7 @@ namespace Gladiators
             for(int i=0;i<triangles.Length;i++)triangles[i]=i/9*7+pattern[i%9];
             return triangles;
         }
+        internal static bool WideCorner(bool stiff,int corner)=>!stiff||corner==0||corner==1||corner==8;
         Material strandMaterial;
         float[] anchors;
         Vector3[] locks,directions;
@@ -127,6 +131,15 @@ namespace Gladiators
                 }
                 // Once the style overrides above have run, strand length and type are fixed.
                 float kind=anchors[i*11+10];
+                // Follow the jaw on either side of a beard. A shared parting
+                // across adjacent roots avoids the old parallel combed rows.
+                if(kind==-3||kind==0){
+                    float part=Mathf.Clamp(p.x/.045f,-1,1);
+                    float curl=Mathf.Sin(p.x*167f+6*p.y+fighter.Rig*.68f);
+                    float longLock=Ramp(.028f,.105f,anchors[11*i+6]);
+                    anchors[i*11+7]+=longLock*(curl*.097f-.13f*part);
+                    anchors[i*11+6]*=1+longLock*(.061f*curl-.048f*part*part);
+                }
                 strandWeight[i]=(kind>.5f?.16f:kind==-3?.93f:.54f)*Ramp(.011f,.096f,anchors[i*11+6]);
                 float x=Mathf.Clamp(p.x/.019f+5.5f,0,11);
                 float y=Mathf.Clamp((p.y+.25f)*16-.5f,0,5);
@@ -164,7 +177,26 @@ namespace Gladiators
             strands.SetVertexBufferData(lookup,0,0,lookup.Length,1);
             strands.SetVertexBufferData(arc,0,0,arc.Length,2);
             strands.SetVertexBufferData(directions,0,0,directions.Length,3);
-            closeStrips=indices;wideStrips=DistanceGroom(n);
+            var wideStrips=DistanceGroom(n);
+            int written=0;
+            var colour=new Vector2[5*n];var taper=new Vector3[5*n];
+            for(int i=0;i<wideStrips.Length;i++){
+                int src=wideStrips[i],dst=PackedStrandVertex(src);
+                colour[dst]=lookup[src];taper[dst]=arc[src];
+                // Short, stiff tufts need no bend station in a wide
+                // shot. Keep the two seated corners and the moving tip.
+                if(!WideCorner(strandWeight[src/7]==0,i%9))continue;
+                wideStrips[written++]=dst;
+            }
+            if(written!=wideStrips.Length)System.Array.Resize(ref wideStrips,written);
+            wideStrands=new Mesh{name="Wide groom"};
+            if(5*n>65535)wideStrands.indexFormat=IndexFormat.UInt32;
+            wideStrands.MarkDynamic();
+            wideStrands.SetVertexBufferParams(5*n,strands.GetVertexAttributes());
+            wideStrands.SetVertexBufferData(colour,0,0,5*n,1);
+            wideStrands.SetVertexBufferData(taper,0,0,5*n,2);
+            wideStrands.SetIndices(wideStrips,MeshTopology.Triangles,0,false);
+            wideStrands.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             strands.triangles=indices;
             strands.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             // Submit depth-writing alpha-to-coverage fibres before the body.
@@ -172,7 +204,7 @@ namespace Gladiators
             strandMaterial=new Material(Resources.Load<Shader>("Fibres")){renderQueue=2000};
             var child=new GameObject("Hair and fur");
             child.transform.SetParent(root,false);
-            child.AddComponent<MeshFilter>().sharedMesh=strands;
+            hairFilter=child.AddComponent<MeshFilter>();hairFilter.sharedMesh=strands;
             hair=child.AddComponent<MeshRenderer>();hair.sharedMaterial=strandMaterial;
             hair.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
@@ -265,12 +297,14 @@ namespace Gladiators
             float sinTrail=Mathf.Sin(time*4.6f),cosTrail=Mathf.Cos(time*4.6f);
             var side=head.MultiplyVector(Vector3.right);
             var vertical=head.MultiplyVector(Vector3.up);
+            var forwardHair=head.MultiplyVector(Vector3.back);
             var down=head.MultiplyVector(new Vector3(0,-.94f,-.36f));
             var p=anchors;
             var follicle=FullSurface?surfacePoints:points;
             var roots=FullSurface?surfaceNormals:normals;
             int total=p.Length/11,first=batch*total/combWorkers,stop=(batch+1)*total/combWorkers;
-            for(int i=first*11,j=first*7;i<stop*11;i+=11,j+=7){
+            int stride=wideSurface?5:7;
+            for(int i=first*11,j=first*stride;i<stop*11;i+=11,j+=stride){
                 int a=(int)p[i]/3,b=(int)p[i+1]/3,c=(int)p[i+2]/3;
                 float s=p[i+3],t=p[i+4],h=p[i+5],len=p[i+6];
                 // The per-strand phase is fixed. Rotate it once per batch
@@ -302,7 +336,7 @@ namespace Gladiators
                         var curl=strandCurl[i/11];
                         tilt+=curl.x+curl.y*wave;
                         // Let the chin locks clear the crest of the braid.
-                        nn=PoseNormal(Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f),nn);
+                        nn=PoseNormal(Vector3.LerpUnclamped(nn,forwardHair,.71f),nn);
                     }
                     Vector3 rootOffset=nn*.00034f;
                     Vector3 pointing;
@@ -342,19 +376,22 @@ namespace Gladiators
                 }
                 Vector3 tip=locks[j+4];
                 float loose=strandWeight[i/11];
-                int cell=clumpIndex[i/11];
-                var coord=guideFraction[i/11];
-                var guide=Vector3.LerpUnclamped(Vector3.LerpUnclamped(tuft[cell],tuft[cell+1],coord.x),
-                    Vector3.LerpUnclamped(tuft[cell+12],tuft[cell+13],coord.x),coord.y);
-                if(p[i+10]==-3){
-                    // Tips trail neighbouring braids by different amounts.
-                    // Derive lag from the integrated spring velocity so pause
-                    // and hit-stop hold the strand rather than free-running.
-                    var rate=Vector3.LerpUnclamped(tuftRate[cell],tuftRate[cell+1],coord.x);
-                    guide-=Vector3.ClampMagnitude(rate*(.008f+.005f*phase.y),.009f);
-                    guide+=side*len*(.022f*phase.x+.014f*wave);
+                var trail=Vector3.zero;
+                if(loose>0){
+                    int cell=clumpIndex[i/11];
+                    var coord=guideFraction[i/11];
+                    var guide=Vector3.LerpUnclamped(Vector3.LerpUnclamped(tuft[cell],tuft[cell+1],coord.x),
+                        Vector3.LerpUnclamped(tuft[cell+12],tuft[cell+13],coord.x),coord.y);
+                    if(p[i+10]==-3){
+                        // Tips trail neighbouring braids by different amounts.
+                        // Derive lag from the integrated spring velocity so pause
+                        // and hit-stop hold the strand rather than free-running.
+                        var rate=Vector3.LerpUnclamped(tuftRate[cell],tuftRate[cell+1],coord.x);
+                        guide-=Vector3.ClampMagnitude(rate*(.008f+.005f*phase.y),.009f);
+                        guide+=side*len*(.022f*phase.x+.014f*wave);
+                    }
+                    trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
                 }
-                var trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
                 var scatter=strandScatter[i/11];
                 trail+=side*(len*.052f*scatter.x)+nn*(len*.026f*scatter.y);
                 trail.y-=loose*len*.085f;
@@ -372,27 +409,27 @@ namespace Gladiators
                 tip+=trail;
                 var quarter=mid*.75f+tip*.375f-pos*.125f+span*(.27f*wave);
                 if(!wideSurface){locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;}
-                locks[j+6]=tip;
+                locks[j+stride-1]=tip;
                 directions[j]=directions[j+1]=(mid-pos).normalized;
                 directions[j+2]=directions[j+3]=(quarter-pos).normalized;
                 if(!wideSurface)directions[j+4]=directions[j+5]=(tip-mid).normalized;
-                directions[j+6]=(tip-quarter).normalized;
+                directions[j+stride-1]=(tip-quarter).normalized;
             }
         }
         void UploadGroom(){
             LightFittedBody();
             if(!solveHair)return;
             if(strandMaterial.mainTexture!=skin.mainTexture)strandMaterial.mainTexture=skin.mainTexture;
-            if(wideGroom!=wideSurface){
-                wideGroom=wideSurface;
-                strands.SetIndices(wideGroom?wideStrips:closeStrips,MeshTopology.Triangles,0,false);
-            }
+            var target=wideSurface?wideStrands:strands;
+            int count=wideSurface?locks.Length/7*5:locks.Length;
             const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;
-            strands.SetVertexBufferData(locks,0,0,locks.Length,0,flags);
-            strands.SetVertexBufferData(directions,0,0,directions.Length,3,flags);
+            target.SetVertexBufferData(locks,0,0,count,0,flags);
+            target.SetVertexBufferData(directions,0,0,count,3,flags);
+            if(hairFilter.sharedMesh!=target)hairFilter.sharedMesh=target;
         }
         void ReleaseFibres(){
             if(strands)Object.Destroy(strands);
+            if(wideStrands)Object.Destroy(wideStrands);
             if(strandMaterial)Object.Destroy(strandMaterial);
         }
     }

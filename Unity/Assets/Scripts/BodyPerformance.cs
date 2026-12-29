@@ -201,6 +201,22 @@ namespace Gladiators {
             var line=key.weight*.36f+(entry?score.main:score.free)*.14f;
             return Vector3.ClampMagnitude(line,.021f)*load;
         }
+        // A hand check loads the near shoulder first. A cover turns the
+        // opposite side forward. Use the fighter's own keyed elbow paths
+        // and timing, returning to the recorded guard as the hold settles.
+        internal static Vector3 CoverPath(int id,bool check,float t,out Vector3 free){
+            free=Vector3.zero;
+            if(id<1||id>Repertoire.cast.Length||t<=0||t>=2)return Vector3.zero;
+            ref readonly var style=ref Repertoire.cast[id-1];
+            var key=check?style.secondary.entry:style.opener.exit;
+            float peak=Mathf.Clamp(check?style.gather:style.release,.26f,.74f);
+            float brace=Ramp(0,peak,t)*Ramp(1.58f,peak,t);
+            float settle=Ramp(peak,1.24f,t)*Ramp(2,1.24f,t);
+            free=Vector3.ClampMagnitude(.54f*key.free+style.free*.35f,.032f)*brace
+                 -Vector3.ClampMagnitude(style.main,.021f)*(.46f*settle);
+            return Vector3.ClampMagnitude(.42f*key.hand+style.main*.52f,.029f)*brace+
+                Vector3.ClampMagnitude(style.finish.exit.weight,.025f)*(.54f*settle);
+        }
         void TransferStance(ref BodyTake pose,int slot,float t,float gain){
             var delta=LoadPath(fighter.number,slot,t,out float yaw);
             pose.root+=delta*gain;
@@ -340,6 +356,12 @@ namespace Gladiators {
                 next.root*=.71f;next.shoulder*=.62f;next.hip*=.68f;
                 // Preserve the existing weapon line and keep both soles grounded.
                 next.weapon*=.51f;next.guard*=gear.HasShield?.73f:.52f;
+                if(!gear.RifleActive&&!sourcePose){
+                    var brace=CoverPath(fighter.number,actor.LastDefense==GuardKind.Check,guardAge,out var protect);
+                    next.weapon+=brace;next.elbow+=brace*.68f;
+                    next.guard+=protect*(gear.HasShield?.48f:1f);next.offElbow+=protect*.59f;
+                    next.gaze-=new Vector3(brace.x*.23f,Mathf.Abs(protect.y)*.39f,protect.z*.34f);
+                }
                 next.front=next.rear=Vector3.zero;
             }else guardAge=0;
             if((capture||film)&&action!=null){
