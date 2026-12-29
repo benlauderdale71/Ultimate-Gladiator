@@ -41,6 +41,8 @@ The browser edition contains 20 fighters. On a phone, choose the two fighters wi
 
 ## Unity
 
+See the [Q21c Windows test results](Unity/Q21c-Review.md) for the stress failures, frame pacing and reproduction commands.
+
 Open the [Unity project](Unity/README.md) subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The C# game includes CPU matches, practice, the Armory, 114 selectable fighters, 18 venues and Windows texture streaming. Choose **Gladiators > Build Windows x64** to make a native player. Keep the original models in `work/heroes9` alongside the Unity project for full-resolution maps.
 
 The Unity assets are checked in. To regenerate them from the original models and current gameplay code, install the optional npm dependencies and run `npm run build` followed by `npm run bake:unity`. Use `node work/unity/BakeMotion.cjs --check` to compare baked poses with a fresh simulation. On Windows, `./work/unity/tests/Run.ps1` compares the browser engine with the C# port using Node.js and the .NET Framework C# compiler.
