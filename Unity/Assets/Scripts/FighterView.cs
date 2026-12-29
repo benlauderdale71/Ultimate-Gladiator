@@ -763,7 +763,9 @@ namespace Gladiators
                 float at=Mathf.Clamp01(Vector3.Dot(shoulder-joints[arm],limb)/Mathf.Max(.00001f,limb.sqrMagnitude));
                 var delta=joints[arm]+limb*at-shoulder;
                 float length=delta.magnitude;
-                float need=length-reach-sleeve-.039f;
+                // Start the reach 16 mm earlier so a turning sleeve stays
+                // within the palm pad before we reach the scapular limit.
+                float need=length-reach-sleeve-.023f;
                 if(weight<=.42f||length<.001f)return Vector3.zero;
                 if(need<=0)return Vector3.zero;
                 float available=Mathf.Min(.033f,reach*.052f);
@@ -842,6 +844,210 @@ namespace Gladiators
                 return FollowSleeve(shoulder,ref elbow,ref wrist,offset,weight,out _);
             }
             internal Quaternion FollowSleeve(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight,out Quaternion armTurn){
+                var hand=FitHand(shoulder,ref elbow,ref wrist,offset,weight,out armTurn);
+                if(weight>=.999f&&offset.sqrMagnitude>.0001f){
+                    ApproachSleeve(shoulder,ref elbow,ref wrist,offset,ref armTurn,ref hand);
+                    // First leave room for a continuing turn. If that puts an
+                    // immediate step at risk, solve only the nearer horizon.
+                    var e=elbow;var w=wrist;var a=armTurn;var t=hand;
+                    ReserveTurn(shoulder,ref e,ref w,offset,ref a,ref t);
+                    if(TurnSpace(e,.074f,.043f,false).sqrMagnitude>1e-10f||
+                        TurnSpace(Vector3.Lerp(e,w,.57f),.064f,.043f,false).sqrMagnitude>1e-10f||
+                        TurnSpace(w,.051f,.043f,false).sqrMagnitude>1e-10f||
+                        TurnSpace(w+t*offset,.046f,.051f,false,true).sqrMagnitude>1e-10f)
+                        ReserveTurn(shoulder,ref elbow,ref wrist,offset,ref armTurn,ref hand,shortOnly:true);
+                    else{elbow=e;wrist=w;armTurn=a;hand=t;}
+                }
+                return hand;
+            }
+
+            // An elbow resting flush against a raised forearm can be trapped
+            // before the next pose. Check both directions around the partner's
+            // pelvis in capsule space, without mutating the partner's skeleton.
+            Vector3 TurnSpace(Vector3 point,float radius,float allowance,bool held,bool palm=false){
+                float c=held?.970296f:.98902f,s=held?.241922f:.14781f; // 14 or 8.5 degrees
+                var v=point-joints[0];
+                var correction=Vector3.zero;
+                for(int sign=-1;sign<=1;sign+=2){
+                    float t=sign*s;
+                    var probe=joints[0]+new Vector3(c*v.x+t*v.z,v.y,c*v.z-t*v.x);
+                    var free=probe;
+                    Resolve(ref free,radius);
+                    if(palm){
+                        var axis=joints[arm+1]-joints[arm];
+                        var site=joints[arm]+axis*Mathf.Clamp01(Vector3.Dot(probe-joints[arm],axis)/Mathf.Max(1e-6f,axis.sqrMagnitude));
+                        free=site+Vector3.ClampMagnitude(free-site,sleeve+.057f);
+                    }
+                    var push=free-probe;
+                    push-=Vector3.ClampMagnitude(push,allowance);
+                    correction+=new Vector3(c*push.x-t*push.z,push.y,c*push.z+t*push.x);
+                }
+                return correction;
+            }
+
+            // A raised forearm can block the direct approach halfway
+            // through a turn. Enter below the sleeve, or above it for a
+            // straight descending guard. Preserve both bone lengths.
+            bool ApproachSleeve(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,ref Quaternion armTurn,ref Quaternion hand){
+                var centre=joints[arm];var line=joints[arm+1]-centre;
+                var lowerGuard=joints[arm+2]-joints[arm+1];
+                bool straight=line.y<-.02f*size&&Vector3.Dot(line.normalized,lowerGuard.normalized)>.89f;
+                bool slim=sleeve<.095f&&!straight&&sleeve<.10f*size;
+                var lean=joints[4]-joints[0];
+                // When broad shoulders pitch forward and the forearm
+                // lies flat, an underhand grip can get trapped at reversal.
+                bool over=sleeve>.1f*size&&Mathf.Abs(lowerGuard.y)<.055f*size&&
+                    lean.x*lean.x+lean.z*lean.z>.011f*size*size;
+                if((!over&&!slim&&!straight&&lowerGuard.y<.025f*size)||line.y<-.26f*size)return false;
+                float up=(elbow-shoulder).magnitude,lo=(wrist-elbow).magnitude,h=offset.magnitude;
+                var fore=(wrist-elbow).normalized;
+                var neutral=armTurn*offset/h;
+                var lateral=(joints[arm]-joints[18-arm]).normalized;
+                var approach=straight||over?Vector3.up:Vector3.down;
+                float extension=lo+h;
+                for(int j=0;j<32;j++){
+                    float across=(j%4)*.35f;
+                    var pole=approach+(slim?(j>=16?-.86f:.22f):(j>=16?.62f:-.32f))*lateral;
+                    float alongSleeve=slim?.48f+(j/4%4)*.16f:.38f+(j/4%4)*.2f;
+                    var flank=Vector3.ProjectOnPlane(approach+lateral*(across-(slim?1.05f:.56f)),line).normalized;
+                    var point=centre+line*alongSleeve+flank*(sleeve+.05f);
+                    Resolve(ref point,.047f);
+                    var delta=point-shoulder;float dist=delta.magnitude;
+                    if(dist>=up+extension-.001f||dist<=Mathf.Abs(up-extension)+.001f)continue;
+                    var dir=delta/dist;
+                    float along=(up*up-extension*extension+dist*dist)/(2*dist);
+                    var joint=shoulder+dir*along+Vector3.ProjectOnPlane(pole,dir).normalized*Mathf.Sqrt(Mathf.Max(0,up*up-along*along));
+                    var axis=(point-joint).normalized;var goal=joint+lo*axis;
+                    if(Mathf.Abs((joint-shoulder).magnitude-up)>.00001f||Mathf.Abs((joint-goal).magnitude-lo)>.00001f)continue;
+                    float dot=Vector3.Dot(fore,axis);
+                    if(dot<-.9f)continue;
+                    var spin=Vector3.Cross(fore,axis);
+                    var turn=new Quaternion(spin.x,spin.y,spin.z,1+dot).normalized;
+                    var ray=turn*neutral;
+                    float cosine=Vector3.Dot(ray,axis);
+                    if(cosine<.669f)continue;
+                    var e=joint;var m=Vector3.Lerp(joint,goal,.57f);var w=goal;var p=point;
+                    if(Resolve(ref e,.075f)||Resolve(ref m,.065f)||Resolve(ref w,.052f)||Resolve(ref p,.044f)||Cost(point)>.009f)continue;
+                    var roll=Vector3.Cross(ray,axis);
+                    armTurn=turn*armTurn;
+                    hand=new Quaternion(roll.x,roll.y,roll.z,1+cosine).normalized*armTurn;
+                    elbow=joint;wrist=goal;
+                    return true;
+                }
+                return false;
+            }
+            void ReserveTurn(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,
+                    ref Quaternion armTurn,ref Quaternion hand,bool held=false,Vector3 lastE=default,Vector3 lastW=default,bool shortOnly=false){
+                var up=elbow-shoulder;var fore=wrist-elbow;var pad=hand*offset;
+                float upper=up.magnitude,lower=fore.magnitude,h=pad.magnitude;
+                if(upper<.01f||lower<.01f||h<.01f)return;
+                var initial=fore/lower;var neutral=armTurn*offset/h;
+                float best=float.MaxValue;
+                var baseTurn=armTurn;
+                var vu=Vector3.zero;var vf=Vector3.zero;var vp=Vector3.zero;
+                var centre=joints[arm];var line=joints[arm+1]-centre;
+                float inv=1/Mathf.Max(.00001f,line.sqrMagnitude);
+                // Project the partner's forearm into the radius/height plane
+                // about the pelvis. This approximates the volume swept during
+                // a turn, including the space between the two sampled angles.
+                // Treat it as a soft preference only. The actual frame still
+                // has to satisfy every capsule, reach and joint constraint.
+                var pivot=joints[0];
+                var a0=joints[arm+1]-pivot;var b0=joints[arm+2]-pivot;
+                float r0=Mathf.Sqrt(a0.x*a0.x+a0.z*a0.z);
+                float r1=Mathf.Sqrt(b0.x*b0.x+b0.z*b0.z);
+                var sweptAxis=new Vector3(r1-r0,b0.y-a0.y,0);
+                float denom=Mathf.Max(.0001f,sweptAxis.sqrMagnitude);
+                // A high, oversized guard leaves little slack. Prefer the
+                // near solve there, and on entry from an oblique angle.
+                float drop=(centre.y-joints[arm+1].y)/Mathf.Max(.1f,size);
+                float room=Mathf.Max(Ramp(.20f,.24f,drop),Ramp(1.14f,1.02f,size));
+                float square=held?1:Ramp(.29f,.16f,Mathf.Abs((joints[6]-joints[12]).normalized.x));
+                // A shallow bend leaves some clearance even on a larger rig.
+                // Fade before the elbow reaches the low guard region.
+                float shallow=Ramp(.01f,.10f,drop)*Ramp(.21f,.17f,drop)*Ramp(1.02f,1.14f,size);
+                // When a tall guard rises above the elbow line, prepare
+                // clearance on the outer flank before the turn closes.
+                float opening=Ramp(1.06f,1.15f,size)*Ramp(.21f,.174f,drop);
+                // A thick sleeve already takes up the outside clearance when folded.
+                float fold=Ramp(.78f,.49f,Vector3.Dot(line.normalized,(b0-a0).normalized));
+                opening*=1-Mathf.Max(fold,Ramp(.067f,.02f,Mathf.Abs(drop)))*Ramp(.101f,.126f,sleeve);
+                float guide=shortOnly?0:(Mathf.Lerp(.21f*room+.09f*shallow,.17f,opening))*square;
+                Vector3 SweepGuard(Vector3 point,float radius){
+                    var d=point-pivot;
+                    var v=new Vector3(d.x,0,d.z);
+                    var delta=new Vector3(v.magnitude-r0,d.y-a0.y,0);
+                    var gap=delta-sweptAxis*Mathf.Clamp01(Vector3.Dot(sweptAxis,delta)/denom);
+                    float length=gap.magnitude;
+                    radius+=.003f*opening;
+                    if(length>=radius)return Vector3.zero;
+                    var radial=(v.normalized*gap.x+Vector3.up*gap.y)*((radius-length)/Mathf.Max(.0001f,length));
+                    float blend=opening*Ramp(.825f,.815f,length/radius);
+                    if(blend<=0)return radial;
+                    var flank=(v.normalized+Vector3.up*Mathf.Clamp(-sweptAxis.y*90,-1,1)).normalized;
+                    return Vector3.Lerp(radial,flank*(radius-length),blend);
+                }
+                for(int i=0;i<180;i++){
+                    var e=shoulder+up;var w=e+fore;var m=Vector3.Lerp(e,w,.57f);var p=w+pad;
+                    var de=TurnSpace(e,.074f,.014f,held);
+                    var dm=TurnSpace(m,.064f,.014f,held);
+                    var dw=TurnSpace(w,.051f,.028f,held);
+                    var reach=TurnSpace(p,.046f,.032f,held,true);
+                    // Do not let a distant turn dominate the current purchase.
+                    if(!held&&!shortOnly){
+                        de+=.45f*TurnSpace(e,.074f,.019f,true);
+                        dm+=.45f*TurnSpace(m,.064f,.019f,true);
+                        dw+=.45f*TurnSpace(w,.051f,.033f,true);
+                        reach+=.45f*TurnSpace(p,.046f,.041f,true,true);
+                    }
+                    if(guide>0){
+                        de+=guide*SweepGuard(e,forearm+.077f);
+                        dm+=guide*SweepGuard(m,forearm+.066f);
+                        dw+=guide*SweepGuard(w,forearm+.053f);
+                    }
+                    float loss=reach.sqrMagnitude+de.sqrMagnitude+dm.sqrMagnitude+dw.sqrMagnitude;
+                    if(i==0&&loss<1e-9f)return;
+                    var axis=fore/lower;
+                    float dot=Vector3.Dot(initial,axis);
+                    if(dot<.65f)return;
+                    var cross=Vector3.Cross(initial,axis);
+                    var turn=new Quaternion(cross.x,cross.y,cross.z,1+dot).normalized;
+                    var ray=turn*neutral;var dir=pad/h;
+                    float cosine=Vector3.Dot(ray,dir);
+                    var a=e;var b=m;var d=w;var tip=p;
+                    bool continuous=!held||((e-lastE).sqrMagnitude<=.0025f&&(w-lastW).sqrMagnitude<=.0025f);
+                    if(continuous&&loss<best&&cosine>=.669f&&!Resolve(ref a,.074f)&&!Resolve(ref b,.064f)&&
+                       !Resolve(ref d,.051f)&&Cost(p)<.0095f&&!Resolve(ref tip,.043f)){
+                        best=loss;
+                        if(i>0){
+                            var roll=Vector3.Cross(ray,dir);
+                            armTurn=turn*baseTurn;
+                            hand=new Quaternion(roll.x,roll.y,roll.z,1+cosine).normalized*armTurn;
+                            elbow=e;wrist=w;
+                        }
+                        if(loss<1e-8f)return;
+                    }
+                    a=e;b=m;d=w;tip=p;
+                    Resolve(ref a,.075f);Resolve(ref b,.065f);Resolve(ref d,.052f);Resolve(ref tip,.0464f);
+                    var site=centre+line*Mathf.Clamp01(Vector3.Dot(tip-centre,line)*inv);
+                    tip=site+Vector3.ClampMagnitude(tip-site,sleeve+.059f);
+                    float soft=i<85?.65f:i<140?.12f:.002f;
+                    de=de*soft+(a-e);dm=dm*soft+(b-m);dw=dw*soft+(d-w);
+                    var dp=tip-p+soft*reach;
+                    if(held){
+                        de+=lastE+Vector3.ClampMagnitude(e-lastE,.049f)-e;
+                        dw+=lastW+Vector3.ClampMagnitude(w-lastW,.049f)-w;
+                    }
+                    float bend=.14f*Mathf.Max(0,.69f-cosine);
+                    vu=.72f*vu+.39f*de+.25f*dm+.18f*dw+.19f*dp;
+                    vf=.72f*vf+.2f*dm+.38f*dw+.36f*dp+dir*bend;
+                    vp=.72f*vp+.63f*dp+ray*bend;
+                    up=upper*(up+vu).normalized;fore=lower*(fore+vf).normalized;pad=h*(pad+vp).normalized;
+                }
+            }
+
+            Quaternion FitHand(Vector3 shoulder,ref Vector3 elbow,ref Vector3 wrist,Vector3 offset,float weight,out Quaternion armTurn){
+
                 armTurn=SeatArm(shoulder,ref elbow,ref wrist,offset,weight);
                 // The wrist can flex independently of the forearm. Search a
                 // cone about the current palm ray without moving either joint.
@@ -892,22 +1098,44 @@ namespace Gladiators
                 var neutral=armTurn*offset;
                 var centre=joints[arm];var line=joints[arm+1]-centre;
                 float inv=1/Mathf.Max(.00001f,line.sqrMagnitude);
-                if(step>.0025f&&lastPad.sqrMagnitude>1e-8f){
+                if(lastPad.sqrMagnitude>1e-8f){
                     // Treat the shoulder, elbow and palm as a coupled chain.
                     // A wrist-only solve can flip the whole arm near extension.
                     var fore0=lastWrist-lastElbow;
-                    for(int seed=0;seed<3;seed++){
+                    for(int sample=0;sample<24;sample++){
+                        int seed=sample<3?sample:sample<19?2:sample-16;
+                        if(sample==3&&step<=.0025f)return false;
                         // A very fast turn can physically require more than 50 mm.
-                        // Only after two failed attempts, prefer a close valid
+                        // After the bounded attempts, prefer a close valid
                         // grip to a jump across the entire reach circle.
-                        float maxStep=seed==2?.092f:.05f;
+                        // If the old side is trapped and the fallback would jump
+                        // over 35 cm, approach from the new side. Reduce the
+                        // worst joint displacement without relaxing grip,
+                        // reach or the wrist cone. Still report jumps >50 mm.
+                        if(seed>=4&&step<.35f*.35f)break;
+                        float maxStep=seed<3?.05f:seed==3?.092f:Mathf.Sqrt(step)*(seed==4?0.71f:seed==5?0.81f:seed==6?.87f:.94f);
                         float keepNear=maxStep-.0001f;
                         var shift=seed==1?Vector3.zero:drift;
                         var pivot=shoulder;
                         var upperVec=lastElbow+shift*.45f-shoulder;
                         var lowerVec=fore0+shift*.55f;
                         var pad=lastPad;
-                        for(int pass=0;pass<(seed==2?100:drift.sqrMagnitude>.0025f?96:460);pass++){
+                        // If the old palm is pinched between two capsules,
+                        // try eight tangent directions from either elbow pole.
+                        // All sixteen must respect the same 50 mm limit.
+                        if(sample>=3&&sample<19){
+                            int k=sample-3;
+                            var spoke=Vector3.Cross(fore0,Vector3.up).normalized;
+                            if(spoke.sqrMagnitude<.1f)spoke=Vector3.right;
+                            float theta=k*(Mathf.PI*.25f);
+                            var reach=spoke*Mathf.Cos(theta)+Vector3.Cross(fore0.normalized,spoke)*Mathf.Sin(theta);
+                            pad=fore0.normalized*h+reach*(h*.94f);
+                            upperVec+=reach*(k<8?.02f:-.03f);
+                            lowerVec+=reach*.018f;
+                        }
+                        if(seed>=4){upperVec=elbow-shoulder;lowerVec=wrist-elbow;pad=palmTurn*offset;}
+                        Vector3 vu=default,vf=default,vp=default,vs=default;
+                        for(int pass=0;pass<(seed>=4?195:seed==3?100:seed==2?240:drift.sqrMagnitude>.0025f?96:460);pass++){
                             if(upperVec.sqrMagnitude<1e-8f||lowerVec.sqrMagnitude<1e-8f||pad.sqrMagnitude<1e-8f)break;
                             var upperDir=upperVec.normalized;
                             var fore=lowerVec.normalized;
@@ -931,6 +1159,7 @@ namespace Gladiators
                                 armTurn=turn*armTurn;
                                 palmTurn=new Quaternion(roll.x,roll.y,roll.z,1+cosine).normalized*armTurn;
                                 shoulder=pivot;elbow=joint;wrist=goal;
+                                if(seed<3)ReserveTurn(shoulder,ref elbow,ref wrist,offset,ref armTurn,ref palmTurn,true,lastElbow,lastWrist);
                                 return true;
                             }
                             e=joint;m=mid;w=goal;palm=point;
@@ -943,6 +1172,16 @@ namespace Gladiators
                             var dp=palm-point;
                             var bend=.15f*Mathf.Max(0,.681f-cosine);
                             var pull=.55f*de+.30f*dm+.22f*dw+.21f*dp;
+                            // Momentum helps a tight grip slide around a folded guard.
+                            if(seed==2){
+                                vs=.81f*vs+pull;
+                                vu=.81f*vu+pull;
+                                vf=.81f*vf+.24f*dm+.44f*dw+.37f*dp+dir*bend;
+                                vp=.81f*vp+.71f*dp+ray*bend;
+                                pivot=restShoulder+Vector3.ClampMagnitude(pivot+vs-restShoulder,.033f);
+                                upperVec+=vu;lowerVec+=vf;pad+=vp;
+                                continue;
+                            }
                             pivot=restShoulder+Vector3.ClampMagnitude(pivot+pull-restShoulder,.033f);
                             upperVec+=pull;
                             lowerVec+=.24f*dm+.44f*dw+.37f*dp+dir*bend;

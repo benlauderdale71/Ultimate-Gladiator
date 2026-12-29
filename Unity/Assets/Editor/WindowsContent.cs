@@ -19,6 +19,29 @@ public sealed class WindowsContent : BuildPlayerProcessor
     public static void QualityPlayer()=>Build("QualityPreview");
 
     // Keep the previous player usable even while it has an open session.
+    [MenuItem("Gladiators/Build Q23 preview")]
+    public static void Q23Player()=>Build("QualityPreviewQ23");
+    [MenuItem("Gladiators/Build Q24 preview")]
+    public static void Q24Player()=>Build("QualityPreviewQ24");
+    [MenuItem("Gladiators/Build Q28 preview")]
+    public static void Q28Player()=>Build("QualityPreviewQ28");
+
+    [MenuItem("Gladiators/Build Q27c preview")]
+    public static void Q27cPlayer()=>Build("QualityPreviewQ27c");
+    [MenuItem("Gladiators/Build Q27 preview")]
+    public static void Q27Player()=>Build("QualityPreviewQ27");
+
+    [MenuItem("Gladiators/Build Q26 preview")]
+    public static void Q26Player()=>Build("QualityPreviewQ26");
+    [MenuItem("Gladiators/Build Q25 preview")]
+    public static void Q25Player()=>Build("QualityPreviewQ25");
+
+    [MenuItem("Gladiators/Build Q22b preview")]
+    public static void Q22bPlayer()=>Build("QualityPreviewQ22b");
+
+    [MenuItem("Gladiators/Build Q22 preview")]
+    public static void Q22Player()=>Build("QualityPreviewQ22");
+
     [MenuItem("Gladiators/Build Q21c preview")]
     public static void Q21Player()=>Build("QualityPreviewQ21c");
 
@@ -59,13 +82,31 @@ public sealed class WindowsContent : BuildPlayerProcessor
         string candidateRequest=final?"Logs/Q19Final.once":"Logs/Q19Candidate.once";
         bool candidate=File.Exists(candidateRequest);
         bool twenty=File.Exists("Logs/Q21Build.once");
-        bool staged=twenty||candidate||File.Exists(stagedRequest);
+        bool q22=File.Exists("Logs/Q22Build.once");
+        bool q28=File.Exists("Logs/Q28Build.once");
+        bool q27c=File.Exists("Logs/Q27cBuild.once");
+        bool q27=File.Exists("Logs/Q27Build.once");
+        bool q26=File.Exists("Logs/Q26Build.once");
+        bool q25=File.Exists("Logs/Q25Build.once");
+        bool q24=File.Exists("Logs/Q24Build.once");
+        bool q23=File.Exists("Logs/Q23Build.once");
+        bool q22b=File.Exists("Logs/Q22bBuild.once");
+        bool staged=q28||q27c||q27||q26||q25||q24||q23||q22b||q22||twenty||candidate||File.Exists(stagedRequest);
         if((staged||File.Exists(qualityRequest))&&!Application.isBatchMode&&!EditorApplication.isPlayingOrWillChangePlaymode){
             var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             if(scene.isLoaded&&scene.path=="Assets/Scenes/Gladiators.unity"&&!scene.isDirty&&
                UnityEngine.SceneManagement.SceneManager.sceneCount==1){
-                File.Delete(twenty?"Logs/Q21Build.once":candidate?candidateRequest:staged?stagedRequest:qualityRequest);
-                if(twenty)Q21Player();
+                File.Delete(q28?"Logs/Q28Build.once":q27c?"Logs/Q27cBuild.once":q27?"Logs/Q27Build.once":q26?"Logs/Q26Build.once":q25?"Logs/Q25Build.once":q24?"Logs/Q24Build.once":q23?"Logs/Q23Build.once":q22b?"Logs/Q22bBuild.once":q22?"Logs/Q22Build.once":twenty?"Logs/Q21Build.once":candidate?candidateRequest:staged?stagedRequest:qualityRequest);
+                if(q28)Q28Player();
+                else if(q27c)Q27cPlayer();
+                else if(q27)Q27Player();
+                else if(q26)Q26Player();
+                else if(q25)Q25Player();
+                else if(q24)Q24Player();
+                else if(q23)Q23Player();
+                else if(q22b)Q22bPlayer();
+                else if(q22)Q22Player();
+                else if(twenty)Q21Player();
                 else if(candidate)Build(final?"Q19Final":"Q19Candidate");
                 else if(staged)Q19Player();
                 else QualityPlayer();
@@ -90,8 +131,8 @@ public sealed class WindowsContent : BuildPlayerProcessor
 
     static void Build(string output)
     {
-        if(output=="QualityPreviewQ21c"&&!File.Exists("Library/GladiatorsReserve/complete.txt"))
-            throw new BuildFailedException("Missing Q21c reserve pack. Run node work/unity/BuildReserveMaps.cjs");
+        if((output=="QualityPreviewQ28"||output=="QualityPreviewQ27c"||output=="QualityPreviewQ27"||output=="QualityPreviewQ26"||output=="QualityPreviewQ25"||output=="QualityPreviewQ24"||output=="QualityPreviewQ23"||output=="QualityPreviewQ22b"||output=="QualityPreviewQ22"||output=="QualityPreviewQ21c")&&!File.Exists("Library/GladiatorsReserve/complete.txt"))
+            throw new BuildFailedException("Missing preview reserve pack. Run node work/unity/BuildReserveMaps.cjs");
         var target=NamedBuildTarget.Standalone;
         var variations=Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines","WindowsStandaloneSupport","Variations");
         // Some editor installations include the Windows IL2CPP module without Mono.
@@ -120,6 +161,15 @@ public sealed class WindowsContent : BuildPlayerProcessor
             throw new BuildFailedException("Gladiators build "+result.summary.result);
         string stamp=System.Environment.GetEnvironmentVariable("GLADIATORS_BUILD_ID");
         if(string.IsNullOrEmpty(stamp)&&File.Exists("Logs/BuildId.txt"))stamp=File.ReadAllText("Logs/BuildId.txt").Trim();
+        if(output=="QualityPreviewQ23")stamp="QualityPreview / Q23-29Dec";
+        if(output=="QualityPreviewQ24")stamp="QualityPreview / Q24-29Dec";
+        if(output=="QualityPreviewQ25")stamp="QualityPreview / Q25-29Dec";
+        if(output=="QualityPreviewQ28")stamp="QualityPreview / Q28-29Dec";
+        if(output=="QualityPreviewQ27c")stamp="QualityPreview / Q27c-29Dec";
+        if(output=="QualityPreviewQ27")stamp="QualityPreview / Q27-29Dec";
+        if(output=="QualityPreviewQ26")stamp="QualityPreview / Q26-29Dec";
+        if(output=="QualityPreviewQ22b")stamp="QualityPreview / Q22b-28Dec";
+        if(output=="QualityPreviewQ22")stamp="QualityPreview / Q22-28Dec";
         if(output=="QualityPreviewQ21c")stamp="QualityPreview / Q21c-28Dec";
         if(output=="QualityPreviewQ19b"||output=="Q19Candidate"||output=="Q19Final")stamp="QualityPreview / Q19b-28Dec";
         if(output=="QualityPreviewQ17b"||output=="Q17Candidate"||output=="Q17Final")stamp="QualityPreview / Q17b-28Dec";

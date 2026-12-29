@@ -69,7 +69,7 @@ namespace Gladiators {
         // the board has no useful direction. Try small rotations about the
         // actual grip, testing BOTH segments on the final dressed opponent.
         // Keep the smallest clearing motion, and refit the hands with it.
-        internal void ClearDressedGuard(FighterView other,bool includeSteel=false,bool pinned=false){
+        internal void ClearDressedGuard(FighterView other,bool includeSteel=false,bool pinned=false,bool beforeDress=false){
             if(!surface.weapon||clip==11||gear.RifleActive||(!engaged&&!includeSteel))return;
             var b=other.surface;
             var grip=surface.hilt;
@@ -155,6 +155,9 @@ namespace Gladiators {
                 bool joined=fighter.Rig==1||fighter.Rig==5||fighter.Rig==11||fighter.Rig==13||fighter.Rig==18;
                 MoveHilt(adjust,joined);
                 for(int k=0;k<2;k++)solvedGrip[k]=pose[bones+k].GetColumn(3);
+                // During the first pass the sockets and bone poses are already
+                // current. The scheduled pair skin will include this change.
+                if(beforeDress){surface.Read(this,true);return;}
                 // Cloth and spring time already advanced once this frame.
                 float previous=skinDelta;
                 try{skinDelta=0;SkinFrame(false);}finally{skinDelta=previous;}

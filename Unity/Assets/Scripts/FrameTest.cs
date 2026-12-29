@@ -10,6 +10,10 @@ namespace Gladiators {
         // Standalone tests include offscreen draw, resolve and queue stalls,
         // with the operating system's display wait and menu excluded.
         internal static bool timing;
+        long lateSample,nextUpdate;
+        void LateUpdate(){
+            if(timing)lateSample=Now();
+        }
         float referenceFrameFit;
         int fullShots,priorTight,nowTight;
         // Reconstruct the previous framing from the same camera and pose.
@@ -117,6 +121,7 @@ namespace Gladiators {
                 verifying=true;fx.muted=true;Application.runInBackground=true;
                 for(int pair=rangeStart;pair<(rosterRun?rangeEnd+1:1);pair++){
                     if(rosterRun){
+                        if(pair>rangeStart&&(pair-rangeStart)%3==0)yield return Resources.UnloadUnusedAssets();
                         first=pair*2+1;second=first+1;
                         Debug.Log($"ROSTER_PAIR index={pair} first={first} second={second}");
                     }
@@ -162,7 +167,7 @@ namespace Gladiators {
                         QualitySettings.vSyncCount=0;Application.targetFrameRate=-1;
                         for(int wait=0;wait<600;wait++){
                             LightRig();Present(Tick);Render();yield return null;
-                            if(wait>30&&left.FullMaps&&right.FullMaps)break;
+                            if(wait>30&&left.MapsReady&&right.MapsReady)break;
                         }
                         if(!left.FullMaps||!right.FullMaps||reduced||!high||fixedUhd&&(!uhd||uhd!=eye.targetTexture||uhd.width!=3840||uhd.height!=2160))passed=false;
                         intro=0;clock=fighterClock=0;
@@ -181,10 +186,13 @@ namespace Gladiators {
                             contacts++;
                             if(showTape)Debug.Log($"EXCHANGE_CONTACT {hit.source.fighter.number} move={hit.move} blocked={hit.blocked} damage={hit.damage} response={FighterView.ReactionWindow(hit,false)}");
                         };
+                        // Capture the first cut window without formatting or logging on timed frames.
+                        var window=soak?new (int shot,int hits,int collections,double total,double update,double submit,double wait,double model,double contact)[15]:null;
+                        var waits=soak?new (double late,double present,double resume)[window.Length]:null;
                         int chain=-1,route=0;
                         for(int frame=-24;frame<samples;frame++){
                             if(frame==0){left.ResetCosts();right.ResetCosts();fullShots=priorTight=nowTight=0;modelTime=contactTime=0;started=last=Now();}
-                            long begin=Now();
+                            long begin=Now(),modelsBefore=modelTime,contactsBefore=contactTime;
                             if(soak&&duel.finished){
                                 int nextSeed=seed+(++restarts);
                                 UnityEngine.Random.InitState(nextSeed);
@@ -240,6 +248,13 @@ namespace Gladiators {
                             yield return null;
                             if(frame<0)continue;
                             var end=Now();values[frame]=Ms(end-last);last=end;
+                            if(soak&&frame>=80&&frame<95)
+                                window[frame-80]=(take,contacts,GC.CollectionCount(0),values[frame],Ms(drawBegin-begin),
+                                    Ms(submitted-drawBegin),Ms(end-submitted),Ms(modelTime-modelsBefore),Ms(contactTime-contactsBefore));
+                            // Split the coroutine wait without forcing a GPU fence.
+                            // The middle interval includes engine work and scheduling.
+                            if(soak&&frame>=80&&frame<95&&submitted<=lateSample&&lateSample<=nextUpdate&&nextUpdate<=end)
+                                waits[frame-80]=(Ms(lateSample-submitted),Ms(nextUpdate-lateSample),Ms(end-nextUpdate));
                             if(gpuEnabled&&frame>=4&&FrameTimingManager.GetLatestTimings(1,times)>0&&
                                (times[0].frameStartTimestamp==0||times[0].frameStartTimestamp!=previousStamp)&&times[0].gpuFrameTime>0){
                                 previousStamp=times[0].frameStartTimestamp;gpu[measured++]=times[0].gpuFrameTime;
@@ -260,6 +275,12 @@ namespace Gladiators {
                             }
                         }
                         timing=false;
+                        if(soak)for(int j=0;j<window.Length&&j+80<samples;j++){
+                            var w=window[j];
+                            var phase=waits[j];
+                            Debug.Log(FormattableString.Invariant($"FRAME_WAIT frame={j+80} to_late={phase.late:F3} between={phase.present:F3} resume={phase.resume:F3}"));
+                            Debug.Log(FormattableString.Invariant($"FRAME_WINDOW frame={j+80} shot={w.shot} hits={w.hits} gc={w.collections} ms={w.total:F3} update={w.update:F3} submit={w.submit:F3} yield={w.wait:F3} model={w.model:F3} contact={w.contact:F3}"));
+                        }
                         if(film)Debug.Log($"FRAMING shots={fullShots} before={priorTight} now={nowTight}");
                         if(!showTape){
                             Debug.Log(FormattableString.Invariant($"FRAME_PEAK frame={peakFrame} shot={peakShot} ms={longest:F3} update={updateAtPeak:F3} submit={submitAtPeak:F3} yield={presentAtPeak:F3} over100={stalls}"));

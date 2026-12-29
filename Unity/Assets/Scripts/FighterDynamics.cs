@@ -586,8 +586,14 @@ namespace Gladiators
             // Sleeves and plant transforms are frozen. Only the assigned
             // vertex range is written until the walking-leg solve joins.
             var hip0=hipLeftOffset;var hip1=hipRightOffset;
-            int end=(batch+1)*points.Length/bodyWorkers;
-            for(int i=batch*points.Length/bodyWorkers;i<end;i++){
+            // The sleeve and boot regions have very different costs.
+            // Distribute aligned blocks, keeping each vertex on one lane.
+            const int block=256;
+            for(int start=batch*block;start<points.Length;start+=block*bodyWorkers)
+                ApplyBodyBlock(start,Mathf.Min(start+block,points.Length),hip0,hip1);
+        }
+        void ApplyBodyBlock(int start,int end,Vector3 hip0,Vector3 hip1){
+            for(int i=start;i<end;i++){
                 if(proxyPose&&!bootSamples[i])continue;
                 Vector2 w=influence[i];
                 var limb=articulation[i];

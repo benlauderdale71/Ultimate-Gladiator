@@ -12,6 +12,32 @@ namespace Gladiators {
             const ulong mb=1048576;
             return videoMiB>0 && textures+768UL*mb>=(ulong)videoMiB*mb;
         }
+        // Leave space for both the bound reserve and the replacement set.
+        // Restoring has a higher threshold so the same fighter cannot thrash.
+        internal static bool RecoveryRoom(ulong physical,ulong commit,int videoMiB,ulong textures)=>
+            physical>=2048UL*1048576&&commit>=3072UL*1048576&&
+            !TexturePressure(videoMiB,textures+256UL*1048576);
+        bool restoringMaps;
+        internal bool RestoreFullMaps(ulong commitLimit=ulong.MaxValue){
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if(FullMaps||!VerifiedReserve()||!FieldBody.CanRestore(commitLimit))return false;
+            if(fieldBody!=null)return fieldBody.RestoreMaps();
+            // Stream the original performer's maps through the existing
+            // asynchronous reader. Leave the base set visible until ready.
+            if(!missing||restoringMaps)return false;
+            missing=false;restoringMaps=true;
+            return true;
+#else
+            return false;
+#endif
+        }
+        internal bool RestoreRoom(){
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            return FieldBody.CanRestore();
+#else
+            return false;
+#endif
+        }
         FieldBody fieldBody;
         internal bool FieldModel=>fieldBody!=null;
         internal bool VerifiedReserve(){
@@ -404,6 +430,13 @@ namespace Gladiators {
             [System.Runtime.InteropServices.DllImport("kernel32.dll")]
             static extern bool GlobalMemoryStatusEx(ref MemoryState status);
             static readonly bool forceReserve=Array.IndexOf(Environment.GetCommandLineArgs(),"-reserveMaps")>=0;
+            static readonly bool restoreTest=Array.IndexOf(Environment.GetCommandLineArgs(),"-verifyMapRestore")>=0;
+            internal static bool CanRestore(ulong commitLimit=ulong.MaxValue){
+                if(forceReserve||(failSecondMap&&!restoreTest))return false;
+                var m=new MemoryState{length=(uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemoryState))};
+                return GlobalMemoryStatusEx(ref m)&&RecoveryRoom(m.availablePhysical,System.Math.Min(m.availableCommit,commitLimit),
+                    SystemInfo.graphicsMemorySize,Texture.currentTextureMemory);
+            }
             internal static bool RequestReserve(){
                 if(forceReserve||TexturePressure(SystemInfo.graphicsMemorySize,Texture.currentTextureMemory))return true;
                 var m=new MemoryState{length=(uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(MemoryState))};
@@ -425,18 +458,18 @@ namespace Gladiators {
                     maps[i]=null;
                 }
             }
-            bool ReadSet(BinaryReader reader,bool compact){
+            bool ReadSet(BinaryReader reader,bool compact,Texture2D[] target,bool restoring=false){
                 for(int i=0;i<3;i++){
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
                     if(!compact){
                         if(RequestReserve())return false;
-                        CheckUpload(i,identity);
+                        if(!restoring)CheckUpload(i,identity);
                     }
 #endif
                     int length=reader.ReadInt32();
                     if(length<=0||length>reader.BaseStream.Length-reader.BaseStream.Position)
                         throw new InvalidDataException("Invalid portrait map length");
-                    var tex=maps[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
+                    var tex=target[i]=new Texture2D(2,2,TextureFormat.RGB24,true,i!=0);
                     if(!tex.LoadImage(reader.ReadBytes(length),true))return false;
                     int size=(i==2?2048:4096)/(compact?2:1);
                     if(tex.width!=size||tex.height!=size)throw new InvalidDataException("Portrait dimensions");
@@ -444,16 +477,42 @@ namespace Gladiators {
                 }
                 return true;
             }
-            void LoadPortraitMaps(BinaryReader model){
+            long fullMapPosition;
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            internal bool RestoreMaps(){
+                var staged=new Texture2D[3];
                 try{
-                    try{if(ReadSet(model,false))return;}
+                    using(var reader=ReadModel(identity)){
+                        if(reader.ReadUInt32()!=0x31505247||reader.ReadInt32()!=identity)return false;
+                        reader.BaseStream.Position=fullMapPosition;
+                        if(!ReadSet(reader,false,staged,true))return false;
+                    }
+                    for(int i=0;i<3;i++)material.SetTexture(mapsTo[i],staged[i]);
+                    for(int i=0;i<3;i++){
+                        var old=maps[i];maps[i]=staged[i];staged[i]=null;
+                        Object.Destroy(old);
+                    }
+                    Debug.Log("MAP_RESTORED fighter="+identity);
+                    return true;
+                }catch(Exception ex) when(ex is IOException||ex is InvalidDataException||ex is OutOfMemoryException){
+                    Debug.LogWarning("Keeping reserve maps for "+identity+" after "+ex.GetType().Name);
+                    return false;
+                }finally{
+                    foreach(var tex in staged)if(tex)Object.Destroy(tex);
+                }
+            }
+#endif
+            void LoadPortraitMaps(BinaryReader model){
+                fullMapPosition=model.BaseStream.Position;
+                try{
+                    try{if(ReadSet(model,false,maps))return;}
                     catch(OutOfMemoryException){ /* One retry from the start of the independent reserve pack. */ }
                     ReleasePartialMaps();
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
                     using(var backup=new BinaryReader(File.OpenRead(Path.Combine(Application.streamingAssetsPath,"Reserve",identity+".bytes")))){
                         if(backup.ReadUInt32()!=0x31505247||backup.ReadInt32()!=identity)
                             throw new InvalidDataException("Wrong reserve map set");
-                        if(ReadSet(backup,true)){
+                        if(ReadSet(backup,true,maps)){
                             Debug.Log("RESERVE_MAPS fighter="+identity);
                             return;
                         }

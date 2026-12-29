@@ -51,13 +51,37 @@ namespace Gladiators {
             int[] pattern={0,1,2,1,3,2,2,3,4};
             for(int i=0;i<indices.Length;i++){
                 int root=i/9;
-                int packed=PackedStrandVertex(indices[i]);
+                int packed=PackedStrandVertex(indices[i],root*5,false);
                 if(!WideCorner(false,i%9)||WideCorner(true,i%9)!=(i%9==0||i%9==1||i%9==8))
                     throw new Exception("Wide hair winding");
                 if(packed!=root*5+pattern[i%9])throw new Exception("Wide vertex remap");
                 if(indices[i]/7!=root||i%9==8&&indices[i]!=root*7+6)throw new Exception("Lost follicle");
             }
             Console.WriteLine("30000 strip roots and tips preserved, 150000 -> 30000 to 90000 wide triangles by flexibility.");
+            var weights=new float[30000];
+            for(int i=0;i<weights.Length;i++)weights[i]=i%3==1?.3f:0;
+            var starts=WideOffsets(weights);
+            int written=0;
+            for(int i=0;i<indices.Length;i++){
+                int root=i/9;
+                bool stiff=weights[root]==0;
+                if(!WideCorner(stiff,i%9))continue;
+                int v=PackedStrandVertex(indices[i],starts[root],stiff);
+                int expected=starts[root]+(stiff?(i%9==8?2:i%9):pattern[i%9]);
+                if(v!=expected||v>=starts[root+1])throw new Exception("Packed groom crosses a root");
+                written++;
+            }
+            if(starts[30000]!=110000||written!=150000)throw new Exception("Mixed groom coverage");
+            if(StrandDirection(Vector3.zero,Vector3.up)!=Vector3.up)
+                throw new Exception("Missing collapsed strand fallback");
+            for(int i=1;i<=1024;i++){
+                var tangent=new Vector3(.01f*i,-.2f,.3f-i*.003f);
+                // Simulate a non-uniform world transform and shader normalization.
+                var scale=new Vector3(.7f,1.3f,.9f);
+                var old=Vector3.Scale(tangent.normalized,scale).normalized;
+                var current=Vector3.Scale(StrandDirection(tangent,Vector3.right),scale).normalized;
+                if((old-current).sqrMagnitude>1e-10f)throw new Exception("Strand lighting drift");
+            }
             var covers=new System.Collections.Generic.HashSet<(Vector3,Vector3,Vector3,Vector3)>();
             for(int id=1;id<=114;id++)foreach(bool check in new[]{false,true}){
                 var a1=CoverPath(id,check,.36f,out var a2);
@@ -89,6 +113,9 @@ namespace Gladiators {
                 throw new Exception("Texture budget");
             if(profiles.Count<100||max>.1151f)throw new Exception("Timing variety or bounds");
             const ulong mb=1048576;
+            if(!RecoveryRoom(2048*mb,3072*mb,4096,3071*mb)||RecoveryRoom(2047*mb,4096*mb,4096,0)||
+                RecoveryRoom(4096*mb,3071*mb,4096,0)||RecoveryRoom(4096*mb,4096*mb,4096,3072*mb))
+                throw new Exception("Texture recovery thresholds");
             if(LowHeadroom(1536*mb,2048*mb)||!LowHeadroom(1535*mb,9000*mb)||!LowHeadroom(3000*mb,2047*mb))
                 throw new Exception("Memory policy");
             Console.WriteLine($"Recorded timing profiles {profiles.Count}/114. 27474 monotone samples, maximum shift {max:F4}, exact endpoints and impact. Memory thresholds passed.");

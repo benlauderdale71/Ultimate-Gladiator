@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const source=fs.readFileSync('Unity/Assets/Scripts/FighterFibres.cs','utf8');
 assert(source.includes('PoseNormal(roots[a]*s+roots[b]*t+roots[c]*h,roots[a])'));
-assert(source.includes('PoseNormal(Vector3.LerpUnclamped(nn,head.MultiplyVector(Vector3.back),.71f),nn)'));
+assert(source.includes('var forwardHair=head.MultiplyVector(Vector3.back);'));
+assert(source.includes('PoseNormal(Vector3.LerpUnclamped(nn,forwardHair,.71f),nn)'));
 assert(source.includes('tangent=lateral.sqrMagnitude>upright.sqrMagnitude?lateral:upright'));
 const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0), scale=(a,s)=>a.map(x=>x*s), add=(a,b)=>a.map((x,i)=>x+b[i]);
 const norm=(a,f=[0,1,0])=>dot(a,a)>1e-10?scale(a,1/Math.sqrt(dot(a,a))):dot(f,f)>1e-10?scale(f,1/Math.sqrt(dot(f,f))):[0,1,0];

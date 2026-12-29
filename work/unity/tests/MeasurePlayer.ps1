@@ -6,8 +6,9 @@ param(
     [switch]$Require60,
     [switch]$MotionUhd,
     [switch]$ArcadeUhd,
+    [ref]$EvidencePath,
     [ValidateRange(10,1800)] [int]$DurationSeconds,
-    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","QualityPreviewQ19","QualityPreviewQ19b","QualityPreviewQ20","QualityPreviewQ20b","QualityPreviewQ20c","QualityPreviewQ20d","QualityPreviewQ21b","QualityPreviewQ21c","Q15Final")][string]$Variant="CombatPreview"
+    [ValidateSet("CombatPreview","QualityPreview","QualityPreviewQ12","Q12Candidate","Q12Final","QualityPreviewQ13","Q13Candidate","Q13Final","Q14Candidate","Q14Final","QualityPreviewQ14","Q15Candidate","QualityPreviewQ15","QualityPreviewQ16","QualityPreviewQ17b","QualityPreviewQ18","QualityPreviewQ19","QualityPreviewQ19b","QualityPreviewQ20","QualityPreviewQ20b","QualityPreviewQ20c","QualityPreviewQ20d","QualityPreviewQ21b","QualityPreviewQ21c","QualityPreviewQ22","QualityPreviewQ22b","QualityPreviewQ23","QualityPreviewQ24","QualityPreviewQ25","QualityPreviewQ26","QualityPreviewQ27","QualityPreviewQ27b","QualityPreviewQ27c","QualityPreviewQ28","Q15Final")][string]$Variant="CombatPreview"
 )
 # A hidden swap chain can skip draws. FrameTest renders explicitly into
 # an MSAA target and saves a proof frame after each timed interval.
@@ -20,6 +21,7 @@ $playerGate=Enter-GladiatorsPlayerTest -BuildName $Variant
 try {
 $out=Join-Path $root ("Logs/FrameTest-"+(Get-Date -Format yyyyMMdd-HHmmssfff))
 [void](New-Item -ItemType Directory -Path $out)
+if($EvidencePath){$EvidencePath.Value=$out}
 $force=if($Api -ne "Auto"){"-force-"+$Api.ToLowerInvariant()}else{""}
 $duration=$PSBoundParameters.ContainsKey('DurationSeconds')
 if($duration -and $ArcadeUhd){throw 'A continuous run uses Simulation only.'}

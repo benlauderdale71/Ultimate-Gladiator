@@ -4,6 +4,7 @@ using UnityEngine;
 namespace Gladiators {
     internal sealed partial class FighterView {
         byte[] weights,joints;
+        readonly int meshWorkers=4;
         Vector3[] rest,normal,points,normals;
         Matrix4x4[] pose;
         bool sourcePose=true;
@@ -14,6 +15,24 @@ namespace Gladiators {
         }
         static Vector3 Read(BinaryReader r)=>new Vector3(r.ReadSingle(),r.ReadSingle(),-r.ReadSingle());
         static void Main(){
+            // Alternate jobs and worker counts so that a late signal cannot
+            // run a stale range, lose a range or poison the next pose.
+            using(var team=new MeshTeam()){
+                var hits=new int[4];
+                for(int k=0;k<4096;k++){
+                    int count=1+k%4;
+                    Array.Clear(hits,0,hits.Length);
+                    team.For(count,i=>System.Threading.Interlocked.Increment(ref hits[i]));
+                    for(int j=0;j<hits.Length;j++)
+                        if(hits[j]!=(j<count?1:0))throw new Exception("Range claim failed");
+                }
+                bool failed=false;
+                try{team.For(4,i=>{if(i==2)throw new InvalidDataException("worker");});}
+                catch(InvalidOperationException e){failed=e.InnerException is InvalidDataException;}
+                if(!failed)throw new Exception("Worker exception lost");
+                team.For(4,i=>{});
+            }
+            Console.WriteLine("4096 pose partitions and worker recovery verified.");
             var v=new FighterView();
             long vertices=0,groups=0,checks=0;float worst=0;
             var rand=new System.Random(5211);

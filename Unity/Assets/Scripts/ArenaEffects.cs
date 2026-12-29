@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using System.Collections.Generic;
 using Object=UnityEngine.Object;
 
@@ -15,15 +16,41 @@ namespace Gladiators
         readonly Transform[] lions=new Transform[2];
         readonly MeshFilter prop;
         readonly Mesh batch;
-        readonly List<Vector3> positions=new List<Vector3>(),uv=new List<Vector3>();
-        readonly List<Color> colors=new List<Color>();
-        readonly List<int> indices=new List<int>();
+        // One persistent mesh for weather and impacts. Upload just the live
+        // quad vertices. The index pattern only changes on a capacity increase.
+        struct ParticleVertex {
+            public Vector3 position;
+            public Color color;
+            public Vector3 uv;
+            public ParticleVertex(Vector3 p,Color c,float x,float y,float softness){
+                position=p;color=c;uv=new Vector3(x,y,softness);
+            }
+        }
+        const int InitialQuads=1024;
+        readonly List<ParticleVertex> particles=new List<ParticleVertex>(4*InitialQuads);
+        int quadCapacity;
+        Bounds particleBounds;
+        void AllocateQuads(int quads){
+            quadCapacity=Mathf.NextPowerOfTwo(quads);
+            batch.SetVertexBufferParams(4*quadCapacity,
+                new VertexAttributeDescriptor(VertexAttribute.Position,VertexAttributeFormat.Float32,3),
+                new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.Float32,4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0,VertexAttributeFormat.Float32,3));
+            var triangles=new int[6*quadCapacity];
+            for(int i=0,k=0;i<triangles.Length;i+=6,k+=4){
+                triangles[i]=k;triangles[i+1]=k+1;triangles[i+2]=k+2;
+                triangles[i+3]=k;triangles[i+4]=k+2;triangles[i+5]=k+3;
+            }
+            batch.SetIndexBufferParams(triangles.Length,IndexFormat.UInt32);
+            batch.SetIndexBufferData(triangles,0,0,triangles.Length);
+            batch.subMeshCount=1;
+        }
         readonly AudioSource sound;
         readonly Dictionary<int,AudioClip> clips=new Dictionary<int,AudioClip>();
         int venue;
         public bool muted;
         struct Drop {public Vector3 p,v;public float life,radius;public bool red,stain,dust;public Color color;}
-        readonly List<Drop> spray=new List<Drop>();
+        readonly List<Drop> spray=new List<Drop>(96);
         readonly System.Random random=new System.Random(827);
         // Short world-space histories follow the striking foot, shield or blade.
         struct Trace { public Vector3 point; public float at; }
@@ -73,6 +100,7 @@ namespace Gladiators
             }
             sparks=Keep(new Material(Resources.Load<Shader>("Sparks")));
             batch=Keep(new Mesh{name="Weather, sparks and blood"});batch.MarkDynamic();
+            AllocateQuads(InitialQuads);
             DesktopAssets.Part(parent,"Atmosphere",batch,sparks);
         }
         static Mesh Lion(){
@@ -174,12 +202,16 @@ namespace Gladiators
             Quad(p,axis,across.normalized*radius,c,softness);
         }
         void Quad(Vector3 p,Vector3 a,Vector3 b,Color c,float softness){
-            int k=positions.Count;
-            positions.Add(p-a-b);positions.Add(p-a+b);positions.Add(p+a+b);positions.Add(p+a-b);
-            uv.Add(new Vector3(-1,-1,softness));uv.Add(new Vector3(-1,1,softness));
-            uv.Add(new Vector3(1,1,softness));uv.Add(new Vector3(1,-1,softness));
-            for(int i=0;i<4;i++)colors.Add(c);
-            indices.Add(k);indices.Add(k+1);indices.Add(k+2);indices.Add(k);indices.Add(k+2);indices.Add(k+3);
+            var corner=p-a-b;
+            if(particles.Count==0)particleBounds=new Bounds(corner,Vector3.zero);
+            else particleBounds.Encapsulate(corner);
+            particleBounds.Encapsulate(p-a+b);
+            particleBounds.Encapsulate(p+a+b);
+            particleBounds.Encapsulate(p+a-b);
+            particles.Add(new ParticleVertex(corner,c,-1,-1,softness));
+            particles.Add(new ParticleVertex(p-a+b,c,-1,1,softness));
+            particles.Add(new ParticleVertex(p+a+b,c,1,1,softness));
+            particles.Add(new ParticleVertex(p+a-b,c,1,-1,softness));
         }
         void Line(Vector3 a,Vector3 b,float r,Color c,float softness=0)=>Stroke((a+b)*.5f,(b-a)*.5f,r,c,softness);
         static float Frac(float n)=>n-Mathf.Floor(n);
@@ -242,7 +274,7 @@ namespace Gladiators
             float scale=venue==1?.678f:.42f;
             stage.localScale=Vector3.one*scale;
             stage.localPosition=new Vector3(0,1.135f*scale+.15f,2.26f-5.7f*scale);
-            positions.Clear();colors.Clear();indices.Clear();uv.Clear();
+            particles.Clear();
             if(preview)return;
             if(!film&&(venue==0||venue==2)){
                 for(int side=-1;side<=1;side+=2){
@@ -447,10 +479,30 @@ namespace Gladiators
                 if(k=="arrow"||k=="dart")for(int i=-1;i<=1;i+=2)Line(p-u*(len-.08f),p-u*len+v*i*.034f,.014f,tint);
             }
         }
+        // Keep the initial dust pipeline out of the first contact. If the
+        // stage already supplied weather its draw primes the same layout.
+        internal bool PrimeContactParticles(Camera camera){
+            if(particles.Count!=0)return false;
+            var pose=camera.transform;
+            Quad(pose.position+pose.forward*(camera.nearClipPlane+.18f),
+                 pose.right*.006f,pose.up*.006f,Color.white,0);
+            End();
+            return true;
+        }
+        internal void ClearContactPrimer(){
+            particles.Clear();
+            End();
+        }
         public void End(){
-            batch.Clear();
-            if(positions.Count==0)return;
-            batch.SetVertices(positions);batch.SetColors(colors);batch.SetUVs(0,uv);batch.SetTriangles(indices,0);
+            int n=particles.Count;
+            if(n>4*quadCapacity)AllocateQuads(n/4);
+            const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;
+            if(n>0)batch.SetVertexBufferData(particles,0,0,n,0,flags);
+            var bounds=n>0?particleBounds:new Bounds(Vector3.zero,Vector3.zero);
+            batch.SetSubMesh(0,new SubMeshDescriptor(0,6*(n/4)){
+                firstVertex=0,vertexCount=n,bounds=bounds
+            },flags);
+            batch.bounds=bounds;
         }
         public void Dispose(){foreach(var o in owned)if(o)Object.Destroy(o);}
     }

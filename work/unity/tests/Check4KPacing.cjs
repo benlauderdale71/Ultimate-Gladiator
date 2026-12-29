@@ -41,14 +41,26 @@ function summarize(sweep, simulation) {
   assert(seconds >= 90 && Math.abs(film.samples / seconds - film.fps) < 0.05, 'Duration or frame count mismatch')
   const sum = key => pairs.reduce((s, r) => s + r[key], 0)
   const misses = pairs.filter(r => r.over_16ms > 0).sort((a, b) => b.over_16ms - a.over_16ms)
+  // Derive an aggregate from elapsed time. An arithmetic mean of the
+  // per-pair FPS values overweights fast matchups. The raw rates are
+  // rounded to hundredths, so only report two digits.
+  const secondsInArcade=pairs.reduce((total,r)=>total+r.samples/r.fps,0)
+  const two=n=>Number(n.toFixed(2))
+  const peak=r=>({frame:r.peak.frame,phase:r.phase,updateMs:r.peak.update,
+    submitMs:r.peak.submit,yieldMs:r.peak.yield,gpuSamples:r.gpu.samples})
   return {
     pass: !misses.length && film.over_16ms === 0,
     arcade: {
       samples: sum('samples'), late: sum('over_16ms'),
+      fps: two(sum('samples')/secondsInArcade),
+      meanModelMs: two(pairs.reduce((total,r)=>total+r.model_ms*r.samples,0)/sum('samples')),
+      below60: pairs.filter(r=>r.fps<60).map(r=>r.costs.map(c=>c.number)),
       averageAt60: pairs.filter(r => r.fps >= 60).length, onTime: pairs.length - misses.length,
-      misses: misses.map(r => ({ ids: r.costs.map(c => c.number), fps: r.fps, late: r.over_16ms, peakMs: r.peak.ms, peakPhase: r.phase }))
+      misses: misses.map(r => ({ ids: r.costs.map(c => c.number), fps: r.fps, late: r.over_16ms, peakMs: r.peak.ms, peakPhase: r.phase,
+        modelMs:r.model_ms, peak:peak(r) }))
     },
-    simulation: { seconds, samples: film.samples, late: film.over_16ms, fps: film.fps, p95: film.p95_ms, peakMs: film.peak.ms }
+    simulation: { seconds, samples: film.samples, late: film.over_16ms, fps: film.fps, p95: film.p95_ms, peakMs: film.peak.ms,
+      modelMs:film.model_ms,peak:peak(film) }
   }
 }
 

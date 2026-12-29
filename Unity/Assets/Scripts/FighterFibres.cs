@@ -10,10 +10,20 @@ namespace Gladiators
         MeshRenderer hair;
         Mesh strands;
         Mesh wideStrands;
+        int[] wideOffsets;
+        int wideCount;
+        // Stiff strands use only the two root corners and tip. Make the
+        // CPU ranges match the index buffer, including at worker boundaries.
+        internal static int[] WideOffsets(float[] weights){
+            var offsets=new int[weights.Length+1];
+            for(int i=0;i<weights.Length;i++)
+                offsets[i+1]=offsets[i]+(weights[i]==0?3:5);
+            return offsets;
+        }
         MeshFilter hairFilter;
         // The two unused quarter vertices need neither storage nor an upload
         // in a wide shot. Keep dye, taper and the exact same root and tip.
-        internal static int PackedStrandVertex(int index)=>index/7*5+Mathf.Min(4,index%7);
+        internal static int PackedStrandVertex(int index,int first,bool stiff)=>first+Mathf.Min(stiff?2:4,index%7);
         // Keep every root, mid-point and tip. At full-body scale the last
         // quarter segment is subpixel, so rasterize a single tapered tip.
         internal static int[] DistanceGroom(int count){
@@ -179,22 +189,26 @@ namespace Gladiators
             strands.SetVertexBufferData(directions,0,0,directions.Length,3);
             var wideStrips=DistanceGroom(n);
             int written=0;
-            var colour=new Vector2[5*n];var taper=new Vector3[5*n];
+            wideOffsets=WideOffsets(strandWeight);
+            wideCount=wideOffsets[n];
+            var colour=new Vector2[wideCount];var taper=new Vector3[wideCount];
             for(int i=0;i<wideStrips.Length;i++){
-                int src=wideStrips[i],dst=PackedStrandVertex(src);
-                colour[dst]=lookup[src];taper[dst]=arc[src];
+                int src=wideStrips[i],root=src/7;
                 // Short, stiff tufts need no bend station in a wide
                 // shot. Keep the two seated corners and the moving tip.
-                if(!WideCorner(strandWeight[src/7]==0,i%9))continue;
+                bool stiff=strandWeight[root]==0;
+                if(!WideCorner(stiff,i%9))continue;
+                int dst=PackedStrandVertex(src,wideOffsets[root],stiff);
+                colour[dst]=lookup[src];taper[dst]=arc[src];
                 wideStrips[written++]=dst;
             }
             if(written!=wideStrips.Length)System.Array.Resize(ref wideStrips,written);
             wideStrands=new Mesh{name="Wide groom"};
-            if(5*n>65535)wideStrands.indexFormat=IndexFormat.UInt32;
+            if(wideCount>65535)wideStrands.indexFormat=IndexFormat.UInt32;
             wideStrands.MarkDynamic();
-            wideStrands.SetVertexBufferParams(5*n,strands.GetVertexAttributes());
-            wideStrands.SetVertexBufferData(colour,0,0,5*n,1);
-            wideStrands.SetVertexBufferData(taper,0,0,5*n,2);
+            wideStrands.SetVertexBufferParams(wideCount,strands.GetVertexAttributes());
+            wideStrands.SetVertexBufferData(colour,0,0,wideCount,1);
+            wideStrands.SetVertexBufferData(taper,0,0,wideCount,2);
             wideStrands.SetIndices(wideStrips,MeshTopology.Triangles,0,false);
             wideStrands.bounds=new Bounds(Vector3.up,new Vector3(5,4,4));
             strands.triangles=indices;
@@ -302,126 +316,140 @@ namespace Gladiators
             var p=anchors;
             var follicle=FullSurface?surfacePoints:points;
             var roots=FullSurface?surfaceNormals:normals;
-            int total=p.Length/11,first=batch*total/combWorkers,stop=(batch+1)*total/combWorkers;
-            int stride=wideSurface?5:7;
-            for(int i=first*11,j=first*stride;i<stop*11;i+=11,j+=stride){
-                int a=(int)p[i]/3,b=(int)p[i+1]/3,c=(int)p[i+2]/3;
-                float s=p[i+3],t=p[i+4],h=p[i+5],len=p[i+6];
-                // The per-strand phase is fixed. Rotate it once per batch
-                // with the shared wind clock, preserving each lock's motion.
-                var phase=strandPhase[i/11];
-                float wave=phase.x*cosTime+phase.y*sinTime;
-                bool fur=p[i+10]>.5f;
-                var pos=follicle[a]*s+follicle[b]*t+follicle[c]*h;
-                // Barycentric normals shorten across curved follicles. Keep the
-                // authored lift and root seating in metric units.
-                var nn=PoseNormal(roots[a]*s+roots[b]*t+roots[c]*h,roots[a]);
-                Vector3 mid,span;
-                if(p[i+10]>=0){
-                    span=side*p[i+9];
-                    float bend=p[i+7]+.055f*wave+wind;
-                    // A long lock trails the moving head more than a short tuft.
-                    bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);
-                    mid=pos+len*(.52f*down+nn*(fur?.38f:.21f)+side*(.42f*bend+.04f*wave));
-                    locks[j]=pos-span-nn*.00041f;locks[j+1]=pos+span-nn*.00041f;
-                    locks[j+2]=mid-.5f*span;locks[j+3]=mid+.5f*span;
-                    locks[j+4]=pos+len*(down+nn*(fur?.32f:.16f)+side*bend);
-                }else{
-                    bool brow=p[i+10]==-2;
-                    bool longHair=p[i+10]==-3,curled=p[i+10]==-4;
-                    bool cropped=p[i+10]==-6,swept=p[i+10]==-7;
-                    float tilt=p[i+7];
-                    if(longHair){
-                        tilt=.55f*tilt+.029f*wave-.15f*flow+wind;
-                        var curl=strandCurl[i/11];
-                        tilt+=curl.x+curl.y*wave;
-                        // Let the chin locks clear the crest of the braid.
-                        nn=PoseNormal(Vector3.LerpUnclamped(nn,forwardHair,.71f),nn);
-                    }
-                    Vector3 rootOffset=nn*.00034f;
-                    Vector3 pointing;
-                    var start=pos+rootOffset;
-                    if(cropped||swept){
-                        Vector3 strand;
-                        if(cropped)strand=side*phase.x+vertical*phase.y;
-                        else{
-                            float part=fighter.Rig==18?.012f:0;
-                            float outwards=Mathf.Clamp((rest[a].x-part)*62,-1,1);
-                            strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.Rig==13?.8f:-.76f);
-                        }
-                        var tangent=Vector3.ProjectOnPlane(strand,nn);
-                        // On the curved scalp a groom direction can align with
-                        // its normal. Choose a valid head-relative tangent
-                        // rather than collapse both widths of the ribbon.
-                        if(tangent.sqrMagnitude<=1e-10f){
-                            var lateral=Vector3.ProjectOnPlane(side,nn);
-                            var upright=Vector3.ProjectOnPlane(vertical,nn);
-                            tangent=lateral.sqrMagnitude>upright.sqrMagnitude?lateral:upright;
-                        }
-                        pointing=tangent.normalized;
-                        span=Vector3.Cross(pointing,nn).normalized*p[i+9]*(cropped?1.23f:.84f);
-                        mid=start+len*(pointing*.53f+nn*(cropped?.51f:.16f))+span*(wave+flow*.42f);
-                        locks[j]=start-span;locks[j+1]=start+span;
-                        locks[j+2]=mid-.57f*span;locks[j+3]=mid+.57f*span;
-                        locks[j+4]=start+len*(pointing+nn*(cropped?.26f:.052f));
+            // Spread long animated locks and the cheaper tufts across all lanes.
+            int total=p.Length/11;
+            const int block=256;
+            for(int first=batch*block;first<total;first+=block*combWorkers){
+                int stop=Mathf.Min(total,first+block);
+                for(int i=first*11;i<stop*11;i+=11){
+                    int root=i/11,j=wideSurface?wideOffsets[root]:root*7;
+                    bool stiff=wideSurface&&strandWeight[root]==0;
+                    int stride=wideSurface?(stiff?3:5):7;
+                    int a=(int)p[i]/3,b=(int)p[i+1]/3,c=(int)p[i+2]/3;
+                    float s=p[i+3],t=p[i+4],h=p[i+5],len=p[i+6];
+                    // The per-strand phase is fixed. Rotate it once per batch
+                    // with the shared wind clock, preserving each lock's motion.
+                    var phase=strandPhase[root];
+                    float wave=phase.x*cosTime+phase.y*sinTime;
+                    bool fur=p[i+10]>.5f;
+                    var pos=follicle[a]*s+follicle[b]*t+follicle[c]*h;
+                    // Barycentric normals shorten across curved follicles. Keep the
+                    // authored lift and root seating in metric units.
+                    var nn=PoseNormal(roots[a]*s+roots[b]*t+roots[c]*h,roots[a]);
+                    Vector3 mid,span,tip;
+                    if(p[i+10]>=0){
+                        span=side*p[i+9];
+                        float bend=p[i+7]+.055f*wave+wind;
+                        // A long lock trails the moving head more than a short tuft.
+                        bend-=flow*Mathf.Min(.36f,len*3.6f)*(fur?.38f:1);
+                        mid=pos+len*(.52f*down+nn*(fur?.38f:.21f)+side*(.42f*bend+.04f*wave));
+                        locks[j]=pos-span-nn*.00041f;locks[j+1]=pos+span-nn*.00041f;
+                        if(!stiff){locks[j+2]=mid-.5f*span;locks[j+3]=mid+.5f*span;}
+                        tip=pos+len*(down+nn*(fur?.32f:.16f)+side*bend);
                     }else{
-                        pointing=(side*tilt-vertical*(brow?.13f:1)).normalized;
-                        span=(brow?vertical:side)*p[i+9];
-                        mid=start+len*(.48f*pointing+nn*(longHair?.59f:curled?.51f:.24f));
-                        if(curled)mid+=side*(.0022f*phase.y);
-                        locks[j]=start-span;locks[j+1]=start+span;
-                        locks[j+2]=mid-.59f*span;locks[j+3]=mid+.59f*span;
-                        locks[j+4]=start+len*(pointing+nn*(longHair?.72f:curled?.28f:.19f));
+                        bool brow=p[i+10]==-2;
+                        bool longHair=p[i+10]==-3,curled=p[i+10]==-4;
+                        bool cropped=p[i+10]==-6,swept=p[i+10]==-7;
+                        float tilt=p[i+7];
+                        if(longHair){
+                            tilt=.55f*tilt+.029f*wave-.15f*flow+wind;
+                            var curl=strandCurl[root];
+                            tilt+=curl.x+curl.y*wave;
+                            // Let the chin locks clear the crest of the braid.
+                            nn=PoseNormal(Vector3.LerpUnclamped(nn,forwardHair,.71f),nn);
+                        }
+                        Vector3 rootOffset=nn*.00034f;
+                        Vector3 pointing;
+                        var start=pos+rootOffset;
+                        if(cropped||swept){
+                            Vector3 strand;
+                            if(cropped)strand=side*phase.x+vertical*phase.y;
+                            else{
+                                float part=fighter.Rig==18?.012f:0;
+                                float outwards=Mathf.Clamp((rest[a].x-part)*62,-1,1);
+                                strand=side*(.63f*outwards+.12f*tilt)+vertical*(fighter.Rig==13?.8f:-.76f);
+                            }
+                            var tangent=Vector3.ProjectOnPlane(strand,nn);
+                            // On the curved scalp a groom direction can align with
+                            // its normal. Choose a valid head-relative tangent
+                            // rather than collapse both widths of the ribbon.
+                            if(tangent.sqrMagnitude<=1e-10f){
+                                var lateral=Vector3.ProjectOnPlane(side,nn);
+                                var upright=Vector3.ProjectOnPlane(vertical,nn);
+                                tangent=lateral.sqrMagnitude>upright.sqrMagnitude?lateral:upright;
+                            }
+                            pointing=tangent.normalized;
+                            span=Vector3.Cross(pointing,nn).normalized*p[i+9]*(cropped?1.23f:.84f);
+                            mid=start+len*(pointing*.53f+nn*(cropped?.51f:.16f))+span*(wave+flow*.42f);
+                            locks[j]=start-span;locks[j+1]=start+span;
+                            if(!stiff){locks[j+2]=mid-.57f*span;locks[j+3]=mid+.57f*span;}
+                            tip=start+len*(pointing+nn*(cropped?.26f:.052f));
+                        }else{
+                            pointing=(side*tilt-vertical*(brow?.13f:1)).normalized;
+                            span=(brow?vertical:side)*p[i+9];
+                            mid=start+len*(.48f*pointing+nn*(longHair?.59f:curled?.51f:.24f));
+                            if(curled)mid+=side*(.0022f*phase.y);
+                            locks[j]=start-span;locks[j+1]=start+span;
+                            if(!stiff){locks[j+2]=mid-.59f*span;locks[j+3]=mid+.59f*span;}
+                            tip=start+len*(pointing+nn*(longHair?.72f:curled?.28f:.19f));
+                        }
                     }
-                }
-                Vector3 tip=locks[j+4];
-                float loose=strandWeight[i/11];
-                var trail=Vector3.zero;
-                if(loose>0){
-                    int cell=clumpIndex[i/11];
-                    var coord=guideFraction[i/11];
-                    var guide=Vector3.LerpUnclamped(Vector3.LerpUnclamped(tuft[cell],tuft[cell+1],coord.x),
-                        Vector3.LerpUnclamped(tuft[cell+12],tuft[cell+13],coord.x),coord.y);
-                    if(p[i+10]==-3){
-                        // Tips trail neighbouring braids by different amounts.
-                        // Derive lag from the integrated spring velocity so pause
-                        // and hit-stop hold the strand rather than free-running.
-                        var rate=Vector3.LerpUnclamped(tuftRate[cell],tuftRate[cell+1],coord.x);
-                        guide-=Vector3.ClampMagnitude(rate*(.008f+.005f*phase.y),.009f);
-                        guide+=side*len*(.022f*phase.x+.014f*wave);
+                    float loose=strandWeight[root];
+                    var trail=Vector3.zero;
+                    if(loose>0){
+                        int cell=clumpIndex[root];
+                        var coord=guideFraction[root];
+                        var guide=Vector3.LerpUnclamped(Vector3.LerpUnclamped(tuft[cell],tuft[cell+1],coord.x),
+                            Vector3.LerpUnclamped(tuft[cell+12],tuft[cell+13],coord.x),coord.y);
+                        if(p[i+10]==-3){
+                            // Tips trail neighbouring braids by different amounts.
+                            // Derive lag from the integrated spring velocity so pause
+                            // and hit-stop hold the strand rather than free-running.
+                            var rate=Vector3.LerpUnclamped(tuftRate[cell],tuftRate[cell+1],coord.x);
+                            guide-=Vector3.ClampMagnitude(rate*(.008f+.005f*phase.y),.009f);
+                            guide+=side*len*(.022f*phase.x+.014f*wave);
+                        }
+                        trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
                     }
-                    trail=Vector3.ProjectOnPlane(.31f*hairDrift+.69f*guide,nn)*loose;
+                    var scatter=strandScatter[root];
+                    trail+=side*(len*.052f*scatter.x)+nn*(len*.026f*scatter.y);
+                    trail.y-=loose*len*.085f;
+                    // Constrain the tip to its styled length. Project inward
+                    // motion away from the surface to avoid burying a clump.
+                    var arc=tip-pos;
+                    trail+=side*(loose*.0042f*(phase.x*cosTrail+phase.y*sinTrail));
+                    // Include flutter in the final constraints. Adding it later
+                    // let tips stretch and move through a turning jaw.
+                    var bent=arc+trail;
+                    float limitSquared=arc.sqrMagnitude*(1.025f*1.025f);
+                    float lengthSquared=bent.sqrMagnitude;
+                    if(lengthSquared>limitSquared)bent*=Mathf.Sqrt(limitSquared/lengthSquared);
+                    bent+=nn*Mathf.Max(0,-Vector3.Dot(bent,nn)-.001f);
+                    trail=bent-arc;
+                    mid+=trail*.23f;
+                    if(!stiff){locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;}
+                    tip+=trail;
+                    var quarter=mid*.75f+tip*.375f-pos*.125f+span*(.27f*wave);
+                    if(!wideSurface){locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;}
+                    locks[j+stride-1]=tip;
+                    // The fibre vertex shader normalizes in world space.
+                    // Retain valid tangents even at a collapsed bend station.
+                    directions[j]=directions[j+1]=StrandDirection(mid-pos,nn);
+                    if(!stiff)directions[j+2]=directions[j+3]=StrandDirection(quarter-pos,nn);
+                    if(!wideSurface)directions[j+4]=directions[j+5]=StrandDirection(tip-mid,nn);
+                    directions[j+stride-1]=StrandDirection(tip-quarter,nn);
                 }
-                var scatter=strandScatter[i/11];
-                trail+=side*(len*.052f*scatter.x)+nn*(len*.026f*scatter.y);
-                trail.y-=loose*len*.085f;
-                // Constrain the tip to its styled length. Project inward
-                // motion away from the surface to avoid burying a clump.
-                var arc=tip-pos;
-                trail+=side*(loose*.0042f*(phase.x*cosTrail+phase.y*sinTrail));
-                // Include flutter in the final constraints. Adding it later
-                // let tips stretch and move through a turning jaw.
-                var bent=Vector3.ClampMagnitude(arc+trail,arc.magnitude*1.025f);
-                bent+=nn*Mathf.Max(0,-Vector3.Dot(bent,nn)-.001f);
-                trail=bent-arc;
-                mid+=trail*.23f;
-                locks[j+2]+=trail*.23f;locks[j+3]+=trail*.23f;
-                tip+=trail;
-                var quarter=mid*.75f+tip*.375f-pos*.125f+span*(.27f*wave);
-                if(!wideSurface){locks[j+4]=quarter-span*.29f;locks[j+5]=quarter+span*.29f;}
-                locks[j+stride-1]=tip;
-                directions[j]=directions[j+1]=(mid-pos).normalized;
-                directions[j+2]=directions[j+3]=(quarter-pos).normalized;
-                if(!wideSurface)directions[j+4]=directions[j+5]=(tip-mid).normalized;
-                directions[j+stride-1]=(tip-quarter).normalized;
             }
         }
+        internal static Vector3 StrandDirection(Vector3 direction,Vector3 fallback)=>
+            direction.sqrMagnitude>1e-10f?direction:fallback;
+
         void UploadGroom(){
             LightFittedBody();
             if(!solveHair)return;
             if(strandMaterial.mainTexture!=skin.mainTexture)strandMaterial.mainTexture=skin.mainTexture;
             var target=wideSurface?wideStrands:strands;
-            int count=wideSurface?locks.Length/7*5:locks.Length;
+            int count=wideSurface?wideCount:locks.Length;
             const MeshUpdateFlags flags=MeshUpdateFlags.DontRecalculateBounds;
             target.SetVertexBufferData(locks,0,0,count,0,flags);
             target.SetVertexBufferData(directions,0,0,count,3,flags);

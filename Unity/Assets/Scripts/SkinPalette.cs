@@ -31,11 +31,11 @@ namespace Gladiators {
         // Reuse the same worker per lane. A phase owns disjoint vertex ranges
         // and always joins them before updating Unity objects on the main thread.
         sealed class MeshLane:IDisposable {
-            readonly System.Threading.AutoResetEvent ready=new System.Threading.AutoResetEvent(false);
-            readonly System.Threading.ManualResetEventSlim done=new System.Threading.ManualResetEventSlim(true,20);
+            readonly object gate=new object();
             readonly System.Threading.Thread thread;
             Action<int> solve;
             Exception failure;
+            bool busy,stopping;
             readonly int index;
             public MeshLane(int index){
                 this.index=index;
@@ -44,23 +44,54 @@ namespace Gladiators {
             }
             void Run(){
                 while(true){
-                    ready.WaitOne();
-                    var work=solve;
+                    lock(gate){
+                        while(!stopping&&solve==null)System.Threading.Monitor.Wait(gate);
+                        if(stopping)return;
+                    }
+                    Claim();
+                }
+            }
+            // Either the worker or the caller owns a range. If another
+            // thread was descheduled before starting, execute its untouched
+            // range here instead of waiting for a Windows scheduling slice.
+            internal void Claim(){
+                Action<int> work;
+                lock(gate){
+                    work=solve;
                     if(work==null)return;
-                    try{work(index);}
-                    catch(Exception ex){failure=ex;}
-                    finally{solve=null;done.Set();}
+                    solve=null;
+                }
+                Exception error=null;
+                try{work(index);}
+                catch(Exception ex){error=ex;}
+                finally{
+                    lock(gate){
+                        failure=error;busy=false;
+                        System.Threading.Monitor.PulseAll(gate);
+                    }
                 }
             }
             internal void Begin(Action<int> action){
                 if(action==null)throw new ArgumentNullException(nameof(action));
-                if(!done.IsSet)throw new InvalidOperationException("Overlapping vertex jobs");
-                done.Reset();failure=null;solve=action;ready.Set();
+                lock(gate){
+                    if(stopping)throw new ObjectDisposedException(nameof(MeshLane));
+                    if(busy)throw new InvalidOperationException("Overlapping vertex jobs");
+                    busy=true;solve=action;
+                    System.Threading.Monitor.Pulse(gate);
+                }
             }
-            internal Exception Wait(){done.Wait();return failure;}
+            internal Exception Wait(){
+                lock(gate){
+                    while(busy)System.Threading.Monitor.Wait(gate);
+                    return failure;
+                }
+            }
             public void Dispose(){
-                done.Wait();solve=null;ready.Set();thread.Join();
-                ready.Dispose();done.Dispose();
+                lock(gate){
+                    while(busy)System.Threading.Monitor.Wait(gate);
+                    stopping=true;System.Threading.Monitor.PulseAll(gate);
+                }
+                thread.Join();
             }
         }
         sealed class MeshTeam:IDisposable {
@@ -76,6 +107,7 @@ namespace Gladiators {
                     }
                     job(0);
                 }finally{
+                    for(int i=sent;i>=1;i--)lanes[i].Claim();
                     for(int i=1;i<=sent;i++){
                         var ex=lanes[i].Wait();if(error==null)error=ex;
                     }
@@ -88,20 +120,26 @@ namespace Gladiators {
         MeshLane poseLane;
         Vector3[] batchShape;
         System.Action<int> paletteTask;
+        int nextGroup;
         void SkinGroups(Vector3[] shape,bool[] active=null){
             int count=groupStart.Length-1;
             if(active!=null||shape.Length<16000||System.Environment.ProcessorCount<8){
                 SkinGroupsRange(shape,active,0,count);
                 return;
             }
-            // Each vertex belongs to exactly one weight group. Use two
-            // ranges per actor, keeping sparse boot-only passes serial.
-            batchShape=shape;
-            meshTeam.For(2,paletteTask??(paletteTask=SkinBatch));
+            // Rigid and multi-bone groups can differ by thousands of vertices.
+            // Claim groups once. All writes finish before surface refinement.
+            batchShape=shape;nextGroup=0;
+            meshTeam.For(count>=1024?meshWorkers:2,paletteTask??(paletteTask=SkinBatch));
         }
         void SkinBatch(int i){
             int count=groupStart.Length-1;
-            SkinGroupsRange(batchShape,null,i*count/2,(i+1)*count/2);
+            const int block=96;
+            for(;;){
+                int first=System.Threading.Interlocked.Add(ref nextGroup,block)-block;
+                if(first>=count)return;
+                SkinGroupsRange(batchShape,null,first,Math.Min(first+block,count));
+            }
         }
         void SkinGroupsRange(Vector3[] shape,bool[] active,int from,int to){
             for(int g=from;g<to;g++){

@@ -144,6 +144,15 @@
      ambient*=float3(.51,.54,.58);ambient+=.008*armory+.38*ndf*fillTint;
      float3 trans=lerp(((float3)(.135)),float3(.39,.24,.19),skin);
      light=ambient+direct*key*(1.32+.16*armory)*lerp(trans,((float3)(1.0)),shade);
+     // Sky and ground are different sources. Shape the broad return
+     // with the unperturbed form so pore and thread normals cannot
+     // paint high-frequency shadows into the indirect light.
+     float skyView=saturate(.5+.5*dot(geomN,worldAxis(float3(0,1,0))));
+     float pocket=(1-saturate(ao))*(1-.62*shade);
+     float bounce=(1-skyView)*(1-skyView);
+     float3 room=lerp(float3(.087,.050,.031),float3(.037,.065,.113),skyView);
+     float3 returned=room*(.45+.55*ndf)*ao;
+     light+=returned*(1-metal)-ambient*(.26*bounce+.43*pocket);
      float3 col=albedo*light*(1.0-.86*metal);
      float3 f0=lerp(((float3)(.034-.008*skin)),albedo,metal);
      float aniso=(.39*metal+.184*cloth)*alignment;
@@ -186,6 +195,25 @@
      col+=accent*(.24*kicker*(.033+.49*root+.24*metal+.14*rim)+(.11+albedo)*metal*gleam*(1.0-r));
      col+=.37*root*(rim*cloth*.18+skin*float3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
      col+=rim*fillTint*albedo*(.042+.053*ndf);
+     // Resolve the broad reflected sky opening on worn metal. The strip
+     // widens and loses contrast with both roughness and subpixel variance.
+     float skyLine=horizon-.49;
+     float width=.022+.31*r*r+.09*normalSpread;
+     float band=width*width/(width*width+skyLine*skyLine);
+     float facing=saturate(dot(ray,f)*.63+.48);
+     col+=polish*band*facing*(.67-.31*r)*float3(.61,.79,1.0);
+     // Fibre highlights follow the projected thread rather than the
+     // silhouette. Suppress specular wash where dark fabric is folded.
+     float warp=dot(t,l)*dot(t,view10);
+     float fibre=saturate(.43-.72*warp)*alignment;
+     col+=root*fuzz*ao*shade*fibre*(.031+.087*edge)*(.34+.66*ndf)*key;
+     col*=1-pocket*(.34*cloth+.21*oil+.16*metal);
+     // Broad warm underside on living tissue, with cooler sky on top.
+     // Preserve dark skin and the occluded side of the face.
+     float tissue=skin*(1-metal)*ao;
+     col+=root*tissue*(bounce*float3(.046,.021,.012)*(.52+.48*shade)
+          +skyView*skyView*float3(.015,.026,.043)*(.24+.76*ndf));
+     col*=1-skin*(.105*bounce+.19*pocket);
      return col*lerp(((float3)(ao)),lerp(float3(.26,.13,.115),((float3)(1.0)),ao),skin);
    }
    float3 film9(float3 x){
@@ -405,7 +433,7 @@ float4 fragment10(StageVertex IN):SV_Target {
       baseWide=lerp(baseWide,pigment,saturate(face+eye+step(1.44,h)));
       float3 meanWide=GammaToLinearSpace(blurred);
       float3 detailWide=clamp(baseWide-meanWide,-.045,.045);
-      baseWide=max(.001,baseWide+detailWide*(.17+.14*cloth)*(1-eye));
+      baseWide=max(.001,baseWide+detailWide*(.65+.53*cloth)*(1-eye));
       baseWide*=1-.17*metal*wear;
       float cheekWide=face*skin*(1-smoothstep(15,75,abs(faceMM.y+30)));
       baseWide*=1+float3(.078,-.041,-.028)*skin*(flush+.55*cheekWide);
@@ -426,7 +454,7 @@ float4 fragment10(StageVertex IN):SV_Target {
       outWide+=float3(.85,.92,1)*metal*ao*(.08+.12*(1-roughWide))
                *exp2(-ribbonWide*ribbonWide/(.005+.08*roughWide*roughWide));
       outWide+=skin*sqrt(baseWide)*float3(.087,.033,.025)*(1-shade)*ao;
-      outWide=shapeLight(outWide,baseWide,geomN,n,view10,l,upWide,ao,shade,skin,metal,cloth,eye);
+      outWide=shapeLight(outWide,baseWide,geomN,n,view10,vLocal,l,upWide,ao,shade,skin,metal,cloth,eye);
       outWide+=.58*glint*float3(.92,.95,1)*ao*shade;
       outWide=wounds10(vLocal,stains,outWide,lightWide,n,frame,lerp(stains.y,stains.x,head)*(1-eye),face,shade);
       outWide+=spark*(.085*sqrt(baseWide)+float3(.039,.019,.009))*(.67+.33*shade);
@@ -698,8 +726,12 @@ float4 fragment10(StageVertex IN):SV_Target {
     float3 neighbors=.25*(tex2D(_MainTex,uvFine+fineOffset).rgb+tex2D(_MainTex,uvFine-fineOffset).rgb+
                           tex2D(_MainTex,uvFine+fineOffset.yx).rgb+tex2D(_MainTex,uvFine-fineOffset.yx).rgb);
     float localTone=dot(sourcePigment-neighbors,float3(.23,.67,.10));
-    float localContrast=clamp(localTone*1.64,-.12,.12)*detailWeight*(1-eye);
-    albedo*=1+localContrast*(.83-.36*skin);
+    float localContrast=clamp(localTone*3.41,-.195,.195)*detailWeight*(1-eye);
+    // Two spatial bands recover local panel relief on the long shots
+    // as well as the weave and stubble visible on the closer camera.
+    float broadTone=dot(sourcePigment-GammaToLinearSpace(blurred),float3(.23,.67,.10));
+    float edgeTone=clamp(broadTone/(.074+dot(sourcePigment,float3(.23,.67,.10))),-.37,.28);
+    albedo*=1+localContrast*(1.18-.49*skin)+edgeTone*(.43+.22*cloth)*(1-eye)*quality;
     rough=clamp(rough-.12*localContrast-.021*skin+.024*cloth,.17,.95);
     surfaceUHD(vLocal,geomN,thread,skin*(1-eye),cloth,metal,albedo,rough,n);
     float2 stitchSlope;
@@ -781,7 +813,7 @@ float4 fragment10(StageVertex IN):SV_Target {
     float skyWeight=saturate(.42+.55*dot(geomN,worldAxis(float3(0,1,0))));
     float3 bounceTint=lerp(float3(.94,.76,.62),float3(.68,.84,1),skyWeight);
     col+=ao*albedo*bounceTint*(.25-.14*sideLight)*(1-.82*metal);
-    col=shapeLight(col,albedo,geomN,n,view10,l,worldAxis(float3(0,1,0)),ao,shade,skin,metal,cloth,eye);
+    col=shapeLight(col,albedo,geomN,n,view10,vLocal,l,worldAxis(float3(0,1,0)),ao,shade,skin,metal,cloth,eye);
     col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
     col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
     return float4(GammaToLinearSpace(film9(col)),1);

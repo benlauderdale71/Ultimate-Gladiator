@@ -11,6 +11,14 @@ namespace Gladiators
         public bool capture=true, classic, illustrated, high, ultra, gearHidden;
         internal bool motionSurface,wideSurface,wideShot;
         bool wideBound,filteredMotion;
+        // Only toggle the material for the temporary loading draw. Keep
+        // pose, LOD selection and the cached binding for the real frame.
+        internal bool PrimeOtherDistance(bool alternate){
+            if(!motionShader||skin.shader!=motionShader)return false;
+            if(wideBound!=alternate)skin.EnableKeyword("ARCADE_DISTANCE");
+            else skin.DisableKeyword("ARCADE_DISTANCE");
+            return true;
+        }
         int filteredCount;
         void FilterMotionMaps(){
             // At full-body distance the texture footprint is already
@@ -220,7 +228,7 @@ namespace Gladiators
                 large[i]=null;
             }
             pending=null;loading=null;streamed=0;boundMapCount=0;
-            showingLarge=false;missing=true;baseMapsActive=true;
+            showingLarge=false;missing=true;baseMapsActive=true;restoringMaps=false;
             Debug.Log("BASE_MAPS fighter="+fighter.number);
         }
         int boundMapCount;
@@ -248,15 +256,21 @@ namespace Gladiators
                     if(FieldBody.RequestReserve()){KeepBaseMaps();return;}
 #endif
                 }
-                try{FieldBody.CheckUpload(streamed,fighter.number);large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);}
+                try{if(!restoringMaps)FieldBody.CheckUpload(streamed,fighter.number);large[streamed]=DesktopAssets.ImageMap(pending[streamed],streamed!=0);}
                 catch(OutOfMemoryException){KeepBaseMaps();return;}
                 catch(InvalidDataException error){Debug.LogWarning(error.Message);KeepBaseMaps();return;}
                 pending[streamed++]=null;
                 if(streamed==3)pending=null;
             }
+            // Do not show a mix of full and fallback maps during promotion.
+            if(restoringMaps&&streamed<3)return;
             if(!showingLarge||boundMapCount!=streamed){
                 for(int i=0;i<streamed;i++)skin.SetTexture(mapsTo[i],large[i]);
                 showingLarge=true;boundMapCount=streamed;
+                if(restoringMaps){
+                    restoringMaps=false;baseMapsActive=false;
+                    Debug.Log("MAP_RESTORED fighter="+fighter.number);
+                }
             }
         }
         Shader trimShader;
@@ -325,7 +339,7 @@ namespace Gladiators
         // change or scene cut cannot leave a trail of world-space particles.
         const int Columns=13,Rows=16,Sheet=Columns*Rows;
         readonly Vector3[] drape=new Vector3[2*Sheet],drift=new Vector3[2*Sheet];
-        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back,influence;}
+        struct ThreadPoint {public int vertex,cell;public float u,v,weight,back,influence,slack,phase;}
         readonly List<ThreadPoint> fabric=new List<ThreadPoint>();
         float priorTurn,turnLag,priorFloor;
         Vector3 dampedImpulse;
@@ -388,7 +402,12 @@ namespace Gladiators
                 float x=Mathf.Clamp01(.5f+p.x*1.32f)*(Columns-1);
                 float y=Mathf.Lerp(Ramp(.97f,.28f,p.y),Ramp(1.36f,.29f,p.y),back)*(Rows-1);
                 int c=Mathf.Min(Columns-2,(int)x),r=Mathf.Min(Rows-2,(int)y);
-                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,weight=weight,back=back,influence=weight*(.51f+.49f*back)});
+                // The gathered portion of a wrap is fixed in the bind pose.
+                float bridge=(id==11||id==19||id==17||id==5)&&p.y<.92f?
+                    Ramp(.91f,.51f,p.y)*Ramp(.185f,.042f,Mathf.Abs(p.x)):0;
+                fabric.Add(new ThreadPoint{vertex=i,cell=c+r*Columns,u=x-c,v=y-r,
+                    weight=weight,back=back,influence=weight*(.51f+.49f*back),
+                    slack=weight*bridge,phase=p.x*82+p.y*5});
             }
             // Only tighten actual garment edges. Preserve the compliance
             // of the shoulders, boots and underlying actor's skin.
@@ -525,10 +544,11 @@ namespace Gladiators
             // Each fabric vertex is bound once. Integrate the coupled grid above
             // before interpolating its immutable cells into disjoint ranges.
             fabricWorkers=fabric.Count>=3200?meshWorkers:1;
+            nextFabric=0;
             if(fabricWorkers==1)DrapeRange(0);
             else meshTeam.For(fabricWorkers,fabricTask??(fabricTask=DrapeRange));
         }
-        int fabricWorkers;
+        int fabricWorkers,nextFabric;
         Action<int> fabricTask;
         void DrapeRange(int batch){
             // The two contact capsules are invariant for this cloth step.
@@ -538,8 +558,23 @@ namespace Gladiators
             var ankle1=engaged?DressedAnkle(1):Vector3.zero;
             var hip0=engaged?Joint(15)+Pelvis(0):Vector3.zero;
             var hip1=engaged?Joint(9)+Pelvis(1):Vector3.zero;
-            int stop=fabric.Count*(batch+1)/fabricWorkers;
-            for(int index=fabric.Count*batch/fabricWorkers;index<stop;index++){
+            const int block=256;
+            // Expensive leg contacts concentrate at the hem. Claim disjoint
+            // blocks so a late worker cannot strand the other lanes.
+            for(;;){
+                int first=fabricWorkers==1?0:System.Threading.Interlocked.Add(ref nextFabric,block)-block;
+                if(first>=fabric.Count)break;
+                int end=fabricWorkers==1?fabric.Count:Mathf.Min(first+block,fabric.Count);
+                DrapeBlock(first,end,knee0,knee1,ankle0,ankle1,hip0,hip1);
+                if(fabricWorkers==1)break;
+            }
+        }
+        void DrapeBlock(int first,int stop,Vector3 knee0,Vector3 knee1,Vector3 ankle0,Vector3 ankle1,Vector3 hip0,Vector3 hip1){
+            var shin0=ankle0-knee0;var shin1=ankle1-knee1;
+            var upper0=hip0-knee0;var upper1=hip1-knee1;
+            var inv0=new Vector2(1/Mathf.Max(.001f,shin0.sqrMagnitude),1/Mathf.Max(.001f,upper0.sqrMagnitude));
+            var inv1=new Vector2(1/Mathf.Max(.001f,shin1.sqrMagnitude),1/Mathf.Max(.001f,upper1.sqrMagnitude));
+            for(int index=first;index<stop;index++){
                 var m=fabric[index];
                 int k=m.cell,j=m.vertex;
                 // The front and rear panels normally use a single sheet.
@@ -560,12 +595,10 @@ namespace Gladiators
                 var d=Vector3.LerpUnclamped(a,b,m.v)*scale;
                 // Broad wraps need slack between the legs instead of a taut
                 // diagonal across the knees. Dissipate folds as the stride opens.
-                if((fighter.Rig==11||fighter.Rig==19||fighter.Rig==17||fighter.Rig==5)&&rest[j].y<.92f){
-                    var uv=rest[j];
-                    float bridge=Ramp(.91f,.51f,uv.y)*Ramp(.185f,.042f,Mathf.Abs(uv.x));
-                    float wave=uv.x*82+uv.y*5+1.8f*turnLag+flow;
+                if(m.slack>0){
+                    float wave=m.phase+1.8f*turnLag+flow;
                     float fold=Mathf.Sin(wave)+.34f*Mathf.Sin(2*wave+.7f);
-                    float slack=m.weight*bridge*(1-.53f*moveWeight);
+                    float slack=m.slack*(1-.53f*moveWeight);
                     d.y-=slack*(.052f+.012f*fold);
                     d.z+=(2*m.back-1)*slack*(.016f+.012f*fold);
                     normals[j].x-=slack*.42f*Mathf.Cos(wave);
@@ -577,9 +610,10 @@ namespace Gladiators
                 if(engaged&&m.weight>.06f&&rest[j].y<.84f){
                     for(int side=0;side<2;side++){
                         var start=side==0?knee0:knee1;
-                        var end=rest[j].y<.48f?(side==0?ankle0:ankle1):(side==0?hip0:hip1);
-                        var line=end-start;
-                        float u=Mathf.Clamp01(Vector3.Dot(points[j]-start,line)/Mathf.Max(.001f,line.sqrMagnitude));
+                        bool shin=rest[j].y<.48f;
+                        var line=shin?(side==0?shin0:shin1):(side==0?upper0:upper1);
+                        var inv=side==0?inv0:inv1;
+                        float u=Mathf.Clamp01(Vector3.Dot(points[j]-start,line)*(shin?inv.x:inv.y));
                         var delta=points[j]-start-line*u;
                         float radius=rest[j].y<.48f?.081f:.109f;
                         if(delta.sqrMagnitude>radius*radius*2.25f)continue;

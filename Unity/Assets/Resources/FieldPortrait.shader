@@ -251,6 +251,7 @@ Shader "Gladiators/FieldPortrait" {
           float3 n=normalize(v.normal);
           if(dot(view10,n)<0)n=-n;
           float3 a=tex2D(_MainTex,v.uv).rgb;
+          float3 broadSource=tex2Dbias(_MainTex,float4(v.uv,0,1.85)).rgb;
           float3 mr=tex2D(_Metal,v.uv).rgb;
           float3 s=tex2D(_Detail,v.uv).xyz*2-1;
           // The UV gradient follows both elbows, including mirrored islands.
@@ -877,12 +878,18 @@ Shader "Gladiators/FieldPortrait" {
           float preserve=abs(_Uniform-51)<.5?0:1;
           if(_Uniform==28)preserve*=1-face;
           if(_Uniform==82)preserve*=1-breast;
-          col*=1+clamp(dot(a-neighbors,levels)/(.039+dot(neighbors,levels)),-.36,.31)*(.34+.20*softSkin)*preserve;
+          float sourceEdge=clamp(dot(a-neighbors,levels)/(.039+dot(neighbors,levels)),-.36,.31);
+          float sourcePlane=clamp(dot(a-broadSource,levels)/(.083+dot(a,levels)),-.37,.28);
+          // Limit contrast on skin and at atlas discontinuities.
+          float edgeGain=(.96+.15*fabric+.14*metal-.16*softSkin);
+          float planeGain=(.46+.23*fabric+.09*metal-.10*softSkin);
+          float edgeShade=clamp(sourceEdge*edgeGain+sourcePlane*planeGain,-.46,.43);
+          col*=1+edgeShade*preserve*(1-eye);
           // Roll off the brightest skin and fabric highlights in linear space.
           float luminance=dot(col,levels);
           col/=1+max(luminance-.39,0)*(.32*softSkin+.125*fabric);
           col+=reflection*ao*shadow*float3(.86,.926,1);
-          col=shapeLight(col,dye,n,normal,view10,key10(),worldAxis(float3(0,1,0)),ao,shadow,softSkin,metal,fabric,eye);
+          col=shapeLight(col,dye,n,normal,view10,bind,key10(),worldAxis(float3(0,1,0)),ao,shadow,softSkin,metal,fabric,eye);
           col+=saturate(_Impact)*dye*.17;
           #if defined(GLADIATORS_REVIEW)
               // The editor can isolate the source atlas, material masks and

@@ -163,6 +163,24 @@ void facialPlanes(Frame10 f,float3 mm,float seed,float tissue,float effort,float
     albedo*=1-tissueFine*(.115*hood+.21*cavity+.24*purse*aperture);
     albedo*=1+faceLOD*lower*float3(.036,-.010,-.017);
     rough-=tissueFine*(lower*.049+hood*.022);
+    // Model the plane break below the cheekbone, the side wall of
+    // the nose and the lower orbit in the same metric head frame as
+    // the eyes. The far cheek compresses as the mouth pulls sideways.
+    float cheekY=y+38.0-.37*(x-36)-2.2*sidePull*tighten;
+    float hollow=falloff2(float2((x-43)/16.5,cheekY/9.4));
+    float wallX=x-7.4+.16*(y+18);
+    float noseSide=falloff2(float2(wallX/4.8,(y+18)/14.5));
+    float socketY=y+10.6+.21*(x-29)-1.9*tighten;
+    float trough=falloff2(float2((x-26)/10.4,socketY/3.7));
+    float2 relief=float2(side*(.114*noseSide+.0039*cheekY*hollow),
+                       -.012*cheekY*hollow-.043*socketY*trough);
+    n=normalize(n+rotate10(f,float3(relief,0))*faceLOD);
+    albedo*=1-faceLOD*(hollow*float3(.108,.136,.134)+.089*noseSide+
+                     trough*float3(.123,.158,.136));
+    // The moist centre of the lower lip and nose stay distinct from
+    // the rougher cheek hollow under a moving key. Keep this broad
+    // enough to survive the transition to the medium camera.
+    rough+=faceLOD*(.062*hollow+.038*trough-.058*lower-.033*noseSide);
     float film=faceLOD*(.36*bridge+.29*ala+.24*chin+.28*malarX*malarX*.002*cheek);
     rough=clamp(rough-.13*film*(.3+tighten)+.042*detail*(lines+fine),.24,.92);
 }
@@ -204,7 +222,14 @@ float3 skinReturn(float3 c,float3 baseN,float3 fineN,float3 lamp,float rough,
     // a pore's changing normal. Constrain the warm return to thin edges.
     float edgeBlood=saturate(thin)*edge*edge*smoothstep(-.16,.72,-diffuse);
     bleeding+=root*edgeBlood*float3(.081,.021,.011)*(.71+.29*saturate(effort));
-    film*=.68+.22*oily;
+    float fresnel=edge*edge;
+    float broad=saturate(dot(baseN,halfRay));
+    float ridge=broad*broad;
+    ridge*=ridge;
+    ridge*=ridge;
+    float filmWidth=ridge*ridge*(1-ridge);
+    film=film*(.60+.26*oily)+float3(.93,.95,1)*filmWidth*
+         (.049+.063*oily+.084*fresnel)*saturate(diffuse+.17);
     return weight*(ao*film*shade+sqrt(saturate(ao))*bleeding);
 }
 

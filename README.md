@@ -8,7 +8,7 @@ On a gamepad, hold the stick down, hold **Combo** and tap **Jump**. Keep the sti
 
 During an Arcade or Simulation fight, **Shift + F10** requests a 3840 × 2160 scene with 2× multisampling and a 3072-pixel shadow map. **F10** during a fight requests the same scene size with 4× multisampling and a 4096-pixel shadow map. Press **I** to check frame delivery. Use `Play-Gladiators.cmd --dx12` for the Direct3D 12 test configuration. **Ctrl + arrows** moves the label magnifier in a menu, guide or pause panel.
 
-The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Generate the low-memory texture pack with `node work/unity/BuildReserveMaps.cjs` before building. Use **Gladiators > Build Q21c preview** in Unity, then launch **Play-Gladiators.cmd**. The launcher chooses Q21c first, then Q20d, Q20c, Q20b, Q20, Q19b, Q19, Q18, Q17b and earlier builds in descending order. Use `--q20`, `--q18` or `--q13` to compare a previous preview. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
+The [Unity project](Unity/README.md) has 112 main fighters and two bonus fighters. Generate the low-memory texture pack with `node work/unity/BuildReserveMaps.cjs` before building. Use **Gladiators > Build Q27c preview** in Unity, then launch **Play-Gladiators.cmd**. The launcher chooses Q27c first, then Q27b, Q27, Q26, Q25, Q24, Q23, Q22b, Q22, Q21c, Q20d, Q20c, Q20b, Q20, Q19b, Q19, Q18, Q17b and earlier builds in descending order. Use `--q27b`, `--q27`, `--q26`, `--q25`, `--q24`, `--q23`, `--q22b`, `--q22`, `--q21`, `--q20`, `--q18` or `--q13` to compare a previous preview. Q27c prefers Direct3D 12. Use `--dx11` to force the compatibility backend. Windows, CombatPreview and RosterPreview are older builds. See [performance tests and controls](Unity/CombatPerformance.md) for native display rendering and 4K/60 capture. On the selection screen press **F10** for all 15 Nations fighters, **P** for the fighter guide or **W** to simulate a pairing and watch a replay. **F5** runs one cinematic duel. **K** runs a cinematic series until one fighter wins twice. **B** cycles the starting range for both modes. Use **Shift+F5** for the Martial Arts group.
 
 On Windows, **F5** starts a cinematic duel and **K** starts a first-to-two series. At the result, **F7** watches the fight again with its recorded contacts. **F8** runs a new simulation from the same seed. **T** opens practice. Press **P** then **Period** to inspect a move one tick at a time.
 
@@ -23,7 +23,7 @@ In the Unity game, **L** on the roster or **F1** during play opens the [move gui
 | Back + Up | Retreat. Press A, S, D or F during the second half of a dash to exit into a strike. |
 | Shift + three-key code | Perform a single move directly. Two directional taps still take priority over one held direction. |
 
-For source verification, run `work/unity/tests/CheckCombatFlow.ps1 -Cadence`, then `CheckCommands.ps1`. For the staged build use `-Variant QualityPreviewQ21c` with VerifyPlayer, VerifySession, MeasureRoster and MeasurePlayer.
+For source verification, run `work/unity/tests/CheckCombatFlow.ps1 -Cadence`, then `CheckCommands.ps1`. For the staged build use `-Variant QualityPreviewQ27c` with VerifyPlayer, VerifySession, MeasureRoster and MeasurePlayer.
 
 For the 20-fighter browser game, `node work/release10.cjs folder` builds **outputs/Gladiators-Folder/index.html**. Keep the **fighters** directory alongside it. This edition opens the roster first and loads detailed models and clothing when you enter a 3D view. A missing pack leaves the classic model playable. For a single file, run `node work/release10.cjs all` for Detailed or `node work/release10.cjs classic` for Classic.
 
@@ -41,7 +41,7 @@ The browser edition contains 20 fighters. On a phone, choose the two fighters wi
 
 ## Unity
 
-See the [Q21c Windows test results](Unity/Q21c-Review.md) for the stress failures, frame pacing and reproduction commands.
+See the [Q27 Windows test results](Unity/Q27-Review.md) for the grappling tests, frame pacing and reproduction commands.
 
 Open the [Unity project](Unity/README.md) subfolder in Unity Hub with 6000.5.7f1. Open `Assets/Scenes/Gladiators.unity` and enter Play Mode. The scene builds its camera and characters at runtime. The C# game includes CPU matches, practice, the Armory, 114 selectable fighters, 18 venues and Windows texture streaming. Choose **Gladiators > Build Windows x64** to make a native player. Keep the original models in `work/heroes9` alongside the Unity project for full-resolution maps.
 

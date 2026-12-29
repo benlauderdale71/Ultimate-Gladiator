@@ -47,7 +47,7 @@ Shader "Gladiators/Sculpt" {
         float2 uv=a.projected-b.projected;
         float pixels=length(uv*(.5*_ScreenParams.xy));
         float facial=1-smoothstep(.073,.16,abs(.5*(a.rest.y+b.rest.y)-.001*_Eyes.z));
-        float spanLimit=lerp(_Preview>.5?6.0:10.0,_Preview>.5?2.8:5.5,facial);
+        float spanLimit=lerp(_Preview>.5?4.5:8.6,_Preview>.5?2.05:4.1,facial);
         // Fractional odd tessellation jumps from one to three divisions.
         // In the motion preset avoid subdividing flat, distant triangles
         // for subpixel relief. Use a symmetric test in both depth passes.
@@ -128,7 +128,7 @@ Shader "Gladiators/Sculpt" {
         [branch] if(max(w.x,max(w.y,w.z))<1)
             offset=w.x*projectCorner(p,a)+w.y*projectCorner(p,b)+w.z*projectCorner(p,c);
         // Bounded Phong projection leaves original control vertices fixed.
-        v.vertex=float4(p+.74*offset,1);
+        v.vertex=float4(p+.89*offset,1);
         v.normal=w.x*a.n+w.y*b.n+w.z*c.n;
         v.color=w.x*a.data+w.y*b.data+w.z*c.data;
         v.texcoord.xy=w.x*a.uv+w.y*b.uv+w.z*c.uv;
@@ -141,7 +141,7 @@ Shader "Gladiators/Sculpt" {
         float3 ridgeVector=w.x*a.n*(a.data.a-.502)*a.data.b+
                            w.y*b.n*(b.data.a-.502)*b.data.b+
                            w.z*c.n*(c.data.a-.502)*c.data.b;
-        float millimetres=lerp(5.2,1.65,smoothstep(1.43,1.56,v.texcoord1.y));
+        float millimetres=lerp(6.35,1.88,smoothstep(1.43,1.56,v.texcoord1.y));
         v.vertex.xyz+=ridgeVector*(millimetres*.001);
         [branch] if(v.texcoord1.y>1.36&&_ContactQuality>.5){
             float3 center=float3((_Eyes.x+_Eyes.y)*.5,_Eyes.z,(_Eyes.w+_OtherEye)*.5);
@@ -159,7 +159,7 @@ Shader "Gladiators/Sculpt" {
                       w.y*b.n*b.data.b*b.visibility.w+
                       w.z*c.n*c.data.b*c.visibility.w;
         float headBand=1-smoothstep(.07,.18,abs(v.texcoord1.y-.001*_Eyes.z));
-        v.vertex.xyz+=detail*lerp(.0038,.00125,headBand);
+        v.vertex.xyz+=detail*lerp(.00445,.00148,headBand);
         // Pull fine tooling from the original texture in the domain stage.
         // Fade the texture term completely along any split edge.
         // The smoothstep below gives exactly zero up to .02.
@@ -168,7 +168,7 @@ Shader "Gladiators/Sculpt" {
             float3 mean=tex2Dlod(_MainTex,float4(v.texcoord.xy,0,3.5)).rgb;
             float height=dot((dye-mean)/(.10+mean),float3(.24,.65,.11));
             float mask=smoothstep(.02,.88,v.color.b);
-            v.vertex.xyz+=v.normal*(clamp(height,-.7,.7)*mask*lerp(.00185,.00048,headBand));
+            v.vertex.xyz+=v.normal*(clamp(height,-.7,.7)*mask*lerp(.00245,.00064,headBand));
         }
 
         return vertex10(v);

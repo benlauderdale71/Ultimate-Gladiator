@@ -581,6 +581,16 @@ namespace Gladiators {
                   float crease=(y+.052f-.41f*(x-.16f)+.82f*(x-.16f)*(x-.16f))/.017f;
                   float dart=Zone((x-.156f)/.097f,crease)-.72f*Zone((x-.15f)/.091f,crease+1.41f);
                   relief+=mask*slack*dart*Ramp(.042f,.112f,Mathf.Abs(z))*(z>0?.0034f:.0016f);
+                  // Front and back have distinct load paths. Keep displacement
+                  // continuous across coincident armour and garment UV borders.
+                  float bulk=Ramp(-4,6,shape.build);
+                  float chest=Zone((x-.097f)/.083f,(y+.116f-.18f*x)/.061f);
+                  float lowerEdge=Zone((x-.102f)/.094f,(y+.172f-.25f*x)/.024f);
+                  float scapula=Zone((x-.136f+.19f*(y+.13f))/.062f,(y+.105f)/.091f);
+                  float spine=Zone(x/.032f,(y+.132f)/.148f);
+                  float ventral=(.0038f+.0032f*bulk)*chest-.0021f*lowerEdge;
+                  float dorsal=(.004f+.002f*bulk)*scapula-.0027f*spine;
+                  relief+=mask*Ramp(.036f,.109f,Mathf.Abs(z))*(z<0?ventral:dorsal);
                   var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
                 return contour+gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));

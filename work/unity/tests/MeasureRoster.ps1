@@ -6,11 +6,12 @@ param(
     [switch]$Require60,
     [ValidateRange(0,56)][int]$FromPair=0,
     [ValidateRange(0,56)][int]$LastPair=56,
-    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c','Q15Final')][string]$Variant='QualityPreview',
-    [string]$ExpectedBuild=''
+    [ValidateSet('QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c','QualityPreviewQ22','QualityPreviewQ22b','QualityPreviewQ23','QualityPreviewQ24','QualityPreviewQ25','QualityPreviewQ26','QualityPreviewQ27','QualityPreviewQ27b','QualityPreviewQ27c','QualityPreviewQ28','Q15Final')][string]$Variant='QualityPreview',
+    [string]$ExpectedBuild='',
+    [ref]$EvidencePath
 )
 $ErrorActionPreference='Stop'
-if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
+if($LastPair -lt $FromPair -or ($LastPair -ne 56 -and $Variant -notin @('QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c','QualityPreviewQ22','QualityPreviewQ22b','QualityPreviewQ23','QualityPreviewQ24','QualityPreviewQ25','QualityPreviewQ26','QualityPreviewQ27','QualityPreviewQ27b','QualityPreviewQ27c','QualityPreviewQ28'))){throw 'Use Q16, Q17b or Q18 with an ordered pair range'}
 $root=(Resolve-Path "$PSScriptRoot/../../../Unity").Path
 $build="$root/Builds/$Variant"
 $stamp=(Get-Content "$build/build.txt" -Raw).Trim()
@@ -21,6 +22,7 @@ try {
 $mode=if($Simulation){'Simulation'}else{'Arcade'}
 $out="$root/Logs/RosterFrames-$mode-$(Get-Date -Format yyyyMMdd-HHmmssfff)"
 $null=New-Item -Path $out -ItemType Directory
+if($EvidencePath){$EvidencePath.Value=$out}
 "Measuring $stamp in $out"
 $log="$out/player.log"
 $opts="-screen-fullscreen 0 -screen-width 1920 -screen-height 1080 -noaudio -force-d3d12 -frameTest -frameCountTest $Samples -motionUhd -arcadeUhd -roster4k -rosterFrom $FromPair -logFile ""$log"""

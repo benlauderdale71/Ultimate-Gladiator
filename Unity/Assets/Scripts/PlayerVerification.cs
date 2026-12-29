@@ -1054,6 +1054,19 @@ namespace Gladiators
             var faces=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(folder),"FaceProof")).FullName;
             var image=new Texture2D(480,270,TextureFormat.RGB24,false);
             var target=RenderTexture.GetTemporary(480,270,24);
+            bool detailProof=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verifyDetailProof")>=0;
+            var detailImage=detailProof?new Texture2D(1920,1080,TextureFormat.RGB24,false):null;
+            var detailTarget=detailProof?RenderTexture.GetTemporary(1920,1080,24):null;
+            void DetailFrame(string directory,string file){
+                if(!detailProof)return;
+                string dest=Directory.CreateDirectory(directory+"HD").FullName;
+                eye.targetTexture=detailTarget;
+                eye.Render();RenderTexture.active=detailTarget;
+                detailImage.ReadPixels(new Rect(0,0,1920,1080),0,0,false);
+                detailImage.Apply(false);
+                File.WriteAllBytes(Path.Combine(dest,file),detailImage.EncodeToJPG(97));
+                RenderTexture.active=target;eye.targetTexture=target;
+            }
             high=true;
             for(int i=0;i<roster.fighters.Length;i++){
                 var f=roster.fighters[i];
@@ -1093,6 +1106,27 @@ namespace Gladiators
                 bool compact=System.Array.IndexOf(mapArgs,"-reserveMaps")>=0||System.Array.IndexOf(mapArgs,"-verifyTextureRetry")>=0;
                 bool validMaps=compact?!left.FullMaps&&left.VerifiedReserve():left.FullMaps;
                 Check(validMaps&&left.fighter==f&&left.ValidFieldPose(),"Model "+i);
+                if(compact&&System.Array.IndexOf(mapArgs,"-verifyMapRestore")>=0){
+                    // This cap can only lower the real available commit. Exercise
+                    // the same guard used at a round boundary, without exhausting
+                    // the host or raising the measured memory headroom.
+                    bool refused=!left.RestoreFullMaps(2048UL*1048576);
+                    Present(Tick);
+                    bool safe=refused&&!left.FullMaps&&left.VerifiedReserve()&&left.ValidFieldPose();
+                    Check(safe,"Reserve lost under memory pressure "+f.number);
+                    if(safe)Debug.Log("PRESSURE_HELD fighter="+f.number);
+                    // The game can wait until another round. Give this single
+                    // verification scene a bounded window to see memory return.
+                    deadline=Time.realtimeSinceStartup+15;
+                    while(!left.RestoreRoom()&&Time.realtimeSinceStartup<deadline){
+                        yield return new WaitForSecondsRealtime(.2f);
+                    }
+                    Check(left.RestoreFullMaps(),"Unable to start texture restore "+f.number);
+                    deadline=Time.realtimeSinceStartup+45;
+                    while(!left.MapsReady&&Time.realtimeSinceStartup<deadline){Present(Tick);yield return null;}
+                    Present(Tick);
+                    Check(left.FullMaps&&left.ValidFieldPose(),"Incomplete texture restore "+f.number);
+                }
                 int renderers=0;
                 foreach(var mesh in left.root.GetComponentsInChildren<Renderer>()){
                     if(!mesh.enabled||mesh.forceRenderingOff)continue;
@@ -1107,6 +1141,7 @@ namespace Gladiators
                     image.Apply(false);
                     string file=f.number.ToString("D3")+".jpg";
                     File.WriteAllBytes(Path.Combine(folder,file),image.EncodeToJPG(95));
+                    DetailFrame(folder,file);
                     bool gear=headGearVisible;
                     try{
                         zoom=2;headGearVisible=false;angle=ReviewAngle;
@@ -1114,6 +1149,7 @@ namespace Gladiators
                         image.ReadPixels(new Rect(0,0,480,270),0,0,false);
                         image.Apply(false);
                         File.WriteAllBytes(Path.Combine(faces,file),image.EncodeToJPG(95));
+                        DetailFrame(faces,file);
                     }finally{zoom=0;headGearVisible=gear;Present(Tick);}
                 }finally{RenderTexture.active=active;eye.targetTexture=previous;}
                 var bout=MatchTrials.Open(f,roster.fighters[(i+1)%roster.fighters.Length],551+i);
@@ -1139,6 +1175,7 @@ namespace Gladiators
                 yield return null;
                 if(i%6==5)yield return Resources.UnloadUnusedAssets();
             }
+            if(detailProof){RenderTexture.ReleaseTemporary(detailTarget);Destroy(detailImage);}
             RenderTexture.ReleaseTemporary(target);Destroy(image);
             Check(seen.Count==114,"Roster size");
             Debug.Log("CAST_COMPLETE count="+seen.Count+" errors="+faults);

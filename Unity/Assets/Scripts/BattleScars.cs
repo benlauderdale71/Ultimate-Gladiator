@@ -215,6 +215,41 @@ namespace Gladiators {
 #endif
             return m;
         }
+        void PrepareInjuryMaterials(){
+            if(!stainMat)stainMat=BloodFinish(new Color(.58f,.023f,.016f),.52f);
+            if(!cutMat)cutMat=BloodFinish(new Color(.155f,.006f,.012f),.69f);
+        }
+#if !JADE_HDRP && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        // Prime the dynamic position/normal layout with the same two drawn
+        // passes, target and light set as the first contact. Never add an
+        // injury to a combatant or advance the effects clock during warmup.
+        void PrimeImpactPass(bool changed){
+            if(gore==0){if(changed)eye.Render();return;}
+            PrepareInjuryMaterials();
+            var marker=new GameObject("Contact pass warmup");
+            var buffer=new Mesh{name="Contact warmup"};
+            try{
+                marker.transform.SetPositionAndRotation(eye.transform.position+eye.transform.forward*
+                    (eye.nearClipPlane+.25f),eye.transform.rotation);
+                buffer.MarkDynamic();
+                buffer.vertices=new[]{new Vector3(-.01f,-.01f,0),new Vector3(-.01f,.01f,0),
+                                      new Vector3(.01f,-.01f,0),new Vector3(.01f,.01f,0)};
+                buffer.subMeshCount=2;
+                buffer.SetTriangles(new[]{0,1,2},0);
+                buffer.SetTriangles(new[]{1,3,2},1);
+                buffer.RecalculateNormals();
+                marker.AddComponent<MeshFilter>().sharedMesh=buffer;
+                var renderer=marker.AddComponent<MeshRenderer>();
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.sharedMaterials=new[]{stainMat,cutMat};
+                eye.Render();
+            }finally{
+                marker.SetActive(false);
+                Destroy(marker);
+                Destroy(buffer);
+            }
+        }
+#endif
         void FilmDamage(FighterView target,Vector3 point,Duel.ContactReport hit){
             if(hit.disarmed){
                 string name=target.Gear.SecondaryActive?hit.target.fighter.distance.name:hit.target.fighter.prop;
@@ -226,8 +261,7 @@ namespace Gladiators {
                 }else Debug.LogWarning($"Disarm at tick {duel.FilmFrame} had no held prop");
             }
             if(!hit.wound||gore==0||hit.technique==null||scars.Count>=20)return;
-            if(!stainMat)stainMat=BloodFinish(new Color(.58f,.023f,.016f),.52f);
-            if(!cutMat)cutMat=BloodFinish(new Color(.155f,.006f,.012f),.69f);
+            PrepareInjuryMaterials();
             scars.Add(new Scar(target,point,hit,gore,stainMat,cutMat));
         }
         void ClearInjuries(){

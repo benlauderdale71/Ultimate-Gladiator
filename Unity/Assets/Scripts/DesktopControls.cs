@@ -891,6 +891,7 @@ namespace Gladiators
         }
         void Update(){
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR
+            if(timing)nextUpdate=Now();
             if(verifying)return;
 #endif
             float dt=Mathf.Min(.1f,Time.deltaTime);

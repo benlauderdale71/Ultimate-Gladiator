@@ -4,6 +4,7 @@ namespace Gladiators {
     internal sealed partial class FighterView {
         readonly Vector3[] tabLag=new Vector3[AroundBody],tabRate=new Vector3[AroundBody],tabAnchor=new Vector3[AroundBody];
         readonly Vector3[] lastTabVelocity=new Vector3[AroundBody];
+        readonly Vector3[] priorRate=new Vector3[AroundBody];
         readonly Vector3[] priorLag=new Vector3[AroundBody];
         bool tabReady;
         // Continuous inner chiton. Each ring encloses both moving thigh
@@ -79,6 +80,7 @@ namespace Gladiators {
             // Neighbours share a seam. Freeze the prior ring so the result never
             // depends on which side of the garment we happen to integrate first.
             System.Array.Copy(tabLag,priorLag,AroundBody);
+            System.Array.Copy(tabRate,priorRate,AroundBody);
             float density=Mathf.Lerp(.89f,1.16f,fighter.stats.armor*.01f);
             stiff*=density;
             float seam=cut.cut==2?23:69;
@@ -91,6 +93,10 @@ namespace Gladiators {
                 }else if(dt>0){
                     Vector3 speed=Vector3.Lerp(lastTabVelocity[i],Vector3.ClampMagnitude(step/dt,4),1-Mathf.Exp(-dt*31));
                     var mean=.5f*(priorLag[(i+AroundBody-1)%AroundBody]+priorLag[(i+1)%AroundBody]);
+                    // Damp differential flutter without braking a swinging hem.
+                    // Read both neighbours from the preceding frame.
+                    var shear=.5f*(priorRate[(i+AroundBody-1)%AroundBody]+priorRate[(i+1)%AroundBody])-priorRate[i];
+                    tabRate[i]+=Vector3.ClampMagnitude(shear,1.5f)*(1-Mathf.Exp(-hTotal*(cut.cut==2?1.6f:4.2f)));
                     var delta=speed-lastTabVelocity[i];
                     float weave=1+.14f*Mathf.Sin(i*1.72f+cut.cut);
                     tabRate[i]-=Vector3.ClampMagnitude(delta,.98f)*(.51f/stiff);

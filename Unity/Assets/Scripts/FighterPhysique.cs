@@ -69,6 +69,25 @@ namespace Gladiators
                 }
                 // Soft limit for loose clothes, packs and projecting plates.
                 change*=.039f/Mathf.Sqrt(.039f*.039f+change.sqrMagnitude);
+                // Keep armour and webbing on the same continuous volume as the
+                // underlying ribs. Taper toward the collar, straps and belt.
+                var fitted=p+change;
+                float ax=Mathf.Abs(fitted.x);
+                if(fitted.y>1.04f && fitted.y<1.54f && ax<.27f){
+                    float y=fitted.y-1.31f;
+                    float shell=Ramp(.27f,.17f,ax)*Ramp(1.04f,1.17f,fitted.y)*Ramp(1.54f,1.43f,fitted.y)
+                        *Ramp(.032f,.106f,Mathf.Abs(fitted.z))*Ramp(.34f,.21f,Mathf.Abs(fitted.z));
+                    float rib=(ax-.092f)/.087f, h=(y-.19f*ax)/.079f;
+                    float blade=(ax-.125f)/.075f, back=(y+.01f)/.106f;
+                    float front=(.004f+.022f*build.x)*Mathf.Exp(-rib*rib-h*h);
+                    float rear=.005f*Mathf.Exp(-blade*blade-back*back);
+                    float waist=(y+.135f+.21f*ax)/.026f;
+                    float gather=.0024f*(Mathf.Exp(-waist*waist)-.74f*Mathf.Exp(-(waist+1.6f)*(waist+1.6f)));
+                    // The Musketeer's narrow garment triangles reverse at full relief.
+                    float room=fighter.Rig==16 ? .35f : 1f;
+                    change.z+=room*Mathf.Sign(fitted.z)*shell*((fitted.z<0?front:rear)+gather);
+                }
+                change=Vector3.ClampMagnitude(change,.039f);
                 MaxFitOffset=Mathf.Max(MaxFitOffset,change.magnitude);
                 dressed[i]=p+change;
             }

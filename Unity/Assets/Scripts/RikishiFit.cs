@@ -359,10 +359,10 @@ namespace Gladiators {
                             -.054f*insertion-.082f*fore)+.005f*shelf-.009f*tricep-.005f*cap);
                     // Narrow the deltoid insertion without shrinking the
                     // upper arm. Keep the shoulder seam continuous into the back.
-                    float deltoid=RoundPatch((x-.352f+.24f*height)/.081f);
-                    float groove=RoundPatch((x-.306f-.18f*height)/.032f);
-                    q.y+=arm*(.008f*deltoid*Ramp(.016f,.084f,height)-.007f*insertion);
-                    q.z+=arm*outer*(.010f*deltoid-.012f*groove-.006f*insertion);
+                    float deltoid=RoundPatch((x-.352f+.18f*height)/.103f);
+                    float groove=RoundPatch((x-.306f-.18f*height)/.049f);
+                    q.y+=arm*(.005f*deltoid*Ramp(-.008f,.097f,height)-.004f*insertion);
+                    q.z+=arm*outer*(.008f*deltoid-.006f*groove-.004f*insertion);
                     // Fossa on the inside of the elbow and the olecranon on
                     // the opposite side. Stay clear of the finger chains.
                     q.z+=arm*(.009f*elbowLine*RoundPatch((height+.009f)/.066f)*Ramp(-.005f,-.065f,depth)

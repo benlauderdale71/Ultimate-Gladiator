@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gladiators · Fighter detail review</title>
+<style>
+:root{color-scheme:dark;--ink:#f3efe4;--accent:#edbd79;--line:#3a3934}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:clamp(12px,3vw,42px);background:#101215;color:var(--ink);font:16px/1.5 system-ui;max-width:1650px}
+header,nav,.tools,.stats{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}
+small,.eyebrow{letter-spacing:.15em;color:var(--accent);font-size:12px;text-transform:uppercase;font-weight:650}
+h1{margin:16px 0;line-height:1.06;font:normal clamp(24px,3.4vw,46px)/1.1 Georgia,serif;text-transform:capitalize}
+select,button{padding:10px 15px;background:#1b1f23;border:1px solid #535451;border-radius:5px;color:var(--ink);font:inherit;cursor:pointer;max-width:100%}
+button:hover,button[aria-pressed=true]{background:var(--accent);color:#181816;border-color:var(--accent)}
+select{flex:auto;min-width:10em}nav{margin-bottom:15px}
+#stage{overflow:auto;max-height:74vh;background:#050609;border:1px solid var(--line)}
+#pair{--mix:50%;width:100%;aspect-ratio:16/9;position:relative;cursor:zoom-in}
+#pair.zoom{width:1920px;cursor:zoom-out}
+img{display:block;position:absolute;inset:0;width:100%;height:auto}
+#left{clip-path:inset(0 calc(100% - var(--mix)) 0 0)}
+#divider{pointer-events:none;position:absolute;left:var(--mix);width:2px;inset-block:0;background:#ffe8bd;box-shadow:0 0 8px #111}
+.tools{margin:13px 0}
+#mix{flex:1;min-width:90px;accent-color:var(--accent);cursor:ew-resize}
+label{color:#c8c6bf}
+.stats{margin-top:20px;padding-top:18px;border-top:1px solid var(--line);gap:clamp(20px,4vw,80px)}
+.stats div{display:grid;gap:5px}
+strong{font-variant-numeric:tabular-nums;font-size:23px;font-weight:530}
+p{color:#bcbebf;max-width:98ch;font-size:14px}
+#counter{font-variant-numeric:tabular-nums}
+#geometry{color:var(--accent)}
+.areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.areas button{text-align:left;font-size:14px;font-variant-numeric:tabular-nums;white-space:pre-line}
+.areas button::first-line{font-weight:700}
+</style></head>
+<body>
+<header><span class="eyebrow">Gladiators &nbsp; / &nbsp; Bloodlines of War</span><span id="counter"></span></header>
+<h1 id="title"></h1>
+<nav aria-label="Fighter and camera">
+<button id="prev" aria-label="Previous fighter">←</button><select id="pick" aria-label="Fighter"></select><button id="next" aria-label="Next fighter">→</button>
+<button id="face">Portrait</button><button id="body">Full body</button><button id="zoom">Actual size</button>
+</nav>
+<div id="stage">
+<div id="pair"><img id="right" width="1920" height="1080" draggable="false" alt=""><img id="left" width="1920" height="1080" draggable="false" alt=""><div id="divider"></div></div>
+</div>
+<div class="tools"><button id="older"></button><input id="mix" type="range" min="0" max="100" value="50" aria-label="Share of previous capture"><button id="newer"></button><button id="split">Split view</button></div>
+<p>Drag the divider with the slider, or choose a version to view the whole frame. Click an area to zoom in. Use the arrow keys to step through the roster.</p>
+<div class="stats" aria-live="polite">
+<div><small>Fine contrast</small><strong id="fine"></strong></div><div><small>Edge contrast</small><strong id="contrast"></strong></div><div><small>Chroma</small><strong id="chroma"></strong></div><div><small>Clipped pixels</small><strong id="clip"></strong></div>
+</div>
+<p id="geometry"></p>
+<small>Full-body detail by area</small>
+<div class="areas"><button id="head"></button><button id="arms"></button><button id="belt"></button><button id="legs"></button><button id="feet"></button></div>
+<p>Choose an area to center the full-body view. Each card shows the change in fine contrast, edge contrast and chroma in the same 640-pixel-wide strip across both captures. Height and posture vary, so the strips may include neighboring gear or scenery.</p>
+<p>Both images are original 1920 × 1080 Windows player captures. Poses can move between runs. The four camera statistics use the entire image, including scenery. Fine contrast measures pixel differences from immediate neighbors. Edge contrast measures a four-pixel brightness gradient. Chroma measures RGB channel range. Clipping counts pixels where any channel reaches 255. Neither sharper edges nor added triangles establish photorealism.</p>
+<script>
+const data=/*CAPTURE_DATA*/
+const byId=id=>document.getElementById(id)
+const picker=byId('pick'),pair=byId('pair'),stage=byId('stage'),slider=byId('mix')
+let view=0,zoomed=false
+for(const row of data.rows)picker.add(new Option(row.title))
+function wipe(value){
+  slider.value=String(value)
+  pair.style.setProperty('--mix',value+'%')
+  byId('divider').hidden=Number(value)===0||Number(value)===100
+  for(const [id,v] of [['older',100],['newer',0],['split',50]])byId(id).setAttribute('aria-pressed',Number(value)===v)
+}
+function zoom(next,x=.5,y=.5){
+  zoomed=next
+  pair.classList.toggle('zoom',next)
+  byId('zoom').textContent=next?'Fit frame':'Actual size'
+  stage.scrollLeft=next?Math.max(0,x*pair.clientWidth-stage.clientWidth/2):0
+  stage.scrollTop=next?Math.max(0,y*pair.clientHeight-stage.clientHeight/2):0
+}
+function draw(step=0){
+  picker.selectedIndex=(picker.selectedIndex+step+data.rows.length)%data.rows.length
+  const row=data.rows[picker.selectedIndex],frame=row.frames[view]
+  byId('title').textContent=row.title
+  byId('counter').textContent=row.number+' / '+data.rows.length+'   ·   1920 × 1080'
+  for(const [i,id] of ['left','right'].entries()){
+    const tag=i?data.newer:data.older,img=byId(id)
+    img.src=data.folder+'/'+frame.files[i]
+    img.alt=tag+' '+row.title+(view?' full body':' portrait')
+    byId(i?'newer':'older').textContent=tag
+  }
+  byId('face').setAttribute('aria-pressed',view===0)
+  byId('body').setAttribute('aria-pressed',view===1)
+  for(const k of ['fine','contrast','chroma']){
+    const n=frame.stats[k]
+    byId(k).textContent=(n>=0?'+':'')+n.toFixed(2)+'%'
+  }
+  byId('clip').textContent=frame.stats.clipBefore.toFixed(3)+'% → '+frame.stats.clipAfter.toFixed(3)+'%'
+  for(const area of row.regions){
+    const button=byId(area.id)
+    const percent=n=>(n>0?'+':'')+n.toFixed(2)+'%'
+    button.textContent=[area.label,'Fine  '+percent(area.stats.fine),'Edge  '+percent(area.stats.contrast),'Chroma  '+percent(area.stats.chroma)].join('\n')
+    button.onclick=()=>{view=1;draw();zoom(true,.5,(area.top+area.bottom)/2160)}
+  }
+  const m=row.mesh
+  byId('geometry').textContent=m?'Body triangles before garment cuts increased from '+m.before.toLocaleString('en-US')+' to '+m.after.toLocaleString('en-US')+' triangles (+'+m.delta.toFixed(1)+'%). '+m.curved.toLocaleString('en-US')+' added midpoints carry curved relief.':'Original fighter mesh with revised curvature and more contour edges retained at a distance. Triangle growth was not measured for this mesh path.'
+}
+byId('next').onclick=()=>draw(1)
+byId('prev').onclick=()=>draw(-1)
+picker.onchange=()=>draw()
+byId('face').onclick=()=>{view=0;zoom(false);draw()}
+byId('body').onclick=()=>{view=1;zoom(false);draw()}
+byId('zoom').onclick=()=>zoom(!zoomed)
+pair.onclick=e=>{
+  const box=pair.getBoundingClientRect()
+  zoom(!zoomed,(e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height)
+}
+slider.oninput=()=>wipe(slider.value)
+byId('older').onclick=()=>wipe(100)
+byId('newer').onclick=()=>wipe(0)
+byId('split').onclick=()=>wipe(50)
+document.onkeydown=e=>{
+  if(e.target===picker||e.target===slider||e.metaKey||e.altKey||e.ctrlKey)return
+  if(e.key==='ArrowLeft')draw(-1)
+  if(e.key==='ArrowRight')draw(1)
+}
+wipe(50)
+draw()
+</script></body></html>

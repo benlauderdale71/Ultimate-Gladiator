@@ -106,7 +106,7 @@
         // A continuous reflection domain, no polar seam or screen offset.
         float2 uv=float2(.5,.46)+float2(.44,-.4)*ray.xy;
         float3 env=LinearToGammaSpace(pageLod(_ArenaMap,uv,2.2+rough*3.7).rgb);
-@@ -96,45 +113,79 @@
+@@ -96,45 +113,107 @@
     float3 color10(float3 albedo,float3 geomN,float3 n,float3 axis,float rough,float metal,float skin,float cloth,float oil,float shade,float ao,out float3 light){
       float3 l=key10();
       bool gate=environment>.5&&environment<1.5,snow=environment>1.5&&environment<2.5;
@@ -146,6 +146,15 @@
 +     ambient*=float3(.51,.54,.58);ambient+=.008*armory+.38*ndf*fillTint;
       float3 trans=lerp(((float3)(.135)),float3(.39,.24,.19),skin);
       light=ambient+direct*key*(1.32+.16*armory)*lerp(trans,((float3)(1.0)),shade);
++     // Sky and ground are different sources. Shape the broad return
++     // with the unperturbed form so pore and thread normals cannot
++     // paint high-frequency shadows into the indirect light.
++     float skyView=saturate(.5+.5*dot(geomN,worldAxis(float3(0,1,0))));
++     float pocket=(1-saturate(ao))*(1-.62*shade);
++     float bounce=(1-skyView)*(1-skyView);
++     float3 room=lerp(float3(.087,.050,.031),float3(.037,.065,.113),skyView);
++     float3 returned=room*(.45+.55*ndf)*ao;
++     light+=returned*(1-metal)-ambient*(.26*bounce+.43*pocket);
       float3 col=albedo*light*(1.0-.86*metal);
       float3 f0=lerp(((float3)(.034-.008*skin)),albedo,metal);
 -     float aniso=(.29*metal+.145*cloth)*alignment;
@@ -196,10 +205,29 @@
 +     col+=accent*(.24*kicker*(.033+.49*root+.24*metal+.14*rim)+(.11+albedo)*metal*gleam*(1.0-r));
 +     col+=.37*root*(rim*cloth*.18+skin*float3(.189,.058,.023)*edge*edge*max(.0,.58+dot(geomN,l)));
 +     col+=rim*fillTint*albedo*(.042+.053*ndf);
++     // Resolve the broad reflected sky opening on worn metal. The strip
++     // widens and loses contrast with both roughness and subpixel variance.
++     float skyLine=horizon-.49;
++     float width=.022+.31*r*r+.09*normalSpread;
++     float band=width*width/(width*width+skyLine*skyLine);
++     float facing=saturate(dot(ray,f)*.63+.48);
++     col+=polish*band*facing*(.67-.31*r)*float3(.61,.79,1.0);
++     // Fibre highlights follow the projected thread rather than the
++     // silhouette. Suppress specular wash where dark fabric is folded.
++     float warp=dot(t,l)*dot(t,view10);
++     float fibre=saturate(.43-.72*warp)*alignment;
++     col+=root*fuzz*ao*shade*fibre*(.031+.087*edge)*(.34+.66*ndf)*key;
++     col*=1-pocket*(.34*cloth+.21*oil+.16*metal);
++     // Broad warm underside on living tissue, with cooler sky on top.
++     // Preserve dark skin and the occluded side of the face.
++     float tissue=skin*(1-metal)*ao;
++     col+=root*tissue*(bounce*float3(.046,.021,.012)*(.52+.48*shade)
++          +skyView*skyView*float3(.015,.026,.043)*(.24+.76*ndf));
++     col*=1-skin*(.105*bounce+.19*pocket);
       return col*lerp(((float3)(ao)),lerp(float3(.26,.13,.115),((float3)(1.0)),ao),skin);
     }
     float3 film9(float3 x){
-@@ -147,40 +198,69 @@
+@@ -147,40 +226,69 @@
       return pow(x*(1.8*x+.46)/(x*(1.83*x+1.09)+.321),((float3)(.465)));
     }
  
@@ -277,7 +305,7 @@
      float3 vPosition=IN.view, vLocal=IN.rest, restN=IN.bindNormal, N=IN.normal;
      float2 mapped=flipUV(IN.uv);
      float4 measure10=_Eyes;
-@@ -191,14 +271,15 @@
+@@ -191,14 +299,15 @@
      float4 stains=float4(min(float3(1,1,1),.23*_Blood+strikeWear),complexion.w);
      float role9=_Fighter,integrity=_Integrity,flush=_Effort,spark=_Impact;
      float3 geomN=normalize(N);
@@ -295,7 +323,7 @@
      // An orthonormal frame avoids shrinking the normal perturbation along
      // the longer texture axis. Restore handedness on mirrored UV islands.
      float3 cx=cross(dy,geomN),cy=cross(geomN,dx);
-@@ -215,8 +296,6 @@
+@@ -215,8 +324,6 @@
      float3 sx=ddx(n),sy=upDerivative(n);
      float variance=clamp(.51*(1.0-length(normalSample))+.116*(dot(sx,sx)+dot(sy,sy)),0.0,.088);
      float h=vLocal.y,w=abs(vLocal.x),z=vLocal.z;
@@ -304,7 +332,7 @@
      float metal=smoothstep(.036,.94,packedMR.b);
      float rough=clamp(.027+.915*packedMR.g,.235,.91);
      float3 faceMM=(vLocal*1000.0-skinFit10.xyz)*(64.0/skinFit10.w);
-@@ -235,7 +314,7 @@
+@@ -235,7 +342,7 @@
      float skin=max(face,max(body,.65*limb))*hue*(1.0-smoothstep(.015,.34,metal))*smoothstep(.084,.31,d.r);
      // Soften the joins under the moustache and retain dark fibre
      // detail inside the recess between the lower lip and the chin.
@@ -313,7 +341,7 @@
        float beard=smoothstep(.114,.141,z)*smoothstep(1.465,1.49,h)*(1.0-smoothstep(1.532,1.544,h))*(1.0-smoothstep(.032,.061,w));
        float root=grain3(vLocal*float3(530.0,66.0,345.0));
        float3 strand=float3(.33,.237,.166)*(.48+.96*root);
-@@ -265,7 +344,7 @@
+@@ -265,7 +372,7 @@
      float detL=sxL.x*syL.y-sxL.y*syL.x;
      float radiusL=length(eL*float2(.395,1.0));
      float densityL=(1.0-smoothstep(7.5,10.5,radiusL))*(1.0-smoothstep(9.0,17.0,abs(zL)));
@@ -322,7 +350,7 @@
        float halfL=sqrt(max(0.0,1.0-eL.x*eL.x/301.0));
        float upperL=halfL*6.3-.2-(8.5*halfL+1.65)*lids10.x;
        float lowerL=-5.25*halfL-.1+2.35*halfL*lids10.x;
-@@ -290,11 +369,12 @@
+@@ -290,11 +397,12 @@
        d=lerp(d,lidL,coverL*lidValid*(1.0-.23*smoothstep(.32,.72,softnessL)));
        eye=max(eye,apertureL*densityL);
        rough=lerp(rough,.21,eye);
@@ -339,7 +367,7 @@
      }
   }
  
-@@ -307,11 +387,51 @@
+@@ -307,11 +415,51 @@
      float ao=contact10(geomN,IN.screen,vPosition);
      ao*=1-IN.cover*(.35+.65*ao);
      float3 l=key10();
@@ -362,7 +390,7 @@
 +      baseWide=lerp(baseWide,pigment,saturate(face+eye+step(1.44,h)));
 +      float3 meanWide=GammaToLinearSpace(blurred);
 +      float3 detailWide=clamp(baseWide-meanWide,-.045,.045);
-+      baseWide=max(.001,baseWide+detailWide*(.17+.14*cloth)*(1-eye));
++      baseWide=max(.001,baseWide+detailWide*(.65+.53*cloth)*(1-eye));
 +      baseWide*=1-.17*metal*wear;
 +      float cheekWide=face*skin*(1-smoothstep(15,75,abs(faceMM.y+30)));
 +      baseWide*=1+float3(.078,-.041,-.028)*skin*(flush+.55*cheekWide);
@@ -383,7 +411,7 @@
 +      outWide+=float3(.85,.92,1)*metal*ao*(.08+.12*(1-roughWide))
 +               *exp2(-ribbonWide*ribbonWide/(.005+.08*roughWide*roughWide));
 +      outWide+=skin*sqrt(baseWide)*float3(.087,.033,.025)*(1-shade)*ao;
-+      outWide=shapeLight(outWide,baseWide,geomN,n,view10,l,upWide,ao,shade,skin,metal,cloth,eye);
++      outWide=shapeLight(outWide,baseWide,geomN,n,view10,vLocal,l,upWide,ao,shade,skin,metal,cloth,eye);
 +      outWide+=.58*glint*float3(.92,.95,1)*ao*shade;
 +      outWide=wounds10(vLocal,stains,outWide,lightWide,n,frame,lerp(stains.y,stains.x,head)*(1-eye),face,shade);
 +      outWide+=spark*(.085*sqrt(baseWide)+float3(.039,.019,.009))*(.67+.33*shade);
@@ -392,7 +420,7 @@
      // Keep armour decoration, scales, hair and fabric motifs entirely in
      // the real PBR maps. Add only fine tool marks and thread-scale _ReliefMap.
      if(haveWork>.5){
-@@ -327,9 +447,16 @@
+@@ -327,9 +475,16 @@
      float3 broadDiff=d-diffuseMean;
      d+=neutral*clamp(broadDiff,-.09,.09)*(.15+.24*metal+.18*cloth);
      d*=1-neutral*(.091*skin+.043*cloth+.104*metal);
@@ -410,7 +438,7 @@
      albedo*=clamp(1.0+.69*weave+.86*grind+.63*pore-.23*metal*wear,.73,1.27);
      // Align only the existing atlas' pigment residual and microrelief to
      // each pair of pupil markers. The eyes, lips and nose remain native.
-@@ -337,7 +464,7 @@
+@@ -337,7 +492,7 @@
      float cheek=exp(-.00153*(mx-43.0)*(mx-43.0)-.0016*(my+28.0)*(my+28.0))*face;
      float flesh=skin*face*(1.0-smoothstep(57.0,88.0,mx))*smoothstep(-106.0,-78.0,my);
      float facialShine=0.0;
@@ -419,7 +447,7 @@
        float2 uv=float2(.5,.3789)+faceMM.xy*float2(.0044556,-.004);
        float lod=clamp(log2(max(.99,frame.pixel*146000.0/skinFit10.w)),0.0,4.0);
        uv=clamp(uv,.034,.966);
-@@ -361,7 +488,8 @@
+@@ -361,7 +516,8 @@
          portraitMask*=smoothstep(-49,-28,my);
        if(role9==3)portraitMask*=smoothstep(8,19,mx);
        float2 relief=clamp(imprint.rg-.502,-.18,.18);
@@ -429,7 +457,7 @@
        float variation=clamp(portrait.b-.502,-.2,.18);
        albedo*=1+portraitMask*(.88*variation+float3(.16,-.082,-.125)*(portrait.a-.502));
        rough=clamp(rough-.17*variation*portraitMask,.07,1);
-@@ -389,10 +517,10 @@
+@@ -389,10 +545,10 @@
      // Millimetre-scale skin from HSR0042 in bind space. Mirror inside
      // the uninterrupted patch to exclude markings at the outer edges.
      float bodySkin=skin*(1-head)*smoothstep(.29,.52,h);
@@ -442,7 +470,7 @@
          // Blend bind-space skin projections continuously instead of
          // switching texture planes abruptly at a dominant-normal boundary.
          float3 blend=abs(restN);
-@@ -471,6 +599,7 @@
+@@ -471,6 +627,7 @@
      dye12(d,blurred,vLocal,face,metal,eye,skin,cloth,exposed,recess,patina,albedo,rough);
      // Feather compression marks in the thin nasal wings without
      // blurring eyelids, jewellery, war paint or the nostril openings.
@@ -450,7 +478,7 @@
      if(role9==18.0||role9==19.0){
          float nose=gauss11(float2(mx/18,(my+36)/15))*face;
          float blemish=smoothstep(.024,.14,dot(blurred-d,float3(.26,.62,.12)));
-@@ -493,6 +622,7 @@
+@@ -493,6 +650,7 @@
      float smileLine=gauss11(float2((mx-16+.44*(my+40))/2.2,(my+51)/13));
      albedo*=1+flesh*(.066*lowerLid-.081*smileLine-.13*tearLine);
      rough=lerp(rough,.29,tearLine*flesh);
@@ -458,7 +486,7 @@
      float shelter=material13(IN.visibility,frame,restN,l,faceMM,vLocal,skin,flesh,cloth,metal,eye,albedo,n,rough,ao,shade);
      if(role9==18.0){
          // The baked nostril shadows touch the UV seam on this scan.
-@@ -523,71 +653,67 @@
+@@ -523,71 +681,71 @@
      // The earlier variance measured the base normal map before the skin,
      // cloth and metal detail layers. Retain that floor and account for
      // final normal variation without counting the same cone twice.
@@ -550,8 +578,12 @@
 +    float3 neighbors=.25*(tex2D(_MainTex,uvFine+fineOffset).rgb+tex2D(_MainTex,uvFine-fineOffset).rgb+
 +                          tex2D(_MainTex,uvFine+fineOffset.yx).rgb+tex2D(_MainTex,uvFine-fineOffset.yx).rgb);
 +    float localTone=dot(sourcePigment-neighbors,float3(.23,.67,.10));
-+    float localContrast=clamp(localTone*1.64,-.12,.12)*detailWeight*(1-eye);
-+    albedo*=1+localContrast*(.83-.36*skin);
++    float localContrast=clamp(localTone*3.41,-.195,.195)*detailWeight*(1-eye);
++    // Two spatial bands recover local panel relief on the long shots
++    // as well as the weave and stubble visible on the closer camera.
++    float broadTone=dot(sourcePigment-GammaToLinearSpace(blurred),float3(.23,.67,.10));
++    float edgeTone=clamp(broadTone/(.074+dot(sourcePigment,float3(.23,.67,.10))),-.37,.28);
++    albedo*=1+localContrast*(1.18-.49*skin)+edgeTone*(.43+.22*cloth)*(1-eye)*quality;
 +    rough=clamp(rough-.12*localContrast-.021*skin+.024*cloth,.17,.95);
 +    surfaceUHD(vLocal,geomN,thread,skin*(1-eye),cloth,metal,albedo,rough,n);
 +    float2 stitchSlope;
@@ -573,7 +605,7 @@
      float coolStage=(_Venue==1.0||_Venue==2.0)?1.0:0.0;
      float3 border=lerp(float3(.46,.68,1.0),float3(1.0,.50,.21),coolStage);
      // Preserve material colour in shade while reducing fill on occluded planes.
-@@ -595,13 +721,13 @@
+@@ -595,13 +753,13 @@
      col*=lerp(.58,1.09,sideLight)+.039*skySide;
      col*=lerp(.69,1.0,shade)*lerp(1.0,ao,.42);
      col+=sqrt(albedo)*float3(.098,.033,.016)*skin*(1.0-shade)*ao;
@@ -590,7 +622,7 @@
      col*=1-.36*metal*smoothstep(.13,.43,abs(reflected.y+.15))*(1-shade*.66);
      col+=float3(.46,.096,.041)*through*(.19+.81*grazed)*(1.0-saturate(dot(geomN,l)));
      col+=float3(.027,.032,.038)*oil*pow(saturate(dot(n,normalize(l+view10))),37.0);
-@@ -611,17 +737,16 @@
+@@ -611,17 +769,16 @@
      col*=1-sheltered*(.21+.26*cloth+.21*metal);
      col=relight12(col,albedo,n,l,view10,rough,skin,eye,metal,cloth,ao,shade,exposed,reflected,through);
      col=finish13(col,n,l,faceMM,albedo,skin,flesh,eye,metal,cloth,ao,shelter,shade,rough);
@@ -612,7 +644,7 @@
      // Suppress baked highlights on the chin's underside. Locate
      // the jaw in bind space so the repair follows a turning head.
      if(role9==18.0||role9==11.0||role9==17.0||role9==19.0){
-@@ -642,12 +767,23 @@
+@@ -642,12 +799,23 @@
      // Separate the moonlit and sunlit sides, grazing the cloth pile,
      // metal edge and the ears with the colour of the current set.
      float3 sun21=lerp(float3(1,.47,.16),float3(.27,.63,1),coolStage);
@@ -634,7 +666,7 @@
 +    float skyWeight=saturate(.42+.55*dot(geomN,worldAxis(float3(0,1,0))));
 +    float3 bounceTint=lerp(float3(.94,.76,.62),float3(.68,.84,1),skyWeight);
 +    col+=ao*albedo*bounceTint*(.25-.14*sideLight)*(1-.82*metal);
-+    col=shapeLight(col,albedo,geomN,n,view10,l,worldAxis(float3(0,1,0)),ao,shade,skin,metal,cloth,eye);
++    col=shapeLight(col,albedo,geomN,n,view10,vLocal,l,worldAxis(float3(0,1,0)),ao,shade,skin,metal,cloth,eye);
      col=wounds10(vLocal,stains,col,light,n,frame,lerp(stains.y,stains.x,head)*(1.0-eye),face,shade);
      col+=spark*(.085*sqrt(albedo)+float3(.039,.019,.009))*(.67+.33*shade);
      return float4(GammaToLinearSpace(film9(col)),1);

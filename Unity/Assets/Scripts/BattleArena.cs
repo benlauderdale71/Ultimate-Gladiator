@@ -297,6 +297,7 @@ namespace Gladiators
         }
         int landedL,landedR,blocks;
         internal string FightSummary=>"Hits  "+landedL+"  /  "+landedR+"     Guards  "+blocks+"     Seed  "+ReplaySeed;
+        bool primeFilmSurfaces;
         void StartMatch(bool drill,bool first=true,bool watch=false,bool simulate=false,int? filmSeed=null,bool series=false,bool playRecord=false)
         {
             ClearInjuries();
@@ -321,10 +322,14 @@ namespace Gladiators
             stopped=false;
             if(drill)duel.left.energy=100;
             duel.OnContact+=Impact;
+            // A pair may survive several rematches. Only promote at a round
+            // boundary, before the input and pacing clocks restart.
+            if(!verifying){left.RestoreFullMaps();right.RestoreFullMaps();}
             pendingContacts.Clear();
             left.BeginRound();right.BeginRound();
             left.weaponBlood=right.weaponBlood=0;
             intro=drill?28:66;result=0;
+            primeFilmSurfaces=first&&simulate;
             if(simulate){duel.deferContact=true;EnterFilm();}else ExitFilm();
             input=default;accumulator=0;paused=false;ResetPacing();
         }
@@ -531,6 +536,16 @@ namespace Gladiators
                 // Fit both grip frames before launching either skinning job.
                 left.surface.Read(left,true);right.surface.Read(right,true);
                 left.FinalGuard(right);right.FinalGuard(left);
+#if !JADE_HDRP
+                // The original rigs expose the same joint transforms before
+                // skinning. Clear their steel now so the normal paired jobs
+                // can apply both corrections. ResolvePair still checks the
+                // dressed surfaces, including pinned wrists and rim contact.
+                if(!duel.finished&&grasper==null&&!left.FieldModel&&!right.FieldModel){
+                    left.ClearDressedGuard(right,true,beforeDress:true);
+                    right.ClearDressedGuard(left,true,beforeDress:true);
+                }
+#endif
                 DressPair();
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR
                 if(timing){long t=Now();modelTime+=t-startSample;startSample=t;}
@@ -617,6 +632,26 @@ namespace Gladiators
 #endif
             floorPass.enabled=!inFilm&&!armory&&!reduced&&grade!=2;
             if(floorPass.enabled)floorPass.Follow(eye,left.root,right.root);
+#if !JADE_HDRP && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+            // Warm the second distance using the actual PSO, lights, vertex
+            // formats and MSAA target. A material-only warmup omits these.
+            // Draw offscreen once at the start, before the normal presentation.
+            if(primeFilmSurfaces&&inFilm&&motionUhd&&eye.targetTexture){
+                primeFilmSurfaces=false;
+                var previous=RenderTexture.active;
+                try{
+                    bool changedLeft=left.PrimeOtherDistance(true);
+                    bool changedRight=right.PrimeOtherDistance(true);
+                    bool dust=fx.PrimeContactParticles(eye);
+                    try{PrimeImpactPass(dust||changedLeft||changedRight);}
+                    finally{if(dust)fx.ClearContactPrimer();}
+                }finally{
+                    left.PrimeOtherDistance(false);
+                    right.PrimeOtherDistance(false);
+                    RenderTexture.active=previous;
+                }
+            }
+#endif
         }
         // A shared material stays resident, while each shadow receives its own opacity.
         // SetPropertyBlock copies the values, so one reusable block is sufficient.

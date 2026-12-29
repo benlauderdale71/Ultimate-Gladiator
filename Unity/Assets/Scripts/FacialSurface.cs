@@ -46,6 +46,10 @@ namespace Gladiators {
             struct Span {
                 internal int a,b;
                 internal Vector3 lift;
+                // Scalar curvature follows the posed limb normals. Only
+                // facial offsets are transformed by the head joint.
+                internal float camber;
+                internal bool body;
             }
             struct Expression {
                 internal int i;
@@ -250,28 +254,52 @@ namespace Gladiators {
                 mesh.GetUVs(3,region);
                 // Position averaged normals make the added midpoint identical
                 // on coincident UV edges even when tangents disagree.
-                var sums=new Dictionary<Vector3,Vector3>();
+                var sums=new Dictionary<Vector3,Vector3>(source.Length);
+                var border=new HashSet<Vector3>();
+                int extraBodyFaces=0,curved=0;
                 for(int i=0;i<source.Length;i++){
                     var p=source[i]-origin;
-                    if(Mathf.Abs(p.x)>.122f*unit || Mathf.Abs(p.y)>.155f*unit ||
-                       p.z>.155f*unit || p.z<-.082f*unit)continue;
-                    inHead[i]=true;
-                    sums.TryGetValue(source[i],out var old);
+                    inHead[i]=Mathf.Abs(p.x)<=.122f*unit && Mathf.Abs(p.y)<=.155f*unit &&
+                              p.z<=.155f*unit && p.z>=-.082f*unit;
+                    if(sums.TryGetValue(source[i],out var old))border.Add(source[i]);
                     sums[source[i]]=old+normal[i];
                 }
                 int Edge(int a,int b){
-                    if(!inHead[a]||!inHead[b])return -1;
+                    bool face=inHead[a]&&inHead[b];
                     if(a>b)(a,b)=(b,a);
                     if(edges.TryGetValue((a,b),out int index))return index;
                     var ab=source[b]-source[a];
-                    if(ab.sqrMagnitude<.000003f||ab.sqrMagnitude>.0016f)return -1;
+                    // Use only shared edge data for topology. Keep the same
+                    // split on both UV islands and pin duplicated endpoints.
+                    float length2=ab.sqrMagnitude;
+                    if(face){
+                        if(length2<.000003f||length2>.0016f)return -1;
+                    }else{
+                        float height=(source[a].y+source[b].y)*.5f;
+                        // Resolve shoe edges, knuckles and the shoulder silhouette
+                        // more finely than long planar sections of a garment.
+                        float spacing=height<.28f?.0058f:height>1.08f?.0065f:.008f;
+                        if(length2<spacing*spacing||length2>.0225f)return -1;
+                    }
                     Vector3 na=sums[source[a]].normalized,nb=sums[source[b]].normalized;
                     float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.51f,.88f,Vector3.Dot(na,nb)));
                     // Cubic point-normal patch along a boundary at t=0.5.
                     var lift=(nb*Vector3.Dot(ab,nb)-na*Vector3.Dot(ab,na))*(.125f*blend);
                     index=source.Length+bent.Count;
                     edges.Add((a,b),index);
-                    bent.Add(new Span{a=a,b=b,lift=Vector3.ClampMagnitude(lift,.0018f)});
+                    if(face)bent.Add(new Span{a=a,b=b,lift=Vector3.ClampMagnitude(lift,.0018f)});
+                    else{
+                        var axis=(na+nb).normalized;
+                        float limit=Mathf.Min(.0042f,.101f*Mathf.Sqrt(length2));
+                        float curve=Vector3.Dot(lift,axis);
+                        // Round convex forms. Leave tight concavities shallow
+                        // to avoid drawing a fold into the underlying skin.
+                        curve*=curve>0?1.31f:.78f;
+                        float sag=border.Contains(source[a])||border.Contains(source[b])?0:
+                            Mathf.Clamp(curve,-limit,limit);
+                        if(Mathf.Abs(sag)>.00001f)curved++;
+                        bent.Add(new Span{a=a,b=b,body=true,camber=sag,lift=axis*sag});
+                    }
                     return index;
                 }
                 void Tri(int a,int b,int c){output.Add(a);output.Add(b);output.Add(c);}
@@ -284,6 +312,9 @@ namespace Gladiators {
                 for(int i=0;i<triangles.Length;i+=3){
                     int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
                     int x=Edge(a,b),y=Edge(b,c),z=Edge(c,a);
+                    if(x>=0&&bent[x-source.Length].body)extraBodyFaces++;
+                    if(y>=0&&bent[y-source.Length].body)extraBodyFaces++;
+                    if(z>=0&&bent[z-source.Length].body)extraBodyFaces++;
                     if(x>=0&&y>=0&&z>=0){
                         Tri(a,x,z);Tri(x,b,y);Tri(z,y,c);Tri(x,y,z);full++;
                     }else if(x>=0&&z<0)Split(a,b,c,x,y);
@@ -292,6 +323,10 @@ namespace Gladiators {
                     else Tri(a,b,c);
                 }
                 spans=bent.ToArray();
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-verifyCast")>=0)
+                    Debug.Log($"BODY_DETAIL fighter={identity} before={output.Count/3-extraBodyFaces} after={output.Count/3} curved={curved}");
+#endif
                 int count=source.Length+spans.Length;
                 portrait=new Vector3[count];shading=new Vector3[count];
                 Array.Copy(source,portrait,source.Length);Array.Copy(normal,shading,normal.Length);
@@ -421,18 +456,31 @@ namespace Gladiators {
                 }
                 material.SetVectorArray(BodyShelterName,v.shelterVolumes);
             }
+            System.Action<int> spanTask;
+            Matrix4x4 spanHead;
+            int spanWorkers;
+            void PoseSpans(int lane){
+                int end=spans.Length*(lane+1)/spanWorkers;
+                for(int k=spans.Length*lane/spanWorkers;k<end;k++){
+                    ref readonly var span=ref spans[k];int i=source.Length+k;
+                    var sum=direction[span.a]+direction[span.b];
+                    float len2=sum.sqrMagnitude;
+                    shading[i]=len2>.0001f?sum/Mathf.Sqrt(len2):direction[span.a];
+                    var offset=span.body?shading[i]*span.camber:spanHead.MultiplyVector(span.lift);
+                    portrait[i]=(world[span.a]+world[span.b])*.5f+offset;
+                }
+            }
             void UploadPortrait(FighterView v) {
                 LightFieldBody(v);
                 var face=transform[head];
                 Array.Copy(world,portrait,world.Length);
                 Array.Copy(direction,shading,direction.Length);
-                for(int k=0;k<spans.Length;k++){
-                    ref var span=ref spans[k];int i=source.Length+k;
-                    portrait[i]=(world[span.a]+world[span.b])*.5f+face.MultiplyVector(span.lift);
-                    var sum=direction[span.a]+direction[span.b];
-                    float len2=sum.sqrMagnitude;
-                    shading[i]=len2>.0001f?sum/Mathf.Sqrt(len2):direction[span.a];
-                }
+                // Hands have finished conforming to the grip. Each midpoint
+                // now reads only the immutable original endpoint arrays.
+                spanHead=face;
+                spanWorkers=spans.Length>=12000?skinWorkers:1;
+                if(spanWorkers<=1)PoseSpans(0);
+                else fieldTeam.For(spanWorkers,spanTask??(spanTask=PoseSpans));
                 float inhale=v.inhale+.64f*v.exhale+.19f*v.effort;
                 float strain=Mathf.Clamp01(v.effort*.78f+.52f*v.focusLoad+.29f*v.exhale);
                 float hit=Mathf.Clamp01(Mathf.Max(v.skinFlash*.12f,v.flinch)),aim=v.gaze.y*(1-v.eyelids);

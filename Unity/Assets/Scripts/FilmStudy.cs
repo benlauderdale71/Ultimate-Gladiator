@@ -292,7 +292,13 @@ namespace Gladiators {
             const int w=480,h=270;
             string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Logs"));
             if(quick){
-                folder=Path.Combine(folder,"Contacts-"+System.DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                // Standalone verification should leave the installed player
+                // identical before and after recording contact evidence.
+                if(!Application.isEditor&&!string.IsNullOrEmpty(Application.consoleLogPath)){
+                    string output=Path.GetDirectoryName(Application.consoleLogPath);
+                    if(!string.IsNullOrEmpty(output))folder=output;
+                }
+                folder=Path.Combine(folder,"Contacts-"+System.DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
                 Directory.CreateDirectory(folder);
                 Debug.Log("FILM_START "+folder);
             }

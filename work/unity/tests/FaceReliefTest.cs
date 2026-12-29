@@ -14,6 +14,14 @@ namespace Gladiators {
         int skinFlash;
         static float Ramp(float a,float b,float x)=>Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,x));
         sealed partial class FieldBody {
+            readonly int skinWorkers=4;
+            readonly SpanTeam fieldTeam=new SpanTeam();
+            sealed class SpanTeam {
+                public void For(int n,Action<int> solve){
+                    // Reverse partition order to catch reads of a previous lane.
+                    for(int i=n-1;i>=0;i--)solve(i);
+                }
+            }
             // Stand-ins only for native mesh upload and material properties.
             // RefineHead, the shape functions and BakeRelief are the live code.
             class Input {

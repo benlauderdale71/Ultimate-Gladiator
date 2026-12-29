@@ -10,15 +10,23 @@ Shader "Gladiators/MotionFighter" {
     Tags { "RenderType"="Opaque" }
     Cull Off
     CGINCLUDE
-      #define SCULPT_LATTICE 1
+      // The distant variants can skip the loom array. Its texture
+      // gets stripped, leaving the shared sampler orphaned in Unity.
+      // Bind the R8 lattice directly at distance, as FieldPortrait
+      // does. Keep the shared sampler for sampler-limited close shots.
+      #if defined(ARCADE_DISTANCE)
+        #define GLADIATORS_FIELD_GRAIN 1
+      #else
+        #define SCULPT_LATTICE 1
+      #endif
       #include "WarriorPass.cginc"
       // The combat mesh already carries a sampled relief field. Keep its
       // large folds and seam weights on the original vertices. The full
       // close camera still uses Sculpt's curved patches and microgeometry.
       StageVertex motionVertex(appdata_full v) {
         float headBand=1-smoothstep(.07,.18,abs(v.texcoord1.y-.001*_Eyes.z));
-        float ridge=(v.color.a-.502)*lerp(.0052,.00165,smoothstep(1.43,1.56,v.texcoord1.y));
-        float height=ridge+v.texcoord3.w*lerp(.0038,.00125,headBand);
+        float ridge=(v.color.a-.502)*lerp(.00635,.00188,smoothstep(1.43,1.56,v.texcoord1.y));
+        float height=ridge+v.texcoord3.w*lerp(.00445,.00148,headBand);
         v.vertex.xyz+=v.normal*(v.color.b*height);
         return vertex10(v);
       }

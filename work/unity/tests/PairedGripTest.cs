@@ -284,9 +284,11 @@ namespace Gladiators {
             string step=Environment.GetEnvironmentVariable("GRIP_DEGREES");
             float degrees=step==null?.5f:float.Parse(step,System.Globalization.CultureInfo.InvariantCulture);
             Check(degrees>=-8&&degrees<=8&&degrees!=0,"Invalid grip step");
+            bool rolling=Environment.GetEnvironmentVariable("GRIP_ROLLING")=="1";
+            Check(!rolling||continuity&&!extended&&degrees==(int)degrees,"Use the compact continuity fixture for sustained turns");
             Vector3 priorAnchor=default,priorElbow=default,priorWrist=default,priorPad=default;
             bool priorSeated=false;
-            int transitions=0,elbowJumps=0,wristJumps=0;
+            int transitions=0,elbowJumps=0,wristJumps=0,jumpFrames=0,freshJumps=0;
             float maxElbow=0,maxWrist=0;
             double lowerOriginal=0; int missed=0,liveOverlap=0,liveGap=0,released=0,heldGap=0,beyondReach=0,distantBeyond=0;
             foreach(bool massive in new[]{false,true})
@@ -294,11 +296,14 @@ namespace Gladiators {
             foreach(int mirror in new[]{-1,1})
             foreach(int side in new[]{0,1})
             for(int lean=-2;lean<=2;lean++)
-            for(int yaw=-3;yaw<=3;yaw++)
+            for(int yaw=rolling?0:-3;yaw<=(rolling?0:3);yaw++)
             for(int elevation=-5;elevation<=2;elevation++)
             for(int flex=0;flex<=4;flex++)
-            for(int phase=0;phase<=(continuity?1:0);phase++){
-                float theta=.15f*yaw+phase*Mathf.Deg2Rad*degrees;
+            for(int phase=0;phase<=(rolling?36:continuity?1:0);phase++){
+                // One full cycle through both turns and both reversals.
+                // Scaling by sin(10 degrees) bounds the largest increment.
+                float stepIndex=rolling?Mathf.Sin(phase*Mathf.PI/18)/Mathf.Sin(Mathf.PI/18):phase;
+                float theta=.15f*yaw+stepIndex*Mathf.Deg2Rad*degrees;
                 float c=Mathf.Cos(theta),s=Mathf.Sin(theta);
                 Vector3 Turn(float x,float y,float z)=>scale*new Vector3(c*x+s*z,y,c*z-s*x);
                 p[0]=new Vector3(.7f,.98f,0);
@@ -354,6 +359,12 @@ namespace Gladiators {
                             fit.Reach(shoulder,free+travel,offset,reach,weight,toElbow);
                         var delta=wrist-shoulder;
                         var dir=delta.normalized;float d=delta.magnitude;
+                        // The extended yaw cycle can fold the synthetic arm inside
+                        // the two-link minimum. Seat on its inner reach sphere.
+                        if(rolling&&d<upper-lower+.0001f){
+                            if(dir.sqrMagnitude<.99f)dir=Vector3.right;
+                            d=upper-lower+.0001f;wrist=shoulder+dir*d;
+                        }
                         Check(d<=reach+.00001f,"Stretched arm");
                         float along=(upper*upper-lower*lower+d*d)/(2*d);
                         float bend=Mathf.Sqrt(Mathf.Max(0,upper*upper-along*along));
@@ -380,9 +391,10 @@ namespace Gladiators {
                             var joint=wrist+toElbow;
                             offset=fit.Seat(shoulder,ref joint,ref wrist,offset)*offset;
                             var palmTurn=fit.FollowSleeve(shoulder,ref joint,ref wrist,offset,weight,out var forearmTurn);
+                            bool carried=false;
 #if !REFERENCE_VIEW
-                            if(phase==1&&priorSeated&&weight>=.999f)
-                                fit.CarryPurchase(ref shoulder,baseShoulder,priorAnchor,priorWrist,priorElbow,priorPad,offset,
+                            if(phase>0&&priorSeated&&weight>=.999f)
+                                carried=fit.CarryPurchase(ref shoulder,baseShoulder,priorAnchor,priorWrist,priorElbow,priorPad,offset,
                                     ref joint,ref wrist,ref forearmTurn,ref palmTurn);
 #endif
                             Check((shoulder-baseShoulder).magnitude<=.03301f,"Post-seat shoulder travel");
@@ -390,16 +402,20 @@ namespace Gladiators {
                             var v=(forearmTurn*offset).normalized;
                             Check(Vector3.Dot(u,v)>=Mathf.Cos(.841f),"Wrist exceeded flex limit");
                             offset=palmTurn*offset;
-                            if(phase==0){
-                                priorPad=offset;priorAnchor=fit.anchor;priorSeated=weight>=.999f&&fit.Purchase(wrist+offset)>=.5f;priorElbow=joint;priorWrist=wrist;
-                            }else if(priorSeated&&weight>=.999f){
+                            if(phase>0&&priorSeated&&weight>=.999f){
                                 transitions++;
                                 float de=(priorElbow-joint).magnitude,dw=(priorWrist-wrist).magnitude;
                                 maxElbow=Mathf.Max(maxElbow,de);maxWrist=Mathf.Max(maxWrist,dw);
-                                if(argsDetail&&(de>.05f||dw>.05f))Console.WriteLine($"JUMP {(massive?1:0)} {scale} {mirror} {side} {lean} {yaw} {elevation} {flex} {de*1000:F2} {dw*1000:F2} drift={(fit.anchor-priorAnchor).magnitude*1000:F2}");
+                                if(de>.05f||dw>.05f){
+                                    jumpFrames++;
+                                    if(!carried)freshJumps++;
+                                }
+                                if(argsDetail&&(de>.05f||dw>.05f))Console.WriteLine($"JUMP {(massive?1:0)} {scale} {mirror} {side} {lean} {yaw} {elevation} {flex} {de*1000:F2} {dw*1000:F2} phase={phase} carried={carried} drift={(fit.anchor-priorAnchor).magnitude*1000:F2} E={Inside(priorElbow,.074f)*1000:F1} M={Inside(Vector3.Lerp(priorElbow,priorWrist,.57f),.064f)*1000:F1} W={Inside(priorWrist,.051f)*1000:F1} P={Inside(priorWrist+priorPad)*1000:F1} D={Sleeve(priorWrist+priorPad)*1000:F1}");
                                 if(de>.05f)elbowJumps++;
                                 if(dw>.05f)wristJumps++;
                             }
+                            priorPad=offset;priorAnchor=fit.anchor;priorElbow=joint;priorWrist=wrist;
+                            priorSeated=weight>=.999f&&fit.Purchase(wrist+offset)>=.5f;
                             postElbow=Inside(joint,.074f);
                             postMid=Inside(Vector3.Lerp(joint,wrist,.57f),.064f);cosine=Vector3.Dot(u,v);
                             Check(Mathf.Abs((joint-shoulder).magnitude-upper)<.0001f&&Mathf.Abs((joint-wrist).magnitude-lower)<.0001f,"Post-seat lengths");
@@ -431,6 +447,7 @@ namespace Gladiators {
                 if(b0>.002f)excessBefore++;
                 if(b1>.002f)excessAfter++;
             }
+            if(continuity)Console.WriteLine($"Transitions with any jump {jumpFrames}, fresh pose {freshJumps}, carried {jumpFrames-freshJumps}.");
             if(continuity)Console.WriteLine((degrees==.5f?"Half-degree":degrees+" degree")+$" grip changes {transitions}, elbow jumps above 50 mm {elbowJumps}, wrist jumps {wristJumps}, peak mm {1000*maxElbow:F1}/{1000*maxWrist:F1}.");
             Console.WriteLine($"12 paired tracks passed. {tested} synthetic grip targets, overlaps >2mm {beforeHits} -> {afterHits}.");
             Console.WriteLine($"Mean depth {1000*before/tested:F3} -> {1000*after/tested:F3} mm. Sleeve gap >25mm in {detached} cases.");
@@ -441,9 +458,21 @@ namespace Gladiators {
             Console.WriteLine($"Shoulder assists {shoulders}, peak {1000*maxTravel:F2} mm. Elbow proxy inside {elbowInside}, mid forearm {midInside}.");
             Console.WriteLine($"Fully weighted targets at seating: {seated}.");
             // Bound known residuals separately. A clear palm must not hide a worse elbow.
-            Check(seated>tested*.64f&&maxTravel<=.03301f,"Shoulder travel or coverage regression");
+            Check(maxTravel<=.03301f,"Shoulder travel regression");
+            if(!rolling)Check(seated>tested*.64f,"Grip coverage regression");
             Check(elbowInside*1000<=6*seated&&midInside*1000<=6*seated,"Arm clearance regression");
             #if !REFERENCE_VIEW
+            if(rolling){
+                int index=(int)Mathf.Abs(degrees)-1;
+                int full=new[]{124380,123408,122042,119674,117152,114026,111164,108414}[index];
+                // A released grip can remove a transition from the next frame.
+                // Pin both counts so fewer measured poses cannot hide a snap.
+                int expected=new[]{117056,115480,113500,110632,107712,104464,101420,98844}[index];
+                Check(tested==177600&&seated==full&&transitions==expected,"Sustained turn coverage changed");
+                Check(liveGap==0&&liveOverlap==0&&released==0,"Sustained grip seating regression");
+                Check(elbowInside==0&&midInside==0&&elbowJumps==0&&wristJumps==0&&released==0,
+                    "Sustained turn continuity regression");
+            }
             if(extended&&continuity){
                 // Fast turns leave the reachable volume more often. Pin each sample set.
                 int baseline=degrees==4?49614:degrees==-4?49470:degrees==2?50774:degrees==-2?50754:

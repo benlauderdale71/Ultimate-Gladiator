@@ -284,7 +284,20 @@ namespace Gladiators
                 int next=n+extra.Count;
                 float agreement=Vector3.Dot(normal[u],normal[v]);
                 float sag=.125f*Vector3.Dot(d,normal[v]-normal[u])*Ramp(.23f,.83f,agreement);
-                float limit=head?.00185f:arm?.0031f:.0044f;
+                // Limit sculpting by the shortest local dimension. Restrict
+                // concave folds and allow the rounded shoulder, cheek and
+                // footwear edges to recover more of their curvature.
+                float span=d.magnitude;
+                float relief=Mathf.Clamp01(1-agreement);
+                float foot=1-Ramp(.13f,.34f,y);
+                float limit=Mathf.Min(span*.117f,head?.0021f:arm?.00375f:.00485f);
+                // Short convex spans define the knuckles, jaw and boot welt.
+                // Restore their arc without inflating long flat panel edges.
+                float shortArc=1-Ramp(.024f,.067f,span);
+                float bend=Ramp(.008f,.24f,relief);
+                if(sag>0)sag*=1+(head?.30f:arm?.46f:.32f+.21f*foot)*bend+
+                    shortArc*bend*(head?.12f:.26f);
+                else sag*=.76f+.12f*(1-shortArc);
                 bool smoothSource=false;
                 if(!physical.TryGetValue(shape,out int source)){
                     source=next;
@@ -409,7 +422,8 @@ namespace Gladiators
             for(int j=0;j<splits.Length;j++){
                 var e=splits[j];
                 var p=(rest[e.a]+rest[e.b])*.5f;
-                if(p.y>eyePoint.y-.174f||Mathf.Abs(p.x)>.54f||Mathf.Abs(e.bulge)>.00188f||
+                float contourLimit=(p.y<.24f||Mathf.Abs(p.x)>.29f)?.00105f:.00162f;
+                if(p.y>eyePoint.y-.174f||Mathf.Abs(p.x)>.54f||Mathf.Abs(e.bulge)>contourLimit||
                    (rest[e.a]-rest[e.b]).sqrMagnitude>.005625f)Protect(j+n);
             }
             for(int k=0;k<masks.Length;k++)if(masks[k]!=0&&masks[k]!=15){

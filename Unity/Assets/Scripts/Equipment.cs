@@ -509,7 +509,37 @@ namespace Gladiators
         }
 
         void Band(float y, float radius, float height, int mat=Brass)
-            => Rod(mat,Y(y-height*.5f),Y(y+height*.5f),radius,-1,20);
+            {
+            float half=height*.5f;
+            if(!Detailed || radius<.009f || height<.003f){
+                Rod(mat,Y(y-half),Y(y+half),radius,-1,20);
+                return;
+            }
+            // Turn the edges inside the contact envelope. Separate the
+            // planar caps so their normals cannot smear the bevel highlight.
+            const int n=24;
+            float bevel=Mathf.Min(.0012f,height*.22f);
+            var idx=Face(mat);
+            int start=vertices.Count;
+            for(int j=0;j<4;j++){
+                float r=j==0||j==3?radius-bevel:radius;
+                float dy=j==0?-half:j==1?-half+bevel:j==2?half-bevel:half;
+                for(int i=0;i<n;i++){
+                    float t=Tau*i/n;
+                    Vertex(new Vector3(C(t)*r,y+dy,S(t)*r));
+                }
+                if(j>0)Bridge(idx,start+(j-1)*n,n);
+            }
+            for(int side=0;side<2;side++){
+                int center=Vertex(Y(y+(side==0?-half:half)));
+                int ring=vertices.Count;
+                for(int i=0;i<n;i++)Vertex(vertices[start+side*3*n+i]);
+                for(int i=0;i<n;i++){
+                    int a=ring+i,b=ring+(i+1)%n;
+                    if(side==0)Tri(idx,center,a,b);else Tri(idx,center,b,a);
+                }
+            }
+        }
 
         // Turn both ferrule lips and cut a recessed centre course, all within
         // the earlier 9 mm collar. The outer grip radius stays unchanged.

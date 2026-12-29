@@ -164,7 +164,8 @@
       // smooth normal for the shadow / light split so animated microdetail
       // never shifts the terminator across the cheeks or elbows.
 
-      float3 shapeLight(float3 c,float3 baseColor,float3 smoothN,float3 fineN,float3 eyeRay,
+      float grain3(float3 p);
+      float3 shapeLight(float3 c,float3 baseColor,float3 smoothN,float3 fineN,float3 eyeRay,float3 restPoint,
                         float3 key,float3 up,float ao,float vis,float skin,float metal,float fabric,float eyes){
           float3 across=normalize(cross(up,eyeRay)+float3(.00001,0,0));
           float side=dot(key,across)<0?-1:1;
@@ -210,6 +211,101 @@
           diffuse*=1-saturate(skin+fabric)*(.076*micro+.085*(1-lit))*(1-.63*metal);
           // A small amount of red scatter on the transition into shadow.
           diffuse+=skin*baseColor*ao*lit*(1-lit)*float3(.31,.043,.012);
-          return lerp(max(0,diffuse),c,saturate(eyes)*.9);
+          // Construct a restrained contrast curve in linear light.
+          // Scale all channels together before restoring fabric chroma.
+          // Deep colour survives under helmets and speculars stay neutral.
+          float3 weights=float3(.2126,.7152,.0722);
+          float value=max(.0001,dot(diffuse,weights));
+          float anatomy=saturate(skin);
+          float clothMask=saturate(fabric)*(1-anatomy)*(1-metal);
+          float rolloff=1-smoothstep(.32,1.06,value);
+          float form=(lit-.42)*(.26+.14*clothMask)+.17*(horizon-.48);
+          float curve=(value-.105)/(.18+value);
+          float gain=1+rolloff*(form+.23*curve)+.072*exposed*metal;
+          float3 grey=float3(value,value,value);
+          float saturation=.092*anatomy+.21*clothMask+.085*metal;
+          float3 graded=diffuse+(diffuse-grey)*saturation*rolloff;
+          float3 floorColor=diffuse*.63;
+          graded=max(floorColor,graded)*gain;
+          // A broad reflected lobe belongs on upward-facing metal,
+          // never on the flesh below a plate or on bare eye whites.
+          float facing=saturate(dot(fineN,up));
+          float topBand=facing*facing*exposed*metal;
+          graded+=topBand*cool*(.024+.12*sqrt(saturate(baseColor)));
+          // Broad studio reflection on curved plates with a cool upper
+          // strip and warm return from the floor. Let the micro-normal
+          // break up the strip without turning every pore into a glint.
+          float3 r=reflect(-eyeRay,normalize(lerp(smoothN,fineN,.68)));
+          float highStrip=saturate(1-abs(dot(r,up)-.44)*3.75);
+          float rimBand=saturate(1-abs(dot(r,across)+.57*side)*5.4);
+          float panel=highStrip*highStrip*(.19+.81*rimBand)+.21*rimBand*rimBand;
+          float3 returnLight=lerp(ground,cool,horizon)*(.10+.26*sqrt(saturate(baseColor)));
+          graded+=returnLight*panel*metal*exposed*(1-.66*anatomy);
+          float viewGrazing=1-saturate(dot(smoothN,eyeRay));
+          float fuzzEdge=viewGrazing*viewGrazing*clothMask*exposed;
+          graded+=fuzzEdge*(.022+.13*sqrt(saturate(baseColor)))*bounce;
+          float microKey=clamp(dot(fineN-smoothN,source),-.42,.42);
+          float shadeRelief=microKey*(.36*anatomy+.59*clothMask+.4*metal);
+          float3 lowWarm=float3(.091,.032,.018)*anatomy*(1-lit)*exposed;
+          graded=graded*(1+shadeRelief)+lowWarm*sqrt(saturate(baseColor));
+          // Preserve neutral highlights. Keep colours separated in the
+          // diffuse band of dyed fabric, lacquer and tarnished metals.
+          float panelTone=max(0,dot(graded,weights));
+          float chromaMask=rolloff*(.17*clothMask+.07*anatomy+.085*metal);
+          graded=max(.69*graded,graded+(graded-panelTone)*chromaMask);
+          // Material variation follows the bind surface even when an arm
+          // crosses the screen. Attenuate every spatial band independently
+          // before the projected sample size reaches a single pixel.
+          float footprint=max(length(ddx(restPoint)),length(ddy(restPoint)));
+          float3 site=restPoint+float3(.13,-.085,.27);
+          float coarse=(grain3(site*float3(38,49,38))-.5)*(1-smoothstep(.006,.019,footprint));
+          float nap=(grain3(site*float3(173,94,153))-.5)*(1-smoothstep(.002,.0057,footprint));
+          float pore=(grain3(site*float3(527,631,569))-.5)*(1-smoothstep(.00054,.0017,footprint));
+          float leather=saturate(1-anatomy-clothMask-metal);
+          float edgeLight=saturate(dot(fineN,source)*.65+.35);
+          float recess=saturate(-microKey*2.4+coarse*.35);
+          float catchLight=saturate(microKey*2.7+nap*.62+.13)*edgeLight;
+          float surface=clothMask*(.28*coarse+.42*nap+.22*pore)+
+                        leather*(.17*coarse+.27*nap+.23*pore)+metal*(.12*coarse+.2*nap);
+          float friction=saturate(.5-.48*restPoint.y+.38*abs(restPoint.x));
+          float3 variation=anatomy*(float3(.19,.086,.05)*coarse+float3(.11,.144,.152)*nap+.19*pore);
+          variation+=surface+microKey*(.54*clothMask+.37*metal+.28*anatomy+.29*leather);
+          graded*=clamp(1+variation-.15*recess,.62,1.45);
+          float3 reflection=lerp(warm,cool,saturate(.33+.64*facing));
+          float polished=metal*saturate(.43+.53*panel+.26*friction+nap*.32);
+          float3 sheen=reflection*(.18*polished+.027*leather+.017*anatomy+.018*clothMask);
+          graded+=exposed*sheen*catchLight*catchLight;
+          // Preserve the diffuse hue as brightness changes. Bring out
+          // coloured cloth in shade without clipping the bright metal lobes.
+          float luminance=dot(graded,weights);
+          float dye=(.205*clothMask+.086*leather+.052*metal+.022*anatomy)*rolloff;
+          graded=max(.78*graded,graded+dye*(graded-luminance));
+          graded*=1+rolloff*(.15*(lit-.48)+.072*(horizon-.43));
+          // Estimate curvature in camera space, normalized by the bind
+          // footprint. Suppress silhouettes, sharp discontinuities and
+          // unresolved patches before using it to shade folds and bevels.
+          float3 nx=ddx(smoothN),ny=upDerivative(smoothN);
+          float reliable=smoothstep(.12,.42,dot(smoothN,eyeRay))*
+                         (1-smoothstep(.034,.17,dot(nx,nx)+dot(ny,ny)))*
+                         (1-smoothstep(.0024,.0064,footprint));
+          float bend=(nx.x+ny.y)*(.019/max(.00032,footprint));
+          float ridge=reliable*saturate(bend);
+          float groove=reliable*saturate(-bend);
+          float relief=1-.53*anatomy;
+          graded*=1-groove*relief*(.15+.09*(1-lit));
+          graded+=ridge*exposed*reflection*(.008+.074*metal+.015*leather)*relief;
+          // Lift dark areas proportionally to the resolved material.
+          // Adding a flat fill here compresses small luminance differences
+          // in shaded cloth, especially on the full-body camera.
+          float shadeGain=rolloff*(.065+.105*clothMask+.05*leather)*(1-lit)*ao;
+          graded*=1+bounce*shadeGain;
+          // Resolve the side of a weave or bevel that faces the key.
+          // Opposing planes get a cooler secondary response in shadow.
+          float microRim=clamp(dot(fineN-smoothN,back),-.36,.36);
+          float sideSlope=microKey*(.57+.43*edgeLight)+.36*(1-lit)*microRim;
+          float amplitude=.87*clothMask+.63*leather+.38*anatomy+.72*metal;
+          float reliefBand=sideSlope*amplitude+(.29*nap+.22*pore)*relief;
+          graded*=clamp(1+reliefBand*(.64+.36*rolloff),.69,1.36);
+          return lerp(max(0,graded),c,saturate(eyes)*.9);
       }
       #include "WindowsSurface.cginc"
