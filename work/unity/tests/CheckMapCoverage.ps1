@@ -11,8 +11,15 @@ param(
 $ErrorActionPreference='Stop'
 $stream=Join-Path $Build 'Gladiators_Data/StreamingAssets'
 $stamp=Join-Path $Build 'build.txt'
-$requirePressure=$RestoreMaps -and (Test-Path -LiteralPath $stamp) -and
-    ((Get-Content -LiteralPath $stamp -First 1) -match '^QualityPreview / Q2(6|7[bc]?)-')
+$requirePressure=$false
+if($RestoreMaps){
+    if(!(Test-Path -LiteralPath $stamp -PathType Leaf) -or
+        (Get-Content -LiteralPath $stamp -First 1) -cnotmatch '^QualityPreview / Q([1-9][0-9]*)[a-z]?-'){
+        throw 'Cannot verify recovery without a valid preview version'
+    }
+    # Starting in Q26 each interruption must stay on a fallback under pressure.
+    $requirePressure=[int]$Matches[1] -ge 26
+}
 $observed=@{PRESSURE_HELD=@{}; MAP_RESTORED=@{}; MAP_FAULT=@{}; BASE_MAPS=@{}; RESERVE_MAPS=@{}}
 $reader=[IO.File]::OpenText((Resolve-Path -LiteralPath $PlayerLog).Path)
 try {

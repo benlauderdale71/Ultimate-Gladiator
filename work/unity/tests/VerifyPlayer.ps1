@@ -87,9 +87,11 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $memoryPath=Join-Path $dir 'player-memory.csv'
     'seconds,working_set_bytes,peak_working_set_bytes,private_bytes,available_physical_bytes,available_commit_bytes' |
         Set-Content -LiteralPath $memoryPath -Encoding ascii
-    $memoryAvailable=$true
+    $missedSamples=0
+    $sampleFailures=0
+    $retryAt=0
     while(!$player.WaitForExit(1500)){
-        if($memoryAvailable){
+        if($timer.Elapsed.TotalSeconds -ge $retryAt){
             try{
                 $player.Refresh()
                 if(!$player.HasExited){
@@ -105,10 +107,18 @@ function Invoke-PlayerVerification([bool]$Cast) {
                     $sample=[string]::Join(',',@([int]$timer.Elapsed.TotalSeconds,$player.WorkingSet64,
                                                 $player.PeakWorkingSet64,$player.PrivateMemorySize64,$available,$commit))
                     Add-Content -LiteralPath $memoryPath -Value $sample -Encoding ascii
+                    if($missedSamples){
+                        Write-Warning "Memory sampling resumed after $missedSamples failed attempts. The gap is unmeasured."
+                        $missedSamples=0
+                    }
                 }
             }catch{
-                $memoryAvailable=$false
-                Write-Warning "Player memory sampling unavailable. $_"
+                # Pressure can prevent the monitor itself from allocating. Keep
+                # monitoring player liveness and resume samples after pressure clears.
+                $missedSamples++
+                $sampleFailures++
+                $retryAt=$timer.Elapsed.TotalSeconds+[Math]::Min(15,2*$missedSamples)
+                if($missedSamples -eq 1){Write-Warning "Memory sample failed, retrying. $_"}
             }
         }
         if(Test-Path -LiteralPath $log){
@@ -126,6 +136,7 @@ function Invoke-PlayerVerification([bool]$Cast) {
         Write-VerificationProgress 'failed'
         throw "$last ($log)"
     }
+    if($sampleFailures){Write-Warning "Incomplete memory trace with $sampleFailures failed sample attempts. See $memoryPath"}
     $lines=Get-Content -LiteralPath $log
     if($Api -ne 'Auto'){
         $major=$Api.Substring(3)
@@ -137,6 +148,9 @@ function Invoke-PlayerVerification([bool]$Cast) {
     if($lines -match '^Could not allocate memory:|^OutOfMemoryException:'){
         Write-VerificationProgress 'out-of-memory'
         throw "Player ran out of memory at $last. Check concurrent jobs and available Windows commit space. See $log"
+    }
+    if(!$Cast -and ($lines -match '^(BASE|RESERVE)_MAPS fighter=')){
+        Write-Warning "Reference run used fallback textures. Count only the full-map cast toward visual acceptance."
     }
     $lines | Select-String 'CAST_COMPLETE|GLADIATORS_VERIFY|Exception|failed:|Shader error'
     $marker=if($Cast){'^CAST_COMPLETE count=114 errors=0$'}else{'^GLADIATORS_VERIFY_COMPLETE errors=0$'}
