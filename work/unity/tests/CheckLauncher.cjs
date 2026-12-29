@@ -96,11 +96,11 @@ try{
  fs.writeFileSync(path.join(twentyD,'build.txt'),'QualityPreview / Q20d-28Dec')
  test(0,/Q20d-28Dec/)
  test(0,/Q20d-28Dec/,base,"--q20")
- const latest=dir+'Q21b'
+ const latest=dir+'Q21c'
  fs.cpSync(twentyD,latest,{recursive:true})
- fs.writeFileSync(path.join(latest,'build.txt'),'QualityPreview / Q21b-28Dec')
- test(0,/Q21b-28Dec/)
- test(0,/Q21b-28Dec/,base,"--q21")
+ fs.writeFileSync(path.join(latest,'build.txt'),'QualityPreview / Q21c-28Dec')
+ test(0,/Q21c-28Dec/)
+ test(0,/Q21c-28Dec/,base,"--q21")
  test(0,/Q20d-28Dec/,base,"--q20")
  fs.writeFileSync(path.join(latest,models[93].replace('Expansion','Reserve')),'')
  test(1,/Reserve/)

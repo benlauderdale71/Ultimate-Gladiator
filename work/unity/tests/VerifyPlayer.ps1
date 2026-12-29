@@ -1,13 +1,13 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','Q15Final')][string]$Variant='QualityPreview',
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c','Q15Final')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
     [switch]$RetryMaps, [switch]$ReserveMaps, [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
     [string]$ExpectedBuild='', [string]$LogDirectory='')
 if($RetryMaps){
-    if($ReserveMaps -or !$CastOnly -or $Variant -ne 'QualityPreviewQ21b'){throw 'Use -RetryMaps with -CastOnly on Q21b without forced reserve.'}
+    if($ReserveMaps -or !$CastOnly -or $Variant -notin @('QualityPreviewQ21b','QualityPreviewQ21c')){throw 'Use -RetryMaps with -CastOnly on Q21b or Q21c without forced reserve.'}
     $ReserveMaps=$true
 }
-if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b') -or !$CastOnly)){throw 'Use -CastOnly and a supported Q19 or newer build for reserve verification.'}
+if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c') -or !$CastOnly)){throw 'Use -CastOnly and a supported Q19 or newer build for reserve verification.'}
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
 # A replacement build can supersede a queued cast run. Only honour the
@@ -102,7 +102,7 @@ function Invoke-PlayerVerification([bool]$Cast) {
             }
             $required=if($ReserveMaps){94}else{0}
             if($compact.Count -ne $required){throw "Expected $required reserve fighters, got $($compact.Count)"}
-            if($Variant -in @('QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b')){
+            if($Variant -in @('QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c')){
                 $baseCount=@($lines | Where-Object {$_ -match '^BASE_MAPS fighter='} | Sort-Object -Unique).Count
                 $expectedBase=if($ReserveMaps){20}else{0}
                 if($baseCount -ne $expectedBase){throw "Wrong base-map count $baseCount"}

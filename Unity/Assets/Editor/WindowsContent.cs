@@ -19,8 +19,8 @@ public sealed class WindowsContent : BuildPlayerProcessor
     public static void QualityPlayer()=>Build("QualityPreview");
 
     // Keep the previous player usable even while it has an open session.
-    [MenuItem("Gladiators/Build Q21b preview")]
-    public static void Q21Player()=>Build("QualityPreviewQ21b");
+    [MenuItem("Gladiators/Build Q21c preview")]
+    public static void Q21Player()=>Build("QualityPreviewQ21c");
 
     [MenuItem("Gladiators/Build Q19b preview")]
     public static void Q19Player()=>Build("QualityPreviewQ19b");
@@ -90,8 +90,8 @@ public sealed class WindowsContent : BuildPlayerProcessor
 
     static void Build(string output)
     {
-        if(output=="QualityPreviewQ21b"&&!File.Exists("Library/GladiatorsReserve/complete.txt"))
-            throw new BuildFailedException("Missing Q21b reserve pack. Run node work/unity/BuildReserveMaps.cjs");
+        if(output=="QualityPreviewQ21c"&&!File.Exists("Library/GladiatorsReserve/complete.txt"))
+            throw new BuildFailedException("Missing Q21c reserve pack. Run node work/unity/BuildReserveMaps.cjs");
         var target=NamedBuildTarget.Standalone;
         var variations=Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines","WindowsStandaloneSupport","Variations");
         // Some editor installations include the Windows IL2CPP module without Mono.
@@ -120,7 +120,7 @@ public sealed class WindowsContent : BuildPlayerProcessor
             throw new BuildFailedException("Gladiators build "+result.summary.result);
         string stamp=System.Environment.GetEnvironmentVariable("GLADIATORS_BUILD_ID");
         if(string.IsNullOrEmpty(stamp)&&File.Exists("Logs/BuildId.txt"))stamp=File.ReadAllText("Logs/BuildId.txt").Trim();
-        if(output=="QualityPreviewQ21b")stamp="QualityPreview / Q21b-28Dec";
+        if(output=="QualityPreviewQ21c")stamp="QualityPreview / Q21c-28Dec";
         if(output=="QualityPreviewQ19b"||output=="Q19Candidate"||output=="Q19Final")stamp="QualityPreview / Q19b-28Dec";
         if(output=="QualityPreviewQ17b"||output=="Q17Candidate"||output=="Q17Final")stamp="QualityPreview / Q17b-28Dec";
         File.WriteAllText(Path.Combine(folder,"build.txt"),(stamp??output)+"  "+System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm")+" UTC");

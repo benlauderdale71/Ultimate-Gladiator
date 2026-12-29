@@ -447,7 +447,8 @@ namespace Gladiators {
             if(extended&&continuity){
                 // Fast turns leave the reachable volume more often. Pin each sample set.
                 int baseline=degrees==4?49614:degrees==-4?49470:degrees==2?50774:degrees==-2?50754:
-                    degrees==1?51280:degrees==-1?51302:degrees==.5f?51530:degrees==-.5f?51562:0;
+                    degrees==1?51280:degrees==-1?51302:degrees==.5f?51530:degrees==-.5f?51562:
+                    degrees==6?48512:degrees==-6?48480:degrees==8?47526:degrees==-8?47596:0;
                 Check((baseline==0?transitions>51000:transitions==baseline)&&elbowInside==0&&midInside==0&&elbowJumps==0&&wristJumps==0,"Grip continuity regression");
             }
             if(extended&&!continuity){
