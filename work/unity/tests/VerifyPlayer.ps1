@@ -1,9 +1,13 @@
-param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','Q15Final')][string]$Variant='QualityPreview',
+param([ValidateSet('Windows','CombatPreview','RosterPreview','QualityPreview','QualityPreviewQ12','Q12Candidate','Q12Final','QualityPreviewQ13','Q13Candidate','Q13Final','Q14Candidate','Q14Final','QualityPreviewQ14','Q15Candidate','QualityPreviewQ15','QualityPreviewQ16','QualityPreviewQ17b','QualityPreviewQ18','QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c','Q15Final')][string]$Variant='QualityPreview',
     [ValidateRange(15,600)][int]$StallSeconds=150,
     [ValidateRange(5,120)][int]$OverallMinutes=45,
-    [switch]$ReserveMaps, [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
+    [switch]$RetryMaps, [switch]$ReserveMaps, [switch]$RequireFaces, [switch]$CastOnly, [switch]$LegacyOnly,
     [string]$ExpectedBuild='', [string]$LogDirectory='')
-if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d') -or !$CastOnly)){throw 'Use -CastOnly and a Q19 or Q20 build for reserve verification.'}
+if($RetryMaps){
+    if($ReserveMaps -or !$CastOnly -or $Variant -notin @('QualityPreviewQ21b','QualityPreviewQ21c')){throw 'Use -RetryMaps with -CastOnly on Q21b or Q21c without forced reserve.'}
+    $ReserveMaps=$true
+}
+if($ReserveMaps -and ($Variant -notin @('QualityPreviewQ19','QualityPreviewQ19b','QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c') -or !$CastOnly)){throw 'Use -CastOnly and a supported Q19 or newer build for reserve verification.'}
 if($CastOnly -and $LegacyOnly){throw 'Choose a single verification mode.'}
 $ErrorActionPreference = 'Stop'
 # A replacement build can supersede a queued cast run. Only honour the
@@ -42,7 +46,7 @@ function Invoke-PlayerVerification([bool]$Cast) {
     $options=@('-batchmode','-screen-fullscreen','0','-screen-width','960','-screen-height','540',
         '-noaudio','-gladiatorsVerify','-logFile',('"' + $log + '"'))
     if($Cast){$options+='-verifyCast'}
-    if($ReserveMaps){$options+='-reserveMaps'}
+    if($RetryMaps){$options+='-verifyTextureRetry'}elseif($ReserveMaps){$options+='-reserveMaps'}
     Write-Output "Checking $name in $dir"
     $startedUtc=[DateTime]::UtcNow
     $player=Start-Process -FilePath $exe -WorkingDirectory $build -ArgumentList $options -WindowStyle Hidden -PassThru
@@ -91,9 +95,14 @@ function Invoke-PlayerVerification([bool]$Cast) {
     if($Cast){
         try {
             $compact=@($lines | Where-Object {$_ -match '^RESERVE_MAPS fighter='} | Sort-Object -Unique)
+            if($RetryMaps){
+                $ids=@($lines | Where-Object {$_ -match '^MAP_FAULT fighter=\d+$'} | Sort-Object -Unique)
+                if($ids.Count -ne 114){throw "Expected 114 interrupted sets, saw $($ids.Count)"}
+                Write-Output "Second upload interruptions verified: $($ids.Count)"
+            }
             $required=if($ReserveMaps){94}else{0}
             if($compact.Count -ne $required){throw "Expected $required reserve fighters, got $($compact.Count)"}
-            if($Variant -in @('QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d')){
+            if($Variant -in @('QualityPreviewQ20','QualityPreviewQ20b','QualityPreviewQ20c','QualityPreviewQ20d','QualityPreviewQ21b','QualityPreviewQ21c')){
                 $baseCount=@($lines | Where-Object {$_ -match '^BASE_MAPS fighter='} | Sort-Object -Unique).Count
                 $expectedBase=if($ReserveMaps){20}else{0}
                 if($baseCount -ne $expectedBase){throw "Wrong base-map count $baseCount"}

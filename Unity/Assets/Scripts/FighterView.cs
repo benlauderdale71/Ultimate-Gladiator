@@ -880,10 +880,10 @@ namespace Gladiators
             // Follow the last clean purchase through small guard movements.
             // Transport the wrist with the sleeve and project the elbow back
             // onto the two-link circle. Never interpolate through an obstruction.
-            internal bool CarryPurchase(Vector3 shoulder, Vector3 lastAnchor,Vector3 lastWrist,Vector3 lastElbow,
+            internal bool CarryPurchase(ref Vector3 shoulder,Vector3 restShoulder, Vector3 lastAnchor,Vector3 lastWrist,Vector3 lastElbow,Vector3 lastPad,
                     Vector3 offset,ref Vector3 elbow,ref Vector3 wrist,ref Quaternion armTurn,ref Quaternion palmTurn){
                 var drift=anchor-lastAnchor;
-                if(drift.sqrMagnitude>.0025f||offset.sqrMagnitude<.0001f)return false;
+                if(drift.sqrMagnitude>.0121f||offset.sqrMagnitude<.0001f)return false;
                 float step=Mathf.Max((wrist-lastWrist).sqrMagnitude,(elbow-lastElbow).sqrMagnitude);
                 if(step<.0004f)return false;
                 float upper=(elbow-shoulder).magnitude,lower=(wrist-elbow).magnitude;
@@ -892,6 +892,64 @@ namespace Gladiators
                 var neutral=armTurn*offset;
                 var centre=joints[arm];var line=joints[arm+1]-centre;
                 float inv=1/Mathf.Max(.00001f,line.sqrMagnitude);
+                if(step>.0025f&&lastPad.sqrMagnitude>1e-8f){
+                    // Treat the shoulder, elbow and palm as a coupled chain.
+                    // A wrist-only solve can flip the whole arm near extension.
+                    var fore0=lastWrist-lastElbow;
+                    for(int seed=0;seed<3;seed++){
+                        // A very fast turn can physically require more than 50 mm.
+                        // Only after two failed attempts, prefer a close valid
+                        // grip to a jump across the entire reach circle.
+                        float maxStep=seed==2?.092f:.05f;
+                        float keepNear=maxStep-.0001f;
+                        var shift=seed==1?Vector3.zero:drift;
+                        var pivot=shoulder;
+                        var upperVec=lastElbow+shift*.45f-shoulder;
+                        var lowerVec=fore0+shift*.55f;
+                        var pad=lastPad;
+                        for(int pass=0;pass<(seed==2?100:drift.sqrMagnitude>.0025f?96:460);pass++){
+                            if(upperVec.sqrMagnitude<1e-8f||lowerVec.sqrMagnitude<1e-8f||pad.sqrMagnitude<1e-8f)break;
+                            var upperDir=upperVec.normalized;
+                            var fore=lowerVec.normalized;
+                            var dir=pad.normalized;
+                            upperVec=upperDir*upper;lowerVec=fore*lower;pad=dir*h;
+                            var joint=pivot+upperVec;
+                            var goal=joint+lowerVec;
+                            var point=goal+pad;
+                            var spin=Vector3.Cross(oldFore,fore);
+                            float dot=Vector3.Dot(oldFore,fore);
+                            if(dot<-.9999f)break;
+                            var turn=new Quaternion(spin.x,spin.y,spin.z,1+dot).normalized;
+                            var ray=turn*neutral/h;
+                            float cosine=Vector3.Dot(dir,ray);
+                            var mid=Vector3.Lerp(joint,goal,.57f);
+                            var e=joint;var m=mid;var w=goal;var palm=point;
+                            if(cosine>=.668f&&(joint-lastElbow).sqrMagnitude<=maxStep*maxStep&&(goal-lastWrist).sqrMagnitude<=maxStep*maxStep&&
+                               !Resolve(ref e,.074f)&&!Resolve(ref m,.064f)&&!Resolve(ref w,.051f)&&
+                               Cost(point)<.0098f&&!Resolve(ref palm,.043f)){
+                                var roll=Vector3.Cross(ray,dir);
+                                armTurn=turn*armTurn;
+                                palmTurn=new Quaternion(roll.x,roll.y,roll.z,1+cosine).normalized*armTurn;
+                                shoulder=pivot;elbow=joint;wrist=goal;
+                                return true;
+                            }
+                            e=joint;m=mid;w=goal;palm=point;
+                            Resolve(ref e,.07412f);Resolve(ref m,.06412f);Resolve(ref w,.0514f);Resolve(ref palm,.04604f);
+                            var site=centre+line*Mathf.Clamp01(Vector3.Dot(palm-centre,line)*inv);
+                            palm=site+Vector3.ClampMagnitude(palm-site,sleeve+.060f);
+                            var de=e-joint+(lastElbow+Vector3.ClampMagnitude(joint-lastElbow,keepNear)-joint);
+                            var dm=m-mid;
+                            var dw=w-goal+(lastWrist+Vector3.ClampMagnitude(goal-lastWrist,keepNear)-goal);
+                            var dp=palm-point;
+                            var bend=.15f*Mathf.Max(0,.681f-cosine);
+                            var pull=.55f*de+.30f*dm+.22f*dw+.21f*dp;
+                            pivot=restShoulder+Vector3.ClampMagnitude(pivot+pull-restShoulder,.033f);
+                            upperVec+=pull;
+                            lowerVec+=.24f*dm+.44f*dw+.37f*dp+dir*bend;
+                            pad+=.71f*dp+ray*bend;
+                        }
+                    }
+                }
                 // Search a small neighbourhood of the transported wrist when
                 // the first three poses graze a moving guard. Each candidate
                 // still has to clear every capsule and the wrist cone.
@@ -1399,6 +1457,7 @@ namespace Gladiators
         internal void SkinFrame(bool overlap){
             PrepareDistance();
             solveHair=fieldBody==null&&hair&&hair.enabled;
+            overlapDress=overlap&&fieldBody==null&&!classic&&!illustrated&&!gearHidden&&!anatomy&&!HeroOn;
             // ResolveSurface is optional only for the fully replaced donor.
             // Compute this on the main thread before starting any workers.
             deferDonorSurface=fieldBody==null&&!solveHair&&!sourcePose&&
@@ -1504,6 +1563,11 @@ namespace Gladiators
             if(solveHair)Comb(skinFlash);
             MeasureFeet();
             PoseShoes();MarkCost(0);
+            if(overlapDress){
+                FitPanels(false,false);
+                garmentNormals.Solve(clothVertices,meshTeam);
+                MarkCost(6);
+            }
         }
         // Linear dye target with strength, then reflection tint for the metal.
         static readonly Vector4[] pigments={

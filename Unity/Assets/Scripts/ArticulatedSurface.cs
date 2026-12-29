@@ -409,7 +409,7 @@ namespace Gladiators
             for(int j=0;j<splits.Length;j++){
                 var e=splits[j];
                 var p=(rest[e.a]+rest[e.b])*.5f;
-                if(p.y>eyePoint.y-.205f||Mathf.Abs(p.x)>.50f||Mathf.Abs(e.bulge)>.00155f||
+                if(p.y>eyePoint.y-.174f||Mathf.Abs(p.x)>.54f||Mathf.Abs(e.bulge)>.00188f||
                    (rest[e.a]-rest[e.b]).sqrMagnitude>.005625f)Protect(j+n);
             }
             for(int k=0;k<masks.Length;k++)if(masks[k]!=0&&masks[k]!=15){

@@ -438,7 +438,20 @@ namespace Gladiators {
                   float arch=Zone((x-32)/18,(y-17+.21f*(x-32))/6);
                   h+=front*((.53f+.082f*shape.brow)*arch+
                       (whisker?0:(.54f*column-.44f*philtrum)*fullness-(.42f+.063f*shape.crease)*corner));
-                  float jawScale=Mathf.Clamp(1+.066f*shape.jaw,.53f,1.45f);
+                  // Oblique cheek plane beneath the orbit and a soft transition
+                // from the masseter to the corner of the mouth. Preserve lids.
+                float archLine=y+21+.30f*(x-39)-.49f*shape.cheek;
+                float cheekRidge=Zone((x-43)/18,archLine/10);
+                float under=Zone((x-41)/16,(archLine+14)/11);
+                float muscle=Zone((x-54+.20f*(y+55))/13,(y+53)/19);
+                float cheekGain=Mathf.Clamp(1+.093f*shape.cheek,.55f,1.55f);
+                h+=front*cheekGain*(1.62f*cheekRidge-1.31f*under+.73f*muscle);
+                dx+=front*(.82f*cheekRidge+muscle*(1.08f+.10f*shape.jaw));
+                if(!whisker){
+                    float groove=Zone((x-18+.45f*(y+43))/4.5f,(y+44)/12);
+                    h-=front*groove*Mathf.Clamp(.85f+.14f*shape.crease,.37f,1.5f);
+                }
+                float jawScale=Mathf.Clamp(1+.066f*shape.jaw,.53f,1.45f);
                 dx+=jawScale*(1.28f*angle-.92f*templeHollow);
                 h+=front*jawScale*(1.45f*pad-.95f*fold-.61f*templeHollow+.74f*angle);
                 dy-=front*.59f*jawScale*pad;
@@ -562,6 +575,12 @@ namespace Gladiators {
                   float tension=(y+.48f*x+.09f*z)*79+bias+shape.build*.15f;
                   relief+=mask*seam*thickness*Ramp(.031f,.107f,Mathf.Abs(z))*
                       (Mathf.Sin(tension)+.38f*Mathf.Sin(2*tension+.4f));
+                  // Back yoke drapes toward the middle, with a paired return
+                  // fold across the shoulder blade and a shallower front seam.
+                  float slack=Mathf.Clamp(.84f-.054f*shape.build,.51f,1.16f);
+                  float crease=(y+.052f-.41f*(x-.16f)+.82f*(x-.16f)*(x-.16f))/.017f;
+                  float dart=Zone((x-.156f)/.097f,crease)-.72f*Zone((x-.15f)/.091f,crease+1.41f);
+                  relief+=mask*slack*dart*Ramp(.042f,.112f,Mathf.Abs(z))*(z>0?.0034f:.0016f);
                   var contour=new Vector3(0,relief*.27f,relief*Mathf.Sign(z)*(1+.06f*shape.cheek));
                 return contour+gain*new Vector3(p.x/.218f*(shoulder+.68f*neck+.31f*ribs),
                     .64f*shoulder+.28f*neck,z/.144f*(.72f*ribs+.64f*shoulder));

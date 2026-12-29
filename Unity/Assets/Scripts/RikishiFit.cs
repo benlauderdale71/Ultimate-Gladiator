@@ -399,6 +399,10 @@ namespace Gladiators {
                     float heads=RoundPatch((y-.322f-.25f*across)/.065f);
                     float achilles=RoundPatch((y-.174f)/.075f);
                     float malleolus=RoundPatch((y-.119f+.16f*across)/.031f);
+                    // Bias the outside ankle lower, and let the Achilles narrow
+                    // above the heel without changing the sole or ankle pivot.
+                    float sideBone=RoundPatch((y-.123f+.21f*across)/.022f)*RoundPatch(depth/.061f);
+                    q.x+=lower*sign*across*(.061f*sideBone-.058f*achilles*Ramp(.009f,.062f,depth));
                     float shin=RoundPatch((across-.018f+.105f*(y-.26f))/.029f);
                     float tendon=RoundPatch((y-centre.y+.068f)/.031f);
                     float front=Ramp(-.031f,-.102f,depth);
@@ -952,6 +956,11 @@ namespace Gladiators {
                 ref readonly var torso=ref transform[chest];
                 float leftLift=falling?0:HipLoad(leg[0]), rightLift=falling?0:HipLoad(leg[1]);
                 var beltUp=belt.MultiplyVector(Vector3.up);
+                // Project onto the last third of the upper arm, giving a
+                // continuous contact patch when an elbow closes on the ribs.
+                var reachA=(transform[arm[0]].MultiplyPoint3x4(bind[arm[0]])-a)*.32f;
+                var reachB=(transform[arm[1]].MultiplyPoint3x4(bind[arm[1]])-b)*.32f;
+                float invA=1/Mathf.Max(.000001f,reachA.sqrMagnitude),invB=1/Mathf.Max(.000001f,reachB.sqrMagnitude);
                 var beltLift=beltUp*.014f;
                 // Counter-rotation tightens one flank while releasing the
                 // other. Measure the signed twist in the moving pelvic frame.
@@ -989,7 +998,7 @@ namespace Gladiators {
                     // The raised thigh gathers the band locally, opening a
                     // crease above the hem. The other side stays supported.
                     float compression=Mathf.LerpUnclamped(leftLift,rightLift,cut.seat);
-                    float gather=Mathf.Clamp01(compression);
+                    float gather=Mathf.Clamp01(compression-.33f*cut.seat*(1-cut.seat)*Mathf.Abs(leftLift-rightLift));
                     gather=FlexResponse(gather);
                     relief+=gather*cut.pleat*(1+.31f*gather)-.0026f*cut.gather*gather;
                     relief+=.0018f*cut.belly*breath*(1-gather);
@@ -1005,7 +1014,10 @@ namespace Gladiators {
                     // Compress the shirt underneath a tucked elbow instead
                     // of letting the torso bulge through the upper arm.
                     if(cut.underarm>0&&!falling){
-                        float d2=Mathf.Min((portrait[i]-a).sqrMagnitude,(portrait[i]-b).sqrMagnitude);
+                        var da=portrait[i]-a;var db=portrait[i]-b;
+                        da-=reachA*Mathf.Clamp01(Vector3.Dot(da,reachA)*invA);
+                        db-=reachB*Mathf.Clamp01(Vector3.Dot(db,reachB)*invB);
+                        float d2=Mathf.Min(da.sqrMagnitude,db.sqrMagnitude);
                         if(d2<.041f)relief-=.048f*cut.underarm*Ramp(.201f,.086f,Mathf.Sqrt(d2));
                     }
                     portrait[i]+=axis*relief+lag*cut.belly+beltLift*(gather*cut.gather)

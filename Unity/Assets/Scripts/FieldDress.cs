@@ -498,6 +498,9 @@ namespace Gladiators {
                 var swap=grid;grid=smoothed;smoothed=swap;
             }
         }
+        // Non-Spartan cloth depends only on this actor's solved skin and
+        // spring state. The main thread owns renderer switches and uploads.
+        bool overlapDress;
         void UpdateClothes(){
             clothing.enabled=!classic&&!illustrated&&!gearHidden;
             bool cuffs=clothing.enabled&&ShowCuffs;
@@ -510,8 +513,10 @@ namespace Gladiators {
                 refined.SetTriangles(distanceActive?distanceFaces:cuffs?sleevedDetail:cutApplied?detailCut:gearHidden&&hiddenDetail!=null?hiddenDetail:detailIndex,0,false);
             }
             MarkCost(1);FitSpartan();MarkCost(2);
-            if(!clothing.enabled)return;
-            bool hoplite=HeroOn;
+            if(!clothing.enabled||overlapDress)return;
+            FitPanels(HeroOn,anatomy&&ShowCuffs);
+        }
+        void FitPanels(bool hoplite,bool skirt){
             if(hoplite)SeatBronze();
             else{
                 for(int a=0;a<Cells;a++){
@@ -521,7 +526,7 @@ namespace Gladiators {
                 }
                 EaseChart();
             }
-            if(anatomy&&ShowCuffs)FitSkirt();
+            if(skirt)FitSkirt();
             MoveTabs();
             for(int row=0;row<Levels;row++){
                 var center=Vector3.zero;
@@ -546,7 +551,7 @@ namespace Gladiators {
         }
         void PublishClothes(){
             const UnityEngine.Rendering.MeshUpdateFlags flags=UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds;
-            garmentNormals.Solve(clothVertices,meshTeam);
+            if(!overlapDress)garmentNormals.Solve(clothVertices,meshTeam);
             suit.SetVertices(clothVertices,0,clothVertices.Length,flags);
             suit.SetNormals(garmentNormals.result,0,clothVertices.Length,flags);
             suit.bounds=new Bounds(Vector3.up,Vector3.one*5);
